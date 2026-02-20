@@ -1,0 +1,11 @@
+{
+  "nodes": {
+    "llm-node-1": {
+      "editableFields": ["data.prompt_template"]
+    }
+  },
+  "global": {
+      "allowAddNode": false,
+      "allowDeleteNode": false
+  }
+}

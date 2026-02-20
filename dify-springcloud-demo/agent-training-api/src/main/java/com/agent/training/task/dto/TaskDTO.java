@@ -1,0 +1,95 @@
+package com.agent.training.task.dto;
+
+import lombok.Data;
+import java.io.Serializable;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.UUID;
+
+@Data
+public class TaskDTO implements Serializable {
+    /**
+     * 主键ID
+     */
+    private UUID id;
+
+    /**
+     * 任务模板底图（给学生的初始图）
+     */
+    private Map<String, Object> templateGraph;
+
+    /**
+     * 任务名称
+     */
+    private String name;
+
+    /**
+     * 任务描述
+     */
+    private String description;
+
+    /**
+     * Dify应用ID
+     */
+    private String difyAppId;
+
+    /**
+     * Dify应用API Key
+     */
+    private String difyApiKey;
+
+    /**
+     * 任务类型
+     */
+    private String taskType;
+
+    /**
+     * 标准演练 Step Protocol（JSON 格式，后端下发给前端）
+     */
+    private Object standardStepProtocol;
+
+    /**
+     * Dify 实际工作流（从 Console draft 拉取的 graph/features/hash）
+     */
+    private Map<String, Object> difyGraph;
+
+    /**
+     * 任务难度
+     */
+    private String difficulty;
+
+    /**
+     * 创建时间
+     */
+    private OffsetDateTime createdAt;
+
+    /**
+     * 更新时间
+     */
+    private OffsetDateTime updatedAt;
+
+    /**
+     * 发布状态：DRAFT/PUBLISHED
+     */
+    private String publishStatus;
+
+    /**
+     * 发布时间
+     */
+    private OffsetDateTime publishedAt;
+
+    /**
+     * Dify App 名称快照
+     */
+    private String difyAppName;
+
+    /**
+     * Dify App 类型快照（workflow/chatbot/agent 等）
+     */
+    private String difyAppMode;
+
+    /**
+     * 拉取答案更新时间
+     */
+    private OffsetDateTime difyGraphUpdatedAt;
+}

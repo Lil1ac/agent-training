@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@types/node": "^25.0.10",
+    "element-plus": "^2.13.1",
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.2.4"
+  }
+}

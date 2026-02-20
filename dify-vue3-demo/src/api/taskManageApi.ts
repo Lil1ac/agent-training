@@ -1,0 +1,33 @@
+import request from '@/utils/request'
+import type { Task } from '@/api/types'
+
+export interface FromAppTaskRequest {
+  difyAppId: string
+}
+
+const taskManageApi = {
+  listAll: async () => {
+    return request.get<any, Task[]>('/task/manage/list')
+  },
+  getById: async (id: string) => {
+    return request.get<any, Task>(`/task/manage/${id}`)
+  },
+  fromApp: async (payload: FromAppTaskRequest) => {
+    return request.post<any, Task>('/task/manage/from-app', payload)
+  },
+  update: async (id: string, task: Partial<Task>) => {
+    return request.put<any, Task>(`/task/manage/${id}`, task)
+  },
+  pullAnswer: async (id: string) => {
+    return request.post<any, Task>(`/task/manage/${id}/pull-answer`, {})
+  },
+  publish: async (id: string) => {
+    return request.post<any, Task>(`/task/manage/${id}/publish`, {})
+  },
+  unpublish: async (id: string) => {
+    return request.post<any, Task>(`/task/manage/${id}/unpublish`, {})
+  }
+}
+
+export default taskManageApi
+

@@ -1,0 +1,48 @@
+package com.agent.training.task.service.impl;
+
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.agent.training.task.entity.TaskRepository;
+import com.agent.training.task.mapper.TaskRepositoryMapper;
+import com.agent.training.task.service.TaskService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@Slf4j
+public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepository> implements TaskService {
+    @Override
+    public List<TaskRepository> getAllTasks() {
+        log.info("获取所有任务");
+        return list();
+    }
+
+    @Override
+    public TaskRepository getTaskById(UUID id) {
+        log.info("根据ID获取任务: id={}", id);
+        return getById(id);
+    }
+
+    @Override
+    public TaskRepository createTask(TaskRepository task) {
+        log.info("创建任务: task={}", task);
+        save(task);
+        return task;
+    }
+
+    @Override
+    public TaskRepository updateTask(UUID id, TaskRepository task) {
+        log.info("更新任务: id={}, task={}", id, task);
+        task.setId(id);
+        updateById(task);
+        return getById(id);
+    }
+
+    @Override
+    public boolean deleteTask(UUID id) {
+        log.info("删除任务: id={}", id);
+        return removeById(id);
+    }
+}

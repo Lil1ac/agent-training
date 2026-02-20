@@ -1,0 +1,85 @@
+package com.agent.training.task.converter;
+
+import com.agent.training.task.dto.TaskDTO;
+import com.agent.training.task.entity.TaskRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class TaskConverter {
+    private final ObjectMapper objectMapper;
+
+    public TaskDTO toDTO(TaskRepository entity) {
+        if (entity == null) return null;
+        TaskDTO dto = new TaskDTO();
+        dto.setId(entity.getId());
+        dto.setName(entity.getName());
+        dto.setDescription(entity.getDescription());
+        dto.setDifyAppId(entity.getDifyAppId());
+        dto.setDifyApiKey(entity.getDifyApiKey());
+        dto.setTaskType(entity.getTaskType());
+        dto.setDifficulty(entity.getDifficulty());
+        dto.setCreatedAt(entity.getCreatedAt());
+        dto.setUpdatedAt(entity.getUpdatedAt());
+        dto.setPublishStatus(entity.getPublishStatus());
+        dto.setPublishedAt(entity.getPublishedAt());
+        dto.setDifyAppName(entity.getDifyAppName());
+        dto.setDifyAppMode(entity.getDifyAppMode());
+        dto.setDifyGraphUpdatedAt(entity.getDifyGraphUpdatedAt());
+
+        try {
+            if (entity.getDifyGraph() != null) {
+                dto.setDifyGraph(objectMapper.readValue(entity.getDifyGraph(), Map.class));
+            }
+            if (entity.getTemplateGraph() != null) {
+                dto.setTemplateGraph(objectMapper.readValue(entity.getTemplateGraph(), Map.class));
+            }
+            if (entity.getStandardStepProtocol() != null) {
+                dto.setStandardStepProtocol(objectMapper.readValue(entity.getStandardStepProtocol(), Object.class));
+            }
+        } catch (Exception e) {
+            log.error("将实体 JSON 字段转换为 DTO 时出错", e);
+        }
+
+        return dto;
+    }
+
+    public TaskRepository toEntity(TaskDTO dto) {
+        if (dto == null) return null;
+        TaskRepository entity = new TaskRepository();
+        entity.setId(dto.getId());
+        entity.setName(dto.getName());
+        entity.setDescription(dto.getDescription());
+        entity.setDifyAppId(dto.getDifyAppId());
+        entity.setDifyApiKey(dto.getDifyApiKey());
+        entity.setTaskType(dto.getTaskType());
+        entity.setDifficulty(dto.getDifficulty());
+        entity.setPublishStatus(dto.getPublishStatus());
+        entity.setPublishedAt(dto.getPublishedAt());
+        entity.setDifyAppName(dto.getDifyAppName());
+        entity.setDifyAppMode(dto.getDifyAppMode());
+        entity.setDifyGraphUpdatedAt(dto.getDifyGraphUpdatedAt());
+
+        try {
+            if (dto.getDifyGraph() != null) {
+                entity.setDifyGraph(objectMapper.writeValueAsString(dto.getDifyGraph()));
+            }
+            if (dto.getTemplateGraph() != null) {
+                entity.setTemplateGraph(objectMapper.writeValueAsString(dto.getTemplateGraph()));
+            }
+            if (dto.getStandardStepProtocol() != null) {
+                entity.setStandardStepProtocol(objectMapper.writeValueAsString(dto.getStandardStepProtocol()));
+            }
+        } catch (Exception e) {
+            log.error("将 DTO 字段转换为实体 JSON 时出错", e);
+        }
+
+        return entity;
+    }
+}

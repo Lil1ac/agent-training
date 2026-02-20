@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    {
+      "id": "llm-node-1",
+      "data": {
+        "prompt_template": [
+           { "role": "system", "text": "You are a strict physics tutor." },
+           { "role": "user", "text": "Student modified prompt: {{#start-node-1.query#}}" }
+        ]
+      }
+    }
+  ]
+}

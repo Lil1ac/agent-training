@@ -1,0 +1,80 @@
+/* Global Reset & Typography */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap');
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  background-color: #f5f7fa;
+  color: #1a1a1a;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0.01em;
+}
+
+:root {
+  --el-color-primary: #00B578; /* 实训系统主题绿 */
+  --el-color-success: #00B578;
+  --el-color-warning: #FF9900;
+  --el-color-danger: #FF4D4F;
+  --el-border-radius-base: 8px;
+  --text-color: #1a1a1a;
+  --text-color-secondary: #5c6b7a;
+  --bg-color: #f5f7fa;
+  --card-bg: #ffffff;
+  --card-border: #e8ecf0;
+  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --primary-light: rgba(0, 181, 120, 0.08);
+  --primary-border: rgba(0, 181, 120, 0.35);
+  --font-display: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #ccc;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Transitions */
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.fade-slide-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* Element Plus Overrides for Pilot Theme */
+.el-button--primary {
+  --el-button-bg-color: #00B578;
+  --el-button-border-color: #00B578;
+  --el-button-hover-bg-color: #26c28d;
+  --el-button-hover-border-color: #26c28d;
+}
+
+.el-menu {
+  border-right: none !important;
+}
+
+.el-card {
+  border-radius: 16px;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}

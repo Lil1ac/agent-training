@@ -1,0 +1,33 @@
+{
+  "workflow": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "start-node-1",
+          "data": { "type": "start", "title": "Start", "variables": [{"variable": "query"}] },
+          "position": { "x": 0, "y": 0 }
+        },
+        {
+          "id": "llm-node-1",
+          "data": {
+            "type": "llm",
+            "title": "LLM Generator",
+            "model": { "provider": "openai", "name": "gpt-4", "mode": "chat", "completion_params": { "temperature": 0.7 } },
+            "prompt_template": [
+               { "role": "system", "text": "You are a helpful assistant." },
+               { "role": "user", "text": "Please answer: {{#start-node-1.query#}}" }
+            ]
+          },
+          "position": { "x": 200, "y": 0 }
+        }
+      ],
+      "edges": [
+          {
+              "id": "edge-1",
+              "source": "start-node-1",
+              "target": "llm-node-1"
+          }
+      ]
+    }
+  }
+}

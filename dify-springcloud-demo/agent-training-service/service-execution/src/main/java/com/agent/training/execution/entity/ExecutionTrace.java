@@ -1,0 +1,37 @@
+package com.agent.training.execution.entity;
+
+import com.agent.training.common.entity.BaseEntity;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.agent.training.common.handler.JacksonTypeHandler;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import java.util.UUID;
+import java.util.Map;
+
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName(value = "execution_trace", autoResultMap = true)
+public class ExecutionTrace extends BaseEntity {
+    private UUID userId;
+    private UUID taskId;
+    private UUID workflowId;
+    @TableField("standard_state_id")
+    private UUID standardStateId;
+    private String runId;
+    /**
+     * 执行模式：STANDARD | EXPERIMENT
+     */
+    private String executionMode;
+    private String status;
+    private Long durationMs;
+    
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private Object inputs;
+    
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private Object outputs;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private Object parsedLogs;
+}

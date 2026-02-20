@@ -1,0 +1,128 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import type { GraphConfig } from '@/api/types'
+import type { StandardStepPolicy } from '@/interface/StandardTraining'
+
+export const useTaskStore = defineStore('task', () => {
+  // 状态
+  const originalGraph = ref<any>(null) // Dify DSL 原始数据
+  const graphConfig = ref<GraphConfig | null>(null)
+  const allowedNodes = ref<string[]>([])
+  /** STANDARD 模式：当前步骤的 policy（按 ID），用于前端按 ID 锁定交互 */
+  const stepPolicy = ref<StandardStepPolicy | null>(null)
+  /** STANDARD 模式：本步允许添加的节点类型（来自 NODE_EXISTS），与验证策略对应 */
+  const stepAllowedAddNodeTypes = ref<string[]>([])
+  /** STANDARD 模式：本步允许的连线 (sourceNodeId,targetNodeId)，来自 EDGE_EXISTS，与验证策略对应 */
+  const stepAllowedConnect = ref<Array<{ sourceNodeId: string; targetNodeId: string }>>([])
+  /** STANDARD 模式：本步可编辑的节点 ID，来自 FIELD_EQUALS，与验证策略对应 */
+  const stepAllowEditNodeIds = ref<string[]>([])
+  /** STANDARD 模式：本步按节点可编辑字段 nodeId -> fieldPath[]，来自 FIELD_EQUALS */
+  const stepEditableFieldsByNodeId = ref<Record<string, string[]>>({})
+
+  // 变更数据: Record<nodeId, Record<FieldPath, Value>>
+  const changedData = ref<Record<string, Record<string, any>>>({})
+  const addedNodes = ref<any[]>([])
+  const deletedNodes = ref<string[]>([]) // 存储被删除的节点 ID
+  const currentEdges = ref<any[]>([]) // 实时边数据
+
+  // 动作
+  function setTaskData(graph: any, config?: GraphConfig, allowed?: string[]) {
+    originalGraph.value = graph
+    graphConfig.value = config || null
+    allowedNodes.value = allowed || []
+    changedData.value = {}
+    addedNodes.value = []
+    deletedNodes.value = []
+    currentEdges.value = graph?.edges || []
+  }
+
+  /** 设置本步策略；derived 从 validators 推导，使「只能操作这些」与「验证策略」一致 */
+  function setStepPolicy(
+    policy: StandardStepPolicy | null,
+    derived?: {
+      allowedAddNodeTypes?: string[]
+      allowedConnect?: Array<{ sourceNodeId: string; targetNodeId: string }>
+      allowEditNodeIds?: string[]
+      editableFieldsByNodeId?: Record<string, string[]>
+    }
+  ) {
+    stepPolicy.value = policy
+    if (!policy) {
+      stepAllowedAddNodeTypes.value = []
+      stepAllowedConnect.value = []
+      stepAllowEditNodeIds.value = []
+      stepEditableFieldsByNodeId.value = {}
+      return
+    }
+    stepAllowedAddNodeTypes.value = Array.isArray(derived?.allowedAddNodeTypes) ? derived.allowedAddNodeTypes : []
+    stepAllowedConnect.value = Array.isArray(derived?.allowedConnect) ? derived.allowedConnect : []
+    stepAllowEditNodeIds.value = Array.isArray(derived?.allowEditNodeIds) ? derived.allowEditNodeIds : []
+    stepEditableFieldsByNodeId.value =
+      derived?.editableFieldsByNodeId && typeof derived.editableFieldsByNodeId === 'object'
+        ? derived.editableFieldsByNodeId
+        : {}
+  }
+
+  function recordChange(nodeId: string, key: string, value: any) {
+    if (!changedData.value[nodeId]) {
+      changedData.value[nodeId] = {}
+    }
+    changedData.value[nodeId][key] = value
+  }
+
+  function addNode(node: any) {
+    addedNodes.value.push(node)
+  }
+
+  function removeNode(nodeId: string) {
+    // 1. 如果在 addedNodes 中，直接移除
+    const addedIndex = addedNodes.value.findIndex(n => n.id === nodeId)
+    if (addedIndex !== -1) {
+      addedNodes.value.splice(addedIndex, 1)
+      return
+    }
+    
+    // 2. 如果是原有节点，记录到 deletedNodes
+    if (!deletedNodes.value.includes(nodeId)) {
+      deletedNodes.value.push(nodeId)
+    }
+    
+    // 3. 清理该节点的变更记录
+    if (changedData.value[nodeId]) {
+      delete changedData.value[nodeId]
+    }
+  }
+
+  function syncEdges(edges: any[]) {
+    currentEdges.value = edges
+  }
+
+  function clearChanges() {
+    changedData.value = {}
+    addedNodes.value = []
+    deletedNodes.value = []
+    currentEdges.value = []
+  }
+
+  return {
+    originalGraph,
+    graphConfig,
+    allowedNodes,
+    stepPolicy,
+    stepAllowedAddNodeTypes,
+    stepAllowedConnect,
+    stepAllowEditNodeIds,
+    stepEditableFieldsByNodeId,
+    changedData,
+    addedNodes,
+    deletedNodes,
+    currentEdges,
+    setTaskData,
+    setStepPolicy,
+    recordChange,
+    addNode,
+    removeNode,
+    syncEdges,
+    clearChanges
+  }
+})

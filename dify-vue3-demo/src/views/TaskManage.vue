@@ -1,0 +1,1598 @@
+<template>
+  <div class="task-manage-container">
+    <div class="dashboard-grid" :class="{ 'app-list-collapsed': appListCollapsed }">
+      <div class="grid-column left-column">
+        <div class="glass-card full-height app-list-card">
+          <div class="card-header">
+            <h2 class="card-title">Dify 应用列表</h2>
+            <el-button v-if="!appListCollapsed" type="primary" size="small" :loading="appLoading" @click="fetchApps">同步</el-button>
+          </div>
+
+          <div v-show="!appListCollapsed" class="search-bar">
+            <el-input v-model="searchQuery" placeholder="搜索应用名称或ID..." clearable />
+          </div>
+
+          <div v-show="!appListCollapsed" class="app-list-container" v-loading="appLoading">
+            <div v-if="appItems.length === 0" class="empty-state">
+              <el-empty description="暂无应用数据" />
+            </div>
+            <div v-else class="app-grid">
+              <div v-for="row in pagedApps" :key="row.id" class="app-cell"
+                :class="{ 'is-selected': selectedApp?.id === row.id }" role="button" tabindex="0"
+                @click="selectApp(row)" @keydown.enter.prevent="selectApp(row)" @keydown.space.prevent="selectApp(row)">
+                <div class="app-cell__main">
+                  <div class="app-cell__title">{{ row.name }}</div>
+                  <div class="app-cell__meta">
+                    <el-tag size="small" :type="row.mode === 'workflow' ? 'success' : 'primary'">{{ row.mode }}</el-tag>
+                    <span class="app-cell__id">{{ shortId(row.id) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-if="appTotal > 10" class="app-pagination">
+              <Pagination
+                :total="appTotal"
+                v-model:current-page="appPage"
+                :page-size="10"
+                layout="prev, pager, next"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-column right-column">
+        <div class="glass-card full-height">
+          <div class="card-header">
+            <div class="header-left">
+              <el-button
+                type="default"
+                size="small"
+                class="app-list-toggle-btn"
+                :title="appListCollapsed ? '展开应用列表' : '收起应用列表'"
+                @click="appListCollapsed = !appListCollapsed"
+              >
+                <el-icon><component :is="appListCollapsed ? DArrowRight : DArrowLeft" /></el-icon>
+                <span class="toggle-btn-text">{{ appListCollapsed ? '展开应用' : '收起应用' }}</span>
+              </el-button>
+              <h2 class="card-title">任务配置</h2>
+            </div>
+          </div>
+
+          <div class="card-content" v-loading="taskLoading">
+            <div v-if="!task" class="empty-config">
+              <el-empty description="请选择左侧 Dify 应用开始配置" :image-size="100">
+                <template #description>
+                  <p class="empty-config__text">从左侧列表选择或同步 Dify 应用，即可在此配置任务名称、模板与协议。</p>
+                </template>
+              </el-empty>
+            </div>
+            <div v-else class="editor-shell">
+
+              <!-- 任务介绍与操作栏，紧凑一行 -->
+              <TaskHeader :task="task" :selected-app="selectedApp" :is-dirty="isDirty" :save-loading="saveLoading"
+                :publish-loading="publishLoading" :refresh-loading="refreshLoading" @save="saveAll"
+                @publish="publishTask" @pull-latest="pullLatestTask" @reset="resetToSnapshot" />
+
+              <!-- 流程条 -->
+              <TaskSteps :model-value="activeStep" @request-change="handleStepChange" />
+
+              <!-- 任务编辑面板 -->
+              <TaskEditorPanel :step="activeStep">
+                <template #step1>
+                  <div class="step-scroll step-scroll--form">
+                    <div class="basic-info-layout">
+                      <div class="basic-info-main">
+                        <div class="basic-info-head">
+                          <h3 class="basic-info__title">基础信息</h3>
+                          <p class="basic-info__desc">填写任务名称、难度、类型及 Dify 发布态 API Key，用于学生端执行与校验。</p>
+                        </div>
+                        <el-form :model="form" label-position="top" class="basic-info-form">
+                          <div class="basic-info-row basic-info-row--pair">
+                            <el-form-item label="任务名称" class="basic-info-field">
+                              <el-input v-model="form.name" placeholder="请输入任务名称" />
+                            </el-form-item>
+                            <el-form-item label="任务描述" class="basic-info-field basic-info-field--desc">
+                              <el-input v-model="form.description" type="textarea" :rows="4" placeholder="请输入任务描述" />
+                            </el-form-item>
+                          </div>
+                          <div class="basic-info-row basic-info-row--pair">
+                            <el-form-item label="难度" class="basic-info-field">
+                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%">
+                                <el-option label="基础（easy）" value="easy" />
+                                <el-option label="进阶（medium）" value="medium" />
+                                <el-option label="高阶（hard）" value="hard" />
+                              </el-select>
+                            </el-form-item>
+                            <el-form-item label="任务类型" class="basic-info-field">
+                              <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%">
+                                <el-option label="智能对话" value="智能对话" />
+                                <el-option label="知识问答" value="知识问答" />
+                                <el-option label="插件工具" value="插件工具" />
+                                <el-option label="流程编排" value="流程编排" />
+                                <el-option label="基础功能" value="基础功能" />
+                              </el-select>
+                            </el-form-item>
+                          </div>
+                          <div class="basic-info-row basic-info-row--full">
+                            <el-form-item label="Dify 发布态 App API Key" class="basic-info-field">
+                              <el-input v-model="form.difyApiKey" type="password" show-password
+                                placeholder="请在 Dify 应用设置 → API 访问 中获取发布态 Key" />
+                            </el-form-item>
+                          </div>
+                        </el-form>
+                      </div>
+                      <aside class="basic-info-aside">
+                        <div class="basic-info-tips">
+                          <div class="basic-info-tips__title">配置说明</div>
+                          <ul class="basic-info-tips__list">
+                            <li>发布态 API Key 在 Dify 控制台对应应用的「API 访问」中获取。</li>
+                            <li>Key 仅保存在本任务内，用于学生端调用与答案拉取。</li>
+                            <li>难度与类型用于筛选与统计，可按实训体系自行划分。</li>
+                          </ul>
+                        </div>
+                      </aside>
+                    </div>
+                  </div>
+                </template>
+
+                <template #step2>
+                  <div class="step-scroll step-scroll--template">
+                    <div class="template-step">
+                      <div class="step-section step-section--toolbar">
+                        <div class="template-toolbar">
+                          <el-button size="small" :disabled="!task" :loading="initFromAnswerLoading"
+                            @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
+                          <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
+                        </div>
+                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。</p>
+                      </div>
+
+                      <div class="template-canvas-layout">
+                        <aside class="template-sidebar">
+                          <NodeSidebar />
+                        </aside>
+                        <div class="template-canvas">
+                          <WorkflowCanvas :read-only="false" @node-select="handleNodeSelect" />
+                        </div>
+                        <aside class="template-property" :class="{ 'is-open': selectedNode }">
+                          <div v-if="selectedNode" class="template-property-inner">
+                            <div class="drawer-header">
+                              <span>属性配置</span>
+                              <el-icon class="close-btn" @click="selectedNode = null">
+                                <Close />
+                              </el-icon>
+                            </div>
+                            <div class="drawer-content">
+                              <PropertyPanel :node="selectedNode" />
+                            </div>
+                          </div>
+                        </aside>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+
+                <template #step3>
+                  <div class="step-scroll step-scroll--protocol">
+                    <el-alert v-if="templateNodes.length === 0" type="warning" :closable="false" show-icon
+                      style="margin-bottom: 12px" title="当前模板节点为空，标准协议无法配置。请回到上一步：选择任务后会自动拉取答案并初始化模板，或点击「用答案覆盖模板」后保存。" />
+                    <el-card shadow="never" class="policy-section policy-section--protocol">
+                      <StandardProtocolEditor
+                        v-model="form.standardStepProtocol"
+                        :task-id="task!.id"
+                        :template-nodes="templateNodes"
+                        :answer-nodes="answerNodes"
+                        :template-graph="task.templateGraph"
+                        :answer-graph="task.difyGraph"
+                      />
+                    </el-card>
+                  </div>
+                </template>
+
+                <template #step4>
+                  <div class="step-scroll step-scroll--preview">
+                    <div class="answer-box">
+                      <div class="answer-box__header">
+                        <h3 class="answer-box__title">答案图预览与发布</h3>
+                        <p class="answer-box__desc">此处预览 Dify 发布态答案图；发布请点击顶部「发布任务」。</p>
+                      </div>
+                      <div class="answer-toolbar">
+                        <div class="answer-meta answer-meta--row">
+                          <span class="answer-meta__item">
+                            <span class="answer-meta__label">更新时间</span>
+                            <span class="answer-meta__value">{{ task?.difyGraphUpdatedAt ? formatAnswerTime(task.difyGraphUpdatedAt) : '未拉取' }}</span>
+                          </span>
+                          <template v-if="answerPreviewStats">
+                            <span class="answer-meta__divider">|</span>
+                            <span class="answer-meta__item">
+                              <span class="answer-meta__label">节点</span>
+                              <span class="answer-meta__value">{{ answerPreviewStats.nodeCount }}</span>
+                            </span>
+                            <span class="answer-meta__item">
+                              <span class="answer-meta__label">连线</span>
+                              <span class="answer-meta__value">{{ answerPreviewStats.edgeCount }}</span>
+                            </span>
+                            <span v-if="answerPreviewStats.typeLabels" class="answer-meta__item answer-meta__types">
+                              <span class="answer-meta__label">类型</span>
+                              <span class="answer-meta__value">{{ answerPreviewStats.typeLabels }}</span>
+                            </span>
+                          </template>
+                        </div>
+                        <el-button size="small" :disabled="!task" :loading="pullLoading"
+                          @click="pullAnswer()">刷新答案</el-button>
+                      </div>
+                      <div v-if="!hasAnswerGraph" class="answer-empty">
+                        <el-empty description="暂无答案图">
+                          <template #description>
+                            <p class="answer-empty__text">请点击「刷新答案」拉取 Dify 发布态工作流，或检查应用是否已配置工作流。</p>
+                          </template>
+                          <el-button type="primary" size="small" :disabled="!task" :loading="pullLoading"
+                            @click="pullAnswer()">刷新答案</el-button>
+                        </el-empty>
+                      </div>
+                      <div v-else class="answer-preview-canvas">
+                        <WorkflowCanvas
+                          v-if="showAnswerPreviewCanvas"
+                          :graph="answerGraphForPreview"
+                          :read-only="true"
+                        />
+                      </div>
+                      <el-collapse class="answer-json-collapse">
+                        <el-collapse-item name="json" title="查看原始数据（答案图 JSON）">
+                          <el-input v-model="answerJson" type="textarea" :rows="12" readonly
+                            placeholder="答案图 JSON" class="answer-box__textarea" />
+                        </el-collapse-item>
+                      </el-collapse>
+                    </div>
+                  </div>
+                </template>
+              </TaskEditorPanel>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Close, DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
+import appApi from '@/api/appApi'
+import taskManageApi from '@/api/taskManageApi'
+import type { DifyApp, Task } from '@/api/types'
+import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
+import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
+import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
+import StandardProtocolEditor from '@/components/task-manage/config/StandardProtocolEditor.vue'
+import TaskHeader from '@/components/task-manage/layout/TaskHeader.vue'
+import TaskSteps from '@/components/task-manage/layout/TaskSteps.vue'
+import TaskEditorPanel from '@/components/task-manage/layout/TaskEditorPanel.vue'
+import Pagination from '@/components/common/Pagination.vue'
+import { useTaskStore } from '@/stores/taskStore'
+import { generateDiff } from '@/utils/WorkflowSerializer'
+
+const taskStore = useTaskStore()
+
+const appLoading = ref(false)
+const taskLoading = ref(false)
+const saveLoading = ref(false)
+const pullLoading = ref(false)
+const initFromAnswerLoading = ref(false)
+const publishLoading = ref(false)
+const refreshLoading = ref(false)
+
+const selectedApp = ref<DifyApp | null>(null)
+const task = ref<Task | null>(null)
+const searchQuery = ref('')
+const activeStep = ref(0)
+/** 仅通过顶部按钮收起/展开，点击应用不会自动收起 */
+const appListCollapsed = ref(false)
+
+const selectedNode = ref<any>(null)
+const answerJson = ref('')
+/** 步骤 4 答案图画布延迟挂载，避免 Vue Flow viewport 未初始化告警 */
+const showAnswerPreviewCanvas = ref(false)
+
+const baselineTaskSnapshot = ref<any>(null)
+const baselineComparable = ref<string>('')
+
+const deepClone = <T,>(v: T): T => {
+  try {
+    return structuredClone(v)
+  } catch {
+    return JSON.parse(JSON.stringify(v))
+  }
+}
+
+const stableStringify = (input: any) => {
+  const seen = new WeakSet<object>()
+  const normalize = (v: any): any => {
+    if (v === null || typeof v !== 'object') return v
+    if (seen.has(v)) return null
+    seen.add(v)
+    if (Array.isArray(v)) return v.map(normalize)
+    const out: Record<string, any> = {}
+    for (const key of Object.keys(v).sort()) {
+      out[key] = normalize(v[key])
+    }
+    return out
+  }
+  return JSON.stringify(normalize(input))
+}
+
+const canvasDirty = computed(() => {
+  return (
+    Object.keys(taskStore.changedData || {}).length > 0 ||
+    (taskStore.addedNodes || []).length > 0 ||
+    (taskStore.deletedNodes || []).length > 0
+  )
+})
+
+const buildComparable = () => {
+  return {
+    name: form.name,
+    description: form.description,
+    difficulty: form.difficulty,
+    taskType: form.taskType,
+    difyApiKey: form.difyApiKey,
+    standardStepProtocol: form.standardStepProtocol || null,
+    templateGraph: task.value?.templateGraph || null
+  }
+}
+
+const markBaseline = () => {
+  baselineTaskSnapshot.value = task.value ? deepClone(task.value) : null
+  baselineComparable.value = stableStringify(buildComparable())
+}
+
+const isDirty = computed(() => {
+  if (!task.value) return false
+  const current = stableStringify(buildComparable())
+  return (baselineComparable.value && current !== baselineComparable.value) || canvasDirty.value
+})
+
+const handleStepChange = (next: number) => {
+  if (next === activeStep.value) return
+  activeStep.value = next
+}
+
+watch(activeStep, (step) => {
+  if (step === 3) {
+    showAnswerPreviewCanvas.value = false
+    nextTick(() => {
+      showAnswerPreviewCanvas.value = true
+    })
+  } else {
+    showAnswerPreviewCanvas.value = false
+  }
+}, { immediate: true })
+
+const form = reactive({
+  name: '',
+  description: '',
+  difficulty: 'easy',
+  taskType: '流程编排',
+  difyApiKey: '',
+  standardStepProtocol: null as any
+})
+
+const appPage = ref(1)
+const appTotal = ref(0)
+const appItems = ref<DifyApp[]>([])
+const pagedApps = computed(() => appItems.value)
+
+const shortId = (id: string) => {
+  const text = String(id || '')
+  if (text.length <= 12) return text
+  return `${text.slice(0, 6)}…${text.slice(-4)}`
+}
+
+const getAppRowClass = ({ row }: { row: DifyApp }) => {
+  return selectedApp.value?.id === row.id ? 'is-selected' : ''
+}
+
+const fetchApps = async () => {
+  appLoading.value = true
+  try {
+    const keyword = searchQuery.value?.trim() || undefined
+    const res = await appApi.getAppPage({
+      page: appPage.value,
+      pageSize: 10,
+      keyword
+    })
+    appItems.value = Array.isArray(res.items) ? (res.items as any) : []
+    appTotal.value = typeof res.total === 'number' ? res.total : 0
+  } finally {
+    appLoading.value = false
+  }
+}
+
+let lastKeyword = ''
+watch([searchQuery, appPage], ([keyword, page]) => {
+  const normalized = (keyword || '').trim()
+  if (normalized !== lastKeyword) {
+    lastKeyword = normalized
+    if (page !== 1) {
+      appPage.value = 1
+      return
+    }
+  }
+  fetchApps()
+}, { immediate: true })
+
+const selectApp = async (app: DifyApp) => {
+  selectedApp.value = app
+  taskLoading.value = true
+  selectedNode.value = null
+  activeStep.value = 0
+  try {
+    task.value = await taskManageApi.fromApp({ difyAppId: app.id })
+    hydrateFormFromTask()
+    loadTemplateToCanvas()
+    // 自动拉取答案（无需手动点击）
+    await pullAnswer({ silent: true })
+    // 模板默认用答案初始化：若当前模板为空，则用答案图初始化（内部会解析嵌套 graph）
+    const graphObj = processGraphData(task.value?.templateGraph)
+    const hasTemplateNodes = Array.isArray(graphObj?.nodes) && graphObj.nodes.length > 0
+    if (!hasTemplateNodes) {
+      await initTemplateFromAnswer({ silent: true })
+    }
+    markBaseline()
+  } catch (e: any) {
+    ElMessage.error(e?.message || '加载任务失败')
+  } finally {
+    taskLoading.value = false
+  }
+}
+
+const pullLatestTask = async () => {
+  const difyAppId = selectedApp.value?.id || task.value?.difyAppId
+  if (!difyAppId) return
+  if (isDirty.value) {
+    try {
+      await ElMessageBox.confirm('将覆盖当前未保存的更改，是否继续拉取？', '确认覆盖', {
+        confirmButtonText: '继续拉取',
+        cancelButtonText: '取消',
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+  }
+  refreshLoading.value = true
+  selectedNode.value = null
+  try {
+    task.value = await taskManageApi.fromApp({ difyAppId })
+    hydrateFormFromTask()
+    loadTemplateToCanvas()
+    markBaseline()
+    ElMessage.success('已拉取 Dify 最新配置')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '拉取失败')
+  } finally {
+    refreshLoading.value = false
+  }
+}
+
+const resetToSnapshot = () => {
+  if (!baselineTaskSnapshot.value) return
+  task.value = deepClone(baselineTaskSnapshot.value)
+  selectedNode.value = null
+  activeStep.value = 0
+  hydrateFormFromTask()
+  loadTemplateToCanvas()
+  markBaseline()
+  ElMessage.success('已恢复为默认配置')
+}
+
+const formatAnswerTime = (raw: string) => {
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return String(raw)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const parseJson = (text: string, fallback: any) => {
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    return fallback
+  }
+}
+
+const hydrateFormFromTask = () => {
+  if (!task.value) return
+  form.name = task.value.name || ''
+  form.description = task.value.description || ''
+  form.difficulty = task.value.difficulty || 'easy'
+  form.taskType = task.value.taskType || '流程编排'
+  form.difyApiKey = task.value.difyApiKey || ''
+  form.standardStepProtocol = task.value.standardStepProtocol || null
+  answerJson.value = task.value.difyGraph ? JSON.stringify(task.value.difyGraph, null, 2) : ''
+}
+
+const processGraphData = (data: any) => {
+  const graphObj = typeof data === 'string' ? parseJson(data, {}) : (data || {})
+  if (graphObj.workflow?.graph) return graphObj.workflow.graph
+  if (graphObj.graph) return graphObj.graph
+  return graphObj
+}
+
+const loadTemplateToCanvas = () => {
+  if (!task.value) return
+  const graphObj = processGraphData(task.value.templateGraph)
+  taskStore.setTaskData(graphObj, undefined, [])
+}
+
+const templateNodes = computed(() => {
+  if (!task.value) return []
+  const graphObj = processGraphData(task.value.templateGraph)
+  const rawNodes = graphObj?.nodes
+  const nodes: any[] = Array.isArray(rawNodes) ? rawNodes : []
+  return nodes.map(n => {
+    const data = n?.data || {}
+    const type = data.type || data.originalType || n.originalType || n.type || ''
+    const title = data.title || data.label || ''
+    return { id: String(n.id), type: String(type), title: String(title), data }
+  })
+})
+
+/** 答案图节点：用于协议「添加节点」等步骤的节点 ID 选择（ID 强绑定答案） */
+const answerNodes = computed(() => {
+  const graphPayload = getAnswerGraphPayload()
+  if (!graphPayload) return []
+  const rawNodes = graphPayload.nodes
+  const nodes: any[] = Array.isArray(rawNodes) ? rawNodes : []
+  return nodes.map((n: any) => {
+    const data = n?.data || {}
+    const type = data.type || data.originalType || n.originalType || n.type || ''
+    const title = data.title || data.label || ''
+    return { id: String(n.id), type: String(type), title: String(title), data }
+  })
+})
+
+const handleNodeSelect = (node: any) => {
+  selectedNode.value = node
+}
+
+const mergeGraphData = (baseData: any, graphDiff: any) => {
+  let finalData: any = baseData ? { ...baseData } : {}
+  if (finalData.workflow?.graph) {
+    finalData.workflow.graph = {
+      ...finalData.workflow.graph,
+      ...graphDiff
+    }
+    return finalData
+  }
+
+  if (!finalData.graph) finalData.graph = {}
+  finalData.graph = {
+    ...finalData.graph,
+    ...graphDiff
+  }
+  if (!finalData.features) {
+    finalData.features = {
+      opening_statement: '',
+      suggested_questions: [],
+      sensitive_word_avoidance: { enabled: false },
+      file_upload: { enabled: false }
+    }
+  }
+  return finalData
+}
+
+const saveTemplate = async () => {
+  if (!task.value) return
+  const graphDiff = generateDiff()
+  const baseData = task.value.templateGraph || {}
+  const finalData = mergeGraphData(typeof baseData === 'string' ? parseJson(baseData, {}) : baseData, graphDiff)
+  task.value.templateGraph = finalData
+  taskStore.clearChanges()
+  const ok = await saveAll({ silent: true })
+  if (!ok) return
+  ElMessage.success('模板已保存，可直接进入下一步')
+}
+
+/** 从答案中解析出可用的 graph（支持 difyGraph.graph 或嵌套 workflow.graph），始终返回含 nodes/edges 的层 */
+const getAnswerGraphPayload = (): { nodes?: any[]; edges?: any[] } | null => {
+  if (!task.value?.difyGraph) return null
+  let raw = processGraphData(task.value.difyGraph)
+  while (raw && (raw.workflow?.graph || raw.graph) && !Array.isArray(raw?.nodes)) {
+    raw = raw.workflow?.graph ?? raw.graph
+  }
+  return raw && (Array.isArray(raw.nodes) || Array.isArray(raw.edges)) ? raw : null
+}
+
+/** 预览步骤用：答案图 { nodes, edges }，无则 { nodes: [], edges: [] } */
+const answerGraphForPreview = computed(() => {
+  const payload = getAnswerGraphPayload()
+  return payload ? { nodes: payload.nodes ?? [], edges: payload.edges ?? [] } : { nodes: [], edges: [] }
+})
+
+/** 是否有答案图（用于显示画布或空状态） */
+const hasAnswerGraph = computed(() => {
+  const g = answerGraphForPreview.value
+  return (g.nodes?.length ?? 0) > 0 || (g.edges?.length ?? 0) > 0
+})
+
+/** 预览步骤用：节点数、边数、类型摘要 */
+const answerPreviewStats = computed(() => {
+  const payload = getAnswerGraphPayload()
+  if (!payload) return null
+  const nodes = Array.isArray(payload.nodes) ? payload.nodes : []
+  const edges = Array.isArray(payload.edges) ? payload.edges : []
+  const typeCount: Record<string, number> = {}
+  for (const n of nodes) {
+    const t = (n?.data?.type ?? n?.data?.originalType ?? n?.type ?? 'unknown') as string
+    typeCount[t] = (typeCount[t] ?? 0) + 1
+  }
+  const typeLabels = Object.keys(typeCount).length
+    ? Object.entries(typeCount).map(([k, v]) => `${k} × ${v}`).join('、')
+    : ''
+  return { nodeCount: nodes.length, edgeCount: edges.length, typeCount, typeLabels }
+})
+
+const initTemplateFromAnswer = async (opts?: { silent?: boolean }) => {
+  if (!task.value) return
+  let graphPayload = getAnswerGraphPayload()
+  if (!graphPayload) {
+    if (!opts?.silent) ElMessage.info('正在拉取答案…')
+    await pullAnswer({ silent: true })
+    graphPayload = getAnswerGraphPayload()
+  }
+  if (!graphPayload) {
+    if (!opts?.silent) ElMessage.warning('当前任务没有答案图，请先到「答案图预览」步骤点击「刷新答案」，或检查 Dify 应用是否已配置工作流')
+    return
+  }
+  // 深拷贝一份，避免与 store 中 originalGraph 同引用导致第二次点击时 watch 不触发、画布不更新
+  const graphPayloadClone = deepClone(graphPayload)
+  const baseData = task.value.templateGraph || {}
+  const normalized = typeof baseData === 'string' ? parseJson(baseData, {}) : baseData
+  const nextData = {
+    ...normalized,
+    graph: graphPayloadClone,
+    features: task.value.difyGraph?.features ?? normalized?.features
+  }
+  task.value.templateGraph = nextData
+  loadTemplateToCanvas()
+  if (!opts?.silent) ElMessage.success('已用答案覆盖模板')
+}
+
+const onClickInitTemplateFromAnswer = async () => {
+  initFromAnswerLoading.value = true
+  try {
+    await initTemplateFromAnswer()
+  } finally {
+    initFromAnswerLoading.value = false
+  }
+}
+
+const applyCanvasDiffToTemplateGraph = () => {
+  if (!task.value) return
+  if (!canvasDirty.value) return
+  const graphDiff = generateDiff()
+  const baseData = task.value.templateGraph || {}
+  const finalData = mergeGraphData(typeof baseData === 'string' ? parseJson(baseData, {}) : baseData, graphDiff)
+  task.value.templateGraph = finalData
+}
+
+const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
+  if (!task.value) return false
+  saveLoading.value = true
+  try {
+    applyCanvasDiffToTemplateGraph()
+    const payload: any = {
+      id: task.value.id,
+      difyAppId: task.value.difyAppId,
+      difyApiKey: form.difyApiKey,
+      name: form.name,
+      description: form.description,
+      difficulty: form.difficulty,
+      taskType: form.taskType,
+      standardStepProtocol: form.standardStepProtocol || {},
+      templateGraph: task.value.templateGraph
+    }
+
+    task.value = await taskManageApi.update(task.value.id, payload)
+    hydrateFormFromTask()
+    loadTemplateToCanvas()
+    markBaseline()
+    if (!opts?.silent) ElMessage.success('保存成功')
+    return true
+  } catch (e: any) {
+    ElMessage.error(e?.message || '保存失败')
+    return false
+  } finally {
+    saveLoading.value = false
+  }
+}
+
+const pullAnswer = async (opts?: { silent?: boolean }): Promise<void> => {
+  if (!task.value) return
+  pullLoading.value = true
+  try {
+    task.value = await taskManageApi.pullAnswer(task.value.id)
+    hydrateFormFromTask()
+    if (!opts?.silent) ElMessage.success('拉取成功')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '拉取失败')
+  } finally {
+    pullLoading.value = false
+  }
+}
+
+const publishTask = async () => {
+  if (!task.value) return
+  publishLoading.value = true
+  try {
+    const isPublished = task.value.publishStatus === 'PUBLISHED'
+    if (isPublished) {
+      try {
+        await ElMessageBox.confirm(
+          '确认取消发布该任务？取消发布后，学生端将无法使用已发布版本。',
+          '取消发布确认',
+          { confirmButtonText: '确认取消发布', cancelButtonText: '取消', type: 'warning' }
+        )
+      } catch {
+        return
+      }
+      task.value = await taskManageApi.unpublish(task.value.id)
+      markBaseline()
+      ElMessage.success('已取消发布')
+      return
+    }
+
+    if (isDirty.value) {
+      const ok = await saveAll({ silent: true })
+      if (!ok) {
+        ElMessage.warning('保存失败，已取消发布')
+        return
+      }
+    }
+
+    task.value = await taskManageApi.publish(task.value.id)
+    markBaseline()
+    ElMessage.success('发布成功')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '操作失败')
+  } finally {
+    publishLoading.value = false
+  }
+}
+
+</script>
+
+<style scoped>
+.task-manage-container {
+  padding: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--task-config-bg);
+  min-height: 0;
+  overflow: hidden;
+  font-family: var(--font-body);
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  grid-template-rows: 1fr;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.dashboard-grid.app-list-collapsed {
+  grid-template-columns: 0 1fr;
+}
+
+.dashboard-grid.app-list-collapsed .left-column {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.app-list-toggle-btn {
+  flex-shrink: 0;
+}
+
+.app-list-toggle-btn .toggle-btn-text {
+  margin-left: 4px;
+}
+
+.grid-column {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.glass-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.glass-card:hover {
+  box-shadow: var(--card-shadow-hover);
+}
+
+.full-height {
+  height: 100%;
+}
+
+.card-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--card-border);
+  background: linear-gradient(180deg, #fafbfc 0%, var(--card-bg) 100%);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-display);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-color);
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+
+.card-content {
+  padding: 14px 18px;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.search-bar {
+  padding: 20px;
+  padding-bottom: 0;
+}
+
+.app-list-container {
+  flex: 1;
+  overflow: hidden;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  overflow: hidden;
+}
+
+.app-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--card-bg);
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.app-cell:hover {
+  background: #f8fafb;
+}
+
+.app-cell.is-selected {
+  background: var(--primary-light);
+  box-shadow: inset 0 0 0 1px var(--primary-border);
+}
+
+.app-cell.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--el-color-primary);
+  border-radius: 0 2px 2px 0;
+}
+
+.app-cell__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-cell__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-cell__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.app-cell__id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-item {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: #fafafa;
+  cursor: pointer;
+}
+
+.app-item:hover {
+  background: #f0f0f0;
+}
+
+.app-item.is-selected {
+  border: 1px solid #c0c0c0;
+}
+
+.app-icon {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  margin-right: 12px;
+  background: #e8e8e8;
+}
+
+.app-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-name {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 6px 0;
+  color: var(--text-color);
+}
+
+.app-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.app-id {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty-config {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  background: linear-gradient(180deg, var(--card-bg) 0%, #f0f4f8 100%);
+  border-radius: var(--el-border-radius-base);
+  border: 1px dashed var(--card-border);
+}
+
+.empty-config :deep(.el-empty__description) {
+  margin-top: 12px;
+}
+
+.empty-config__text {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-color-secondary);
+  max-width: 320px;
+  line-height: 1.6;
+}
+
+.editor-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: editor-shell-in 0.35s ease-out;
+}
+
+@keyframes editor-shell-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+
+.step-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.step-section {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--card-shadow);
+  padding: 18px 20px;
+}
+
+.step-section__title {
+  margin: 0 0 6px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-color);
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.step-section__desc {
+  margin: 0 0 16px 0;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+}
+
+.step-section--toolbar {
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-left: 3px solid var(--el-color-primary);
+  background: linear-gradient(90deg, var(--primary-light) 0%, var(--card-bg) 12px);
+}
+
+/* 基础信息：主栏 + 右侧说明，占满宽度、减少留白 */
+.step-scroll--form {
+  padding: 0;
+}
+
+.basic-info-layout {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 20px;
+  align-items: start;
+  min-height: 100%;
+  padding: 2px 0;
+}
+
+.basic-info-main {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--card-shadow);
+  padding: 20px 24px;
+  min-width: 0;
+}
+
+.basic-info-head {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.basic-info__title {
+  margin: 0 0 6px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-color);
+  letter-spacing: 0.02em;
+  font-family: var(--font-display);
+}
+
+.basic-info__desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+}
+
+.basic-info-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.basic-info-row {
+  display: grid;
+  gap: 0 20px;
+}
+
+.basic-info-row--pair {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 18px;
+}
+
+.basic-info-row--full {
+  grid-template-columns: 1fr;
+  margin-bottom: 0;
+}
+
+.basic-info-field :deep(.el-form-item__label) {
+  font-weight: 500;
+  color: var(--text-color);
+  margin-bottom: 6px;
+}
+
+.basic-info-field :deep(.el-input__wrapper),
+.basic-info-field :deep(.el-textarea__inner) {
+  border-radius: 6px;
+}
+
+.basic-info-aside {
+  position: sticky;
+  top: 0;
+}
+
+.basic-info-tips {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--card-shadow);
+  padding: 16px 18px;
+  border-left: 3px solid var(--el-color-primary);
+}
+
+.basic-info-tips__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color);
+  margin-bottom: 10px;
+  letter-spacing: 0.02em;
+}
+
+.basic-info-tips__list {
+  margin: 0;
+  padding-left: 1.1em;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.65;
+}
+
+.basic-info-tips__list li {
+  margin-bottom: 6px;
+}
+
+.basic-info-tips__list li:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .basic-info-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .basic-info-aside {
+    position: static;
+  }
+}
+
+/* 协议步骤内只保留右侧步骤详情的单滚动，避免双滚动条 */
+.step-scroll--protocol {
+  overflow: hidden;
+  padding: 0;
+}
+
+.step-scroll--template {
+  padding: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 20px;
+}
+
+.form-grid :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.form-grid :deep(.el-form-item__label) {
+  font-weight: 500;
+  color: var(--text-color);
+}
+
+.form-grid :deep(.el-input__wrapper),
+.form-grid :deep(.el-textarea__inner) {
+  border-radius: 6px;
+}
+
+
+/* 标准协议 tab 内卡片占满高度，便于步骤列表内部滚动 */
+.policy-section--protocol {
+  height: 100%;
+  border-radius: var(--el-border-radius-base);
+  border-color: var(--card-border);
+  box-shadow: var(--card-shadow);
+  border-left: 3px solid var(--el-color-primary);
+  transition: box-shadow 0.2s ease;
+}
+
+.policy-section--protocol:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+}
+
+.policy-section--protocol :deep(.el-card__body) {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.task-manage-container :deep(.el-card) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--el-border-radius-base);
+  border-color: var(--card-border);
+}
+
+.task-manage-container :deep(.el-card__body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.policy-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.policy-header__left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.policy-header__title {
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.policy-header__right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  min-width: 180px;
+}
+
+.policy-header__progress-text {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.policy-tabs {
+  flex: 1;
+  min-height: 0;
+}
+
+.policy-tabs :deep(.el-tabs__content) {
+  height: 100%;
+}
+
+.policy-tabs :deep(.el-tab-pane) {
+  height: 100%;
+}
+
+.app-pagination {
+  padding-top: 12px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.template-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.template-step {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.template-hint {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.template-id-hint {
+  margin-bottom: 12px;
+}
+
+/* 模板配置三栏布局：节点库(左) | 画布(中) | 属性(右，选中节点时展开) — Canvas 设计：舞台感、层次 */
+.template-canvas-layout {
+  flex: 1;
+  min-height: 0;
+  min-height: 50vh;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  background: #eef2f6;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.template-sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--card-border);
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.03);
+}
+
+.template-canvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  background: #f1f5f9;
+  border-left: 1px solid var(--card-border);
+  border-right: 1px solid var(--card-border);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.02) inset;
+}
+
+.template-property {
+  width: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: width 0.25s ease, box-shadow 0.25s ease;
+  border-left: 1px solid transparent;
+  background: var(--card-bg);
+}
+
+.template-property.is-open {
+  width: 360px;
+  border-left-color: var(--card-border);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06);
+}
+
+.template-property-inner {
+  width: 360px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.drawer-header {
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--card-border);
+  flex-shrink: 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-color);
+  letter-spacing: 0.02em;
+  background: linear-gradient(180deg, #fafbfc 0%, var(--card-bg) 100%);
+}
+
+.close-btn {
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.close-btn:hover {
+  background: var(--primary-light);
+  color: var(--el-color-primary);
+}
+
+.drawer-content {
+  flex: 1;
+  overflow: auto;
+  padding: 14px;
+  min-height: 0;
+}
+
+.answer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.answer-box__header {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  box-shadow: var(--card-shadow);
+}
+
+.answer-box__title {
+  margin: 0 0 6px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.answer-box__desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+}
+
+.step-scroll--preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.answer-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.answer-meta {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.answer-meta--row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.answer-meta__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.answer-meta__divider {
+  color: var(--el-border-color);
+  margin: 0 2px;
+}
+
+.answer-meta__types {
+  max-width: 280px;
+}
+
+.answer-meta__types .answer-meta__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answer-meta__label {
+  color: var(--text-color-secondary);
+}
+
+.answer-meta__value {
+  color: var(--text-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.answer-empty {
+  padding: 48px 28px;
+  text-align: center;
+  background: linear-gradient(180deg, #f8fafb 0%, #f0f4f8 100%);
+  border: 1px dashed var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.answer-empty__text {
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.answer-preview-canvas {
+  flex: 1;
+  min-height: 320px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--el-border-radius-base);
+  overflow: hidden;
+  background: #f8fafc;
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.answer-json-collapse {
+  margin-top: 12px;
+  border: none;
+}
+
+.answer-json-collapse :deep(.el-collapse-item__header) {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.answer-json-collapse :deep(.el-collapse-item__wrap) {
+  border-bottom: none;
+}
+
+.answer-json-collapse :deep(.el-collapse-item__content) {
+  padding: 8px 0 0 0;
+}
+
+.answer-box__textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.template-tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.55;
+}
+
+.search-bar :deep(.el-input__wrapper) {
+  border-radius: 6px;
+  transition: box-shadow 0.2s ease;
+}
+
+.search-bar :deep(.el-input__wrapper:hover),
+.search-bar :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+</style>

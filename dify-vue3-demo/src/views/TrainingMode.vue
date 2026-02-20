@@ -1,0 +1,403 @@
+<template>
+  <div class="mode-page">
+    <div class="workbench-header-bar">
+      <div class="header-left">
+        <el-button text class="back-btn" @click="router.push('/task-management')">
+          <el-icon><ArrowLeft /></el-icon>
+          返回任务列表
+        </el-button>
+      </div>
+
+      <div class="header-right">
+        <el-tag type="primary" effect="plain">实训系统</el-tag>
+        <el-tag type="info" effect="plain">任务：{{ taskIdTag }}</el-tag>
+      </div>
+    </div>
+
+    <div class="mode-content">
+      <div class="mode-grid">
+        <div
+          class="mode-card glass-panel hoverable mode-standard"
+          role="button"
+          tabindex="0"
+          @click="goStandard"
+          @keydown.enter="goStandard"
+          @keydown.space.prevent="goStandard"
+        >
+          <div class="card-head">
+            <div class="mode-icon standard">
+              <el-icon><Compass /></el-icon>
+            </div>
+            <div class="card-meta">
+              <div class="card-title-row">
+                <h3>标准演练</h3>
+                <el-tag type="warning" effect="plain" size="small">推荐</el-tag>
+              </div>
+              <p class="card-sub">按步骤协议强引导，适合跟练与考核</p>
+            </div>
+          </div>
+
+          <ul class="feature-list">
+            <li><el-icon><CircleCheckFilled /></el-icon> 按“步骤协议”校验每一步完成情况</li>
+            <li><el-icon><CircleCheckFilled /></el-icon> 运行只调用老师发布态 App，结果可追溯</li>
+            <li><el-icon><CircleCheckFilled /></el-icon> 适合课堂实训、规范化训练与评分</li>
+          </ul>
+
+          <div class="card-actions">
+            <el-button type="primary" :icon="ArrowRight" @click.stop="goStandard">进入标准演练</el-button>
+          </div>
+        </div>
+
+        <div
+          class="mode-card glass-panel hoverable mode-experiment"
+          role="button"
+          tabindex="0"
+          @click="goExperiment"
+          @keydown.enter="goExperiment"
+          @keydown.space.prevent="goExperiment"
+        >
+          <div class="card-head">
+            <div class="mode-icon experiment">
+              <el-icon><MagicStick /></el-icon>
+            </div>
+            <div class="card-meta">
+              <div class="card-title-row">
+                <h3>自由实验</h3>
+                <el-tag type="success" effect="plain" size="small">开放</el-tag>
+              </div>
+              <p class="card-sub">完整创作空间，适合探索与自定义扩展</p>
+            </div>
+          </div>
+
+          <ul class="feature-list">
+            <li><el-icon><CircleCheckFilled /></el-icon> 学生专属 App：独立草稿、互不干扰</li>
+            <li><el-icon><CircleCheckFilled /></el-icon> 运行前自动同步草稿，再执行最新版本</li>
+            <li><el-icon><CircleCheckFilled /></el-icon> 适合创新实验、自由探索与拓展任务</li>
+          </ul>
+
+          <div class="card-actions">
+            <el-button :icon="ArrowRight" @click.stop="goExperiment">进入自由实验</el-button>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-tip glass-panel">
+        <div class="tip-title">
+          <el-icon><InfoFilled /></el-icon>
+          如何选择
+        </div>
+        <div class="tip-grid">
+          <div class="tip-item">
+            <div class="tip-k">需要按规范一步步完成？</div>
+            <div class="tip-v">选“标准演练”，系统会按协议校验并引导你完成。</div>
+          </div>
+          <div class="tip-item">
+            <div class="tip-k">想自由尝试不同方案？</div>
+            <div class="tip-v">选“自由实验”，你会拥有完整的编排与调试空间。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, ArrowRight, CircleCheckFilled, Compass, InfoFilled, MagicStick } from '@element-plus/icons-vue'
+import taskApi from '@/api/taskApi'
+import type { Task } from '@/api/types'
+
+const route = useRoute()
+const router = useRouter()
+
+const taskId = route.params.taskId as string
+const task = ref<Task | null>(null)
+
+onMounted(async () => {
+  try {
+    task.value = await taskApi.getTaskById(taskId)
+  } catch (e) {
+    task.value = null
+  }
+})
+
+// 顶部标签的任务 ID 做截断，避免过长影响布局
+const taskIdTag = computed(() => {
+  const text = String(taskId || '')
+  if (text.length <= 12) return text
+  return text.slice(0, 12) + '…'
+})
+
+const goStandard = () => {
+  router.push({ name: 'training-standard', params: { taskId } })
+}
+
+const goExperiment = () => {
+  router.push({ name: 'training-experiment', params: { taskId } })
+}
+</script>
+
+<style scoped>
+.mode-page {
+  position: relative;
+  height: 100%;
+  padding: 18px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background-color: #f8fafc;
+}
+
+.mode-page::before {
+  content: "";
+  position: absolute;
+  inset: -40px;
+  z-index: 0;
+  background:
+    radial-gradient(900px 600px at 12% 10%, rgba(59, 130, 246, 0.12), transparent 55%),
+    radial-gradient(900px 600px at 90% 18%, rgba(139, 92, 246, 0.10), transparent 55%);
+  pointer-events: none;
+}
+
+.workbench-header-bar {
+  position: relative;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 14px;
+  padding: 12px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header-left {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.back-btn {
+  margin-top: 2px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mode-content {
+  position: relative;
+  z-index: 1;
+  margin-top: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.hoverable {
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hoverable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.mode-card {
+  position: relative;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  animation: card-in 360ms ease both;
+}
+
+.mode-card:focus-visible {
+  outline: none;
+  transform: translateY(-2px);
+  box-shadow:
+    0 10px 30px rgba(15, 23, 42, 0.12),
+    0 0 0 2px rgba(59, 130, 246, 0.22);
+}
+
+.mode-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 14px;
+  padding: 1px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(139, 92, 246, 0.20), rgba(255, 255, 255, 0));
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.mode-card.mode-experiment::before {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(59, 130, 246, 0.16), rgba(255, 255, 255, 0));
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mode-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #0b1220;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
+}
+
+.mode-icon.standard {
+  background: radial-gradient(circle at 30% 30%, rgba(59, 130, 246, 0.35), rgba(255, 255, 255, 0.62));
+}
+
+.mode-icon.experiment {
+  background: radial-gradient(circle at 30% 30%, rgba(34, 197, 94, 0.28), rgba(255, 255, 255, 0.62));
+}
+
+.card-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mode-card h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.2px;
+}
+
+.card-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.feature-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.feature-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.feature-list li :deep(.el-icon) {
+  margin-top: 2px;
+  color: #22c55e;
+}
+
+.card-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.mode-tip {
+  padding: 14px 16px;
+}
+
+.tip-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tip-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tip-item {
+  padding: 12px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+
+.tip-k {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.tip-v {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 980px) {
+  .mode-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tip-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-page {
+    padding: 14px;
+  }
+}
+</style>

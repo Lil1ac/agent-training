@@ -1,0 +1,31 @@
+version: '3.8'
+services:
+  db:
+    image: postgres:15
+    container_name: agent_training_postgres
+    environment:
+      POSTGRES_USER: lilac
+      POSTGRES_PASSWORD: 3458
+      POSTGRES_DB: agent_training_demo
+    ports:
+      - "5434:5432"
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+  # docker-compose.yml 示例
+
+  redis:
+    image: redis:7
+    container_name: agent_training_redis
+    ports:
+      - "16379:6379"
+    # 关键：添加这两项配置
+    command: redis-server --bind 0.0.0.0 --protected-mode no
+
+  nacos:
+    image: nacos/nacos-server:v2.2.3
+    container_name: agent_training_nacos
+    environment:
+      - MODE=standalone
+    ports:
+      - "8848:8848"
+      - "9848:9848"

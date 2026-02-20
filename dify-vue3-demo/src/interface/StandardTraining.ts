@@ -1,0 +1,82 @@
+/** 按 ID：边的 source/target 节点 ID */
+export interface StandardConnectRule {
+  sourceNodeId?: string
+  targetNodeId?: string
+}
+
+export interface StandardStepPolicy {
+  allowMoveNode?: boolean
+  allowDeleteNode?: boolean
+  /** 本步可编辑的节点 ID 列表 */
+  allowEditNodeIds?: string[]
+  /** 本步为「添加节点」时，要添加的节点在答案图中的 ID */
+  targetNodeId?: string
+  allowConnect?: StandardConnectRule[]
+  /** 按 nodeId 的可编辑字段路径 */
+  editableFields?: Record<string, string[]>
+}
+
+export interface StandardStepValidator {
+  type: string
+  message?: string
+  /** NODE_EXISTS 可选类型校验 */
+  nodeType?: string
+  fieldPath?: string
+  equalsTo?: any
+  /** 按 ID */
+  nodeId?: string
+  sourceNodeId?: string
+  targetNodeId?: string
+}
+
+export interface StandardStep {
+  stepId: string
+  index: number
+  title: string
+  guide: string
+  policy?: StandardStepPolicy
+  validators?: StandardStepValidator[]
+}
+
+export interface StandardStepProtocol {
+  mode: 'STANDARD'
+  taskId: string
+  version: string
+  steps: StandardStep[]
+}
+
+export interface StudentStandardState {
+  id: string
+  userId: string
+  taskId: string
+  currentStepIndex: number
+  completedSteps: string[]
+  graphData: any
+  protocolVersion: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface StepValidationError {
+  code: string
+  message: string
+  nodeId?: string
+  fieldPath?: string
+}
+
+export interface StepValidationResult {
+  passed: boolean
+  errors?: StepValidationError[]
+}
+
+export interface StandardTrainingView {
+  taskId: string
+  taskName: string
+  taskDescription: string
+  difficulty?: string
+  protocol: StandardStepProtocol
+  state: StudentStandardState
+  parameters?: any
+  taskGraphData?: any
+}
+

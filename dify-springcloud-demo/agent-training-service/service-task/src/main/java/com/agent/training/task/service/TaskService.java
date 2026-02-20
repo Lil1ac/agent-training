@@ -1,0 +1,44 @@
+package com.agent.training.task.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.agent.training.task.entity.TaskRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface TaskService extends IService<TaskRepository> {
+    /**
+     * 获取所有任务
+     * @return 任务列表
+     */
+    List<TaskRepository> getAllTasks();
+
+    /**
+     * 根据ID获取任务
+     * @param id 任务ID
+     * @return 任务信息
+     */
+    TaskRepository getTaskById(UUID id);
+
+    /**
+     * 创建任务
+     * @param task 任务信息
+     * @return 创建后的任务
+     */
+    TaskRepository createTask(TaskRepository task);
+
+    /**
+     * 更新任务
+     * @param id 任务ID
+     * @param task 任务信息
+     * @return 更新后的任务
+     */
+    TaskRepository updateTask(UUID id, TaskRepository task);
+
+    /**
+     * 删除任务
+     * @param id 任务ID
+     * @return 是否删除成功
+     */
+    boolean deleteTask(UUID id);
+}
