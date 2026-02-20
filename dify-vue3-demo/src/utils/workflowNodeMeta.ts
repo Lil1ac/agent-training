@@ -8,6 +8,7 @@ export type WorkflowNodeCardOption = {
 
 const ORDER: string[] = [
   'llm',
+  'agent',
   'knowledge-retrieval',
   'http-request',
   'code',
@@ -19,6 +20,7 @@ const ORDER: string[] = [
 
 const META: Record<string, Omit<WorkflowNodeCardOption, 'value'>> = {
   llm: { label: 'LLM 节点', description: '用于调用大模型进行推理', icon: 'MagicStick', recommended: true },
+  agent: { label: 'Agent 节点', description: '自主工具调用（Function Calling 等）', icon: 'ChatDotRound', recommended: true },
   'knowledge-retrieval': {
     label: '知识库检索',
     description: '从知识库中检索相关信息并注入上下文',

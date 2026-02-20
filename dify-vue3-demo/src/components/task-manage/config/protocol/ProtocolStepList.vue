@@ -85,7 +85,6 @@ defineEmits<{
 .step-list-scroll {
   flex: 1 1 0;
   min-height: 0;
-  max-height: min(55vh, 420px);
   overflow-y: auto;
   overflow-x: hidden;
   padding: 8px;

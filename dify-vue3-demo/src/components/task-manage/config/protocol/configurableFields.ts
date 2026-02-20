@@ -1,0 +1,83 @@
+/**
+ * 按节点类型定义「属性面板可配置项」：协议步骤「配置字段」仅展示这些项，用 label 展示、path 存校验与同步。
+ * 与 PropertyPanel + 各 NodeConfig 的 canEdit/updateField 一一对应。
+ */
+export interface ConfigurableFieldItem {
+  label: string
+  path: string
+  /** 需要一起开放编辑的路径（如 Agent 策略同时写 name + label） */
+  pathsForEdit?: string[]
+}
+
+const COMMON_FIELDS: ConfigurableFieldItem[] = [
+  { label: '节点名称', path: 'data.title' }
+]
+
+const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
+  start: [
+    ...COMMON_FIELDS,
+    { label: '输入变量', path: 'data.variables' }
+  ],
+  end: [
+    ...COMMON_FIELDS,
+    { label: '输出变量', path: 'data.outputs' }
+  ],
+  llm: [
+    ...COMMON_FIELDS,
+    { label: '模型', path: 'data.model' },
+    { label: '上下文 (Prompt)', path: 'data.prompt_template' }
+  ],
+  agent: [
+    ...COMMON_FIELDS,
+    {
+      label: 'AGENT 策略',
+      path: 'data.agent_strategy_name',
+      pathsForEdit: ['data.agent_strategy_name', 'data.agent_strategy_label']
+    },
+    { label: '模型', path: 'data.agent_parameters.model' },
+    { label: '工具列表', path: 'data.agent_parameters.tools' },
+    { label: '指令', path: 'data.agent_parameters.instruction' },
+    { label: '查询', path: 'data.agent_parameters.query' },
+    { label: '最大迭代次数', path: 'data.agent_parameters.max_iterations' }
+  ]
+}
+
+export type FieldOption = { label: string; value: string }
+
+/**
+ * 按节点类型返回可配置项列表（用于协议步骤「配置字段」下拉）。
+ */
+export function getConfigurableFieldsForNodeType(type: string): ConfigurableFieldItem[] {
+  const t = String(type || '').trim().toLowerCase()
+  return FIELDS_BY_NODE_TYPE[t] ?? COMMON_FIELDS
+}
+
+/**
+ * 将可配置项转为下拉选项 { label, value }，value 为 path。
+ */
+export function getFieldOptionsForNodeType(type: string): FieldOption[] {
+  return getConfigurableFieldsForNodeType(type).map((item) => ({
+    label: item.label,
+    value: item.path
+  }))
+}
+
+/**
+ * 根据 path 反查 label（用于校验提示等）。
+ */
+export function getLabelForPath(path: string, nodeType?: string): string | null {
+  const type = (nodeType || '').trim().toLowerCase()
+  const list = type ? FIELDS_BY_NODE_TYPE[type] ?? COMMON_FIELDS : [...COMMON_FIELDS, ...Object.values(FIELDS_BY_NODE_TYPE).flat()]
+  const found = list.find((item) => item.path === path)
+  return found ? found.label : null
+}
+
+/**
+ * 根据 path 取 pathsForEdit；若无则返回 [path]。
+ */
+export function getPathsForEdit(path: string, nodeType: string): string[] {
+  const list = getConfigurableFieldsForNodeType(nodeType)
+  const item = list.find((i) => i.path === path)
+  if (item?.pathsForEdit?.length) return item.pathsForEdit
+  return [path]
+}

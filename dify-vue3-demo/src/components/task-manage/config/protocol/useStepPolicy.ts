@@ -7,6 +7,12 @@ import type { Ref, ComputedRef } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
 import { collectLeafPathsWithPromptRoles, deepGet } from '../utils/fieldPath'
+import {
+  getFieldOptionsForNodeType,
+  getPathsForEdit,
+  getLabelForPath,
+  type FieldOption
+} from './configurableFields'
 
 type NodeItem = { id: string; type: string; title: string; data: any }
 type NodeTypeOption = { value: string; label: string }
@@ -135,11 +141,14 @@ export function useStepPolicy(
     return nodesForSelect.value.find((n) => n.id === id) ?? null
   })
 
-  const fieldPathOptionsForConfigStep = computed<string[]>(() => {
+  const fieldPathOptionsForConfigStep = computed<FieldOption[]>(() => {
     const node = selectedFieldNode.value
-    if (!node?.data) return fieldPathOptions.value
+    if (!node?.data) return []
+    const nodeType = node.data.type || node.data.originalType || ''
+    const options = getFieldOptionsForNodeType(nodeType)
+    if (options.length > 0) return options
     const paths = collectLeafPathsWithPromptRoles(node.data, 'data')
-    return paths.length > 0 ? paths : fieldPathOptions.value
+    return paths.length > 0 ? paths.map((p) => ({ label: p, value: p })) : []
   })
 
   function syncFormFromValidators() {
@@ -241,6 +250,13 @@ export function useStepPolicy(
     }
     if (type === 'CONFIGURE_FIELD') {
       if (!form.fieldNodeId || !form.fieldPath) return { validator: null, policy }
+      const node = selectedFieldNode.value
+      const nodeType = node?.data?.type || node?.data?.originalType || ''
+      const pathsForEdit = getPathsForEdit(form.fieldPath, nodeType)
+      const fieldLabel = getLabelForPath(form.fieldPath, nodeType)
+      const message = fieldLabel
+        ? `请配置节点 ${form.fieldNodeId} 的「${fieldLabel}」`
+        : `请配置节点 ${form.fieldNodeId} 的字段 ${form.fieldPath}`
       let equalsTo: any = undefined
       const raw = (form.equalsToText || '').trim()
       if (raw !== '') {
@@ -262,13 +278,13 @@ export function useStepPolicy(
         type: 'FIELD_EQUALS',
         nodeId: form.fieldNodeId,
         fieldPath: form.fieldPath,
-        message: `请配置节点 ${form.fieldNodeId} 的字段 ${form.fieldPath}`
+        message
       }
       if (equalsTo !== undefined) validator.equalsTo = equalsTo
       policy.allowConnect = []
       policy.targetNodeId = undefined
       policy.allowEditNodeIds = [form.fieldNodeId]
-      policy.editableFields = { [form.fieldNodeId]: [form.fieldPath] }
+      policy.editableFields = { [form.fieldNodeId]: pathsForEdit }
       return { validator, policy }
     }
     return { validator: null, policy }

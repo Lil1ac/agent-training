@@ -1,3 +1,7 @@
+<!--
+  工作流执行页：左侧选择任务与应用、填写参数并执行，右侧展示执行结果与日志。
+  路由：/workflow-execution
+-->
 <template>
   <div class="workflow-execution-container">
     <div class="execution-grid">
@@ -157,55 +161,49 @@ const tasks = ref<Task[]>([])
 const selectedTaskId = ref('')
 const selectedTask = ref<Task | null>(null)
 const executing = ref(false)
-
-// 应用列表，按 DIFY 分类组织
-const apps = ref<{ [key: string]: DifyApp[] }>({
+// 应用列表按 Dify 模式分类：advanced-chat / workflow / chat / other
+const apps = ref<Record<string, DifyApp[]>>({
   'advanced-chat': [],
   'workflow': [],
   'chat': [],
   'other': []
 })
-
 const executionForm = ref({
-  // 演示默认值
   userId: 'user-001',
   appId: '',
   taskId: '',
   graphData: '{"nodes": [], "edges": []}',
   inputText: '你好，请测试这个工作流'
 })
-
 const executionResult = ref<any>(null)
 
-const loadTasks = async () => {
+// 加载全部任务列表
+async function loadTasks() {
   try {
     const response = await taskApi.getAllTasks()
     tasks.value = response || []
   } catch (error) {
     console.error('加载任务失败:', error)
-    
+    ElMessage.error('加载任务失败')
   }
 }
 
-const loadTaskDetails = async (id: string) => {
+// 选择任务时写入表单并清空上次执行结果
+async function loadTaskDetails(id: string) {
   const task = tasks.value.find(t => t.id === id)
   if (task) {
     selectedTask.value = task
     executionForm.value.taskId = task.id
-    // 切换任务时重置结果
     executionResult.value = null
   }
 }
 
-const loadApps = async () => {
+// 拉取 Dify 应用列表并按 mode 分类
+async function loadApps() {
   try {
     const response = await appApi.getAppList()
     const appsList = Array.isArray(response) ? response : []
-
-    // 清空现有列表
-    Object.keys(apps.value).forEach(key => apps.value[key] = [])
-    
-    // 分类
+    Object.keys(apps.value).forEach(key => { apps.value[key] = [] })
     appsList.forEach(app => {
       if (app.mode === 'advanced-chat') apps.value['advanced-chat'].push(app)
       else if (app.mode === 'workflow') apps.value['workflow'].push(app)
@@ -214,18 +212,18 @@ const loadApps = async () => {
     })
   } catch (error) {
     console.error('Failed to load Dify apps:', error)
+    ElMessage.error('加载应用列表失败')
   }
 }
 
-const executeWorkflow = async () => {
+// 提交执行请求，失败时展示模拟错误结果便于调试
+async function executeWorkflow() {
   if (!executionForm.value.appId || !executionForm.value.taskId) {
     ElMessage.warning('请填写所有必填项')
     return
   }
-
   executing.value = true
   executionResult.value = null
-
   try {
     const requestBody: ExecuteStudentWorkflowRequest = {
       userId: executionForm.value.userId,
@@ -234,15 +232,12 @@ const executeWorkflow = async () => {
       inputs: { query: executionForm.value.inputText },
       graph: JSON.parse(executionForm.value.graphData || '{}')
     }
-
-    // 调用 API
     const res = await studentWorkflowApi.executeWorkflow(requestBody)
     executionResult.value = res
     ElMessage.success('执行完成')
   } catch (error) {
     console.error('执行失败:', error)
     ElMessage.error('执行失败')
-    // 如果 API 失败，显示模拟结果用于演示
     executionResult.value = {
       status: 'failed',
       executionId: 'exec-' + Date.now(),
@@ -255,7 +250,8 @@ const executeWorkflow = async () => {
   }
 }
 
-const getStatusType = (status: string) => {
+// 执行状态对应的 Element 标签 type
+function getStatusType(status: string) {
   switch (status) {
     case 'succeeded': return 'success'
     case 'failed': return 'danger'

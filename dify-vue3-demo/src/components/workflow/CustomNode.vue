@@ -111,6 +111,7 @@ const getIcon = (type: string) => {
     case 'start': return User
     case 'end': return VideoPlay
     case 'llm': return ChatDotRound
+    case 'agent': return ChatDotRound
     default: return Setting
   }
 }
@@ -157,6 +158,7 @@ const getIcon = (type: string) => {
 .node-header.type-start { background: #eff6ff; color: #1d4ed8; }
 .node-header.type-end { background: #fff1f2; color: #be123c; }
 .node-header.type-llm { background: #f5f3ff; color: #6d28d9; }
+.node-header.type-agent { background: #ecfeff; color: #0e7490; }
 .node-header.type-tool { background: #f0fdf4; color: #15803d; }
 
 .node-icon {
@@ -168,6 +170,7 @@ const getIcon = (type: string) => {
 .icon-start { color: #2563eb; }
 .icon-end { color: #e11d48; }
 .icon-llm { color: #7c3aed; }
+.icon-agent { color: #0891b2; }
 
 .node-title {
   font-weight: 600;

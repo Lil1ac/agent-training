@@ -206,7 +206,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     /**
      * 运行标准演练工作流 (SSE 流式响应)
      * 前置条件：必须完成所有步骤 (CompletedSteps 覆盖所有 Protocol Steps)。
-     * 运行逻辑：直接调用 Dify 发布态应用 (Published App) 的 API。
+     * 运行逻辑：直接调用 Dify 发布态应用 (Published App) 的 API；执行在 Dify 内完成。
      */
     @Override
     public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Object inputs) {

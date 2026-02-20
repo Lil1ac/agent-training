@@ -1,3 +1,7 @@
+<!--
+  任务配置页：左侧 Dify 应用列表，右侧四步配置（基础信息 / 模板 / 标准协议 / 答案图预览与发布）。
+  路由：/task-manage
+-->
 <template>
   <div class="task-manage-container">
     <div class="dashboard-grid" :class="{ 'app-list-collapsed': appListCollapsed }">
@@ -276,6 +280,7 @@ import { generateDiff } from '@/utils/WorkflowSerializer'
 
 const taskStore = useTaskStore()
 
+// ---------- 加载与 UI 状态 ----------
 const appLoading = ref(false)
 const taskLoading = ref(false)
 const saveLoading = ref(false)
@@ -288,18 +293,19 @@ const selectedApp = ref<DifyApp | null>(null)
 const task = ref<Task | null>(null)
 const searchQuery = ref('')
 const activeStep = ref(0)
-/** 仅通过顶部按钮收起/展开，点击应用不会自动收起 */
+// 仅通过顶部按钮收起/展开，点击应用不会自动收起
 const appListCollapsed = ref(false)
 
 const selectedNode = ref<any>(null)
 const answerJson = ref('')
-/** 步骤 4 答案图画布延迟挂载，避免 Vue Flow viewport 未初始化告警 */
+// 步骤 4 答案图画布延迟挂载，避免 Vue Flow viewport 未初始化告警
 const showAnswerPreviewCanvas = ref(false)
 
 const baselineTaskSnapshot = ref<any>(null)
 const baselineComparable = ref<string>('')
 
-const deepClone = <T,>(v: T): T => {
+// 深拷贝（优先 structuredClone，降级 JSON）
+function deepClone<T>(v: T): T {
   try {
     return structuredClone(v)
   } catch {
@@ -307,7 +313,8 @@ const deepClone = <T,>(v: T): T => {
   }
 }
 
-const stableStringify = (input: any) => {
+// 稳定序列化（key 排序 + 去循环引用），用于脏检查
+function stableStringify(input: any): string {
   const seen = new WeakSet<object>()
   const normalize = (v: any): any => {
     if (v === null || typeof v !== 'object') return v
@@ -323,6 +330,7 @@ const stableStringify = (input: any) => {
   return JSON.stringify(normalize(input))
 }
 
+// 画布是否有未保存的变更（节点增删改）
 const canvasDirty = computed(() => {
   return (
     Object.keys(taskStore.changedData || {}).length > 0 ||
@@ -331,7 +339,8 @@ const canvasDirty = computed(() => {
   )
 })
 
-const buildComparable = () => {
+// 当前表单+模板的可比较快照，用于脏检查
+function buildComparable() {
   return {
     name: form.name,
     description: form.description,
@@ -343,18 +352,21 @@ const buildComparable = () => {
   }
 }
 
-const markBaseline = () => {
+// 将当前任务与表单记为基线（用于后续 isDirty 比较）
+function markBaseline() {
   baselineTaskSnapshot.value = task.value ? deepClone(task.value) : null
   baselineComparable.value = stableStringify(buildComparable())
 }
 
+// 是否有未保存的修改（表单或画布）
 const isDirty = computed(() => {
   if (!task.value) return false
   const current = stableStringify(buildComparable())
   return (baselineComparable.value && current !== baselineComparable.value) || canvasDirty.value
 })
 
-const handleStepChange = (next: number) => {
+// 步骤条切换
+function handleStepChange(next: number) {
   if (next === activeStep.value) return
   activeStep.value = next
 }
@@ -384,17 +396,14 @@ const appTotal = ref(0)
 const appItems = ref<DifyApp[]>([])
 const pagedApps = computed(() => appItems.value)
 
-const shortId = (id: string) => {
+// 应用 ID 短显：≤12 字原样，否则前6+…+后4
+function shortId(id: string) {
   const text = String(id || '')
-  if (text.length <= 12) return text
-  return `${text.slice(0, 6)}…${text.slice(-4)}`
+  return text.length <= 12 ? text : `${text.slice(0, 6)}…${text.slice(-4)}`
 }
 
-const getAppRowClass = ({ row }: { row: DifyApp }) => {
-  return selectedApp.value?.id === row.id ? 'is-selected' : ''
-}
-
-const fetchApps = async () => {
+// 拉取 Dify 应用分页列表（支持关键词搜索）
+async function fetchApps() {
   appLoading.value = true
   try {
     const keyword = searchQuery.value?.trim() || undefined
@@ -423,28 +432,44 @@ watch([searchQuery, appPage], ([keyword, page]) => {
   fetchApps()
 }, { immediate: true })
 
+// 选择左侧应用：清空旧数据、拉取任务、拉答案、空模板时用答案初始化，并做竞态防护
 const selectApp = async (app: DifyApp) => {
   selectedApp.value = app
   taskLoading.value = true
   selectedNode.value = null
   activeStep.value = 0
+  // 立即清空当前任务与画布，避免切换时仍显示上一个任务
+  task.value = null
+  taskStore.setTaskData({ nodes: [], edges: [] }, undefined, [])
+  const loadingAppId = app.id
   try {
-    task.value = await taskManageApi.fromApp({ difyAppId: app.id })
+    const result = await taskManageApi.fromApp({ difyAppId: app.id })
+    // 仅当当前选中的仍是本次请求的应用时才应用结果，避免快速连续切换时显示错乱
+    if (selectedApp.value?.id !== loadingAppId) return
+    task.value = result
     hydrateFormFromTask()
     loadTemplateToCanvas()
     // 自动拉取答案（无需手动点击）
     await pullAnswer({ silent: true })
+    // 再次校验：拉取答案后可能已切换应用
+    if (selectedApp.value?.id !== loadingAppId) return
     // 模板默认用答案初始化：若当前模板为空，则用答案图初始化（内部会解析嵌套 graph）
     const graphObj = processGraphData(task.value?.templateGraph)
     const hasTemplateNodes = Array.isArray(graphObj?.nodes) && graphObj.nodes.length > 0
     if (!hasTemplateNodes) {
       await initTemplateFromAnswer({ silent: true })
     }
+    if (selectedApp.value?.id !== loadingAppId) return
     markBaseline()
   } catch (e: any) {
-    ElMessage.error(e?.message || '加载任务失败')
+    if (selectedApp.value?.id === loadingAppId) {
+      ElMessage.error(e?.message || '加载任务失败')
+    }
   } finally {
-    taskLoading.value = false
+    // 仅当当前选中的仍是本次请求的应用时才关闭 loading，避免快速切换时 loading 被先完成的请求关掉
+    if (selectedApp.value?.id === loadingAppId) {
+      taskLoading.value = false
+    }
   }
 }
 
@@ -540,7 +565,7 @@ const templateNodes = computed(() => {
   })
 })
 
-/** 答案图节点：用于协议「添加节点」等步骤的节点 ID 选择（ID 强绑定答案） */
+// 答案图节点：用于协议「添加节点」等步骤的节点 ID 选择（ID 强绑定答案）
 const answerNodes = computed(() => {
   const graphPayload = getAnswerGraphPayload()
   if (!graphPayload) return []
@@ -596,7 +621,7 @@ const saveTemplate = async () => {
   ElMessage.success('模板已保存，可直接进入下一步')
 }
 
-/** 从答案中解析出可用的 graph（支持 difyGraph.graph 或嵌套 workflow.graph），始终返回含 nodes/edges 的层 */
+// 从答案中解析出可用的 graph（支持 difyGraph.graph 或嵌套 workflow.graph），始终返回含 nodes/edges 的层
 const getAnswerGraphPayload = (): { nodes?: any[]; edges?: any[] } | null => {
   if (!task.value?.difyGraph) return null
   let raw = processGraphData(task.value.difyGraph)
@@ -606,19 +631,19 @@ const getAnswerGraphPayload = (): { nodes?: any[]; edges?: any[] } | null => {
   return raw && (Array.isArray(raw.nodes) || Array.isArray(raw.edges)) ? raw : null
 }
 
-/** 预览步骤用：答案图 { nodes, edges }，无则 { nodes: [], edges: [] } */
+// 预览步骤用：答案图 { nodes, edges }，无则 { nodes: [], edges: [] }
 const answerGraphForPreview = computed(() => {
   const payload = getAnswerGraphPayload()
   return payload ? { nodes: payload.nodes ?? [], edges: payload.edges ?? [] } : { nodes: [], edges: [] }
 })
 
-/** 是否有答案图（用于显示画布或空状态） */
+// 是否有答案图（用于显示画布或空状态）
 const hasAnswerGraph = computed(() => {
   const g = answerGraphForPreview.value
   return (g.nodes?.length ?? 0) > 0 || (g.edges?.length ?? 0) > 0
 })
 
-/** 预览步骤用：节点数、边数、类型摘要 */
+// 预览步骤用：节点数、边数、类型摘要
 const answerPreviewStats = computed(() => {
   const payload = getAnswerGraphPayload()
   if (!payload) return null

@@ -51,6 +51,37 @@ public class GraphDataHelper {
         return type != null ? String.valueOf(type) : null;
     }
 
+    /** 是否为 Dify agent 节点（以 data.type == "agent" 为准，与顶层 type 无关） */
+    public static boolean isAgentNode(Map<String, Object> node) {
+        return "agent".equalsIgnoreCase(getNodeType(node));
+    }
+
+    /** 从节点 data 中取 agent 策略提供方名称，非 agent 节点返回 null */
+    public static String getAgentStrategyProviderName(Map<String, Object> node) {
+        Map<String, Object> data = getNodeData(node);
+        if (data == null || !"agent".equalsIgnoreCase(String.valueOf(data.get("type")))) return null;
+        Object v = data.get("agent_strategy_provider_name");
+        return v != null ? String.valueOf(v) : null;
+    }
+
+    /** 从节点 data 中取 agent 策略名称，非 agent 节点返回 null */
+    public static String getAgentStrategyName(Map<String, Object> node) {
+        Map<String, Object> data = getNodeData(node);
+        if (data == null || !"agent".equalsIgnoreCase(String.valueOf(data.get("type")))) return null;
+        Object v = data.get("agent_strategy_name");
+        return v != null ? String.valueOf(v) : null;
+    }
+
+    /** 从节点 data 中取 agent_parameters（Map），非 agent 节点或未配置时返回空 Map */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> getAgentParameters(Map<String, Object> node) {
+        Map<String, Object> data = getNodeData(node);
+        if (data == null || !"agent".equalsIgnoreCase(String.valueOf(data.get("type")))) return Collections.emptyMap();
+        Object v = data.get("agent_parameters");
+        if (v instanceof Map<?, ?> m) return (Map<String, Object>) m;
+        return Collections.emptyMap();
+    }
+
     /**
      * 取节点展示名（用于校验提示）：优先 data.title / data.label，否则类型，再否则 id。
      */

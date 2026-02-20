@@ -3,7 +3,6 @@ package com.agent.training.workflow.dto;
 import lombok.Data;
 import java.util.Map;
 import java.util.UUID;
-import com.agent.training.execution.dto.ExecutionTraceDTO;
 
 @Data
 public class StudentWorkflowRunDTO {

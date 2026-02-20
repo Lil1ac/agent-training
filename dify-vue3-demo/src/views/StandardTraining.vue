@@ -222,7 +222,7 @@ const effectiveStepPolicy = computed(() => {
   return currentStep.value?.policy
 })
 
-/** 本步允许添加的节点类型：从 NODE_EXISTS 收集，与验证策略对应 */
+// 本步允许添加的节点类型：从 NODE_EXISTS 收集，与验证策略对应
 const stepAllowedNodeTypesForSidebar = computed(() => {
   const step = currentStep.value
   if (!step?.validators?.length) return []
@@ -233,7 +233,7 @@ const stepAllowedNodeTypesForSidebar = computed(() => {
   return Array.from(types)
 })
 
-/** 从本步 validators 推导「允许的操作」，与验证策略一一对应，用于每步只限制这些操作 */
+// 从本步 validators 推导「允许的操作」，与验证策略一一对应，用于每步只限制这些操作
 const stepDerivedFromValidators = computed(() => {
   const step = currentStep.value
   if (!step?.validators?.length) {

@@ -179,31 +179,30 @@
                         <el-select
                           v-model="stepActionForm.fieldPath"
                           filterable
-                          allow-create
                           default-first-option
-                          placeholder="先选节点后可从下拉选择或点选下方路径，选后默认用答案图该节点该路径的值"
+                          placeholder="先选节点后从下拉选择属性面板可配置项，选后默认用答案图该节点该路径的值"
                           style="width: 100%"
                           :disabled="!stepActionForm.fieldNodeId"
                           @change="onFieldPathChange"
                         >
-                          <el-option v-for="fp in fieldPathOptionsForConfigStep" :key="fp" :label="fp" :value="fp" />
+                          <el-option v-for="fp in fieldPathOptionsForConfigStep" :key="fp.value" :label="fp.label" :value="fp.value" />
                         </el-select>
                         <div v-if="selectedFieldNode && fieldPathOptionsForConfigStep.length" class="field-path-pick">
-                          <span class="field-path-pick-label">点选字段路径：</span>
+                          <span class="field-path-pick-label">点选可配置项：</span>
                           <div class="field-path-tags">
                             <el-tag
                               v-for="fp in fieldPathOptionsForConfigStep"
-                              :key="fp"
+                              :key="fp.value"
                               class="field-path-tag"
-                              :type="stepActionForm.fieldPath === fp ? 'primary' : 'info'"
+                              :type="stepActionForm.fieldPath === fp.value ? 'primary' : 'info'"
                               effect="plain"
-                              @click="stepActionForm.fieldPath = fp; onFieldPathChange()"
+                              @click="stepActionForm.fieldPath = fp.value; onFieldPathChange()"
                             >
-                              {{ fp }}
+                              {{ fp.label }}
                             </el-tag>
                           </div>
                         </div>
-                        <div v-else-if="selectedFieldNode && !stepActionForm.fieldPath" class="form-tip">根据所选节点自动列出可配置字段，可点选上方标签或下拉选择</div>
+                        <div v-else-if="selectedFieldNode && !stepActionForm.fieldPath" class="form-tip">根据所选节点列出属性面板可配置项，可点选上方标签或下拉选择</div>
                       </el-form-item>
                       <el-form-item label="期望值（可选，用于校验）">
                         <div class="expected-value-row">

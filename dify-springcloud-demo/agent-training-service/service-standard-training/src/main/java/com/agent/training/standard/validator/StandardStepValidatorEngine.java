@@ -4,8 +4,10 @@ import com.agent.training.standard.dto.StandardStepProtocolDTO;
 import com.agent.training.standard.dto.StepValidationResultDTO;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 
 /**
@@ -113,7 +115,9 @@ public class StandardStepValidatorEngine {
 
     /**
      * 校验器：字段已配置检查 (FIELD_EQUALS)，仅按 ID。
-     * 只校验「该 ID 的节点存在」且「该字段已配置（非空）」；不做与期望值的类型/内容比较，节点 ID 由前端在添加节点时强制与答案一致。
+     * - 若协议中指定了 equalsTo：校验「该字段值」与期望值一致（支持 agent 节点 agent_strategy_name 等）。
+     * - 若未指定 equalsTo：仅校验「该字段已配置（非空）」。
+     * fieldPath 相对于节点 data，如 agent_strategy_name、agent_parameters.model。
      */
     private void validateFieldEquals(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
                                      List<StepValidationResultDTO.ValidationErrorDTO> errors) {
@@ -133,9 +137,27 @@ public class StandardStepValidatorEngine {
         }
         Map<String, Object> data = GraphDataHelper.getNodeData(node);
         Object actual = GraphDataHelper.deepGet(data, fieldPath);
-        boolean configured = isPromptTemplatePath(fieldPath)
-                ? isPromptTemplateConfigured(actual)
-                : isFieldConfigured(actual);
+
+        if (v.getEqualsTo() != null) {
+            boolean matches = isAgentParametersToolsPath(fieldPath)
+                    ? toolsValueEquals(actual, v.getEqualsTo())
+                    : fieldValueEquals(actual, v.getEqualsTo());
+            if (!matches) {
+                String name = GraphDataHelper.getNodeDisplayName(node);
+                StepValidationResultDTO.ValidationErrorDTO e = new StepValidationResultDTO.ValidationErrorDTO();
+                e.setCode("FIELD_EQUALS");
+                e.setFieldPath(fieldPath);
+                e.setMessage(v.getMessage() != null ? v.getMessage() : ("节点「" + name + "」的 " + fieldPath + " 应为: " + v.getEqualsTo()));
+                errors.add(e);
+            }
+            return;
+        }
+
+        boolean configured = isAgentParametersToolsPath(fieldPath)
+                ? isToolsConfigured(actual)
+                : (isPromptTemplatePath(fieldPath)
+                        ? isPromptTemplateConfigured(actual)
+                        : isFieldConfigured(actual));
         if (!configured) {
             String name = GraphDataHelper.getNodeDisplayName(node);
             StepValidationResultDTO.ValidationErrorDTO e = new StepValidationResultDTO.ValidationErrorDTO();
@@ -144,6 +166,64 @@ public class StandardStepValidatorEngine {
             e.setMessage(v.getMessage() != null ? v.getMessage() : ("请配置节点「" + name + "」的字段 " + fieldPath));
             errors.add(e);
         }
+    }
+
+    /** 比较实际值与期望值（字符串忽略大小写，其余用 Objects.equals） */
+    private static boolean fieldValueEquals(Object actual, Object expected) {
+        if (actual == null && expected == null) return true;
+        if (actual == null || expected == null) return false;
+        if (actual instanceof String a && expected instanceof String e) {
+            return a.trim().equalsIgnoreCase(e.trim());
+        }
+        return java.util.Objects.equals(actual, expected);
+    }
+
+    /** 是否为 agent_parameters.tools 字段（工具列表按“工具集合”比较，与顺序和包装格式无关） */
+    private static boolean isAgentParametersToolsPath(String fieldPath) {
+        if (fieldPath == null) return false;
+        String normalized = fieldPath.startsWith("data.") ? fieldPath.substring(5) : fieldPath;
+        return "agent_parameters.tools".equals(normalized);
+    }
+
+    /** 解开 Dify 字段包装：若为 { type: "constant", value: x } 则返回 value，否则返回原值 */
+    @SuppressWarnings("unchecked")
+    private static Object unwrapDifyFieldValue(Object value) {
+        if (value == null) return null;
+        if (!(value instanceof Map<?, ?> m)) return value;
+        Object type = ((Map<String, Object>) m).get("type");
+        Object val = ((Map<String, Object>) m).get("value");
+        if ("constant".equals(type) || "variable".equals(type)) return val;
+        return value;
+    }
+
+    /** 将工具列表规范化为 provider_name/tool_name 集合，便于忽略顺序与多余键比较 */
+    private static Set<String> normalizeToolsToKeySet(Object value) {
+        Object raw = unwrapDifyFieldValue(value);
+        if (raw == null) return Set.of();
+        if (!(raw instanceof List<?> list)) return Set.of();
+        Set<String> keys = new HashSet<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String provider = map.get("provider_name") != null ? String.valueOf(map.get("provider_name")).trim() : "";
+            String tool = map.get("tool_name") != null ? String.valueOf(map.get("tool_name")).trim() : "";
+            if (!provider.isEmpty() || !tool.isEmpty()) keys.add(provider + "/" + tool);
+        }
+        return keys;
+    }
+
+    /** 工具列表相等：先解包再按“工具集合”比较，顺序无关 */
+    private static boolean toolsValueEquals(Object actual, Object expected) {
+        Set<String> a = normalizeToolsToKeySet(actual);
+        Set<String> e = normalizeToolsToKeySet(expected);
+        return a.equals(e);
+    }
+
+    /** 工具列表视为已配置：解包后为非空列表 */
+    private static boolean isToolsConfigured(Object value) {
+        Object raw = unwrapDifyFieldValue(value);
+        if (raw == null) return false;
+        if (raw instanceof List<?> list) return !list.isEmpty();
+        return false;
     }
 
     /** 是否为 prompt 消息列表字段（需校验至少有一条消息且内容非空） */

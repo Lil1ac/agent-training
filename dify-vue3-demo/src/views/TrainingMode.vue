@@ -1,3 +1,7 @@
+<!--
+  演练模式选择页：从侧边栏进入某任务后，在此选择「标准演练」或「自由实验」再进入对应工作台。
+  路由：/training/:taskId/mode
+-->
 <template>
   <div class="mode-page">
     <div class="workbench-header-bar">
@@ -102,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, CircleCheckFilled, Compass, InfoFilled, MagicStick } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
@@ -111,30 +115,41 @@ import type { Task } from '@/api/types'
 const route = useRoute()
 const router = useRouter()
 
-const taskId = route.params.taskId as string
+// 当前任务 ID，从路由响应式读取（侧边栏切换任务时组件复用，必须用 computed 才能拿到最新 taskId）
+const taskId = computed(() => (route.params.taskId as string) || '')
+// 当前任务详情（预留：可用于展示任务名称等）
 const task = ref<Task | null>(null)
 
-onMounted(async () => {
+// 根据任务 ID 拉取任务详情
+async function loadTask(id: string) {
+  if (!id) {
+    task.value = null
+    return
+  }
   try {
-    task.value = await taskApi.getTaskById(taskId)
-  } catch (e) {
+    task.value = await taskApi.getTaskById(id)
+  } catch {
     task.value = null
   }
-})
-
-// 顶部标签的任务 ID 做截断，避免过长影响布局
-const taskIdTag = computed(() => {
-  const text = String(taskId || '')
-  if (text.length <= 12) return text
-  return text.slice(0, 12) + '…'
-})
-
-const goStandard = () => {
-  router.push({ name: 'training-standard', params: { taskId } })
 }
 
-const goExperiment = () => {
-  router.push({ name: 'training-experiment', params: { taskId } })
+onMounted(() => loadTask(taskId.value))
+watch(taskId, (id) => loadTask(id), { immediate: false })
+
+// 顶部展示用的任务 ID 截断（最多 12 字符）
+const taskIdTag = computed(() => {
+  const text = String(taskId.value || '')
+  return text.length <= 12 ? text : text.slice(0, 12) + '…'
+})
+
+// 进入标准演练工作台
+function goStandard() {
+  router.push({ name: 'training-standard', params: { taskId: taskId.value } })
+}
+
+// 进入自由实验工作台
+function goExperiment() {
+  router.push({ name: 'training-experiment', params: { taskId: taskId.value } })
 }
 </script>
 
@@ -383,11 +398,6 @@ const goExperiment = () => {
 }
 
 @media (max-width: 980px) {
-  .mode-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .mode-grid {
     grid-template-columns: 1fr;
   }

@@ -1,3 +1,7 @@
+<!--
+  实训首页：统计卡片、进度饼图、推荐任务列表、能力评估与最近活动（后两者接口待开发）。
+  路由：/task-management
+-->
 <template>
   <div class="dashboard-container">
     <div class="dashboard-header">
@@ -155,85 +159,76 @@ const router = useRouter()
 const tasks = ref<Task[]>([])
 const workflows = ref<StudentWorkflow[]>([])
 
-// 计算统计数据
-const ongoingCount = computed(() => workflows.value.length) // 假设存在即意味着正在进行/已完成
+// 运行中数量（有工作流记录即计为进行中）
+const ongoingCount = computed(() => workflows.value.length)
 const completedCount = computed(() => workflows.value.filter(w => w.status === 'completed').length)
-const achievementCount = ref(0) // 暂无 API
+const achievementCount = ref(0) // 勋章数，接口待开发
 
-// 活跃任务逻辑
+// 推荐任务：由工作流关联任务并算进度（完成/成功=100%，否则=0）
 const activeTasks = computed(() => {
   return workflows.value.map(w => {
     const t = tasks.value.find(task => task.id === w.taskId)
     if (!t) return null
-    
-    // 解析标准步骤协议以获取总数（steps 字段已废弃）
     let stepCount = 0
     try {
       const protocol: any = (t as any).standardStepProtocol
       const raw = typeof protocol === 'string' ? JSON.parse(protocol) : protocol
-      const steps = raw?.steps
-      if (Array.isArray(steps)) stepCount = steps.length
-    } catch (e) {
+      if (Array.isArray(raw?.steps)) stepCount = raw.steps.length
+    } catch {
       stepCount = 0
     }
-
+    const isDone = w.status === 'completed' || w.status === 'success'
     return {
       ...t,
       stepCount,
       status: w.status || 'ongoing',
-      // 我们没有细粒度的进度，所以依赖状态
-      isCompleted: w.status === 'completed' || w.status === 'success',
-      progress: (w.status === 'completed' || w.status === 'success') ? 100 : 0
+      isCompleted: isDone,
+      progress: isDone ? 100 : 0
     }
-  }).filter(t => t !== null)
+  }).filter((t): t is Exclude<typeof t, null> => t !== null)
 })
 
 const pieOption = ref({})
-// const radarOption = ref({}) // 禁用直到 API 存在
 
 onMounted(async () => {
   await fetchData()
   initCharts()
 })
 
-const fetchData = async () => {
+// 拉取任务列表与学生工作流（用于统计与推荐列表）
+async function fetchData() {
   try {
     const tasksRes = await taskApi.getAllTasks()
     tasks.value = tasksRes || []
-
-    // 获取学生工作流 (进度)
     if (user.value?.id) {
       workflows.value = await studentWorkflowApi.getAllWorkflows(user.value.id)
     } else {
       workflows.value = []
     }
-    
   } catch (error) {
     console.error('获取看板数据失败', error)
     ElMessage.error('无法加载看板数据')
   }
 }
 
-const getProgressColor = (task: any) => {
+// 进度条颜色：100% 绿，>0 橙，0 灰
+function getProgressColor(task: any) {
   const p = task.progress || 0
   if (p === 100) return '#00B578'
   if (p > 0) return '#FF9900'
   return '#E0E0E0'
 }
 
-const enterTraining = (task: Task) => {
-  router.push({
-    name: 'training-mode',
-    params: { taskId: task.id }
-  })
+// 进入该任务的模式选择页
+function enterTraining(task: Task) {
+  router.push({ name: 'training-mode', params: { taskId: task.id } })
 }
 
-const initCharts = () => {
-  // Pie Chart
+// 初始化饼图：待开始 / 开发中 / 已发布
+function initCharts() {
   const total = tasks.value.length
   const ongoing = ongoingCount.value
   const completed = completedCount.value
-
   pieOption.value = {
     tooltip: {
       trigger: 'item'
@@ -503,19 +498,6 @@ const initCharts = () => {
 .task-status {
   font-size: 12px;
   color: #999;
-}
-
-.task-meta {
-  display: flex;
-  gap: 12px;
-  font-size: 12px;
-  color: #999;
-  margin-top: 4px;
-}
-
-.task-action {
-  color: #ccc;
-  font-size: 18px;
 }
 
 /* Right Panel Cards */

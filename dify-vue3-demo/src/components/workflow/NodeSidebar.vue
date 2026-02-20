@@ -100,7 +100,38 @@ const NODE_TYPES = [
   { type: 'knowledge-retrieval', label: '知识检索', icon: Document, defaultData: { title: '知识检索', type: 'knowledge-retrieval' } },
   { type: 'if-else', label: '逻辑判断', icon: Connection, defaultData: { title: '逻辑判断', type: 'if-else' } },
   { type: 'code', label: '代码执行', icon: Odometer, defaultData: { title: '代码执行', type: 'code' } },
-  { type: 'http-request', label: 'HTTP 请求', icon: Setting, defaultData: { title: 'HTTP 请求', type: 'http-request' } }
+  { type: 'http-request', label: 'HTTP 请求', icon: Setting, defaultData: { title: 'HTTP 请求', type: 'http-request' } },
+  {
+    type: 'agent',
+    label: 'Agent',
+    icon: ChatDotRound,
+    defaultData: {
+      type: 'agent',
+      title: 'Agent',
+      agent_strategy_provider_name: 'langgenius/agent/agent',
+      agent_strategy_name: 'function_calling',
+      agent_strategy_label: 'FunctionCalling',
+      tool_node_version: '2',
+      output_schema: {},
+      agent_parameters: {
+        instruction: { type: 'constant', value: '' },
+        query: { type: 'constant', value: '' },
+        model: {
+          type: 'constant',
+          value: {
+            provider: 'langgenius/tongyi/tongyi',
+            model: 'qwen3-8b',
+            model_type: 'llm',
+            mode: 'chat',
+            completion_params: {},
+            type: 'model-selector'
+          }
+        },
+        tools: { type: 'constant', value: [] },
+        max_iterations: { type: 'constant', value: 3 }
+      }
+    }
+  }
 ]
 
 const availableNodes = computed(() => NODE_TYPES)
@@ -208,6 +239,7 @@ const onDragStart = (event: DragEvent, node: any) => {
 .node-icon-wrapper.if-else { background: linear-gradient(135deg, #f59e0b, #d97706); }
 .node-icon-wrapper.code { background: linear-gradient(135deg, #6366f1, #4f46e5); }
 .node-icon-wrapper.http-request { background: linear-gradient(135deg, #64748b, #475569); }
+.node-icon-wrapper.agent { background: linear-gradient(135deg, #06b6d4, #0891b2); }
 
 .node-info {
   flex: 1;
