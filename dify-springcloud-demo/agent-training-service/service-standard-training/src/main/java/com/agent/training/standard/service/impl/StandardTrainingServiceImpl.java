@@ -12,7 +12,9 @@ import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.app.appinfo.client.DifyAppInfoClient;
 import com.dify.infra.app.appinfo.dto.AppParametersResponse;
+import com.dify.infra.app.files.client.DifyAppFilesClient;
 import com.dify.infra.app.workflow.client.DifyAppWorkflowClient;
+import com.dify.infra.app.workflow.dto.StopTaskRequest;
 import com.dify.infra.app.workflow.dto.WorkflowRunRequest;
 import com.dify.infra.app.workflow.dto.WorkflowStreamEvent;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -21,6 +23,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -52,6 +55,9 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
     @Autowired
     private DifyAppInfoClient difyAppInfoClient;
+
+    @Autowired
+    private DifyAppFilesClient difyAppFilesClient;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -341,6 +347,52 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                             .subscribeOn(Schedulers.boundedElastic())
                             .subscribe();
                 });
+    }
+
+    /**
+     * 停止正在运行的流式任务。
+     * 调用 Dify POST /workflows/tasks/:task_id/stop，user 需与发起 run 时一致。
+     */
+    @Override
+    public void stopRun(UUID userId, UUID taskId, String difyTaskId) {
+        if (userId == null || taskId == null || difyTaskId == null || difyTaskId.isBlank()) {
+            throw new BusinessException("bad_request", "userId、taskId、difyTaskId 不能为空");
+        }
+        TaskDTO task = getTaskOrThrow(taskId);
+        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
+            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
+        }
+        StopTaskRequest request = new StopTaskRequest();
+        request.setUser(userId.toString());
+        difyAppWorkflowClient.stopWorkflowTaskBlocking(task.getDifyApiKey(), difyTaskId, request);
+    }
+
+    @Override
+    public String uploadFile(UUID taskId, UUID userId, Resource fileResource) {
+        if (taskId == null || userId == null || fileResource == null) {
+            throw new BusinessException("bad_request", "taskId、userId、file 不能为空且文件需有效");
+        }
+        TaskDTO task = getTaskOrThrow(taskId);
+        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
+            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
+        }
+        var response = difyAppFilesClient.uploadFileBlocking(task.getDifyApiKey(), fileResource, userId.toString());
+        return response != null ? response.getId() : null;
+    }
+
+    @Override
+    public AppInfoViewDTO getAppInfo(UUID taskId) {
+        TaskDTO task = getTaskOrThrow(taskId);
+        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
+            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
+        }
+        Object info = difyAppInfoClient.getInfoBlocking(task.getDifyApiKey());
+        Object site = difyAppInfoClient.getSiteBlocking(task.getDifyApiKey());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> infoMap = info != null ? objectMapper.convertValue(info, Map.class) : Collections.emptyMap();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> siteMap = site != null ? objectMapper.convertValue(site, Map.class) : Collections.emptyMap();
+        return new AppInfoViewDTO(infoMap, siteMap);
     }
 
     /**

@@ -45,9 +45,25 @@
           <div class="canvas-wrapper">
              <WorkflowCanvas :read-only="false" @node-select="handleNodeSelect" />
           </div>
-          <!-- 左侧节点选择列表 -->
-          <div class="floating-sidebar">
-             <NodeSidebar />
+          <!-- 左侧节点库 -->
+          <div class="node-library-anchor">
+            <NodeSidebar />
+          </div>
+
+          <!-- 右上角更多菜单 -->
+          <div class="canvas-more-anchor">
+            <el-dropdown trigger="click" @command="(cmd: string) => cmd === 'resetToTemplate' && handleResetToTemplate()">
+              <el-button size="default" :disabled="loading">
+                更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="resetToTemplate" :disabled="resetToTemplateLoading">
+                    重置为模板
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
 
           <!-- 任务指引 -->
@@ -75,7 +91,7 @@
           <div class="floating-actions">
              <el-button-group>
                <el-button @click="activeStep = 0" :icon="ArrowLeft">上一步</el-button>
-               <el-button @click="handleReset" :icon="Refresh" :disabled="loading">重置</el-button>
+               <el-button @click="handleRestoreSaved" :icon="Refresh" :loading="restoreLoading" :disabled="loading">恢复保存</el-button>
                <el-button type="primary" @click="saveWorkflow" :loading="saveLoading" :disabled="loading" :icon="Check">保存</el-button>
                <el-button type="success" @click="activeStep = 2" :disabled="!studentWorkflow?.id">下一步 <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button>
              </el-button-group>
@@ -190,11 +206,11 @@
 import { ref, reactive, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { 
-  VideoPlay, Refresh, ArrowRight, CircleCheckFilled, 
-  Files, ArrowLeft, Close, Check,
-  Operation, Plus, Delete
+  VideoPlay, Refresh, ArrowRight, CircleCheckFilled,
+  Files, ArrowLeft, Close, Check, Delete,
+  Operation, Plus, ArrowDown
 } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
 import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, StandardStep, StandardStepProtocol } from '@/api/types'
@@ -219,6 +235,8 @@ const currentTask = ref<Task | null>(null)
 const activeStep = ref(0)
 const loading = ref(false)
 const saveLoading = ref(false)
+const restoreLoading = ref(false)
+const resetToTemplateLoading = ref(false)
 
 const studentWorkflow = ref<StudentWorkflow | null>(null)
 const selectedNode = ref(null)
@@ -354,15 +372,21 @@ const fetchStudentWorkflow = async () => {
       studentWorkflow.value = res
       const graphData = studentWorkflow.value.graphData || currentTask.value?.templateGraph
       const graphObj = processGraphData(graphData)
-      taskStore.setTaskData(graphObj, undefined, [])
+      // 深拷贝一份，确保 store 收到新引用，画布 watch 会触发重绘
+      const graphCopy = graphObj && typeof graphObj === 'object'
+        ? JSON.parse(JSON.stringify(graphObj))
+        : graphObj
+      taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
       syncInputParams()
     } else {
       // 如果获取失败，回退到任务模板
       if (currentTask.value) {
-         const graphObj = processGraphData(currentTask.value.templateGraph)
-         taskStore.setTaskData(graphObj, undefined, [])
-         // 同步参数
-         syncInputParams()
+        const graphObj = processGraphData(currentTask.value.templateGraph)
+        const graphCopy = graphObj && typeof graphObj === 'object'
+          ? JSON.parse(JSON.stringify(graphObj))
+          : graphObj
+        taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
+        syncInputParams()
       }
     }
   } catch (error) {
@@ -370,15 +394,105 @@ const fetchStudentWorkflow = async () => {
     // 回退到任务模板
     if (currentTask.value) {
       const graphObj = processGraphData(currentTask.value.templateGraph)
-      taskStore.setTaskData(graphObj, undefined, [])
-      // 同步参数
+      const graphCopy = graphObj && typeof graphObj === 'object'
+        ? JSON.parse(JSON.stringify(graphObj))
+        : graphObj
+      taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
       syncInputParams()
     }
   }
 }
 
-const handleReset = async () => {
-  await fetchStudentWorkflow()
+/** 恢复保存：从服务端拉取上次保存的内容，覆盖当前画布（丢弃未保存的修改） */
+const handleRestoreSaved = async () => {
+  if (!currentTaskId.value) {
+    ElMessage.warning('请先选择任务')
+    return
+  }
+  if (!currentUserId.value) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  restoreLoading.value = true
+  try {
+    await fetchStudentWorkflow()
+    ElMessage.success('已恢复为上次保存的工作流')
+  } catch (e) {
+    console.error('恢复保存失败', e)
+    ElMessage.error('恢复保存失败，请稍后重试')
+  } finally {
+    restoreLoading.value = false
+  }
+}
+
+/** 重置为模板：用任务初始模板覆盖画布并保存到服务端，相当于重新开始 */
+const handleResetToTemplate = async () => {
+  if (!currentTaskId.value) {
+    ElMessage.warning('请先选择任务')
+    return
+  }
+  if (!currentUserId.value) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  if (!currentTask.value?.templateGraph) {
+    ElMessage.warning('该任务暂无模板，无法重置')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '确定要将工作流重置为任务初始模板吗？当前画布内容将被模板覆盖，且会保存到服务器（未保存的修改将丢失）。',
+      '重置为模板',
+      {
+        confirmButtonText: '确定重置',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+  } catch {
+    return
+  }
+  resetToTemplateLoading.value = true
+  try {
+    const processGraphData = (data: any) => {
+      let graphObj = typeof data === 'string' ? JSON.parse(data) : data || {}
+      if (graphObj.workflow?.graph) return graphObj.workflow.graph
+      if (graphObj.graph) return graphObj.graph
+      return graphObj
+    }
+    const templateGraph = currentTask.value!.templateGraph
+    const graphObj = processGraphData(templateGraph)
+    const graphCopy = graphObj && typeof graphObj === 'object'
+      ? JSON.parse(JSON.stringify(graphObj))
+      : graphObj
+    taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
+    syncInputParams()
+
+    // 持久化：把模板写回服务端，这样「恢复保存」后也是模板
+    let workflow = studentWorkflow.value
+    if (!workflow) {
+      const res = await studentWorkflowApi.getOrCreateStudentWorkflow(currentUserId.value, currentTaskId.value)
+      workflow = res || null
+      studentWorkflow.value = workflow
+    }
+    if (workflow) {
+      const graphData = typeof templateGraph === 'string'
+        ? templateGraph
+        : JSON.parse(JSON.stringify(templateGraph))
+      const res = await studentWorkflowApi.saveStudentWorkflow({
+        ...workflow,
+        graphData
+      })
+      if (res) studentWorkflow.value = res
+    }
+
+    ElMessage.success('已重置为任务初始模板')
+  } catch (e) {
+    console.error('重置为模板失败', e)
+    ElMessage.error('重置为模板失败，请稍后重试')
+  } finally {
+    resetToTemplateLoading.value = false
+  }
 }
 
 const handleNodeSelect = (node: any) => {
@@ -852,25 +966,19 @@ const handleStepsReset = async () => {
   flex-direction: column;
 }
 
-.floating-sidebar {
+/* 节点库：与标准演练统一样式 */
+.node-library-anchor {
   position: absolute;
-  top: 20px;
   left: 20px;
-  width: 220px;
+  top: 20px;
   z-index: 20;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  border-radius: 16px;
-  box-shadow: 0 4px 20px -1px rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  max-height: calc(100% - 40px);
-  overflow-y: auto;
-  transition: all 0.3s;
 }
 
-.floating-sidebar:hover {
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.1);
+.canvas-more-anchor {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  z-index: 20;
 }
 
 .floating-drawer {

@@ -20,7 +20,7 @@
             />
           </div>
 
-          <div class="floating-sidebar">
+          <div class="node-library-anchor">
             <NodeSidebar :step-allowed-node-types="isAllStepsCompleted ? [] : stepAllowedNodeTypesForSidebar" />
           </div>
 
@@ -57,39 +57,88 @@
           </div>
         </div>
 
-        <el-dialog v-model="debugDialogVisible" title="参数与日志" width="920px" class="debug-dialog" append-to-body>
-          <div class="debug-split">
-            <div class="debug-input">
-              <div class="debug-section-header">
-                <h4>输入参数</h4>
-              </div>
-              <div class="params-container scrollable">
-                <div v-for="(param, index) in inputList" :key="index" class="param-row">
-                  <el-input v-model="param.key" placeholder="Key" class="param-key" disabled />
-                  <span class="separator">:</span>
-                  <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value">
-                    <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
-                  </el-select>
-                  <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
-                </div>
+        <el-dialog v-model="debugDialogVisible" title="参数与日志" width="920px" class="debug-dialog params-log-dialog" append-to-body>
+          <el-tabs v-model="debugActiveTab" class="params-log-tabs">
+            <el-tab-pane label="参数与日志" name="params">
+              <div class="debug-split">
+                <div class="debug-input">
+                  <div class="debug-section-header">
+                    <h4>输入参数</h4>
+                  </div>
+                  <div class="params-container scrollable">
+                    <div v-for="(param, index) in inputList" :key="index" class="param-row">
+                      <el-input v-model="param.key" placeholder="Key" class="param-key" disabled />
+                      <span class="separator">:</span>
+                      <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value">
+                        <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
+                      </el-select>
+                      <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
+                    </div>
                 <div v-if="inputList.length === 0" class="empty-params">无需参数</div>
+              </div>
+              <div v-if="hasFileUpload" class="file-upload-section">
+                <h4>文件上传</h4>
+                <div class="file-upload-row">
+                  <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
+                  <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
+                  <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
+                  <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
+                </div>
               </div>
             </div>
             <div class="debug-output">
-              <h4>执行结果（日志）</h4>
-              <div class="console-box" ref="consoleScroll">
-                <div v-for="(log, index) in logs" :key="index" class="log-line">
-                  <span class="log-time">[{{ log.time }}]</span>
-                  <span :class="['log-text', log.type]">{{ log.message }}</span>
+                  <h4>执行日志</h4>
+                  <div class="console-box" ref="consoleScroll">
+                    <div v-for="(log, index) in logs" :key="index" class="log-line">
+                      <span class="log-time">[{{ log.time }}]</span>
+                      <span :class="['log-text', log.type]">{{ log.message }}</span>
+                    </div>
+                    <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
+                  </div>
                 </div>
-                <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
               </div>
-            </div>
-          </div>
+            </el-tab-pane>
+            <el-tab-pane label="运行记录" name="history">
+              <div v-loading="traceListLoading" class="trace-list-wrap">
+                <el-empty v-if="!traceListLoading && traceList.length === 0" description="暂无运行记录" />
+                <div v-else class="trace-list">
+                  <div v-for="t in traceList" :key="t.id" class="trace-row">
+                    <span class="trace-time">{{ formatTraceTime(t.createdAt) }}</span>
+                    <span class="trace-status" :class="traceStatusClass(t.status)">{{ t.status }}</span>
+                    <span class="trace-duration">{{ t.durationMs ?? 0 }} ms</span>
+                    <el-button link type="primary" size="small" @click="openRunDetail(t)">查看详情</el-button>
+                  </div>
+                </div>
+                <el-pagination
+                  v-if="traceTotal > 0"
+                  small
+                  layout="prev, pager, next"
+                  :total="traceTotal"
+                  :page-size="tracePageSize"
+                  :current-page="tracePage"
+                  @current-change="onTracePageChange"
+                />
+              </div>
+            </el-tab-pane>
+          </el-tabs>
           <template #footer>
             <el-button @click="debugDialogVisible = false">关闭</el-button>
-            <el-button type="success" :disabled="!canRun" :loading="runLoading" @click="runStandard">运行（发布态）</el-button>
+            <el-button type="warning" :disabled="!currentDifyTaskId" :loading="stopLoading" @click="stopRunClick">停止</el-button>
+            <el-button v-if="lastWorkflowRunId && !runLoading" plain @click="showRunResultByRunId(lastWorkflowRunId)">查看结果</el-button>
+            <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="runStandard">运行</el-button>
           </template>
+        </el-dialog>
+
+        <el-dialog v-model="runDetailDialogVisible" title="运行详情" width="560px" append-to-body destroy-on-close>
+          <div v-loading="runDetailLoading">
+            <template v-if="runDetailData">
+              <p><strong>状态：</strong>{{ runDetailData.status }}</p>
+              <p v-if="runDetailData.elapsed_time != null"><strong>耗时：</strong>{{ runDetailData.elapsed_time }} s</p>
+              <p v-if="runDetailData.error" class="text-error">{{ runDetailData.error }}</p>
+              <pre v-if="runDetailData.outputs" class="run-detail-outputs">{{ formatRunDetailOutputs(runDetailData.outputs) }}</pre>
+            </template>
+            <el-empty v-else-if="!runDetailLoading" description="暂无详情" />
+          </div>
         </el-dialog>
       </div>
 
@@ -109,6 +158,8 @@ import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
 import standardTrainingApi from '@/api/standardTrainingApi'
+import executionTraceApi from '@/api/executionTraceApi'
+import type { ExecutionTrace } from '@/api/types'
 import type { StandardTrainingView, StandardStep, StepValidationResult } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
@@ -138,6 +189,16 @@ const validateLoading = ref(false)
 const completeLoading = ref(false)
 const runLoading = ref(false)
 const resetLoading = ref(false)
+const currentDifyTaskId = ref<string | null>(null)
+const lastWorkflowRunId = ref<string | null>(null)
+const runAbortController = ref<AbortController | null>(null)
+const stopLoading = ref(false)
+const debugActiveTab = ref<'params' | 'history'>('params')
+const traceList = ref<ExecutionTrace[]>([])
+const traceListLoading = ref(false)
+const traceTotal = ref(0)
+const tracePage = ref(1)
+const tracePageSize = ref(10)
 
 interface InputParam {
   key: string
@@ -164,6 +225,148 @@ watch(debugDialogVisible, async visible => {
   await nextTick()
   if (consoleScroll.value) consoleScroll.value.scrollTop = consoleScroll.value.scrollHeight
 })
+
+watch(debugActiveTab, tab => {
+  if (tab === 'history' && currentUserId.value && taskId) loadTraceList()
+})
+
+const loadTraceList = async () => {
+  if (!currentUserId.value) return
+  try {
+    traceListLoading.value = true
+    const res = await executionTraceApi.getExecutionTraceList({
+      userId: currentUserId.value,
+      taskId,
+      page: tracePage.value,
+      size: tracePageSize.value
+    })
+    traceList.value = res?.list ?? []
+    traceTotal.value = res?.total ?? 0
+  } catch (e) {
+    traceList.value = []
+    traceTotal.value = 0
+  } finally {
+    traceListLoading.value = false
+  }
+}
+
+const onTracePageChange = (p: number) => {
+  tracePage.value = p
+  loadTraceList()
+}
+
+const formatTraceTime = (v: any) => {
+  if (!v) return '-'
+  const d = typeof v === 'string' ? new Date(v) : v
+  return d.toLocaleString ? d.toLocaleString() : String(v)
+}
+
+const traceStatusClass = (status: string) => {
+  if (!status) return ''
+  const s = (status || '').toUpperCase()
+  if (s === 'SUCCEEDED') return 'status-ok'
+  if (s === 'FAILED' || s === 'STOPPED') return 'status-fail'
+  return 'status-pending'
+}
+
+const runDetailDialogVisible = ref(false)
+const runDetailLoading = ref(false)
+const runDetailData = ref<any>(null)
+const selectedTraceForDetail = ref<ExecutionTrace | null>(null)
+
+const hasFileUpload = computed(() => {
+  const fu = viewData.value?.parameters?.file_upload
+  if (!fu || typeof fu !== 'object') return false
+  return (fu.document?.enabled || fu.image?.enabled) === true
+})
+
+const uploadedFileId = ref<string | null>(null)
+const uploadedFileName = ref('')
+const fileUploadLoading = ref(false)
+const selectedFile = ref<File | null>(null)
+const fileInputRef = ref<HTMLInputElement | null>(null)
+
+const onFileInputChange = (e: Event) => {
+  const target = e.target as HTMLInputElement
+  selectedFile.value = target.files?.[0] ?? null
+}
+
+const doUploadFile = async () => {
+  const file = selectedFile.value
+  if (!file || !currentUserId.value) return
+  try {
+    fileUploadLoading.value = true
+    const res = await standardTrainingApi.uploadFile(currentUserId.value, taskId, file)
+    uploadedFileId.value = res?.id ?? null
+    uploadedFileName.value = file.name
+    selectedFile.value = null
+    if (fileInputRef.value) fileInputRef.value.value = ''
+  } catch (e: any) {
+    ElMessage.error(e?.message || '上传失败')
+  } finally {
+    fileUploadLoading.value = false
+  }
+}
+
+const clearUploadedFile = () => {
+  uploadedFileId.value = null
+  uploadedFileName.value = ''
+  selectedFile.value = null
+  if (fileInputRef.value) fileInputRef.value.value = ''
+}
+
+const openRunDetail = (trace: ExecutionTrace) => {
+  selectedTraceForDetail.value = trace
+  runDetailDialogVisible.value = true
+  runDetailData.value = null
+  if (trace?.runId && taskId) {
+    runDetailLoading.value = true
+    executionTraceApi.getRunDetail(taskId, trace.runId).then(res => {
+      runDetailData.value = res
+    }).catch(() => {
+      runDetailData.value = null
+    }).finally(() => {
+      runDetailLoading.value = false
+    })
+  }
+}
+
+const showRunResultByRunId = (workflowRunId: string) => {
+  if (!taskId || !workflowRunId) return
+  runDetailDialogVisible.value = true
+  selectedTraceForDetail.value = null
+  runDetailData.value = null
+  runDetailLoading.value = true
+  executionTraceApi.getRunDetail(taskId, workflowRunId).then(res => {
+    runDetailData.value = res
+  }).catch(() => {
+    runDetailData.value = null
+  }).finally(() => {
+    runDetailLoading.value = false
+  })
+}
+
+/** 将 outputs 中可能含 \\uXXXX 的字符串解码后格式化展示，避免乱码 */
+function formatRunDetailOutputs(outputs: any): string {
+  if (outputs == null) return ''
+  const unescapeUnicode = (s: string): string =>
+    String(s).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  const walk = (val: any): any => {
+    if (typeof val === 'string') return unescapeUnicode(val)
+    if (Array.isArray(val)) return val.map(walk)
+    if (val && typeof val === 'object') {
+      const out: Record<string, any> = {}
+      for (const k of Object.keys(val)) out[k] = walk(val[k])
+      return out
+    }
+    return val
+  }
+  try {
+    return JSON.stringify(walk(outputs), null, 2)
+  } catch {
+    return JSON.stringify(outputs, null, 2)
+  }
+}
 
 const currentStep = computed<StandardStep | null>(() => {
   const protocol = viewData.value?.protocol
@@ -315,6 +518,13 @@ const appendLog = (message: string, type: Log['type'] = 'info') => {
 
 const handleSSEEvent = (eventData: any) => {
   const { event, data } = eventData
+  if (eventData.task_id && !currentDifyTaskId.value) {
+    currentDifyTaskId.value = eventData.task_id
+  }
+  const runId = data?.id ?? data?.workflow_run_id ?? eventData.workflow_run_id
+  if (runId && typeof runId === 'string') {
+    lastWorkflowRunId.value = runId
+  }
   if (event === 'workflow_started') {
     appendLog('工作流启动', 'info')
   } else if (event === 'node_started') {
@@ -491,6 +701,9 @@ const runStandard = async () => {
   }
 
   runLoading.value = true
+  currentDifyTaskId.value = null
+  lastWorkflowRunId.value = null
+  runAbortController.value = null
   logs.value = []
   appendLog('开始执行（发布态）...', 'info')
 
@@ -498,8 +711,11 @@ const runStandard = async () => {
   inputList.value.forEach(param => {
     if (param.key) inputs[param.key] = param.value
   })
+  if (uploadedFileId.value) {
+    inputs['file'] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+  }
 
-  standardTrainingApi.runStandardStream(
+  const controller = standardTrainingApi.runStandardStream(
     { userId: currentUserId.value, taskId, inputs },
     (msg: string) => {
       if (!msg) return
@@ -518,12 +734,40 @@ const runStandard = async () => {
     (err: any) => {
       appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
       runLoading.value = false
+      currentDifyTaskId.value = null
+      runAbortController.value = null
+      // 保留 lastWorkflowRunId 以便超时/断开后点击「查看结果」
     },
     () => {
       appendLog('执行完成', 'success')
       runLoading.value = false
+      currentDifyTaskId.value = null
+      runAbortController.value = null
+      // 保留 lastWorkflowRunId 以便点击「查看结果」
     }
   )
+  runAbortController.value = controller ?? null
+}
+
+const stopRunClick = async () => {
+  if (!currentUserId.value || !currentDifyTaskId.value) return
+  try {
+    stopLoading.value = true
+    await standardTrainingApi.stopRun({
+      userId: currentUserId.value,
+      taskId,
+      difyTaskId: currentDifyTaskId.value
+    })
+    ElMessage.success('已发送停止请求')
+    runAbortController.value?.abort()
+  } catch (e: any) {
+    ElMessage.error(e?.message || '停止失败')
+  } finally {
+    stopLoading.value = false
+    runLoading.value = false
+    currentDifyTaskId.value = null
+    runAbortController.value = null
+  }
 }
 </script>
 
@@ -589,12 +833,10 @@ const runStandard = async () => {
   inset: 0;
 }
 
-.floating-sidebar {
+.node-library-anchor {
   position: absolute;
   left: 20px;
   top: 20px;
-  width: 260px;
-  height: calc(100% - 40px);
   z-index: 20;
 }
 
@@ -645,8 +887,25 @@ const runStandard = async () => {
   gap: 12px;
 }
 
-.debug-dialog :deep(.el-dialog__body) {
-  padding-top: 8px;
+.params-log-dialog :deep(.el-dialog__header) {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.params-log-dialog :deep(.el-dialog__body) {
+  padding: 16px 20px;
+}
+
+.params-log-tabs :deep(.el-tabs__header) {
+  margin-bottom: 12px;
+}
+
+.params-log-dialog .debug-section-header h4,
+.params-log-dialog .debug-output h4 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin: 0 0 10px;
 }
 
 .debug-dialog .console-box {
@@ -721,5 +980,96 @@ const runStandard = async () => {
 .empty-params {
   color: #64748b;
   font-size: 13px;
+}
+
+.file-upload-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.file-upload-section h4 {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+}
+
+.file-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-input {
+  max-width: 200px;
+  font-size: 12px;
+}
+
+.uploaded-name {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.trace-list-wrap {
+  min-height: 120px;
+}
+
+.trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.trace-time {
+  flex: 1;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.trace-status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.trace-status.status-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.trace-status.status-fail {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.trace-status.status-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.trace-duration {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.run-detail-outputs {
+  margin: 0;
+  padding: 12px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  font-size: 12px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.text-error {
+  color: var(--el-color-danger);
 }
 </style>

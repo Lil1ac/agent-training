@@ -68,3 +68,12 @@ export function deepGet(obj: any, path: string): any {
   return cur
 }
 
+/** 解包 Dify 字段格式 { type: "constant"|"variable", value }，便于展示与校验一致。 */
+export function unwrapDifyFieldValue(value: any): any {
+  if (value == null) return value
+  if (typeof value !== 'object') return value
+  const type = value?.type
+  if (type === 'constant' || type === 'variable') return value.value
+  return value
+}
+

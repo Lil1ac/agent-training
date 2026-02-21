@@ -148,14 +148,12 @@
                           <el-button size="small" :disabled="!task" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
                           <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
+                          <NodeSidebar class="template-node-library" />
                         </div>
-                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。</p>
+                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。拖拽节点库中的节点到画布添加。</p>
                       </div>
 
                       <div class="template-canvas-layout">
-                        <aside class="template-sidebar">
-                          <NodeSidebar />
-                        </aside>
                         <div class="template-canvas">
                           <WorkflowCanvas :read-only="false" @node-select="handleNodeSelect" />
                         </div>
@@ -1392,15 +1390,8 @@ const publishTask = async () => {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.template-sidebar {
-  width: 260px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--card-border);
-  background: var(--card-bg);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.03);
+.template-toolbar .template-node-library {
+  margin-left: 8px;
 }
 
 .template-canvas {

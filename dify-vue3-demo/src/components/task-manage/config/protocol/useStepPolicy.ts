@@ -6,7 +6,7 @@ import { computed, ref, watch } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
-import { collectLeafPathsWithPromptRoles, deepGet } from '../utils/fieldPath'
+import { collectLeafPathsWithPromptRoles, deepGet, unwrapDifyFieldValue } from '../utils/fieldPath'
 import {
   getFieldOptionsForNodeType,
   getPathsForEdit,
@@ -145,7 +145,7 @@ export function useStepPolicy(
     const node = selectedFieldNode.value
     if (!node?.data) return []
     const nodeType = node.data.type || node.data.originalType || ''
-    const options = getFieldOptionsForNodeType(nodeType)
+    const options = getFieldOptionsForNodeType(nodeType, node.data)
     if (options.length > 0) return options
     const paths = collectLeafPathsWithPromptRoles(node.data, 'data')
     return paths.length > 0 ? paths.map((p) => ({ label: p, value: p })) : []
@@ -336,7 +336,8 @@ export function useStepPolicy(
     const node = selectedFieldNode.value
     const path = stepActionForm.value.fieldPath
     if (!node || !path) return
-    const value = deepGet(node, path)
+    let value = deepGet(node, path)
+    value = unwrapDifyFieldValue(value)
     if (value === undefined || value === null) {
       stepActionForm.value.equalsToText = ''
     } else if (typeof value === 'object') {

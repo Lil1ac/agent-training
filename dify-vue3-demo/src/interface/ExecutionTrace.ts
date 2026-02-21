@@ -3,7 +3,8 @@ export interface ExecutionTrace {
   userId: string
   taskId: string
   workflowId: string
-  executionId: string
+  executionId?: string
+  runId?: string
   status: string
   inputs?: any
   outputs?: any

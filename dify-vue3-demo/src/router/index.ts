@@ -6,7 +6,7 @@ import TrainingMode from '@/views/TrainingMode.vue'
 import StandardTraining from '@/views/StandardTraining.vue'
 import ExperimentWorkflow from '@/views/StudentWorkflow.vue'
 import ExecutionTrace from '@/views/ExecutionTrace.vue'
-import DifyManagement from '@/views/DifyManagement.vue'
+import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
 import Login from '@/views/Login.vue'
 
@@ -59,19 +59,26 @@ const routes: Array<RouteRecordRaw> = [
         component: ExecutionTrace
       },
       {
+        path: 'statistics',
+        name: 'statistics',
+        component: ExecutionStatistics,
+        meta: { requiresTeacher: true }
+      },
+      {
         path: 'workflow-execution',
         name: 'workflow-execution',
         component: WorkflowExecution
       },
       {
-        path: 'dify-management',
-        name: 'dify-management',
-        component: DifyManagement
-      },
-      {
         path: 'task-manage',
         name: 'task-manage',
-        component: TaskManage
+        component: TaskManage,
+        meta: { requiresTeacher: true }
+      },
+      {
+        path: 'dify-management',
+        name: 'dify-management',
+        redirect: { name: 'task-management' }
       }
     ]
   }
@@ -92,13 +99,31 @@ history.replaceState = function (state: any, title: string, url?: string | URL |
   }
   return originalReplaceState.apply(history, [state, title, url])
 }
+const STORAGE_KEY_USER = 'custom_user'
+
 router.beforeEach((to, _from, next) => {
   const token = localStorage.getItem('token')
   if (to.matched.some(record => record.meta.requiresAuth) && !token) {
     next('/login')
-  } else {
-    next()
+    return
   }
+  // 教师端路由：仅教师/管理员可访问
+  if (to.meta.requiresTeacher) {
+    try {
+      const userStr = localStorage.getItem(STORAGE_KEY_USER)
+      const user = userStr ? JSON.parse(userStr) : null
+      const role = (user?.role ?? '').toString().toLowerCase()
+      const isTeacher = role === 'teacher' || role === 'admin'
+      if (!isTeacher) {
+        next({ name: 'task-management' })
+        return
+      }
+    } catch {
+      next({ name: 'task-management' })
+      return
+    }
+  }
+  next()
 })
 
 export default router

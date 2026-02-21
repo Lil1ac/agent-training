@@ -55,9 +55,10 @@ const currentRouteName = computed(() => {
     'training-mode': '选择演练模式',
     'training-standard': '标准演练工作台',
     'training-experiment': '自由实验工作台',
-    'execution-trace': '执行链路追踪',
-    'dify-management': 'Dify 应用管理',
-    'workflow-execution': '工作流执行'
+    'execution-trace': '我的执行记录',
+    'statistics': '执行统计',
+    'workflow-execution': '工作流执行',
+    'task-manage': '任务配置'
   }
   return nameMap[route.name as string] || route.name
 })

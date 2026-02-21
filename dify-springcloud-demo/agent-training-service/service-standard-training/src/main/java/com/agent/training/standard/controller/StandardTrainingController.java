@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
 import java.util.UUID;
@@ -74,6 +75,42 @@ public class StandardTrainingController {
             return Flux.error(new IllegalArgumentException("userId/taskId 不能为空"));
         }
         return standardTrainingService.runStream(request.getUserId(), request.getTaskId(), request.getInputs());
+    }
+
+    /**
+     * 停止正在运行的流式任务。
+     * 请求体需包含 userId、taskId、difyTaskId（从 SSE 事件中的 task_id 获取）。
+     */
+    @PostMapping("/run/stop")
+    public void stopRun(@RequestBody StopRunRequest request) {
+        if (request == null || request.getUserId() == null || request.getTaskId() == null
+                || request.getDifyTaskId() == null || request.getDifyTaskId().isBlank()) {
+            throw new IllegalArgumentException("userId、taskId、difyTaskId 不能为空");
+        }
+        standardTrainingService.stopRun(request.getUserId(), request.getTaskId(), request.getDifyTaskId());
+    }
+
+    /**
+     * 上传文件到 Dify，返回 { id: upload_file_id } 供 run 时 inputs 中文件变量使用。
+     */
+    @PostMapping(value = "/run/upload-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public UploadFileResponseDTO uploadFile(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("userId") UUID userId,
+            @RequestParam("taskId") UUID taskId) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("file 不能为空");
+        }
+        String id = standardTrainingService.uploadFile(taskId, userId, file.getResource());
+        return new UploadFileResponseDTO(id);
+    }
+
+    /**
+     * 获取 Dify 应用信息（info + site），用于标准演练页或任务详情展示 name、description、custom_disclaimer 等。
+     */
+    @GetMapping("/app-info")
+    public AppInfoViewDTO getAppInfo(@RequestParam("taskId") UUID taskId) {
+        return standardTrainingService.getAppInfo(taskId);
     }
 
     /**

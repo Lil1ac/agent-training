@@ -14,11 +14,40 @@
 
       <div class="header-right">
         <el-tag type="primary" effect="plain">实训系统</el-tag>
-        <el-tag type="info" effect="plain">任务：{{ taskIdTag }}</el-tag>
+        <el-tag type="info" effect="plain">{{ task?.name || taskIdTag }}</el-tag>
+      </div>
+    </div>
+
+    <!-- 本任务基本信息（老师配置） -->
+    <div class="task-info-card glass-panel">
+      <h3 class="task-info-card__title">本任务说明</h3>
+      <div v-if="!task && !taskId" class="task-info-card__empty">请从实训首页选择任务进入</div>
+      <div v-else-if="!task" class="task-info-card__loading">
+        <el-icon class="is-loading"><Loading /></el-icon>
+        <span>加载任务信息...</span>
+      </div>
+      <div v-else class="task-info-card__body">
+        <div class="task-info-row">
+          <span class="task-info-label">任务名称</span>
+          <span class="task-info-value">{{ task.name || '-' }}</span>
+        </div>
+        <div v-if="task.description" class="task-info-row task-info-row--desc">
+          <span class="task-info-label">任务描述</span>
+          <p class="task-info-value task-info-desc">{{ task.description }}</p>
+        </div>
+        <div class="task-info-row task-info-row--meta">
+          <span class="task-info-label">难度</span>
+          <span class="task-info-value">{{ difficultyLabel(task.difficulty) }}</span>
+        </div>
+        <div class="task-info-row task-info-row--meta">
+          <span class="task-info-label">任务类型</span>
+          <span class="task-info-value">{{ task.taskType || '-' }}</span>
+        </div>
       </div>
     </div>
 
     <div class="mode-content">
+      <h3 class="mode-section-title">选择演练模式</h3>
       <div class="mode-grid">
         <div
           class="mode-card glass-panel hoverable mode-standard"
@@ -108,7 +137,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, CircleCheckFilled, Compass, InfoFilled, MagicStick } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, CircleCheckFilled, Compass, InfoFilled, Loading, MagicStick } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 
@@ -141,6 +170,15 @@ const taskIdTag = computed(() => {
   const text = String(taskId.value || '')
   return text.length <= 12 ? text : text.slice(0, 12) + '…'
 })
+
+function difficultyLabel(d: string | undefined) {
+  if (!d) return '-'
+  const s = String(d).toLowerCase()
+  if (s === 'easy') return '基础'
+  if (s === 'medium') return '进阶'
+  if (s === 'hard') return '高阶'
+  return d
+}
 
 // 进入标准演练工作台
 function goStandard() {
@@ -205,10 +243,78 @@ function goExperiment() {
   gap: 10px;
 }
 
-.mode-content {
+.task-info-card {
   position: relative;
   z-index: 1;
   margin-top: 16px;
+  padding: 16px 20px;
+}
+
+.task-info-card__title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.task-info-card__empty,
+.task-info-card__loading {
+  font-size: 13px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-info-card__body {
+  display: grid;
+  gap: 10px;
+}
+
+.task-info-row {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 12px;
+  align-items: start;
+  font-size: 13px;
+}
+
+.task-info-row--meta {
+  align-items: center;
+}
+
+.task-info-row--desc .task-info-value {
+  margin: 0;
+}
+
+.task-info-label {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.task-info-value {
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.task-info-desc {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.mode-section-title {
+  margin: 14px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  position: relative;
+  z-index: 1;
+}
+
+.mode-content {
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
   display: grid;
   gap: 14px;
 }

@@ -25,7 +25,10 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
   llm: [
     ...COMMON_FIELDS,
     { label: '模型', path: 'data.model' },
-    { label: '上下文 (Prompt)', path: 'data.prompt_template' }
+    { label: '上下文 (Prompt)', path: 'data.prompt_template' },
+    { label: '上下文 (Prompt) - System', path: 'data.prompt_template.system' },
+    { label: '上下文 (Prompt) - User', path: 'data.prompt_template.user' },
+    { label: '上下文 (Prompt) - Assistant', path: 'data.prompt_template.assistant' }
   ],
   agent: [
     ...COMMON_FIELDS,
@@ -45,6 +48,22 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
 export type FieldOption = { label: string; value: string }
 
 /**
+ * 从节点 data 的 prompt_template 数组中收集实际存在的 role（system/user/assistant）。
+ */
+function getPromptRolesInNodeData(nodeData: any): string[] {
+  const pt = nodeData?.prompt_template
+  if (!Array.isArray(pt)) return []
+  const roles: string[] = []
+  for (const item of pt) {
+    if (item && typeof item === 'object' && item.role != null) {
+      const r = String(item.role).toLowerCase()
+      if (r === 'system' || r === 'user' || r === 'assistant') roles.push(r)
+    }
+  }
+  return [...new Set(roles)]
+}
+
+/**
  * 按节点类型返回可配置项列表（用于协议步骤「配置字段」下拉）。
  */
 export function getConfigurableFieldsForNodeType(type: string): ConfigurableFieldItem[] {
@@ -54,12 +73,23 @@ export function getConfigurableFieldsForNodeType(type: string): ConfigurableFiel
 
 /**
  * 将可配置项转为下拉选项 { label, value }，value 为 path。
+ * 若传入 nodeData（llm 节点），仅保留该节点 prompt 中实际存在的角色项（system/user/assistant），没有的就不显示。
  */
-export function getFieldOptionsForNodeType(type: string): FieldOption[] {
-  return getConfigurableFieldsForNodeType(type).map((item) => ({
-    label: item.label,
-    value: item.path
-  }))
+export function getFieldOptionsForNodeType(type: string, nodeData?: any): FieldOption[] {
+  const items = getConfigurableFieldsForNodeType(type)
+  const t = String(type || '').trim().toLowerCase()
+  let list = items
+  if (t === 'llm' && nodeData != null) {
+    const rolesPresent = getPromptRolesInNodeData(nodeData)
+    list = items.filter((item) => {
+      if (item.path === 'data.prompt_template.system' || item.path === 'data.prompt_template.user' || item.path === 'data.prompt_template.assistant') {
+        const role = item.path.replace('data.prompt_template.', '')
+        return rolesPresent.includes(role)
+      }
+      return true
+    })
+  }
+  return list.map((item) => ({ label: item.label, value: item.path }))
 }
 
 /**
@@ -74,10 +104,14 @@ export function getLabelForPath(path: string, nodeType?: string): string | null 
 
 /**
  * 根据 path 取 pathsForEdit；若无则返回 [path]。
+ * prompt_template.system / .user / .assistant 校验的是「某角色」内容，可编辑仍为整个 prompt_template。
  */
 export function getPathsForEdit(path: string, nodeType: string): string[] {
   const list = getConfigurableFieldsForNodeType(nodeType)
   const item = list.find((i) => i.path === path)
   if (item?.pathsForEdit?.length) return item.pathsForEdit
+  if (path === 'data.prompt_template.system' || path === 'data.prompt_template.user' || path === 'data.prompt_template.assistant') {
+    return ['data.prompt_template']
+  }
   return [path]
 }

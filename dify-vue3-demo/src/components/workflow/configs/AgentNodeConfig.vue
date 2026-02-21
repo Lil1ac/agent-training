@@ -9,7 +9,7 @@
         @update:model-value="onAgentStrategyChange"
       >
         <el-option label="Function Calling" value="function_calling" />
-        <el-option label="ReAct" value="react" />
+        <el-option label="ReAct" value="ReAct" />
       </el-select>
     </el-form-item>
     <div class="model-select-and-config">
@@ -143,6 +143,7 @@ import { Delete, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import InsertVariablePopover from './InsertVariablePopover.vue'
 import { MODEL_META } from './constants'
+import { BUILDIN_AGENT_TOOLS, TIMEZONE_OPTIONS } from '@/tools'
 import type { VariableGroup } from '../composables/usePromptVariableGroups'
 
 const props = defineProps<{
@@ -151,33 +152,6 @@ const props = defineProps<{
   canEdit: (path: string) => boolean
   variableGroups: VariableGroup[]
 }>()
-
-const BUILDIN_AGENT_TOOLS: { id: string; label: string; template: () => Record<string, any> }[] = [
-  {
-    id: 'time/current_time',
-    label: '获取当前时间',
-    template: () => ({
-      provider_name: 'time',
-      provider_show_name: 'time',
-      type: 'builtin',
-      tool_name: 'current_time',
-      tool_label: '获取当前时间',
-      tool_description: '一个用于获取当前时间的工具。',
-      settings: {
-        format: { value: { type: 'mixed', value: '%Y-%m-%d %H:%M:%S' } },
-        timezone: { value: { type: 'constant', value: 'Asia/Shanghai' } }
-      },
-      parameters: {},
-      enabled: true,
-      extra: { description: '一个用于获取当前时间的工具。' }
-    })
-  }
-]
-
-const TIMEZONE_OPTIONS = [
-  { value: 'Asia/Shanghai', label: '亚洲/上海' },
-  { value: 'UTC', label: 'UTC' }
-]
 
 const modelConfigOpenKeys = ref<string[]>([])
 const agentToolSelectValue = ref('')
@@ -212,11 +186,17 @@ const agentStrategyOption = computed({
   set: (v: string) => {
     const data = props.formData
     if (!data) return
-    const label = v === 'react' ? 'ReAct' : 'FunctionCalling'
-    data.agent_strategy_name = v
-    data.agent_strategy_label = label
-    props.updateField('data.agent_strategy_name', v)
-    props.updateField('data.agent_strategy_label', label)
+    if (v === 'ReAct') {
+      data.agent_strategy_name = 'ReAct'
+      data.agent_strategy_label = 'ReAct'
+      props.updateField('data.agent_strategy_name', 'ReAct')
+      props.updateField('data.agent_strategy_label', 'ReAct')
+    } else {
+      data.agent_strategy_name = v
+      data.agent_strategy_label = 'FunctionCalling'
+      props.updateField('data.agent_strategy_name', v)
+      props.updateField('data.agent_strategy_label', 'FunctionCalling')
+    }
   }
 })
 

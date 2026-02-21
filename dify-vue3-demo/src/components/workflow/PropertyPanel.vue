@@ -44,6 +44,17 @@
           :source-nodes="sourceNodes"
         />
 
+        <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
+        <div v-if="outputVariablesRefList.length > 0" class="output-vars-ref">
+          <h4>输出变量 <span class="ref-tip">（仅供参考）</span></h4>
+          <div class="output-vars-list">
+            <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
+              <span class="var-name">{{ item.name }}</span>
+              <span v-if="item.type" class="var-type">{{ item.type }}</span>
+            </div>
+          </div>
+        </div>
+
         <div v-if="!readonly && Object.keys(changes).length > 0" class="changes-summary">
           <h4>本次修改:</h4>
           <ul>
@@ -100,15 +111,60 @@ const isAgentNode = computed(() => {
   return type === 'agent'
 })
 
+/** 根据边计算能到达 currentId 的所有前置节点 ID（反向 BFS） */
+function getPredecessorNodeIds(currentId: string, edges: any[]): Set<string> {
+  const pred = new Set<string>()
+  let frontier = new Set<string>([currentId])
+  const done = new Set<string>()
+  const edgeList = edges || []
+  while (frontier.size > 0) {
+    const next = new Set<string>()
+    frontier.forEach(id => {
+      done.add(id)
+      edgeList.forEach((e: any) => {
+        const t = String(e.target ?? '')
+        const s = String(e.source ?? '')
+        if (t === id && s && !done.has(s)) {
+          pred.add(s)
+          next.add(s)
+        }
+      })
+    })
+    frontier = next
+  }
+  return pred
+}
+
 const sourceNodes = computed(() => {
   const original = taskStore.originalGraph?.nodes || []
   const added = taskStore.addedNodes || []
   const deleted = taskStore.deletedNodes || []
   const all = [...original, ...added].filter((n: any) => !deleted.includes(n.id))
-  if (props.node) {
-    return all.filter((n: any) => n.id !== props.node.id)
+  if (!props.node) return all
+  const currentId = props.node.id
+  const edges = taskStore.currentEdges || taskStore.originalGraph?.edges || []
+  const predecessorIds = getPredecessorNodeIds(currentId, edges)
+  return all.filter((n: any) => n.id !== currentId && predecessorIds.has(String(n.id)))
+})
+
+/** 非结束节点的输出变量（仅供参考、写死），结束节点在 EndNodeConfig 里可配置 */
+const outputVariablesRefList = computed(() => {
+  const type = formData.value.type || formData.value.originalType
+  if (type === 'end') return []
+  if (type === 'start') {
+    const vars = formData.value.variables
+    if (!Array.isArray(vars) || vars.length === 0) return [{ name: 'query', type: 'String' }]
+    return vars.map((v: any) => ({ name: v.variable || v.label || '—', type: v.type || 'String' }))
   }
-  return all
+  const refMap: Record<string, { name: string; type: string }[]> = {
+    llm: [{ name: 'text', type: 'String' }],
+    agent: [{ name: 'text', type: 'String' }],
+    'knowledge-retrieval': [{ name: 'result', type: 'Array' }],
+    'if-else': [{ name: 'branch', type: 'String' }],
+    code: [{ name: 'result', type: 'Any' }],
+    'http-request': [{ name: 'body', type: 'Any' }, { name: 'status_code', type: 'Number' }]
+  }
+  return refMap[type] || []
 })
 
 const { promptVariableGroups } = usePromptVariableGroups(sourceNodes)
@@ -243,6 +299,45 @@ function updateField(path: string, value: any) {
   padding: 16px;
   overflow-y: auto;
 }
+.output-vars-ref {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+.output-vars-ref h4 {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #606266;
+}
+.output-vars-ref .ref-tip {
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.output-vars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.output-vars-ref .output-var-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.output-vars-ref .var-name {
+  font-family: ui-monospace, monospace;
+  color: #334155;
+}
+.output-vars-ref .var-type {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .changes-summary {
   margin-top: 12px;
   padding: 10px;

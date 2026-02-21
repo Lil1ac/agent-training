@@ -110,6 +110,12 @@ const variableGroups = computed(() => {
         { label: 'usage', value: 'usage', type: 'Object' }
       ]
     }
+    else if (nodeType === 'agent') {
+      options = [
+        { label: 'text', value: 'text', type: 'String' },
+        { label: 'usage', value: 'usage', type: 'Object' }
+      ]
+    }
     else if (nodeType === 'knowledge-retrieval') {
       options = [
         { label: 'result', value: 'result', type: 'Array[Object]' }
@@ -145,7 +151,9 @@ const variableGroups = computed(() => {
          { label: 'class_name', value: 'class_name', type: 'String' }
       ]
     }
-    // TODO: 其他节点类型的默认输出可以在此补充
+    else if (nodeType === 'if-else') {
+      options = [{ label: 'branch', value: 'branch', type: 'String' }]
+    }
 
     if (options.length > 0) {
       groups.push({

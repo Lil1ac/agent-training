@@ -1,14 +1,18 @@
 <template>
   <div class="execution-trace-container">
+    <div class="trace-page-header glass-panel">
+      <h2 class="trace-page-title">我的执行记录</h2>
+      <p class="trace-page-desc">仅展示当前账号下的执行记录</p>
+    </div>
     <!-- 筛选栏 -->
     <div class="filter-bar glass-panel">
       <el-input
         v-model="searchQuery"
-        placeholder="搜索执行ID / 用户 / 任务..."
+        placeholder="搜索 Run ID..."
         class="custom-search"
         clearable
-        @clear="loadTraces"
-        @keyup.enter="loadTraces"
+        @clear="onSearchOrFilterChange"
+        @keyup.enter="onSearchOrFilterChange"
       >
         <template #prefix>
           <el-icon><Search /></el-icon>
@@ -20,26 +24,27 @@
         placeholder="状态筛选" 
         class="custom-select" 
         clearable
-        @change="loadTraces"
+        @change="onFilterChange"
       >
-        <el-option label="成功" value="SUCCESS" />
+        <el-option label="成功" value="SUCCEEDED" />
         <el-option label="失败" value="FAILED" />
         <el-option label="运行中" value="RUNNING" />
       </el-select>
       
-      <el-button type="primary" class="refresh-btn" @click="loadTraces" circle :icon="Refresh" />
+      <el-button type="primary" class="refresh-btn" @click="loadTraces" circle :icon="Refresh" title="刷新当前页" />
     </div>
       
     <!-- 瀑布流网格卡片 -->
     <div v-loading="loading" class="trace-grid-wrapper">
-      <el-empty v-if="!loading && traces.length === 0" description="暂无执行记录" />
+      <el-empty v-if="!currentUserId" description="请先登录后查看执行记录" :image-size="80" />
+      <el-empty v-else-if="!loading && traces.length === 0" description="暂无执行记录" />
       
-      <div class="trace-grid" v-else>
+      <div class="trace-grid" v-else-if="currentUserId">
         <div v-for="trace in traces" :key="trace.id" class="trace-card-wrapper">
           <div class="glass-card trace-card" @click="viewTrace(trace)">
             <div class="card-top">
               <div class="trace-id">
-                <span class="hash">#</span>{{ trace.executionId ? trace.executionId.substring(0, 8) : 'N/A' }}
+                <span class="hash">#</span>{{ (trace.runId || trace.executionId || trace.id || '').toString().substring(0, 8) || 'N/A' }}
               </div>
               <div class="status-badge" :class="getStatusClass(trace.status)">
                 <span class="status-dot"></span>
@@ -73,13 +78,14 @@
       </div>
     </div>
       
-    <div class="pagination-container" v-if="total > 0">
+    <!-- 有总条数或当前页有数据时显示分页（避免 total 未返回时看不到分页） -->
+    <div class="pagination-container" v-if="total > 0 || traces.length > 0">
       <Pagination
-        :total="total"
+        :total="total > 0 ? total : traces.length"
         :current-page="currentPage"
         :page-size="pageSize"
         :page-sizes="[12, 24, 60]"
-        layout="prev, pager, next"
+        layout="total, sizes, prev, pager, next"
         @update:current-page="onPageChange"
         @update:page-size="onSizeChange"
       />
@@ -96,7 +102,7 @@
     >
       <div v-if="currentTrace" class="trace-detail">
         <div class="detail-header">
-          <span class="detail-id">#{{ currentTrace.executionId }}</span>
+          <span class="detail-id">#{{ currentTrace.runId || currentTrace.executionId || currentTrace.id }}</span>
           <el-tag :type="getStatusType(currentTrace.status)">{{ currentTrace.status }}</el-tag>
         </div>
         
@@ -126,12 +132,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { Search, Refresh, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import useAuth from '@/composables/useAuth'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { ExecutionTrace } from '@/api/types'
 import Pagination from '@/components/common/Pagination.vue'
+
+const { user } = useAuth()
+const currentUserId = computed(() => user.value?.id || '')
 
 const loading = ref(false)
 const traces = ref<ExecutionTrace[]>([])
@@ -145,47 +155,43 @@ const showTraceDetail = ref(false)
 const currentTrace = ref<ExecutionTrace | null>(null)
 
 const loadTraces = async () => {
+  if (!currentUserId.value) {
+    traces.value = []
+    total.value = 0
+    return
+  }
   loading.value = true
   try {
-    // 构造参数
-    // 注意：后端 API getExecutionTraceList 接受 params 对象。
-    // 假设它支持 page, size 和其他筛选器。
-    // 如果不支持，可能需要客户端筛选，但标准做法是服务端筛选。
-    // 基于之前的了解，它接受通用参数。
-    const params: any = {
+    const params = {
+      userId: currentUserId.value,
       page: currentPage.value,
-      size: pageSize.value
+      size: pageSize.value,
+      ...(searchQuery.value?.trim() ? { keyword: searchQuery.value.trim() } : {}),
+      ...(filters.value.status ? { status: filters.value.status } : {})
     }
-    
-    if (searchQuery.value) {
-      params.keyword = searchQuery.value // 假设后端支持关键字搜索
-    }
-    
-    if (filters.value.status) {
-      params.status = filters.value.status
-    }
-
-    const res: any = await executionTraceApi.getExecutionTraceList(params)
-    
-    // 检查 res 是数组还是分页对象
-    if (Array.isArray(res)) {
-      traces.value = res
-      total.value = res.length // 如果未分页，使用长度
-    } else if (res && res.records) {
-      traces.value = res.records
-      total.value = res.total
-    } else {
-      traces.value = []
-      total.value = 0
-    }
-    
+    const res = await executionTraceApi.getExecutionTraceList(params)
+    traces.value = res?.list ?? []
+    total.value = typeof res?.total === 'number' && res.total >= 0 ? res.total : 0
   } catch (error) {
-    console.error('加载执行轨迹失败', error)
-    ElMessage.error('加载执行轨迹失败')
-    traces.value = [] // 出错时重置
+    console.error('加载执行记录失败', error)
+    ElMessage.error('加载执行记录失败')
+    traces.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
+}
+
+/** 搜索或筛选变更时回到第一页再拉取 */
+const onSearchOrFilterChange = () => {
+  currentPage.value = 1
+  loadTraces()
+}
+
+/** 状态下拉变更时回到第一页再拉取 */
+const onFilterChange = () => {
+  currentPage.value = 1
+  loadTraces()
 }
 
 const viewTrace = (trace: ExecutionTrace) => {
@@ -198,37 +204,52 @@ const formatDate = (dateStr?: string) => {
   return new Date(dateStr).toLocaleString()
 }
 
+const unescapeUnicodeInStrings = (val: any): any => {
+  if (typeof val === 'string') {
+    return val.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+  }
+  if (Array.isArray(val)) return val.map(unescapeUnicodeInStrings)
+  if (val && typeof val === 'object') {
+    const out: Record<string, any> = {}
+    for (const k of Object.keys(val)) out[k] = unescapeUnicodeInStrings(val[k])
+    return out
+  }
+  return val
+}
+
 const formatJson = (data: any) => {
   if (!data) return 'None'
   try {
+    let obj = data
     if (typeof data === 'string') {
-      // 如果是 JSON 字符串则尝试解析
-      return JSON.stringify(JSON.parse(data), null, 2)
+      obj = JSON.parse(data)
     }
-    return JSON.stringify(data, null, 2)
+    return JSON.stringify(unescapeUnicodeInStrings(obj), null, 2)
   } catch (e) {
-    return data
+    return typeof data === 'string' ? data : String(data)
   }
 }
 
 const getStatusClass = (status: string) => {
+  const s = status?.toUpperCase()
   return {
-    'status-success': status === 'SUCCESS' || status === 'completed' || status === 'succeeded',
-    'status-failed': status === 'FAILED' || status === 'failed' || status === 'error',
-    'status-running': status === 'RUNNING' || status === 'running' || status === 'processing'
+    'status-success': s === 'SUCCESS' || s === 'SUCCEEDED' || s === 'COMPLETED',
+    'status-failed': s === 'FAILED' || s === 'ERROR',
+    'status-running': s === 'RUNNING' || s === 'PROCESSING'
   }
 }
 
 const getStatusType = (status: string) => {
-  const s = status?.toLowerCase()
-  if (s === 'success' || s === 'completed' || s === 'succeeded') return 'success'
-  if (s === 'failed' || s === 'error') return 'danger'
-  if (s === 'running' || s === 'processing') return 'primary'
+  const s = status?.toUpperCase()
+  if (s === 'SUCCESS' || s === 'SUCCEEDED' || s === 'COMPLETED') return 'success'
+  if (s === 'FAILED' || s === 'ERROR') return 'danger'
+  if (s === 'RUNNING' || s === 'PROCESSING') return 'primary'
   return 'info'
 }
 
 const onSizeChange = (val: number) => {
   pageSize.value = val
+  currentPage.value = 1
   loadTraces()
 }
 
@@ -240,6 +261,10 @@ const onPageChange = (val: number) => {
 onMounted(() => {
   loadTraces()
 })
+
+watch(currentUserId, () => {
+  loadTraces()
+})
 </script>
 
 <style scoped>
@@ -248,6 +273,24 @@ onMounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
+  background-color: #f8fafc;
+}
+
+.trace-page-header {
+  margin-bottom: 16px;
+}
+
+.trace-page-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.trace-page-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
 }
 
 .glass-panel {
@@ -271,7 +314,9 @@ onMounted(() => {
 }
 
 .trace-grid-wrapper {
-  min-height: 400px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .trace-grid {
@@ -392,9 +437,16 @@ onMounted(() => {
 }
 
 .pagination-container {
-  margin-top: 24px;
+  flex-shrink: 0;
+  margin-top: 16px;
+  padding: 12px 0;
   display: flex;
   justify-content: center;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
 }
 
 /* 详情模态框样式 */

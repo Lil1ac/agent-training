@@ -74,7 +74,7 @@
         </transition>
       </div>
 
-      <!-- Trace -->
+      <!-- 我的执行记录（学生端） -->
       <div 
         class="nav-item" 
         :class="{ active: currentRouteName === 'execution-trace' }"
@@ -83,11 +83,25 @@
         <div class="nav-icon-wrapper">
           <el-icon><DataLine /></el-icon>
         </div>
-        <span class="nav-label">链路追踪</span>
+        <span class="nav-label">我的执行记录</span>
       </div>
       
-      <!-- 工作流执行 -->
+      <!-- 教师端：执行统计 -->
       <div 
+        v-if="isTeacher"
+        class="nav-item" 
+        :class="{ active: currentRouteName === 'statistics' }"
+        @click="navigateTo('/statistics')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><DataAnalysis /></el-icon>
+        </div>
+        <span class="nav-label">执行统计</span>
+      </div>
+      
+      <!-- 教师端：工作流执行（可选） -->
+      <div 
+        v-if="isTeacher"
         class="nav-item" 
         :class="{ active: currentRouteName === 'workflow-execution' }"
         @click="navigateTo('/workflow-execution')"
@@ -98,20 +112,9 @@
         <span class="nav-label">工作流执行</span>
       </div>
 
-      <!-- App Management -->
+      <!-- 教师端：任务配置 -->
       <div 
-        class="nav-item" 
-        :class="{ active: currentRouteName === 'dify-management' }"
-        @click="navigateTo('/dify-management')"
-      >
-        <div class="nav-icon-wrapper">
-          <el-icon><Setting /></el-icon>
-        </div>
-        <span class="nav-label">应用管理</span>
-      </div>
-
-      <!-- Task Manage -->
-      <div 
+        v-if="isTeacher"
         class="nav-item" 
         :class="{ active: currentRouteName === 'task-manage' }"
         @click="navigateTo('/task-manage')"
@@ -131,7 +134,7 @@
         </div>
         <div class="user-info">
           <div class="username">{{ user?.username || 'Student' }}</div>
-          <div class="role">Community</div>
+          <div class="role">{{ roleLabel }}</div>
         </div>
         <el-icon class="logout-btn" @click="logout" title="退出"><SwitchButton /></el-icon>
       </div>
@@ -143,7 +146,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { 
-  List, Monitor, DataLine, VideoPlay, Setting, 
+  List, Monitor, DataLine, VideoPlay, DataAnalysis,
   ArrowDown, Loading, SwitchButton, EditPen 
 } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
@@ -157,6 +160,19 @@ const { user, logout } = useAuth()
 const loading = ref(false)
 const tasks = ref<Task[]>([])
 const isTrainingExpanded = ref(true)
+
+/** 教师角色：可访问任务配置、执行统计等 */
+const isTeacher = computed(() => {
+  const r = (user.value?.role || '').toString().toLowerCase()
+  return r === 'teacher' || r === 'admin'
+})
+
+/** 底部展示的角色文案 */
+const roleLabel = computed(() => {
+  const r = (user.value?.role || '').toString()
+  if (r === 'teacher' || r === 'admin') return '教师'
+  return '学生'
+})
 
 const currentRouteName = computed(() => route.name)
 const currentTaskId = computed(() => (route.params.taskId as string) || (route.query.taskId as string))
