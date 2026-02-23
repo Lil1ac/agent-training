@@ -13,8 +13,11 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.agent.training.workflow.entity.StudentWorkflow;
 import com.agent.training.workflow.mapper.StudentWorkflowMapper;
 import com.agent.training.workflow.service.StudentWorkflowService;
-import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.client.ExecutionClient;
+import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.common.workflow.stream.WorkflowStreamAuditContext;
+import com.agent.training.common.workflow.stream.WorkflowStreamEventParser;
+import com.agent.training.execution.stream.WorkflowStreamTraceBuilder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import com.agent.training.workflow.service.WorkflowAdapter;
@@ -31,7 +34,6 @@ import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
-import java.util.concurrent.atomic.AtomicReference;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.HashMap;
@@ -463,12 +465,9 @@ public class StudentWorkflowServiceImpl extends ServiceImpl<StudentWorkflowMappe
             throw new BusinessException("sync_failed_before_run", "同步 Dify 失败: " + e.getMessage());
         }
 
-        // 5. 准备审计数据容器
-        AtomicReference<StringBuilder> fullTextBuilder = new AtomicReference<>(new StringBuilder());
-        AtomicReference<String> runIdRef = new AtomicReference<>(null);
-        AtomicReference<String> statusRef = new AtomicReference<>("FAILED"); 
-        AtomicReference<Map<String, Object>> outputsRef = new AtomicReference<>(null);
-        AtomicReference<Long> startTimeRef = new AtomicReference<>(System.currentTimeMillis());
+        // 5. 审计上下文与解析器（自由实验在 node_started 时重置文本积累）
+        WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext(true);
+        WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
 
         // 6. 调用 Dify 流式接口
         DifyWorkflowRunRequest request = new DifyWorkflowRunRequest();
@@ -477,69 +476,25 @@ public class StudentWorkflowServiceImpl extends ServiceImpl<StudentWorkflowMappe
         request.setUser(userId.toString());
 
         return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request)
-            .doFinally(signalType -> releaseRunLock(runLockKey)) // 无论成功失败均释放锁
+            .doFinally(signalType -> releaseRunLock(runLockKey))
             .doOnNext(sse -> {
                 String jsonStr = sse.data();
                 if (jsonStr == null) return;
-
                 try {
-                    JsonNode rootNode = objectMapper.readTree(jsonStr);
-                    String event = rootNode.path("event").asText();
-                    JsonNode dataNode = rootNode.path("data");
-
-                    if ("workflow_started".equals(event)) {
-                        if (dataNode.has("id")) runIdRef.set(dataNode.get("id").asText());
-                        log.info("工作流开始执行 RunID={}", runIdRef.get());
-                    } else if ("node_started".equals(event)) {
-                        String title = dataNode.path("title").asText();
-                        log.info("节点开始执行: {}", title);
-                        fullTextBuilder.set(new StringBuilder()); // 节点切换时重置文本积累
-                    } else if ("text_chunk".equals(event)) {
-                        String text = dataNode.path("text").asText();
-                        fullTextBuilder.get().append(text);
-                    } else if ("workflow_finished".equals(event)) {
-                        if (dataNode.has("id")) runIdRef.set(dataNode.get("id").asText());
-                        if (dataNode.has("status")) statusRef.set(dataNode.get("status").asText().toUpperCase());
-                        if (dataNode.has("outputs")) {
-                            Map<String, Object> outputs = objectMapper.convertValue(dataNode.get("outputs"), Map.class);
-                            outputsRef.set(outputs);
-                        }
-                        log.info("工作流执行完成, Status={}", statusRef.get());
-                    } else if ("error".equals(event)) {
-                        log.error("工作流执行中 Dify 返回错误: {}", dataNode);
-                    }
+                    JsonNode root = objectMapper.readTree(jsonStr);
+                    String event = root.has("event") ? root.path("event").asText() : null;
+                    JsonNode dataNode = root.path("data");
+                    parser.parseEvent(event, dataNode, ctx);
+                    if ("workflow_started".equals(event)) log.info("工作流开始执行 RunID={}", ctx.getRunId().get());
+                    else if ("node_started".equals(event) && dataNode != null && dataNode.has("title")) log.info("节点开始执行: {}", dataNode.path("title").asText());
+                    else if ("workflow_finished".equals(event)) log.info("工作流执行完成, Status={}", ctx.getStatus().get());
+                    else if ("error".equals(event)) log.error("工作流执行中 Dify 返回错误: {}", dataNode);
                 } catch (Exception e) {
                     log.warn("审计解析 SSE 数据失败: {}", e.getMessage());
                 }
             })
             .doOnComplete(() -> {
-                // 流结束时异步保存轨迹
-                long duration = System.currentTimeMillis() - startTimeRef.get();
-                
-                ExecutionTraceDTO trace = new ExecutionTraceDTO();
-                trace.setId(UUID.randomUUID());
-                trace.setUserId(userId);
-                trace.setTaskId(taskId);
-                trace.setWorkflowId(finalStudentWorkflow.getId());
-                trace.setRunId(runIdRef.get());
-                trace.setExecutionMode("EXPERIMENT");
-                trace.setStatus(statusRef.get());
-                trace.setDurationMs(duration);
-
-                try {
-                    if (runDTO.getInputs() != null) trace.setInputs(objectMapper.valueToTree(runDTO.getInputs()));
-                    if (outputsRef.get() != null) {
-                        trace.setOutputs(objectMapper.valueToTree(outputsRef.get()));
-                    } else {
-                        Map<String, String> simpleOutput = new HashMap<>();
-                        simpleOutput.put("text", fullTextBuilder.get().toString());
-                        trace.setOutputs(objectMapper.valueToTree(simpleOutput));
-                    }
-                } catch (Exception e) {
-                    log.error("审计记录序列化失败", e);
-                }
-
-                // 使用 BoundedElastic 调度器执行数据库 IO
+                var trace = WorkflowStreamTraceBuilder.buildTrace(ctx, userId, taskId, runDTO.getInputs(), "EXPERIMENT", null, finalStudentWorkflow.getId(), objectMapper);
                 Mono.fromRunnable(() -> {
                     try {
                         executionClient.saveTrace(trace);

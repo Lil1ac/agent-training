@@ -44,8 +44,8 @@
             >
               <template #reference>
                 <span class="insert-var-trigger">
-                  <el-button link type="primary" size="small" class="btn-insert-var" @click="togglePromptVariablePopover(Number(idx))" :disabled="!canEditPromptRole(msg.role)">
-                    <el-icon><Operation /></el-icon> 插入变量
+                  <el-button link type="primary" size="small" class="btn-insert-var btn-insert-var--icon-only" title="插入变量" @click="togglePromptVariablePopover(Number(idx))" :disabled="!canEditPromptRole(msg.role)">
+                    <el-icon><Operation /></el-icon>
                   </el-button>
                 </span>
               </template>
@@ -63,13 +63,13 @@
             </el-button>
           </div>
         </div>
-        <el-input
-          v-model="msg.text"
-          type="textarea"
-          :rows="4"
+        <VariableChipInput
+          :model-value="msg.text || ''"
+          :variable-groups="variableGroups"
           :placeholder="`${msg.role === 'system' ? '系统' : msg.role === 'user' ? '用户' : '助手'}消息内容... 支持 {{#节点ID.变量#}}`"
           :disabled="!canEditPromptRole(msg.role)"
-          @input="updatePromptTemplate"
+          :rows="4"
+          @update:model-value="onPromptChipInput(Number(idx), $event)"
         />
       </div>
       <div v-if="!(formData.prompt_template?.length)" class="empty-tip">暂无消息，点击「添加消息」添加 SYSTEM / USER / ASSISTANT</div>
@@ -82,6 +82,7 @@ import { ref, reactive, computed } from 'vue'
 import { Plus, Delete, CopyDocument, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import InsertVariablePopover from './InsertVariablePopover.vue'
+import VariableChipInput from './VariableChipInput.vue'
 import { MODEL_META } from './constants'
 import type { VariableGroup } from '../composables/usePromptVariableGroups'
 
@@ -188,6 +189,14 @@ function insertPromptVariable(nodeId: string, varKey: string) {
   activeVariablePopoverIdx.value = null
 }
 
+function onPromptChipInput(idx: number, value: string) {
+  const msg = props.formData?.prompt_template?.[idx]
+  if (msg) {
+    msg.text = value
+    props.updateField('data.prompt_template', props.formData?.prompt_template || [])
+  }
+}
+
 function onModelIdChange(val: string) {
   const data = props.formData
   if (data?.model) data.model.name = val
@@ -236,6 +245,9 @@ function setModelConfigOpenKeys(v: string[]) {
   border: 1px solid #e2e8f0;
   margin-bottom: 8px;
 }
+.llm-node-config :deep(.el-form-item__content) {
+  width: 100%;
+}
 .prompt-message-header {
   display: flex;
   align-items: center;
@@ -253,6 +265,13 @@ function setModelConfigOpenKeys(v: string[]) {
 }
 .insert-var-trigger .btn-insert-var {
   margin-right: 4px;
+}
+.btn-insert-var--icon-only {
+  padding: 4px;
+  min-width: auto;
+}
+.btn-insert-var--icon-only .el-icon {
+  margin-right: 0;
 }
 .empty-tip {
   font-size: 12px;

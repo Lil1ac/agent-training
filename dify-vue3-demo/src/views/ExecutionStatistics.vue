@@ -145,6 +145,8 @@ onMounted(() => loadTasksAndStats())
 .statistics-container {
   padding: 18px;
   height: 100%;
+  box-sizing: border-box;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background-color: #f8fafc;

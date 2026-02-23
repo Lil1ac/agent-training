@@ -2,5 +2,8 @@
   "dependencies": {
     "echarts": "^6.0.0",
     "vue-echarts": "^8.0.1"
+  },
+  "devDependencies": {
+    "uipro-cli": "^2.2.3"
   }
 }

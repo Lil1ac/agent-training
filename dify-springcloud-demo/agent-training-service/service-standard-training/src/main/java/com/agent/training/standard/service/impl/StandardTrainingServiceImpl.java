@@ -3,6 +3,9 @@ package com.agent.training.standard.service.impl;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.common.workflow.stream.WorkflowStreamAuditContext;
+import com.agent.training.common.workflow.stream.WorkflowStreamEventParser;
+import com.agent.training.execution.stream.WorkflowStreamTraceBuilder;
 import com.agent.training.standard.dto.*;
 import com.agent.training.standard.entity.StudentStandardState;
 import com.agent.training.standard.service.StandardTrainingService;
@@ -19,7 +22,6 @@ import com.dify.infra.app.workflow.dto.WorkflowRunRequest;
 import com.dify.infra.app.workflow.dto.WorkflowStreamEvent;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.codec.ServerSentEvent;
@@ -31,7 +33,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.*;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 标准演练模式服务实现类
@@ -74,11 +75,12 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     public StandardTrainingViewDTO getView(UUID userId, UUID taskId) {
         // 1. 获取任务信息
         TaskDTO task = getTaskOrThrow(taskId);
-        
+
         // 2. 解析任务定义的步骤协议 (Step Protocol)
         StandardStepProtocolDTO protocol = parseProtocol(task, taskId);
-        
-        // 3. 获取或初始化学生的演练状态 (StudentStandardState)，新建时以老师配置的模板 template_graph 为初始画布，学生一步步完成到 Dify 工作流
+
+        // 3. 获取或初始化学生的演练状态 (StudentStandardState)，新建时以老师配置的模板 template_graph
+        // 为初始画布，学生一步步完成到 Dify 工作流
         StudentStandardState state = getOrCreateState(userId, taskId, protocol, task);
 
         // 4. 如果配置了 Dify API Key，尝试获取工作流参数定义
@@ -116,16 +118,16 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         if (request == null || request.getUserId() == null || request.getTaskId() == null) {
             throw new BusinessException("bad_request", "userId/taskId 不能为空");
         }
-        
+
         // 校验任务是否存在
         TaskDTO task = getTaskOrThrow(request.getTaskId());
         StandardStepProtocolDTO protocol = parseProtocol(task, request.getTaskId());
-        
+
         // 获取当前状态并更新图数据
         StudentStandardState state = getOrCreateState(request.getUserId(), request.getTaskId(), protocol, task);
         state.setGraphData(writeAsStringOrNull(request.getGraphData()));
         stateService.updateById(state);
-        
+
         return toDTO(state);
     }
 
@@ -138,7 +140,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     public StepValidationResultDTO validateCurrentStep(StepActionRequest request) {
         // 1. 加载状态
         StudentStandardState state = loadStateOrThrow(request);
-        
+
         Map<String, Object> graphData;
         if (request.getGraphData() != null) {
             // 优先使用前端传来的实时数据进行校验，解决"做完了但没保存/没点完成导致校验不通过"的问题
@@ -157,13 +159,13 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             // 回退使用数据库中的存盘数据
             graphData = readAsMap(state.getGraphData());
         }
-        
+
         // 2. 获取协议（包含版本自适应逻辑）
         StandardStepProtocolDTO protocol = getProtocolForState(state);
-        
+
         // 3. 获取当前步骤配置
         StandardStepProtocolDTO.StepDTO step = getCurrentStep(protocol, state.getCurrentStepIndex());
-        
+
         // 4. 执行校验
         return validatorEngine.validate(step, graphData);
     }
@@ -205,8 +207,50 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         int nextIndex = (state.getCurrentStepIndex() != null ? state.getCurrentStepIndex() : 0) + 1;
         state.setCurrentStepIndex(nextIndex);
         stateService.updateById(state);
-        
+
         return toDTO(state);
+    }
+
+    private WorkflowRunRequest buildWorkflowRunRequest(UUID userId, Object inputs) {
+        WorkflowRunRequest request = new WorkflowRunRequest();
+        request.setInputs(inputs != null ? objectMapper.convertValue(inputs, Map.class) : Collections.emptyMap());
+        request.setResponseMode("streaming");
+        request.setUser(userId.toString());
+        return request;
+    }
+
+    private ServerSentEvent<String> toServerSentEvent(ServerSentEvent<WorkflowStreamEvent> sse) {
+        WorkflowStreamEvent event = sse.data();
+        String jsonStr = null;
+        if (event != null) {
+            try {
+                jsonStr = objectMapper.writeValueAsString(event);
+            } catch (Exception e) {
+                log.warn("序列化 SSE 事件失败(不影响主流程): {}", e.getMessage());
+            }
+        }
+        return ServerSentEvent.<String>builder()
+                .id(sse.id())
+                .event(sse.event())
+                .comment(sse.comment())
+                .retry(sse.retry())
+                .data(jsonStr)
+                .build();
+    }
+
+    private void saveExecutionTraceAsync(UUID userId, UUID taskId, StudentStandardState state, Object inputs,
+            WorkflowStreamAuditContext ctx) {
+        ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
+                ctx, userId, taskId, inputs, "STANDARD", state.getId(), null, objectMapper);
+        Mono.fromRunnable(() -> {
+            try {
+                executionClient.saveTrace(trace);
+            } catch (Exception e) {
+                log.error("保存审计记录失败", e);
+            }
+        })
+                .subscribeOn(Schedulers.boundedElastic())
+                .subscribe();
     }
 
     /**
@@ -220,133 +264,27 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
             return Flux.error(new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key"));
         }
-
         StudentStandardState state = getOneState(userId, taskId);
         if (state == null) {
             return Flux.error(new BusinessException("standard_state_not_found", "未找到标准演练进度记录"));
         }
-
-        // 1. 检查是否所有步骤都已完成
         StandardStepProtocolDTO protocol = getProtocolForState(state);
         if (!canRun(state, protocol)) {
             return Flux.error(new BusinessException("standard_not_completed", "标准演练需要先完成所有步骤"));
         }
 
-        // 准备用于记录审计日志的引用对象
-        AtomicReference<StringBuilder> fullTextBuilder = new AtomicReference<>(new StringBuilder());
-        AtomicReference<String> runIdRef = new AtomicReference<>(null);
-        AtomicReference<UUID> workflowIdRef = new AtomicReference<>(null); // 用于捕获 Dify 返回的 workflow_id
-        AtomicReference<String> statusRef = new AtomicReference<>("FAILED");
-        AtomicReference<Map<String, Object>> outputsRef = new AtomicReference<>(null);
-        AtomicReference<Long> startTimeRef = new AtomicReference<>(System.currentTimeMillis());
+        WorkflowRunRequest request = buildWorkflowRunRequest(userId, inputs);
+        WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
+        WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
 
-        // 2. 构建 Dify 运行请求
-        WorkflowRunRequest request = new WorkflowRunRequest();
-        if (inputs != null) {
-            request.setInputs(objectMapper.convertValue(inputs, Map.class));
-        } else {
-            request.setInputs(Collections.emptyMap());
-        }
-        request.setResponseMode("streaming");
-        request.setUser(userId.toString());
-
-        // 3. 调用 Dify SDK 并处理流式响应
         return difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), request)
                 .doOnNext(sse -> {
-                    // 解析 SSE 数据以提取审计所需信息（RunID, Outputs, Status）
-                    WorkflowStreamEvent event = sse.data();
-                    if (event == null) return;
-                    try {
-                        String eventType = event.getEvent();
-                        JsonNode data = event.getData();
-                        if (data == null || !data.isObject()) return;
-
-                        if ("workflow_started".equals(eventType)) {
-                            String id = data.path("id").asText(null);
-                            if (id != null && !id.isBlank()) runIdRef.set(id);
-
-                            String wfId = data.path("workflow_id").asText(null);
-                            if (wfId != null && !wfId.isBlank()) {
-                                try {
-                                    workflowIdRef.set(UUID.fromString(wfId));
-                                } catch (Exception e) {
-                                    log.warn("Dify 返回的 workflow_id 格式非法: {}", wfId);
-                                }
-                            }
-                        } else if ("text_chunk".equals(eventType)) {
-                            String text = data.path("text").asText(null);
-                            if (text != null) fullTextBuilder.get().append(text);
-                        } else if ("workflow_finished".equals(eventType)) {
-                            String id = data.path("id").asText(null);
-                            if (id != null && !id.isBlank()) runIdRef.set(id);
-
-                            String status = data.path("status").asText(null);
-                            if (status != null) statusRef.set(status.toUpperCase());
-
-                            JsonNode outputs = data.path("outputs");
-                            if (outputs != null && outputs.isObject()) {
-                                outputsRef.set(objectMapper.convertValue(outputs, Map.class));
-                            }
-                        }
-                    } catch (Exception e) {
-                        log.warn("解析 SSE 数据失败(不影响主流程): {}", e.getMessage());
-                    }
+                    WorkflowStreamEvent ev = sse.data();
+                    if (ev != null)
+                        parser.parseEvent(ev.getEvent(), ev.getData(), ctx);
                 })
-                .map(sse -> {
-                    WorkflowStreamEvent event = sse.data();
-                    String jsonStr = null;
-                    if (event != null) {
-                        try {
-                            jsonStr = objectMapper.writeValueAsString(event);
-                        } catch (Exception e) {
-                            log.warn("序列化 SSE 事件失败(不影响主流程): {}", e.getMessage());
-                        }
-                    }
-
-                    return ServerSentEvent.<String>builder()
-                            .id(sse.id())
-                            .event(sse.event())
-                            .comment(sse.comment())
-                            .retry(sse.retry())
-                            .data(jsonStr)
-                            .build();
-                })
-                .doOnComplete(() -> {
-                    // 4. 运行结束后，异步保存审计记录 (ExecutionTrace)
-                    long duration = System.currentTimeMillis() - startTimeRef.get();
-                    ExecutionTraceDTO trace = new ExecutionTraceDTO();
-                    trace.setId(UUID.randomUUID());
-                    trace.setUserId(userId);
-                    trace.setTaskId(taskId);
-                    trace.setWorkflowId(workflowIdRef.get());
-                    trace.setStandardStateId(state.getId()); // 关联标准演练状态
-                    trace.setRunId(runIdRef.get());
-                    trace.setExecutionMode("STANDARD");
-                    trace.setStatus(statusRef.get());
-                    trace.setDurationMs(duration);
-                    try {
-                        if (inputs != null) trace.setInputs(objectMapper.valueToTree(inputs));
-                        if (outputsRef.get() != null) {
-                            trace.setOutputs(objectMapper.valueToTree(outputsRef.get()));
-                        } else {
-                            Map<String, String> simpleOutput = new HashMap<>();
-                            simpleOutput.put("text", fullTextBuilder.get().toString());
-                            trace.setOutputs(objectMapper.valueToTree(simpleOutput));
-                        }
-                    } catch (Exception e) {
-                        log.warn("序列化审计数据失败(不影响主流程): {}", e.getMessage());
-                    }
-
-                    Mono.fromRunnable(() -> {
-                                try {
-                                    executionClient.saveTrace(trace);
-                                } catch (Exception e) {
-                                    log.error("保存审计记录失败", e);
-                                }
-                            })
-                            .subscribeOn(Schedulers.boundedElastic())
-                            .subscribe();
-                });
+                .map(this::toServerSentEvent)
+                .doOnComplete(() -> saveExecutionTraceAsync(userId, taskId, state, inputs, ctx));
     }
 
     /**
@@ -389,9 +327,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         Object info = difyAppInfoClient.getInfoBlocking(task.getDifyApiKey());
         Object site = difyAppInfoClient.getSiteBlocking(task.getDifyApiKey());
         @SuppressWarnings("unchecked")
-        Map<String, Object> infoMap = info != null ? objectMapper.convertValue(info, Map.class) : Collections.emptyMap();
+        Map<String, Object> infoMap = info != null ? objectMapper.convertValue(info, Map.class)
+                : Collections.emptyMap();
         @SuppressWarnings("unchecked")
-        Map<String, Object> siteMap = site != null ? objectMapper.convertValue(site, Map.class) : Collections.emptyMap();
+        Map<String, Object> siteMap = site != null ? objectMapper.convertValue(site, Map.class)
+                : Collections.emptyMap();
         return new AppInfoViewDTO(infoMap, siteMap);
     }
 
@@ -405,11 +345,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         if (userId == null || taskId == null) {
             throw new IllegalArgumentException("userId 和 taskId 不能为空");
         }
-        
+
         QueryWrapper<StudentStandardState> query = new QueryWrapper<>();
         query.eq("user_id", userId).eq("task_id", taskId);
         boolean removed = stateService.remove(query);
-        
+
         if (removed) {
             log.info("已重置用户 {} 在任务 {} 的演练状态", userId, taskId);
         } else {
@@ -427,7 +367,6 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         return task;
     }
 
-    
     private StudentStandardState loadStateOrThrow(StepActionRequest request) {
         if (request == null || request.getUserId() == null || request.getTaskId() == null) {
             throw new BusinessException("bad_request", "userId/taskId 不能为空");
@@ -451,9 +390,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
      * 新建时以老师配置的模板 template_graph 作为初始 graph_data，学生从模板起步，按步骤协议一步步完成到 Dify 工作流形式。
      * 若未配置模板则使用空图（nodes/edges 为空），由步骤引导学生从零搭建。
      */
-    private StudentStandardState getOrCreateState(UUID userId, UUID taskId, StandardStepProtocolDTO protocol, TaskDTO task) {
+    private StudentStandardState getOrCreateState(UUID userId, UUID taskId, StandardStepProtocolDTO protocol,
+            TaskDTO task) {
         StudentStandardState state = getOneState(userId, taskId);
-        if (state != null) return state;
+        if (state != null)
+            return state;
 
         String initialGraphData = null;
         if (task != null && task.getTemplateGraph() != null && !task.getTemplateGraph().isEmpty()) {
@@ -495,7 +436,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         TaskDTO task = getTaskOrThrow(state.getTaskId());
         StandardStepProtocolDTO protocol = parseProtocol(task, state.getTaskId());
         String version = protocol != null ? protocol.getVersion() : null;
-        
+
         // 版本自动同步逻辑
         if (version != null && state.getProtocolVersion() != null && !state.getProtocolVersion().equals(version)) {
             log.warn("Step Protocol version mismatch (state: {}, task: {}). Auto-updating state version to match task.",
@@ -518,10 +459,14 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         }
         try {
             StandardStepProtocolDTO protocol = objectMapper.convertValue(raw, StandardStepProtocolDTO.class);
-            if (protocol.getMode() == null) protocol.setMode("STANDARD");
-            if (protocol.getTaskId() == null) protocol.setTaskId(taskId);
-            if (protocol.getVersion() == null) protocol.setVersion("v1");
-            if (protocol.getSteps() == null) protocol.setSteps(Collections.emptyList());
+            if (protocol.getMode() == null)
+                protocol.setMode("STANDARD");
+            if (protocol.getTaskId() == null)
+                protocol.setTaskId(taskId);
+            if (protocol.getVersion() == null)
+                protocol.setVersion("v1");
+            if (protocol.getSteps() == null)
+                protocol.setSteps(Collections.emptyList());
             return protocol;
         } catch (Exception e) {
             throw new BusinessException("bad_step_protocol", "standardStepProtocol 解析失败: " + e.getMessage());
@@ -529,9 +474,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     private StandardStepProtocolDTO.StepDTO getCurrentStep(StandardStepProtocolDTO protocol, Integer index) {
-        if (protocol == null || protocol.getSteps() == null) return null;
+        if (protocol == null || protocol.getSteps() == null)
+            return null;
         int i = index != null ? index : 0;
-        if (i < 0 || i >= protocol.getSteps().size()) return null;
+        if (i < 0 || i >= protocol.getSteps().size())
+            return null;
         return protocol.getSteps().get(i);
     }
 
@@ -540,21 +487,25 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
      * 规则：完成的步骤数量 >= 协议定义的总步骤数
      */
     private boolean canRun(StudentStandardState state, StandardStepProtocolDTO protocol) {
-        if (protocol == null || protocol.getSteps() == null || protocol.getSteps().isEmpty()) return true;
+        if (protocol == null || protocol.getSteps() == null || protocol.getSteps().isEmpty())
+            return true;
         int total = protocol.getSteps().size();
         int current = state.getCurrentStepIndex() != null ? state.getCurrentStepIndex() : 0;
-        if (current >= total) return true;
-        
+        if (current >= total)
+            return true;
+
         List<String> completed = readAsStringList(state.getCompletedSteps());
         int completedCount = 0;
         for (StandardStepProtocolDTO.StepDTO s : protocol.getSteps()) {
-            if (s != null && s.getStepId() != null && completed.contains(s.getStepId())) completedCount++;
+            if (s != null && s.getStepId() != null && completed.contains(s.getStepId()))
+                completedCount++;
         }
         return completedCount >= total;
     }
 
     private StudentStandardStateDTO toDTO(StudentStandardState entity) {
-        if (entity == null) return null;
+        if (entity == null)
+            return null;
         StudentStandardStateDTO dto = new StudentStandardStateDTO();
         dto.setId(entity.getId());
         dto.setUserId(entity.getUserId());
@@ -569,7 +520,8 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     private String writeAsStringOrNull(Object value) {
-        if (value == null) return null;
+        if (value == null)
+            return null;
         try {
             return objectMapper.writeValueAsString(value);
         } catch (Exception e) {
@@ -578,7 +530,8 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     private Map<String, Object> readAsMap(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyMap();
+        if (json == null || json.isBlank())
+            return Collections.emptyMap();
         try {
             return objectMapper.readValue(json, Map.class);
         } catch (Exception e) {
@@ -587,7 +540,8 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     private Object readAsObject(String json) {
-        if (json == null || json.isBlank()) return null;
+        if (json == null || json.isBlank())
+            return null;
         try {
             return objectMapper.readValue(json, Object.class);
         } catch (Exception e) {
@@ -596,12 +550,14 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     private List<String> readAsStringList(String json) {
-        if (json == null || json.isBlank()) return new ArrayList<>();
+        if (json == null || json.isBlank())
+            return new ArrayList<>();
         try {
             List<?> list = objectMapper.readValue(json, List.class);
             List<String> result = new ArrayList<>();
             for (Object o : list) {
-                if (o != null) result.add(String.valueOf(o));
+                if (o != null)
+                    result.add(String.valueOf(o));
             }
             return result;
         } catch (Exception e) {

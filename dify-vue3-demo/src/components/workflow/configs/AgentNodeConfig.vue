@@ -76,18 +76,18 @@
     </el-form-item>
     <el-form-item label="指令" required>
       <div class="textarea-with-insert">
-        <el-input
-          v-model="agentInstructionValue"
-          type="textarea"
-          :rows="3"
-          :disabled="!canEdit('data.agent_parameters.instruction')"
+        <VariableChipInput
+          :model-value="agentInstructionValue"
+          :variable-groups="variableGroups"
           placeholder="在这里写你的提示词，支持 {{#节点ID.变量名#}}"
-          @change="(val: any) => updateAgentParam('instruction', val)"
+          :disabled="!canEdit('data.agent_parameters.instruction')"
+          :rows="3"
+          @update:model-value="(v: string) => updateAgentParam('instruction', v)"
         />
         <el-popover v-model:visible="insertVarPopoverVisible.agent_instruction" placement="bottom-start" :width="300" trigger="manual" popper-class="prompt-variable-popover">
           <template #reference>
-            <el-button link type="primary" size="small" class="btn-insert-var" :disabled="!canEdit('data.agent_parameters.instruction')" @click="toggleInsertVarPopover('agent_instruction')">
-              <el-icon><Operation /></el-icon> 插入变量
+            <el-button link type="primary" size="small" class="btn-insert-var btn-insert-var--icon-only" :disabled="!canEdit('data.agent_parameters.instruction')" title="插入变量" @click="toggleInsertVarPopover('agent_instruction')">
+              <el-icon><Operation /></el-icon>
             </el-button>
           </template>
           <InsertVariablePopover
@@ -103,18 +103,18 @@
     </el-form-item>
     <el-form-item label="查询" required>
       <div class="textarea-with-insert">
-        <el-input
-          v-model="agentQueryValue"
-          type="textarea"
-          :rows="2"
-          :disabled="!canEdit('data.agent_parameters.query')"
+        <VariableChipInput
+          :model-value="agentQueryValue"
+          :variable-groups="variableGroups"
           placeholder="用户查询或输入，支持 {{#节点ID.变量名#}}"
-          @change="(val: any) => updateAgentParam('query', val)"
+          :disabled="!canEdit('data.agent_parameters.query')"
+          :rows="2"
+          @update:model-value="(v: string) => updateAgentParam('query', v)"
         />
         <el-popover v-model:visible="insertVarPopoverVisible.agent_query" placement="bottom-start" :width="300" trigger="manual" popper-class="prompt-variable-popover">
           <template #reference>
-            <el-button link type="primary" size="small" class="btn-insert-var" :disabled="!canEdit('data.agent_parameters.query')" @click="toggleInsertVarPopover('agent_query')">
-              <el-icon><Operation /></el-icon> 插入变量
+            <el-button link type="primary" size="small" class="btn-insert-var btn-insert-var--icon-only" :disabled="!canEdit('data.agent_parameters.query')" title="插入变量" @click="toggleInsertVarPopover('agent_query')">
+              <el-icon><Operation /></el-icon>
             </el-button>
           </template>
           <InsertVariablePopover
@@ -142,6 +142,7 @@ import { ref, reactive, computed } from 'vue'
 import { Delete, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import InsertVariablePopover from './InsertVariablePopover.vue'
+import VariableChipInput from './VariableChipInput.vue'
 import { MODEL_META } from './constants'
 import { BUILDIN_AGENT_TOOLS, TIMEZONE_OPTIONS } from '@/tools'
 import type { VariableGroup } from '../composables/usePromptVariableGroups'
@@ -390,6 +391,7 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
   }
   insertVarTarget.value = null
 }
+
 </script>
 
 <style scoped>
@@ -444,8 +446,20 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
   display: flex;
   flex-direction: column;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
 }
 .textarea-with-insert .btn-insert-var {
   align-self: flex-start;
+}
+.btn-insert-var--icon-only {
+  padding: 4px;
+  min-width: auto;
+}
+.btn-insert-var--icon-only .el-icon {
+  margin-right: 0;
+}
+.agent-node-config :deep(.el-form-item__content) {
+  width: 100%;
 }
 </style>
