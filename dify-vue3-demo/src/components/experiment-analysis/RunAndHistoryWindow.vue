@@ -1,16 +1,16 @@
 <template>
-  <div class="experiment-analysis-window">
+  <div class="run-and-history-window">
     <el-dialog
       :model-value="visible"
-      title="实验分析"
+      title="运行与记录"
       width="80%"
       class="eaw-main-dialog"
       append-to-body
       @update:model-value="$emit('update:visible', $event)"
     >
       <el-tabs :model-value="activeTab" class="eaw-tabs" @update:model-value="$emit('update:activeTab', $event)">
-        <el-tab-pane label="参数与日志" name="params">
-          <ExperimentAnalysisPanel
+        <el-tab-pane label="本次运行" name="params">
+          <CurrentRunPanel
             :input-list="inputList"
             :logs="logs"
             :last-run-result-text="lastRunResultText"
@@ -23,7 +23,7 @@
             <template #file-upload>
               <slot name="file-upload"></slot>
             </template>
-          </ExperimentAnalysisPanel>
+          </CurrentRunPanel>
         </el-tab-pane>
         <el-tab-pane label="运行记录" name="history">
           <div v-loading="traceListLoading" class="eaw-history-layout">
@@ -194,9 +194,9 @@ import {
   getOutputTextWithoutThink
 } from '@/utils/traceOutput'
 import type { ExecutionTrace } from '@/api/types'
-import ExperimentAnalysisPanel from './ExperimentAnalysisPanel.vue'
+import CurrentRunPanel from './CurrentRunPanel.vue'
 import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
-import type { InputParam, Log, StepProgressStep } from './ExperimentAnalysisPanel.vue'
+import type { InputParam, Log, StepProgressStep } from './CurrentRunPanel.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -369,7 +369,7 @@ const detailCost = computed(() => {
 </script>
 
 <style scoped>
-.experiment-analysis-window {
+.run-and-history-window {
   --eaw-bg: #1e293b;
   --eaw-card: rgba(30, 41, 59, 0.85);
   --eaw-card-solid: #334155;

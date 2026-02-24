@@ -1,5 +1,5 @@
 <template>
-  <div class="experiment-analysis-panel">
+  <div class="current-run-panel">
     <div class="panel-left">
       <div class="left-block input-block">
         <h4 class="block-title">
@@ -144,7 +144,7 @@ watch(
 </script>
 
 <style scoped>
-.experiment-analysis-panel {
+.current-run-panel {
   --eap-bg: #fafbfc;
   --eap-card: #ffffff;
   --eap-border: #e5e9f0;

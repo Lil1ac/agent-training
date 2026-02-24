@@ -5,7 +5,7 @@ import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.service.ExecutionService;
-import com.dify.infra.app.workflow.dto.WorkflowRunStatusResponse;
+import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;

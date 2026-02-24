@@ -5,7 +5,7 @@
         <h2 class="current-task-title">{{ viewData?.taskName || '标准演练' }}</h2>
         <div class="header-right">
           <el-tag type="primary" effect="plain">STANDARD</el-tag>
-          <el-button type="info" plain :disabled="!viewData" @click="debugDialogVisible = true">参数与日志</el-button>
+          <el-button type="info" plain :disabled="!viewData" @click="runDialogVisible = true">运行实验</el-button>
         </div>
       </div>
 
@@ -57,9 +57,9 @@
           </div>
         </div>
 
-        <ExperimentAnalysisWindow
-          v-model:visible="debugDialogVisible"
-          v-model:active-tab="debugActiveTab"
+        <RunAndHistoryWindow
+          v-model:visible="runDialogVisible"
+          v-model:active-tab="runDialogActiveTab"
           v-model:show-prompt-dialog="showPromptDialog"
           v-model:compare-dialog-visible="compareDialogVisible"
           :input-list="inputList"
@@ -105,7 +105,7 @@
               <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
             </div>
           </template>
-        </ExperimentAnalysisWindow>
+        </RunAndHistoryWindow>
       </div>
 
       <div v-else class="empty-selection">
@@ -135,7 +135,7 @@ import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
-import ExperimentAnalysisWindow from '@/components/experiment-analysis/ExperimentAnalysisWindow.vue'
+import RunAndHistoryWindow from '@/components/experiment-analysis/RunAndHistoryWindow.vue'
 
 const route = useRoute()
 const { user } = useAuth()
@@ -148,8 +148,8 @@ const viewData = ref<StandardTrainingView | null>(null)
 const selectedNode = ref<any | null>(null)
 const showGuide = ref(true)
 
-// 标准模式：参数与日志使用弹窗展示，避免常驻在页面底部
-const debugDialogVisible = ref(false)
+// 标准模式：运行与记录使用弹窗展示，避免常驻在页面底部
+const runDialogVisible = ref(false)
 
 const saveLoading = ref(false)
 const validateLoading = ref(false)
@@ -160,7 +160,7 @@ const currentDifyTaskId = ref<string | null>(null)
 const lastWorkflowRunId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
-const debugActiveTab = ref<'params' | 'history'>('params')
+const runDialogActiveTab = ref<'params' | 'history'>('params')
 const traceList = ref<ExecutionTrace[]>([])
 const traceListLoading = ref(false)
 const traceTotal = ref(0)
@@ -192,9 +192,53 @@ const logs = ref<Log[]>([])
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
 
-watch(debugActiveTab, tab => {
+watch(runDialogActiveTab, tab => {
   if (tab === 'history' && currentUserId.value && taskId) loadTraceList()
 })
+
+// 从实训首页「上次实验」跳转：打开运行记录弹窗并选中指定 trace
+const pendingTraceIdFromQuery = ref<string | null>(null)
+watch(
+  () => route.query.traceId as string | undefined,
+  (traceId) => {
+    if (!traceId || route.params.taskId !== taskId) return
+    pendingTraceIdFromQuery.value = traceId
+    runDialogVisible.value = true
+    runDialogActiveTab.value = 'history'
+  },
+  { immediate: true }
+)
+watch(
+  [traceListLoading, () => traceList.value.length, () => pendingTraceIdFromQuery.value],
+  ([loading, , pid]) => {
+    if (loading || !pid) return
+    const traceId = pendingTraceIdFromQuery.value
+    if (!traceId) return
+    const found = traceList.value.find(t => t.id === traceId)
+    if (found) {
+      openRunDetail(found)
+      pendingTraceIdFromQuery.value = null
+      return
+    }
+    executionTraceApi.getExecutionTraceById(traceId).then((full) => {
+      if (full && full.taskId === taskId) {
+        selectedTraceForDetail.value = full
+        detailTrace.value = full
+        runDetailData.value = null
+        runDetailLoading.value = true
+        const runId = full.runId ?? (full as unknown as { executionId?: string }).executionId
+        if (runId) {
+          executionTraceApi.getRunDetail(taskId, runId).then((runDetail) => {
+            runDetailData.value = runDetail
+          }).catch(() => { runDetailData.value = null }).finally(() => { runDetailLoading.value = false })
+        } else {
+          runDetailLoading.value = false
+        }
+      }
+      pendingTraceIdFromQuery.value = null
+    }).catch(() => { pendingTraceIdFromQuery.value = null })
+  }
+)
 
 /** 从 logs 推导的简化步骤（接收输入 → 推理 → 完成），用于步骤进度条 */
 const stepProgressSteps = computed(() => {
@@ -353,7 +397,7 @@ const openRunDetail = (trace: ExecutionTrace) => {
 
 const showRunResultByRunId = (workflowRunId: string) => {
   if (!taskId || !workflowRunId) return
-  debugActiveTab.value = 'history'
+  runDialogActiveTab.value = 'history'
   selectedTraceForDetail.value = null
   detailTrace.value = null
   runDetailData.value = null
@@ -374,7 +418,7 @@ function fillInputsFromTrace(trace: ExecutionTrace) {
   inputList.value.forEach((p) => {
     if (map.has(p.key)) p.value = map.get(p.key)!
   })
-  debugActiveTab.value = 'params'
+  runDialogActiveTab.value = 'params'
 }
 
 async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {

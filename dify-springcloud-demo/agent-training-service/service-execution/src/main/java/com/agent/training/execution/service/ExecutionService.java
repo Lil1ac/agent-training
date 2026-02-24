@@ -5,7 +5,7 @@ import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
-import com.dify.infra.app.workflow.dto.WorkflowRunStatusResponse;
+import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
 import java.util.UUID;
 
