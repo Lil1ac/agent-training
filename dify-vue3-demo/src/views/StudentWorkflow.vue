@@ -104,15 +104,14 @@
             <h3>接口调试</h3>
           </div>
           <div class="panel-body flex-col">
-            <div class="debug-split">
-              <div class="debug-input">
+            <div class="experiment-layout-student">
+              <div class="experiment-input-section">
                 <div class="debug-section-header">
-                  <h4><el-icon><Operation /></el-icon> 输入参数</h4>
+                  <h4><el-icon><Operation /></el-icon> 实验输入</h4>
                   <el-button link type="primary" @click="addInputParam" size="small">
                     <el-icon><Plus /></el-icon> 添加参数
                   </el-button>
                 </div>
-                
                 <div class="params-container scrollable">
                   <div v-for="(param, index) in inputList" :key="index" class="param-row">
                     <el-input v-model="param.key" placeholder="Key" class="param-key" :disabled="param.fixedKey" />
@@ -129,7 +128,6 @@
                     暂无参数，请点击右上角添加
                   </div>
                 </div>
-
                 <div class="run-action">
                   <el-button
                     type="primary"
@@ -143,15 +141,39 @@
                   </el-button>
                 </div>
               </div>
-              <div class="debug-output">
-                <h4>执行日志</h4>
-                <div class="console-box" ref="consoleScroll">
+              <div class="execution-section-student">
+                <h4 class="section-title">执行解析</h4>
+                <div v-if="stepProgressStepsStudent.length > 0" class="step-progress-wrap">
+                  <div class="step-progress-bar">
+                    <template v-for="(step, idx) in stepProgressStepsStudent" :key="idx">
+                      <div class="step-node" :class="{ active: step.active, done: step.done }">
+                        <span class="step-node-label">{{ step.label }}</span>
+                      </div>
+                      <div v-if="idx < stepProgressStepsStudent.length - 1" class="step-arrow">→</div>
+                    </template>
+                  </div>
+                </div>
+                <div class="console-box compact" ref="consoleScroll">
                   <div v-for="(log, index) in logs" :key="index" class="log-line">
                     <span class="log-time">[{{ log.time }}]</span>
                     <span :class="['log-text', log.type]">{{ log.message }}</span>
                   </div>
                   <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
                 </div>
+                <el-collapse v-if="lastRunThinkTextStudent" class="think-collapse">
+                  <el-collapse-item name="think">
+                    <template #title>
+                      <span class="think-collapse-title">模型推理（点击展开）</span>
+                    </template>
+                    <div class="think-content markdown-body" v-html="lastRunThinkHtmlStudent"></div>
+                  </el-collapse-item>
+                </el-collapse>
+                <div v-else-if="lastRunResultTextStudent && loading" class="think-placeholder">推理中...</div>
+                <div class="result-display markdown-body" v-if="lastRunResultTextStudent">
+                  <h4 class="section-title">结果展示</h4>
+                  <div class="result-markdown" v-html="lastRunResultHtmlStudent"></div>
+                </div>
+                <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
               </div>
             </div>
             <div class="step-actions">
@@ -215,6 +237,8 @@ import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
 import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, StandardStep, StandardStepProtocol } from '@/api/types'
 import useAuth from '@/composables/useAuth'
+import { renderMarkdown } from '@/utils/markdown'
+import { stripThinkFromText, extractThinkBlock } from '@/utils/traceOutput'
 
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
@@ -254,6 +278,38 @@ interface InputParam {
 const inputList = ref<InputParam[]>([
   { key: 'query', value: '你好' }
 ])
+
+const lastRunResultHtmlStudent = computed(() => {
+  const text = stripThinkFromText(lastRunResultTextStudent.value)
+  return text ? renderMarkdown(text) : ''
+})
+const lastRunThinkTextStudent = computed(() => extractThinkBlock(lastRunResultTextStudent.value))
+const lastRunThinkHtmlStudent = computed(() =>
+  lastRunThinkTextStudent.value ? renderMarkdown(lastRunThinkTextStudent.value) : ''
+)
+const stepProgressStepsStudent = computed(() => {
+  const list: { label: string; active: boolean; done: boolean }[] = [
+    { label: '接收输入', active: false, done: false },
+    { label: '逻辑推理', active: false, done: false },
+    { label: '格式化输出', active: false, done: false }
+  ]
+  let hasStart = false
+  let hasNode = false
+  let hasEnd = false
+  for (const log of logs.value) {
+    const msg = (log.message || '').toLowerCase()
+    if (msg.includes('开始执行') || msg.includes('工作流启动')) hasStart = true
+    if (msg.includes('节点') || msg.includes('执行节点')) hasNode = true
+    if (msg.includes('工作流结束') || msg.includes('执行完成')) hasEnd = true
+  }
+  list[0].done = hasStart
+  list[0].active = hasStart && !hasNode && !hasEnd
+  list[1].done = hasNode
+  list[1].active = hasNode && !hasEnd
+  list[2].done = hasEnd
+  list[2].active = hasEnd
+  return list
+})
 
 // 监听步骤变化，进入调试步骤时自动加载 Start 节点参数
 watch(activeStep, (newStep) => {
@@ -310,6 +366,7 @@ interface Log {
 }
 const logs = ref<Log[]>([])
 const consoleScroll = ref<HTMLElement | null>(null)
+const lastRunResultTextStudent = ref('')
 
 onMounted(async () => {
   if (route.params.taskId) {
@@ -335,6 +392,16 @@ const handleTaskSelect = async (id: string) => {
     const task = await taskApi.getTaskById(id)
     currentTask.value = task
     await fetchStudentWorkflow()
+    const reRun = (window.history.state as any)?.reRunInputs
+    if (reRun && typeof reRun === 'object') {
+      const map = new Map(Object.entries(reRun).map(([k, v]) => [k, String(v ?? '')]))
+      inputList.value.forEach((p) => {
+        if (map.has(p.key)) p.value = map.get(p.key)!
+      })
+      if (inputList.value.length === 0 && map.size > 0) {
+        inputList.value = [...map.entries()].map(([key, value]) => ({ key, value }))
+      }
+    }
   } catch (error) {
     console.error('获取任务详情失败', error)
   }
@@ -607,6 +674,7 @@ const runWorkflow = async () => {
   try {
     loading.value = true
     logs.value = []
+    lastRunResultTextStudent.value = ''
     appendLog('开始执行（自由实验）...', 'info')
 
     const inputs: Record<string, any> = {}
@@ -714,6 +782,7 @@ const handleSSEEvent = (eventData: any) => {
         appendLog(`执行节点: ${data.title || data.node_type}`, 'info')
     } else if (event === 'text_chunk') {
         const text = data.text || ''
+        lastRunResultTextStudent.value += text
         const lastLog = logs.value[logs.value.length - 1]
         
         // 如果最后一条是流式日志，则追加；否则创建新日志
@@ -1230,6 +1299,121 @@ const handleStepsReset = async () => {
   flex: 1;
   display: flex;
   flex-direction: column;
+}
+
+.experiment-layout-student {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.experiment-layout-student .experiment-input-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.experiment-layout-student .execution-section-student {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.experiment-layout-student .section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin: 0 0 8px;
+}
+
+.experiment-layout-student .step-progress-wrap {
+  margin-bottom: 4px;
+}
+
+.experiment-layout-student .step-progress-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.experiment-layout-student .step-node {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.experiment-layout-student .step-node.active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.experiment-layout-student .step-node.done {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.experiment-layout-student .step-arrow {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.experiment-layout-student .console-box.compact {
+  height: 140px;
+  margin-bottom: 8px;
+}
+
+.experiment-layout-student .think-collapse {
+  margin-bottom: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.experiment-layout-student .think-collapse-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.experiment-layout-student .think-content {
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.experiment-layout-student .think-placeholder {
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #94a3b8;
+  background: #f8fafc;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.experiment-layout-student .result-display {
+  margin-top: 4px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.experiment-layout-student .result-markdown {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.experiment-layout-student .result-placeholder {
+  padding: 16px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 13px;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px dashed var(--el-border-color);
 }
 
 .console-box {

@@ -57,89 +57,55 @@
           </div>
         </div>
 
-        <el-dialog v-model="debugDialogVisible" title="参数与日志" width="920px" class="debug-dialog params-log-dialog" append-to-body>
-          <el-tabs v-model="debugActiveTab" class="params-log-tabs">
-            <el-tab-pane label="参数与日志" name="params">
-              <div class="debug-split">
-                <div class="debug-input">
-                  <div class="debug-section-header">
-                    <h4>输入参数</h4>
-                  </div>
-                  <div class="params-container scrollable">
-                    <div v-for="(param, index) in inputList" :key="index" class="param-row">
-                      <el-input v-model="param.key" placeholder="Key" class="param-key" disabled />
-                      <span class="separator">:</span>
-                      <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value">
-                        <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
-                      </el-select>
-                      <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
-                    </div>
-                <div v-if="inputList.length === 0" class="empty-params">无需参数</div>
-              </div>
-              <div v-if="hasFileUpload" class="file-upload-section">
-                <h4>文件上传</h4>
-                <div class="file-upload-row">
-                  <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
-                  <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
-                  <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
-                  <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
-                </div>
-              </div>
+        <ExperimentAnalysisWindow
+          v-model:visible="debugDialogVisible"
+          v-model:active-tab="debugActiveTab"
+          v-model:show-prompt-dialog="showPromptDialog"
+          v-model:compare-dialog-visible="compareDialogVisible"
+          :input-list="inputList"
+          :logs="logs"
+          :last-run-result-text="lastRunResultText"
+          :run-loading="runLoading"
+          :step-progress-steps="stepProgressSteps"
+          :has-file-upload="hasFileUpload"
+          :uploaded-file-name="uploadedFileName"
+          :uploaded-file-id="uploadedFileId"
+          :trace-list="traceList"
+          :trace-list-loading="traceListLoading"
+          :trace-total="traceTotal"
+          :trace-page="tracePage"
+          :trace-page-size="tracePageSize"
+          :selected-trace-ids-for-compare="selectedTraceIdsForCompare"
+          :compare-traces="compareTraces"
+          :compare-traces-loading="compareTracesLoading"
+          :run-detail-loading="runDetailLoading"
+          :run-detail-data="runDetailData"
+          :detail-trace="detailTrace"
+          :current-dify-task-id="currentDifyTaskId"
+          :last-workflow-run-id="lastWorkflowRunId"
+          :can-run="canRun"
+          :stop-loading="stopLoading"
+          :feedback-loading="feedbackLoading"
+          @run="runStandard"
+          @stop="stopRunClick"
+          @show-run-result="showRunResultByRunId"
+          @show-prompt="showPromptDialog = true"
+          @trace-page-change="onTracePageChange"
+          @toggle-compare="toggleTraceForCompare"
+          @open-compare="openCompareFromHistory"
+          @open-run-detail="openRunDetail"
+          @fill-inputs-from-trace="fillInputsFromTrace"
+          @set-feedback="onSetFeedback"
+        >
+          <template #file-upload>
+            <div class="file-upload-row">
+              <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
+              <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
+              <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
+              <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
             </div>
-            <div class="debug-output">
-                  <h4>执行日志</h4>
-                  <div class="console-box" ref="consoleScroll">
-                    <div v-for="(log, index) in logs" :key="index" class="log-line">
-                      <span class="log-time">[{{ log.time }}]</span>
-                      <span :class="['log-text', log.type]">{{ log.message }}</span>
-                    </div>
-                    <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
-                  </div>
-                </div>
-              </div>
-            </el-tab-pane>
-            <el-tab-pane label="运行记录" name="history">
-              <div v-loading="traceListLoading" class="trace-list-wrap">
-                <el-empty v-if="!traceListLoading && traceList.length === 0" description="暂无运行记录" />
-                <div v-else class="trace-list">
-                  <div v-for="t in traceList" :key="t.id" class="trace-row">
-                    <span class="trace-time">{{ formatTraceTime(t.createdAt) }}</span>
-                    <span class="trace-status" :class="traceStatusClass(t.status)">{{ t.status }}</span>
-                    <span class="trace-duration">{{ t.durationMs ?? 0 }} ms</span>
-                    <el-button link type="primary" size="small" @click="openRunDetail(t)">查看详情</el-button>
-                  </div>
-                </div>
-                <el-pagination
-                  v-if="traceTotal > 0"
-                  small
-                  layout="prev, pager, next"
-                  :total="traceTotal"
-                  :page-size="tracePageSize"
-                  :current-page="tracePage"
-                  @current-change="onTracePageChange"
-                />
-              </div>
-            </el-tab-pane>
-          </el-tabs>
-          <template #footer>
-            <el-button @click="debugDialogVisible = false">关闭</el-button>
-            <el-button type="warning" :disabled="!currentDifyTaskId" :loading="stopLoading" @click="stopRunClick">停止</el-button>
-            <el-button v-if="lastWorkflowRunId && !runLoading" plain @click="showRunResultByRunId(lastWorkflowRunId)">查看结果</el-button>
-            <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="runStandard">运行</el-button>
           </template>
-        </el-dialog>
-
-        <el-dialog v-model="runDetailDialogVisible" title="运行详情" width="560px" append-to-body destroy-on-close>
-          <div v-loading="runDetailLoading">
-            <template v-if="runDetailData">
-              <p><strong>状态：</strong>{{ runDetailData.status }}</p>
-              <p v-if="runDetailData.elapsed_time != null"><strong>耗时：</strong>{{ runDetailData.elapsed_time }} s</p>
-              <p v-if="runDetailData.error" class="text-error">{{ runDetailData.error }}</p>
-              <pre v-if="runDetailData.outputs" class="run-detail-outputs">{{ formatRunDetailOutputs(runDetailData.outputs) }}</pre>
-            </template>
-            <el-empty v-else-if="!runDetailLoading" description="暂无详情" />
-          </div>
-        </el-dialog>
+        </ExperimentAnalysisWindow>
       </div>
 
       <div v-else class="empty-selection">
@@ -152,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -169,6 +135,7 @@ import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
+import ExperimentAnalysisWindow from '@/components/experiment-analysis/ExperimentAnalysisWindow.vue'
 
 const route = useRoute()
 const { user } = useAuth()
@@ -199,6 +166,10 @@ const traceListLoading = ref(false)
 const traceTotal = ref(0)
 const tracePage = ref(1)
 const tracePageSize = ref(10)
+const selectedTraceIdsForCompare = ref<Set<string>>(new Set())
+const compareDialogVisible = ref(false)
+const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
+const compareTracesLoading = ref(false)
 
 interface InputParam {
   key: string
@@ -218,16 +189,36 @@ interface Log {
   isStream?: boolean
 }
 const logs = ref<Log[]>([])
-const consoleScroll = ref<HTMLElement | null>(null)
-
-watch(debugDialogVisible, async visible => {
-  if (!visible) return
-  await nextTick()
-  if (consoleScroll.value) consoleScroll.value.scrollTop = consoleScroll.value.scrollHeight
-})
+/** 本次运行累积的流式输出正文，用于结果展示 */
+const lastRunResultText = ref('')
 
 watch(debugActiveTab, tab => {
   if (tab === 'history' && currentUserId.value && taskId) loadTraceList()
+})
+
+/** 从 logs 推导的简化步骤（接收输入 → 推理 → 完成），用于步骤进度条 */
+const stepProgressSteps = computed(() => {
+  const list: { label: string; active: boolean; done: boolean }[] = [
+    { label: '接收输入', active: false, done: false },
+    { label: '逻辑推理', active: false, done: false },
+    { label: '格式化输出', active: false, done: false }
+  ]
+  let hasStart = false
+  let hasNode = false
+  let hasEnd = false
+  for (const log of logs.value) {
+    const msg = (log.message || '').toLowerCase()
+    if (msg.includes('开始执行') || msg.includes('工作流启动')) hasStart = true
+    if (msg.includes('节点') || msg.includes('执行节点')) hasNode = true
+    if (msg.includes('工作流结束') || msg.includes('执行完成')) hasEnd = true
+  }
+  list[0].done = hasStart
+  list[0].active = hasStart && !hasNode && !hasEnd
+  list[1].done = hasNode
+  list[1].active = hasNode && !hasEnd
+  list[2].done = hasEnd
+  list[2].active = hasEnd
+  return list
 })
 
 const loadTraceList = async () => {
@@ -255,24 +246,47 @@ const onTracePageChange = (p: number) => {
   loadTraceList()
 }
 
-const formatTraceTime = (v: any) => {
-  if (!v) return '-'
-  const d = typeof v === 'string' ? new Date(v) : v
-  return d.toLocaleString ? d.toLocaleString() : String(v)
+function toggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
+  const set = new Set(selectedTraceIdsForCompare.value)
+  if (selected) {
+    if (set.size >= 2) return
+    set.add(trace.id)
+  } else {
+    set.delete(trace.id)
+  }
+  selectedTraceIdsForCompare.value = set
+  if (set.size === 2) openCompareFromHistory()
 }
 
-const traceStatusClass = (status: string) => {
-  if (!status) return ''
-  const s = (status || '').toUpperCase()
-  if (s === 'SUCCEEDED') return 'status-ok'
-  if (s === 'FAILED' || s === 'STOPPED') return 'status-fail'
-  return 'status-pending'
+const openCompareFromHistory = async () => {
+  const set = selectedTraceIdsForCompare.value
+  if (set.size !== 2) return
+  const [id1, id2] = Array.from(set)
+  const t1 = traceList.value.find(t => t.id === id1)
+  const t2 = traceList.value.find(t => t.id === id2)
+  if (!t1 || !t2) return
+  compareTraces.value = null
+  compareTracesLoading.value = true
+  try {
+    const [full1, full2] = await Promise.all([
+      executionTraceApi.getExecutionTraceById(t1.id),
+      executionTraceApi.getExecutionTraceById(t2.id)
+    ])
+    compareTraces.value = [full1, full2]
+  } catch (e) {
+    compareTraces.value = [t1, t2]
+  } finally {
+    compareTracesLoading.value = false
+  }
 }
 
-const runDetailDialogVisible = ref(false)
+const showPromptDialog = ref(false)
 const runDetailLoading = ref(false)
+const feedbackLoading = ref(false)
 const runDetailData = ref<any>(null)
 const selectedTraceForDetail = ref<ExecutionTrace | null>(null)
+/** 运行详情弹窗使用的完整 trace（含 parsedLogs/inputs/outputs），来自 getExecutionTraceById */
+const detailTrace = ref<ExecutionTrace | null>(null)
 
 const hasFileUpload = computed(() => {
   const fu = viewData.value?.parameters?.file_upload
@@ -317,24 +331,31 @@ const clearUploadedFile = () => {
 
 const openRunDetail = (trace: ExecutionTrace) => {
   selectedTraceForDetail.value = trace
-  runDetailDialogVisible.value = true
   runDetailData.value = null
-  if (trace?.runId && taskId) {
-    runDetailLoading.value = true
-    executionTraceApi.getRunDetail(taskId, trace.runId).then(res => {
-      runDetailData.value = res
-    }).catch(() => {
+  detailTrace.value = null
+  runDetailLoading.value = true
+  Promise.all([
+    executionTraceApi.getExecutionTraceById(trace.id),
+    trace?.runId && taskId ? executionTraceApi.getRunDetail(taskId, trace.runId) : Promise.resolve(null)
+  ])
+    .then(([fullTrace, runDetail]) => {
+      detailTrace.value = fullTrace ?? null
+      runDetailData.value = runDetail
+    })
+    .catch(() => {
+      detailTrace.value = null
       runDetailData.value = null
-    }).finally(() => {
+    })
+    .finally(() => {
       runDetailLoading.value = false
     })
-  }
 }
 
 const showRunResultByRunId = (workflowRunId: string) => {
   if (!taskId || !workflowRunId) return
-  runDetailDialogVisible.value = true
+  debugActiveTab.value = 'history'
   selectedTraceForDetail.value = null
+  detailTrace.value = null
   runDetailData.value = null
   runDetailLoading.value = true
   executionTraceApi.getRunDetail(taskId, workflowRunId).then(res => {
@@ -346,25 +367,24 @@ const showRunResultByRunId = (workflowRunId: string) => {
   })
 }
 
-/** 将 outputs 中可能含 \\uXXXX 的字符串解码后格式化展示，避免乱码 */
-function formatRunDetailOutputs(outputs: any): string {
-  if (outputs == null) return ''
-  const unescapeUnicode = (s: string): string =>
-    String(s).replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-  const walk = (val: any): any => {
-    if (typeof val === 'string') return unescapeUnicode(val)
-    if (Array.isArray(val)) return val.map(walk)
-    if (val && typeof val === 'object') {
-      const out: Record<string, any> = {}
-      for (const k of Object.keys(val)) out[k] = walk(val[k])
-      return out
-    }
-    return val
-  }
+function fillInputsFromTrace(trace: ExecutionTrace) {
+  const inp = trace.inputs
+  if (!inp || typeof inp !== 'object') return
+  const map = new Map(Object.entries(inp).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')]))
+  inputList.value.forEach((p) => {
+    if (map.has(p.key)) p.value = map.get(p.key)!
+  })
+  debugActiveTab.value = 'params'
+}
+
+async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
+  feedbackLoading.value = true
   try {
-    return JSON.stringify(walk(outputs), null, 2)
-  } catch {
-    return JSON.stringify(outputs, null, 2)
+    const next = detailTrace.value?.id === traceId && detailTrace.value?.feedback === feedback ? null : feedback
+    await executionTraceApi.updateFeedback(traceId, next)
+    if (detailTrace.value?.id === traceId) detailTrace.value = { ...detailTrace.value, feedback: next ?? undefined }
+  } finally {
+    feedbackLoading.value = false
   }
 }
 
@@ -509,11 +529,6 @@ const appendLog = (message: string, type: Log['type'] = 'info') => {
     message,
     type
   })
-  requestAnimationFrame(() => {
-    if (consoleScroll.value) {
-      consoleScroll.value.scrollTop = consoleScroll.value.scrollHeight
-    }
-  })
 }
 
 const handleSSEEvent = (eventData: any) => {
@@ -531,6 +546,7 @@ const handleSSEEvent = (eventData: any) => {
     appendLog(`执行节点: ${data?.title || data?.node_type || ''}`, 'info')
   } else if (event === 'text_chunk') {
     const text = data?.text || ''
+    lastRunResultText.value += text
     const lastLog = logs.value[logs.value.length - 1]
     if (lastLog && lastLog.isStream) {
       lastLog.message += text
@@ -615,6 +631,13 @@ const loadView = async () => {
 
 onMounted(async () => {
   await loadView()
+  const reRun = (window.history.state as any)?.reRunInputs
+  if (reRun && typeof reRun === 'object' && inputList.value.length > 0) {
+    const map = new Map(Object.entries(reRun).map(([k, v]) => [k, String(v ?? '')]))
+    inputList.value.forEach((p) => {
+      if (map.has(p.key)) p.value = map.get(p.key)!
+    })
+  }
 })
 
 onUnmounted(() => {
@@ -705,6 +728,7 @@ const runStandard = async () => {
   lastWorkflowRunId.value = null
   runAbortController.value = null
   logs.value = []
+  lastRunResultText.value = ''
   appendLog('开始执行（发布态）...', 'info')
 
   const inputs: Record<string, any> = {}
@@ -881,118 +905,6 @@ const stopRunClick = async () => {
   z-index: 30;
 }
 
-.debug-split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.params-log-dialog :deep(.el-dialog__header) {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.params-log-dialog :deep(.el-dialog__body) {
-  padding: 16px 20px;
-}
-
-.params-log-tabs :deep(.el-tabs__header) {
-  margin-bottom: 12px;
-}
-
-.params-log-dialog .debug-section-header h4,
-.params-log-dialog .debug-output h4 {
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-  margin: 0 0 10px;
-}
-
-.debug-dialog .console-box {
-  height: 360px;
-}
-
-.debug-dialog .params-container {
-  max-height: 360px;
-}
-
-.console-box {
-  height: 200px;
-  overflow-y: auto;
-  background: #0b1220;
-  color: #e2e8f0;
-  padding: 10px;
-  border-radius: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace;
-  font-size: 12px;
-}
-
-.log-line {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.log-time {
-  color: #94a3b8;
-}
-
-.log-text.info {
-  color: #e2e8f0;
-}
-
-.log-text.success {
-  color: #22c55e;
-}
-
-.log-text.error {
-  color: #ef4444;
-}
-
-.log-empty {
-  color: #94a3b8;
-}
-
-.params-container {
-  max-height: 200px;
-  overflow: auto;
-}
-
-.param-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.param-key {
-  width: 140px;
-}
-
-.param-value {
-  flex: 1;
-}
-
-.separator {
-  color: #94a3b8;
-}
-
-.empty-params {
-  color: #64748b;
-  font-size: 13px;
-}
-
-.file-upload-section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-
-.file-upload-section h4 {
-  margin: 0 0 8px 0;
-  font-size: 13px;
-}
-
 .file-upload-row {
   display: flex;
   align-items: center;
@@ -1009,67 +921,4 @@ const stopRunClick = async () => {
   color: #64748b;
 }
 
-.trace-list-wrap {
-  min-height: 120px;
-}
-
-.trace-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.trace-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.trace-time {
-  flex: 1;
-  font-size: 13px;
-  color: #64748b;
-}
-
-.trace-status {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.trace-status.status-ok {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.trace-status.status-fail {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.trace-status.status-pending {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.trace-duration {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.run-detail-outputs {
-  margin: 0;
-  padding: 12px;
-  background: #f1f5f9;
-  border-radius: 8px;
-  font-size: 12px;
-  max-height: 300px;
-  overflow: auto;
-}
-
-.text-error {
-  color: var(--el-color-danger);
-}
 </style>

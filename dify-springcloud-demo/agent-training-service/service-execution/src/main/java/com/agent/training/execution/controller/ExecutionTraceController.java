@@ -1,5 +1,6 @@
 package com.agent.training.execution.controller;
 
+import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
@@ -20,7 +21,7 @@ public class ExecutionTraceController {
     private ExecutionService executionService;
 
     /**
-     * 分页查询执行记录。userId 必填；taskId、status、keyword 可选。
+     * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback 可选。
      */
     @GetMapping("/list")
     public ExecutionTraceListResponse getExecutionTraceList(
@@ -28,9 +29,21 @@ public class ExecutionTraceController {
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "feedback", required = false) String feedback,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return executionService.listByUserAndTask(userId, taskId, status, keyword, page, size);
+        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, page, size);
+    }
+
+    /**
+     * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。
+     * 可选 taskId 限定任务。
+     */
+    @GetMapping("/dashboard-stats")
+    public DashboardStatsResponse getDashboardStats(
+            @RequestParam("userId") UUID userId,
+            @RequestParam(value = "taskId", required = false) UUID taskId) {
+        return executionService.getDashboardStats(userId, taskId);
     }
 
     @GetMapping("/{id}")
@@ -54,5 +67,14 @@ public class ExecutionTraceController {
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
+    }
+
+    /**
+     * 更新执行记录的结果评价（满意/不满意）
+     */
+    @PatchMapping("/{id}/feedback")
+    public void updateFeedback(@PathVariable UUID id, @RequestParam(required = false) String feedback) {
+        String value = (feedback != null && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) ? feedback : null;
+        executionService.updateFeedback(id, value);
     }
 }

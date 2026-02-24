@@ -12,4 +12,8 @@ export interface ExecutionTrace {
   durationMs?: number
   createdAt?: string
   updatedAt?: string
+  /** 执行模式：STANDARD | EXPERIMENT */
+  executionMode?: string
+  /** 结果评价：satisfied | unsatisfied */
+  feedback?: string | null
 }

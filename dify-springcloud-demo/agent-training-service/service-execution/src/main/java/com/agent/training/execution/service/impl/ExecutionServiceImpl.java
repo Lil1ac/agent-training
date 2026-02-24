@@ -1,6 +1,7 @@
 package com.agent.training.execution.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
@@ -19,7 +20,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -41,7 +45,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     }
 
     @Override
-    public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, int page, int size) {
+    public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, int page, int size) {
         QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
         q.eq("deleted", 0);
         if (userId != null) {
@@ -54,7 +58,11 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
             q.eq("status", status);
         }
         if (keyword != null && !keyword.isBlank()) {
-            q.like("run_id", keyword);
+            String k = keyword.trim();
+            q.and(w -> w.like("run_id", k).or().apply("inputs::text ILIKE CONCAT('%', {0}, '%')", k));
+        }
+        if (feedback != null && !feedback.isBlank() && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) {
+            q.eq("feedback", feedback);
         }
         int safeSize = size <= 0 ? 20 : Math.min(size, 100);
         int safePage = page <= 0 ? 1 : page;
@@ -65,6 +73,58 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         pageParam.setSearchCount(false);
         IPage<ExecutionTrace> p = page(pageParam, q);
         return new ExecutionTraceListResponse(p.getRecords(), total);
+    }
+
+    @Override
+    public DashboardStatsResponse getDashboardStats(UUID userId, UUID taskId) {
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0);
+        if (userId != null) {
+            q.eq("user_id", userId);
+        }
+        if (taskId != null) {
+            q.eq("task_id", taskId);
+        }
+        q.orderByDesc("created_at");
+        List<ExecutionTrace> list = list(q);
+        LocalDate today = LocalDate.now(ZoneId.systemDefault());
+        long todayCount = list.stream()
+                .filter(t -> t.getCreatedAt() != null
+                        && t.getCreatedAt().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().equals(today))
+                .count();
+        long totalCount = list.size();
+        long succeeded = list.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
+        long failed = list.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
+        long stopped = list.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
+        long finished = succeeded + failed + stopped;
+        Double successRate = finished == 0 ? null : (double) succeeded / finished;
+        Double avgDurationMs = list.stream()
+                .filter(t -> t.getDurationMs() != null)
+                .mapToLong(ExecutionTrace::getDurationMs)
+                .average()
+                .orElse(Double.NaN);
+        if (Double.isNaN(avgDurationMs)) {
+            avgDurationMs = null;
+        }
+        long satisfiedCount = list.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
+        List<Long> tokenList = list.stream()
+                .map(ExecutionTrace::getParsedLogs)
+                .filter(pl -> pl != null && pl instanceof Map)
+                .map(pl -> {
+                    Object summary = ((Map<?, ?>) pl).get("summary");
+                    if (summary instanceof Map) {
+                        Object t = ((Map<?, ?>) summary).get("total_tokens");
+                        if (t instanceof Number) return ((Number) t).longValue();
+                    }
+                    return null;
+                })
+                .filter(t -> t != null && t > 0)
+                .toList();
+        Double avgTokens = tokenList.isEmpty() ? null : tokenList.stream().mapToLong(Long::longValue).average().orElse(Double.NaN);
+        if (avgTokens != null && Double.isNaN(avgTokens)) {
+            avgTokens = null;
+        }
+        return new DashboardStatsResponse(todayCount, totalCount, successRate, avgDurationMs, avgTokens, satisfiedCount);
     }
 
     @Override
@@ -100,5 +160,13 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 .average()
                 .orElse(0);
         return new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs);
+    }
+
+    @Override
+    public void updateFeedback(UUID id, String feedback) {
+        ExecutionTrace trace = getById(id);
+        if (trace == null) return;
+        trace.setFeedback(feedback);
+        updateById(trace);
     }
 }

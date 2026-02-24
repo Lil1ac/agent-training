@@ -22,3 +22,5 @@ ALTER TABLE execution_trace ADD COLUMN IF NOT EXISTS standard_state_id UUID;
 
 CREATE INDEX IF NOT EXISTS ix_execution_trace_standard_state_id
     ON execution_trace (standard_state_id);
+
+ALTER TABLE execution_trace ADD COLUMN IF NOT EXISTS feedback VARCHAR(20);

@@ -34,4 +34,7 @@ public class ExecutionTrace extends BaseEntity {
 
     @TableField(typeHandler = JacksonTypeHandler.class)
     private Object parsedLogs;
+
+    /** 结果评价：satisfied | unsatisfied | null */
+    private String feedback;
 }
