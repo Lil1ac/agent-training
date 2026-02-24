@@ -61,4 +61,5 @@ env/
 htmlcov/
 
 # --- Dify 上游项目（不提交，本地单独克隆或使用 Docker） ---
-dify/
+# 仅忽略仓库根目录的 dify/，避免误伤 dify-springcloud-demo
+/dify/
