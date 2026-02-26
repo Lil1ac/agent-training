@@ -82,7 +82,7 @@
                   <el-icon class="close-btn" @click="selectedNode = null"><Close /></el-icon>
                </div>
                <div class="drawer-content">
-                  <PropertyPanel :node="selectedNode" />
+                  <PropertyPanel :node="selectedNode" :task-id="currentTaskId" />
                </div>
             </div>
           </transition>
@@ -116,7 +116,7 @@
                   <div v-for="(param, index) in inputList" :key="index" class="param-row">
                     <el-input v-model="param.key" placeholder="Key" class="param-key" :disabled="param.fixedKey" />
                     <span class="separator">:</span>
-                    <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value">
+                    <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
                       <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
                     </el-select>
                     <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
@@ -160,20 +160,14 @@
                   </div>
                   <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
                 </div>
-                <el-collapse v-if="lastRunThinkTextStudent" class="think-collapse">
-                  <el-collapse-item name="think">
-                    <template #title>
-                      <span class="think-collapse-title">模型推理（点击展开）</span>
-                    </template>
-                    <div class="think-content markdown-body" v-html="lastRunThinkHtmlStudent"></div>
-                  </el-collapse-item>
-                </el-collapse>
-                <div v-else-if="lastRunResultTextStudent && loading" class="think-placeholder">推理中...</div>
-                <div class="result-display markdown-body" v-if="lastRunResultTextStudent">
-                  <h4 class="section-title">结果展示</h4>
-                  <div class="result-markdown" v-html="lastRunResultHtmlStudent"></div>
-                </div>
-                <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
+                <ResultWithThinkSection
+                  :result-html="lastRunResultHtmlStudent"
+                  :think-parts="lastRunThinkPartsStudent"
+                  :loading="!!(lastRunResultTextStudent && loading)"
+                  loading-label="推理中…"
+                  think-hint="点击展开"
+                  empty-message="执行完成后将在此展示结果"
+                />
               </div>
             </div>
             <div class="step-actions">
@@ -244,9 +238,10 @@ import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
+import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff } from '@/utils/WorkflowSerializer'
+import { generateDiff } from '@/utils/workflowSerializer'
 
 const route = useRoute()
 const { user } = useAuth()
@@ -286,6 +281,9 @@ const lastRunResultHtmlStudent = computed(() => {
 const lastRunThinkTextStudent = computed(() => extractThinkBlock(lastRunResultTextStudent.value))
 const lastRunThinkHtmlStudent = computed(() =>
   lastRunThinkTextStudent.value ? renderMarkdown(lastRunThinkTextStudent.value) : ''
+)
+const lastRunThinkPartsStudent = computed(() =>
+  lastRunThinkHtmlStudent.value ? [lastRunThinkHtmlStudent.value] : []
 )
 const stepProgressStepsStudent = computed(() => {
   const list: { label: string; active: boolean; done: boolean }[] = [

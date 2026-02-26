@@ -12,14 +12,46 @@
         @update:open-keys="setModelConfigOpenKeys"
       />
     </div>
+    <div class="context-section">
+      <div class="section-header">
+        <h4>上下文</h4>
+        <el-switch
+          v-model="contextEnabled"
+          :disabled="!canEdit('data.context.enabled')"
+          active-text="启用"
+          @change="onContextEnabledChange"
+        />
+      </div>
+      <p class="form-tip">引用知识检索等节点的输出，在下方 Prompt 中通过「插入变量」使用 context/上下文。</p>
+      <template v-if="contextEnabled">
+        <el-form-item label="上下文来源" class="context-source-item">
+          <el-select
+            v-model="contextSourceKeyRef"
+            placeholder="选择来源节点（如知识检索）"
+            style="width: 100%"
+            :disabled="!canEdit('data.context.variable_selector')"
+            filterable
+            clearable
+            @change="onContextSourceChange"
+          >
+            <el-option
+              v-for="opt in contextSourceOptions"
+              :key="opt.key"
+              :label="opt.label"
+              :value="opt.key"
+            />
+          </el-select>
+        </el-form-item>
+      </template>
+    </div>
     <div class="prompt-section">
       <div class="section-header">
-        <h4>上下文 (Prompt)</h4>
+        <h4>Prompt</h4>
         <el-button link type="primary" size="small" @click="addPromptMessage" :disabled="!canAddPromptMessage">
           <el-icon><Plus /></el-icon> 添加消息
         </el-button>
       </div>
-      <div class="form-tip" v-pre>支持变量引用，例如: {{#节点ID.变量名#}}</div>
+      <div class="form-tip" v-pre>支持变量引用。启用 context/上下文 后，可在「插入变量」中选择「context/上下文」或具体节点输出（如 知识检索.result）。</div>
       <div v-for="(msg, idx) in (formData.prompt_template || [])" :key="msg.id || idx" class="prompt-message-item">
         <div class="prompt-message-header">
           <el-select
@@ -28,6 +60,7 @@
             placeholder="角色"
             style="width: 120px"
             :disabled="!canAddPromptMessage"
+            clearable
             @change="updatePromptTemplate"
           >
             <el-option label="SYSTEM" value="system" />
@@ -78,13 +111,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { Plus, Delete, CopyDocument, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import InsertVariablePopover from './InsertVariablePopover.vue'
 import VariableChipInput from './VariableChipInput.vue'
 import { MODEL_META } from './constants'
-import type { VariableGroup } from '../composables/usePromptVariableGroups'
+import type { VariableGroup, VariableOption } from '../composables/usePromptVariableGroups'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -94,6 +127,35 @@ const props = defineProps<{
 }>()
 
 const formData = computed(() => props.formData ?? {})
+
+const contextEnabled = computed({
+  get: () => Boolean(props.formData?.context?.enabled),
+  set: () => {}
+})
+const contextSourceOptions = computed(() => {
+  const groups = (props.variableGroups || []).filter((g: VariableGroup) => g.id !== 'sys')
+  const opts: { key: string; label: string }[] = []
+  groups.forEach((g: VariableGroup) => {
+    (g.options || []).forEach((o: VariableOption) => {
+      opts.push({ key: `${g.id}|${o.value}`, label: `${g.label} (${o.value})` })
+    })
+  })
+  return opts
+})
+function getContextSourceKeyFromForm(): string {
+  const sel = props.formData?.context?.variable_selector
+  if (!Array.isArray(sel) || sel.length < 2) return ''
+  return `${String(sel[0])}|${String(sel[1])}`
+}
+
+const contextSourceKeyRef = ref('')
+watch(
+  () => getContextSourceKeyFromForm(),
+  (key) => {
+    contextSourceKeyRef.value = key
+  },
+  { immediate: true }
+)
 
 const modelConfigOpenKeys = ref<string[]>([])
 const variablePopoverVisibleByIndex = reactive<Record<number, boolean>>({})
@@ -181,7 +243,8 @@ function insertPromptVariable(nodeId: string, varKey: string) {
   const idx = activeVariablePopoverIdx.value
   const data = props.formData
   if (idx == null || !data?.prompt_template?.[idx]) return
-  const refStr = `{{#${nodeId}.${varKey}#}}`
+  // Dify DSL：上下文引用固定为 {{#context#}}，由 context.variable_selector 指定来源
+  const refStr = (nodeId === 'context' && varKey === 'context') ? '{{#context#}}' : `{{#${nodeId}.${varKey}#}}`
   const msg = data.prompt_template[idx]
   msg.text = (msg.text || '') + refStr
   props.updateField('data.prompt_template', data.prompt_template)
@@ -212,11 +275,55 @@ function onTemperatureChange(val: number) {
 function setModelConfigOpenKeys(v: string[]) {
   modelConfigOpenKeys.value = v
 }
+
+function onContextEnabledChange(val: boolean) {
+  const data = props.formData
+  if (!data.context) data.context = { enabled: false, variable_selector: [] }
+  data.context.enabled = val
+  props.updateField('data.context.enabled', val)
+  if (val && (!data.context.variable_selector || data.context.variable_selector.length < 2) && contextSourceOptions.value.length > 0) {
+    const first = contextSourceOptions.value[0]
+    const [nodeId, varKey] = first.key.split('|')
+    data.context.variable_selector = [nodeId, varKey]
+    props.updateField('data.context.variable_selector', [nodeId, varKey])
+  }
+}
+
+function onContextSourceChange(key: string | null) {
+  contextSourceKeyRef.value = key ?? ''
+  const data = props.formData
+  if (!data.context) data.context = { enabled: true, variable_selector: [] }
+  if (!key || !key.includes('|')) {
+    data.context.variable_selector = []
+    props.updateField('data.context.variable_selector', [])
+    return
+  }
+  const [nodeId, varKey] = key.split('|')
+  if (!nodeId || !varKey) return
+  data.context.variable_selector = [nodeId, varKey]
+  props.updateField('data.context.variable_selector', [nodeId, varKey])
+}
 </script>
 
 <style scoped>
 .model-select-and-config {
   margin-bottom: 8px;
+}
+.context-section {
+  margin-bottom: 12px;
+  padding: 10px;
+  background: #f8fafc;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+.context-section .section-header {
+  margin-bottom: 8px;
+}
+.context-source-item {
+  margin-bottom: 0;
+}
+.context-source-item :deep(.el-form-item__label) {
+  font-size: 13px;
 }
 .prompt-section {
   margin-top: 10px;

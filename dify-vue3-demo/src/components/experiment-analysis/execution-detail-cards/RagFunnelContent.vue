@@ -1,0 +1,207 @@
+<template>
+  <div class="rag-funnel" :class="[`rag-funnel--${variant}`]">
+    <!-- 第一层：检索词 Query -->
+    <div v-if="query" class="rag-funnel__layer rag-funnel__layer--query">
+      <span class="rag-funnel__label">第一层 · 检索词 (Query)</span>
+      <div class="rag-funnel__query-box">{{ query }}</div>
+      <p class="rag-funnel__hint">经过工作流 Prompt 模板转换后的真实查询，用于向量检索。</p>
+    </div>
+    <!-- 第二层：向量库匹配 Top-N -->
+    <div v-if="chunks.length" class="rag-funnel__layer rag-funnel__layer--candidates">
+      <span class="rag-funnel__label">第二层 · 向量库匹配 (Top-N 段落与相关度)</span>
+      <div class="rag-funnel__chunks">
+        <div
+          v-for="(chunk, ci) in chunks"
+          :key="ci"
+          class="rag-funnel__chunk"
+          :class="{ 'rag-funnel__chunk--selected': selectedChunkIndices.includes(ci) }"
+        >
+          <span v-if="chunk.score != null" class="rag-funnel__chunk-score">相关度 {{ formatRagScore(chunk.score) }}</span>
+          <span v-if="selectedChunkIndices.includes(ci)" class="rag-funnel__chunk-selected">已入选 Prompt</span>
+          <div class="rag-funnel__chunk-content">{{ chunk.content ?? chunk.text ?? '(无内容)' }}</div>
+        </div>
+      </div>
+      <p class="rag-funnel__hint">高亮项表示最终被选入下游 LLM 的 Context，便于理解“为什么有的被召回但未进入回答”。</p>
+    </div>
+    <div v-else-if="resultText" class="rag-funnel__layer">
+      <span class="rag-funnel__label">原始输出</span>
+      <pre class="rag-funnel__pre">{{ resultText }}</pre>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { formatRagScore } from '@/composables/useRagStep'
+import type { RagChunk } from '@/composables/useRagStep'
+
+withDefaults(
+  defineProps<{
+    query: string
+    chunks: RagChunk[]
+    selectedChunkIndices?: number[]
+    resultText?: string
+    variant?: 'card' | 'popover'
+  }>(),
+  { selectedChunkIndices: () => [], resultText: '', variant: 'card' }
+)
+</script>
+
+<style scoped>
+.rag-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rag-funnel--popover {
+  gap: 12px;
+}
+
+.rag-funnel__layer {
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--edp-border, #e2e8f0);
+}
+
+.rag-funnel__layer:last-child {
+  border-bottom: none;
+}
+
+.rag-funnel--popover .rag-funnel__layer {
+  padding: 8px 0;
+}
+
+.rag-funnel__label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--edp-muted, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.rag-funnel--popover .rag-funnel__label {
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+
+.rag-funnel__layer--query .rag-funnel__query-box {
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-radius: 8px;
+  border-left: 4px solid #0ea5e9;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.rag-funnel--popover .rag-funnel__query-box {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.rag-funnel__hint {
+  font-size: 11px;
+  color: var(--edp-muted, #64748b);
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+
+.rag-funnel--popover .rag-funnel__hint {
+  font-size: 10px;
+  margin: 4px 0 0;
+}
+
+.rag-funnel__layer--candidates .rag-funnel__chunks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rag-funnel--popover .rag-funnel__chunks {
+  gap: 6px;
+}
+
+.rag-funnel__chunk {
+  position: relative;
+  padding: 10px 12px;
+  padding-top: 28px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.rag-funnel__chunk--selected {
+  border-color: #10b981;
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+.rag-funnel--popover .rag-funnel__chunk {
+  padding: 6px 10px;
+  padding-top: 24px;
+  border-radius: 6px;
+}
+
+.rag-funnel__chunk-score {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.12);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.rag-funnel__chunk-selected {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #047857;
+  background: rgba(16, 185, 129, 0.25);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.rag-funnel__chunk-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--edp-text, #0f172a);
+  font-size: 12px;
+  line-height: 1.45;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.rag-funnel--popover .rag-funnel__chunk-content {
+  max-height: 80px;
+  font-size: 11px;
+}
+
+.rag-funnel__pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 200px;
+  overflow-y: auto;
+  font-family: ui-monospace, monospace;
+  color: #334155;
+}
+
+.rag-funnel--popover .rag-funnel__pre {
+  padding: 8px 10px;
+  max-height: 120px;
+  font-size: 11px;
+}
+</style>

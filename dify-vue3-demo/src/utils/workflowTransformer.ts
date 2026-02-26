@@ -1,4 +1,4 @@
-import type { DifyGraph } from '@/interface/DifyGraph'
+import type { DifyGraph } from '@/types'
 import type { Node, Edge } from '@vue-flow/core'
 
 export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[], edges: Edge[] } => {
@@ -25,6 +25,7 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[], edges: Edge[] 
     sourceHandle: edge.sourceHandle,
     targetHandle: edge.targetHandle,
     type: 'smoothstep',
+    class: 'edge-data-packet',
     animated: false
   }))
 

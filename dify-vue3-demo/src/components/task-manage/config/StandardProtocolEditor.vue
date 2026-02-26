@@ -125,6 +125,7 @@
                           allow-create
                           placeholder="如 llm、start、end"
                           style="width: 100%"
+                          clearable
                           @change="applyStepAction"
                         >
                           <el-option v-for="opt in nodeTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
@@ -183,6 +184,7 @@
                           placeholder="先选节点后从下拉选择属性面板可配置项，选后默认用答案图该节点该路径的值"
                           style="width: 100%"
                           :disabled="!stepActionForm.fieldNodeId"
+                          clearable
                           @change="onFieldPathChange"
                         >
                           <el-option v-for="fp in fieldPathOptionsForConfigStep" :key="fp.value" :label="fp.label" :value="fp.value" />

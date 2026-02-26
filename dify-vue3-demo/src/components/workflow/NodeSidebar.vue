@@ -116,7 +116,28 @@ const NODE_TYPES = [
       vision: { enabled: false }
     }
   },
-  { type: 'knowledge-retrieval', label: '知识检索', icon: Document, defaultData: { title: '知识检索', type: 'knowledge-retrieval' } },
+  {
+    type: 'knowledge-retrieval',
+    label: '知识检索',
+    icon: Document,
+    defaultData: {
+      title: '知识检索',
+      type: 'knowledge-retrieval',
+      query_variable_selector: [],
+      query_attachment_selector: [],
+      dataset_ids: [],
+      retrieval_mode: 'multiple',
+      multiple_retrieval_config: {
+        top_k: 4,
+        reranking_mode: 'reranking_model',
+        reranking_model: {
+          provider: 'langgenius/tongyi/tongyi',
+          model: 'gte-rerank'
+        },
+        reranking_enable: true
+      }
+    }
+  },
   { type: 'if-else', label: '逻辑判断', icon: Connection, defaultData: { title: '逻辑判断', type: 'if-else' } },
   { type: 'code', label: '代码执行', icon: Odometer, defaultData: { title: '代码执行', type: 'code' } },
   { type: 'http-request', label: 'HTTP 请求', icon: Setting, defaultData: { title: 'HTTP 请求', type: 'http-request' } },

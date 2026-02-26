@@ -72,10 +72,13 @@ public class WorkflowStreamEventParser {
         step.put("event", "node_finished");
         step.put("at", at);
         putIfPresent(step, "node_id", getText(data, "node_id"));
+        putIfPresent(step, "node_type", getText(data, "node_type"));
         putIfPresent(step, "title", getText(data, "title"));
         step.put("index", getInt(data, "index", 0));
         putIfPresent(step, "status", getText(data, "status"));
         step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
+        putIfHas(data, step, "inputs", "inputs");
+        putIfHas(data, step, "process_data", "process_data");
         putIfHas(data, step, "outputs", "outputs");
         putIfPresent(step, "error", getText(data, "error"));
         putIfHas(data, step, "execution_metadata", "execution_metadata");

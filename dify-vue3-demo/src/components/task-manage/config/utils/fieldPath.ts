@@ -1,7 +1,7 @@
 /** prompt_template 按 role 拆分的虚拟路径后缀（用于分步配置 system / user / assistant） */
-export const PROMPT_TEMPLATE_ROLE_PATHS = ['system', 'user', 'assistant'] as const
+const PROMPT_TEMPLATE_ROLE_PATHS = ['system', 'user', 'assistant'] as const
 
-export function collectLeafPaths(obj: any, prefix = 'data'): string[] {
+function collectLeafPaths(obj: any, prefix = 'data'): string[] {
   const out: string[] = []
   const walk = (value: any, path: string) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {

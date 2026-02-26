@@ -1,7 +1,9 @@
 package com.agent.training.execution.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DashboardStatsResponse;
+import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
@@ -35,6 +37,9 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     @Autowired
     private DifyAppWorkflowClient difyAppWorkflowClient;
+
+    @Autowired
+    private ExecutionTraceConverter executionTraceConverter;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -72,7 +77,10 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         Page<ExecutionTrace> pageParam = new Page<>(safePage, safeSize);
         pageParam.setSearchCount(false);
         IPage<ExecutionTrace> p = page(pageParam, q);
-        return new ExecutionTraceListResponse(p.getRecords(), total);
+        List<ExecutionTraceDTO> dtoList = p.getRecords().stream()
+                .map(executionTraceConverter::toDTO)
+                .toList();
+        return new ExecutionTraceListResponse(dtoList, total);
     }
 
     @Override

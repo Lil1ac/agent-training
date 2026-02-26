@@ -21,6 +21,7 @@
                 style="width: 100%" 
                 @change="loadTaskDetails"
                 filterable
+                clearable
                 class="custom-select"
               >
                 <template #prefix>
@@ -52,7 +53,7 @@
               </el-form-item>
               
               <el-form-item label="目标应用 (Dify)" required>
-                <el-select v-model="executionForm.appId" placeholder="请选择应用" style="width: 100%" filterable>
+                <el-select v-model="executionForm.appId" placeholder="请选择应用" style="width: 100%" filterable clearable>
                   <template #prefix>
                     <el-icon><Connection /></el-icon>
                   </template>

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { GraphConfig } from '@/api/types'
-import type { StandardStepPolicy } from '@/interface/StandardTraining'
+import type { StandardStepPolicy } from '@/types'
 
 export const useTaskStore = defineStore('task', () => {
   // 状态

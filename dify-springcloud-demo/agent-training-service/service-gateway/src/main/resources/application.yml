@@ -12,24 +12,28 @@ spring:
           uri: lb://agent-service-task
           predicates:
             - Path=/api/task/**
-        - id: workflow-service
-          uri: lb://agent-service-workflow
+        - id: training-workflow
+          uri: lb://agent-service-lab
           predicates:
             - Path=/api/student-workflow/**
-        - id: standard-training-service
-          uri: lb://agent-service-standard-training
+        - id: training-standard
+          uri: lb://agent-service-lab
           predicates:
             - Path=/api/standard-training/**
-        - id: workflow-alias
-          uri: lb://agent-service-workflow
+        - id: training-workflow-alias
+          uri: lb://agent-service-lab
           predicates:
             - Path=/api/workflow/**
           filters:
             - RewritePath=/api/workflow(?<segment>/.*), /api/student-workflow${segment}
         - id: app-management
-          uri: lb://agent-service-task
+          uri: lb://agent-service-dify-admin
           predicates:
             - Path=/api/app/**
+        - id: knowledge-service
+          uri: lb://agent-service-dify-admin
+          predicates:
+            - Path=/api/knowledge/**
         - id: execution-service
           uri: lb://agent-service-execution
           predicates:

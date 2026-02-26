@@ -7,6 +7,7 @@
         <groupId>com.dify.demo</groupId>
         <artifactId>dify-springcloud-demo</artifactId>
         <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>agent-training-service</artifactId>
@@ -16,8 +17,8 @@
     <modules>
         <module>service-user</module>
         <module>service-task</module>
-        <module>service-workflow</module>
-        <module>service-standard-training</module>
+        <module>service-dify-admin</module>
+        <module>service-lab</module>
         <module>service-execution</module>
         <module>service-gateway</module>
     </modules>

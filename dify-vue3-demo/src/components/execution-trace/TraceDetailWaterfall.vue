@@ -9,14 +9,14 @@
           <div class="input-vars">
             <div v-for="(val, key) in (trace.inputs || {})" :key="String(key)" class="var-row">
               <span class="var-key">{{ key }}</span>
-              <span class="var-value">{{ formatJsonSafe(val) }}</span>
+              <span class="var-value">{{ formatVarValue(val) }}</span>
             </div>
             <div v-if="!trace.inputs || !Object.keys(trace.inputs).length" class="var-empty">(无)</div>
           </div>
         </div>
         <div class="input-row">
           <span class="input-label">User Message</span>
-          <div class="input-body">{{ inputPreviewFull(trace) || '(无)' }}</div>
+          <div class="input-body">{{ traceInputPreviewFull(trace) }}</div>
         </div>
         <div class="input-row">
           <span class="input-label">System Prompt</span>
@@ -51,16 +51,16 @@
           <div class="action-step-header">
             <span class="action-event-badge">{{ stepEventLabel(step) }}</span>
             <span v-if="step.title" class="action-title">{{ step.title }}</span>
-            <el-tag v-if="step.status" :type="getStatusType(step.status)" size="small">{{ statusLabel(step.status) }}</el-tag>
-            <span v-if="step.elapsed_time != null" class="action-duration">{{ formatStepDuration(step.elapsed_time) }}</span>
+            <el-tag v-if="step.status" :type="getStatusTagType(step.status)" size="small">{{ traceStatusLabel(step.status) }}</el-tag>
+            <span v-if="step.elapsed_time != null" class="action-duration">{{ formatDurationSeconds(step.elapsed_time) }}</span>
           </div>
           <div v-if="step.inputs && Object.keys(step.inputs).length" class="action-arg">
             <span class="action-arg-label">Argument</span>
-            <pre class="action-pre">{{ formatJsonSafe(step.inputs) }}</pre>
+            <pre class="action-pre">{{ formatVarValue(step.inputs) }}</pre>
           </div>
           <div v-if="step.outputs && Object.keys(step.outputs).length" class="action-obs">
             <span class="action-arg-label">Observation</span>
-            <pre class="action-pre">{{ formatJsonSafe(step.outputs) }}</pre>
+            <pre class="action-pre">{{ formatVarValue(step.outputs) }}</pre>
           </div>
         </div>
       </div>
@@ -97,9 +97,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Reading } from '@element-plus/icons-vue'
-import type { ExecutionTrace } from '@/api/types'
+import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
 import { renderMarkdown } from '@/utils/markdown'
+import { traceStatusLabel, getStatusTagType, formatDurationSeconds, formatJsonSafe, traceInputPreviewFull } from '@/utils/executionTraceFormat'
 
 const props = defineProps<{
   trace: ExecutionTrace | null
@@ -114,25 +115,8 @@ defineEmits<{
   (e: 'goToTraining'): void
 }>()
 
-function inputPreviewFull(trace: ExecutionTrace): string {
-  const inp = trace.inputs
-  if (!inp || typeof inp !== 'object') return ''
-  const q = (inp as Record<string, unknown>).query
-  if (typeof q === 'string') return (q as string).trim()
-  for (const v of Object.values(inp as object)) {
-    if (typeof v === 'string') return (v as string).trim()
-  }
-  return ''
-}
-
-function formatJsonSafe(data: unknown): string {
-  if (data == null) return 'None'
-  try {
-    const obj = typeof data === 'string' ? JSON.parse(data) : data
-    return JSON.stringify(obj, null, 2)
-  } catch {
-    return typeof data === 'string' ? data : String(data)
-  }
+function formatVarValue(data: unknown): string {
+  return formatJsonSafe(data, { nullPlaceholder: 'None' })
 }
 
 function systemPromptFromTrace(t: ExecutionTrace): string {
@@ -171,31 +155,7 @@ function detailErrorText(trace: ExecutionTrace): string {
   return (trace.outputs as { error?: string } | undefined)?.error ?? ''
 }
 
-function normalizeStatus(status: string): 'success' | 'failed' | 'running' | null {
-  const s = status?.toUpperCase()
-  if (s === 'SUCCESS' || s === 'SUCCEEDED' || s === 'COMPLETED') return 'success'
-  if (s === 'FAILED' || s === 'ERROR') return 'failed'
-  if (s === 'RUNNING' || s === 'PROCESSING') return 'running'
-  return null
-}
-
-function getStatusType(status: string): 'success' | 'danger' | 'primary' | 'info' {
-  const kind = normalizeStatus(status)
-  if (kind === 'success') return 'success'
-  if (kind === 'failed') return 'danger'
-  if (kind === 'running') return 'primary'
-  return 'info'
-}
-
-function statusLabel(status: string): string {
-  const kind = normalizeStatus(status)
-  if (kind === 'success') return '成功'
-  if (kind === 'failed') return '失败'
-  if (kind === 'running') return '运行中'
-  return status || '-'
-}
-
-function stepEventLabel(step: Record<string, unknown>): string {
+function stepEventLabel(step: ParsedStep): string {
   const e = step.event
   if (e === 'node_started') return '节点开始'
   if (e === 'node_finished') return '节点结束'
@@ -204,22 +164,16 @@ function stepEventLabel(step: Record<string, unknown>): string {
   return (e as string) || '-'
 }
 
-function stepEventClass(step: Record<string, unknown>): string {
+function stepEventClass(step: ParsedStep): string {
   const e = step.event
   if (e === 'error') return 'event-error'
   if (e === 'node_finished' && step.status) {
-    const k = normalizeStatus(step.status as string)
-    if (k === 'failed') return 'event-failed'
-    if (k === 'success') return 'event-success'
+    const type = getStatusTagType(step.status)
+    if (type === 'danger') return 'event-failed'
+    if (type === 'success') return 'event-success'
   }
   if (e === 'workflow_finished') return 'event-workflow'
   return ''
-}
-
-function formatStepDuration(seconds: number): string {
-  if (seconds == null) return ''
-  if (seconds < 1) return `${(seconds * 1000).toFixed(0)} ms`
-  return `${seconds.toFixed(2)} s`
 }
 
 const thinkingText = computed(() => (props.trace ? extractThinkBlock(getOutputText(props.trace)) : ''))
@@ -245,10 +199,12 @@ const parsedLogsWithSteps = computed(() => {
   return null
 })
 
-const stepsForAction = computed(() => {
+const stepsForAction = computed((): ParsedStep[] => {
   const p = parsedLogsWithSteps.value
   if (!p || !Array.isArray(p.steps)) return []
-  return p.steps.filter((s: Record<string, unknown>) => s.event === 'node_finished' || s.event === 'node_started')
+  return (p.steps as ParsedStep[]).filter(
+    (s) => s.event === 'node_finished' || s.event === 'node_started'
+  )
 })
 </script>
 

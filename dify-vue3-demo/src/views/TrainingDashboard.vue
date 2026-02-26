@@ -161,7 +161,7 @@
                 >
                   <StatusDot :status="t.status" class="recent-dot" />
                   <span class="recent-run-id">#{{ runIdShort(t) }}</span>
-                  <span class="recent-preview" :title="inputPreviewFull(t)">{{ inputPreview(t) }}</span>
+                  <span class="recent-preview" :title="traceInputPreviewFull(t)">{{ traceInputPreview(t, 12) }}</span>
                 </div>
                 <div v-if="comparePair" class="recent-compare-bar">
                   <el-button type="primary" size="small" @click="openCompareDialog(comparePair[0], comparePair[1])">
@@ -206,8 +206,10 @@ import standardTrainingApi from '@/api/standardTrainingApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, StudentWorkflow, ExecutionTrace } from '@/api/types'
+import { traceInputPreview, traceInputPreviewFull } from '@/utils/executionTraceFormat'
+import { getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
 import { ElMessage } from 'element-plus'
-import StatusDot from '@/components/StatusDot.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
 
 import { use } from 'echarts/core'
@@ -272,16 +274,6 @@ const tokenAchievement = computed(() => {
   return tokens < avg
 })
 
-function getSummaryFromParsedLogs(parsed: unknown): { total_tokens?: number } | null {
-  if (!parsed) return null
-  try {
-    const obj = typeof parsed === 'string' ? JSON.parse(parsed) : parsed
-    const sum = obj?.summary
-    return sum && typeof sum === 'object' ? sum : null
-  } catch {
-    return null
-  }
-}
 
 // 关卡任务：所有任务按 difficulty 排序，完成度来自标准演练的步骤进展（实验进展）
 const levelTasks = computed((): LevelTask[] => {
@@ -354,28 +346,6 @@ const comparePair = computed((): [ExecutionTrace, ExecutionTrace] | null => {
 function runIdShort(t: ExecutionTrace) {
   const id = t.runId ?? (t as unknown as { executionId?: string }).executionId ?? t.id ?? ''
   return String(id).slice(0, 8) || 'N/A'
-}
-
-const MAX_PREVIEW = 12
-function inputPreview(t: ExecutionTrace): string {
-  const inp = t.inputs
-  if (!inp || typeof inp !== 'object') return '—'
-  const parts: string[] = []
-  for (const [k, v] of Object.entries(inp)) {
-    if (k === 'system_prompt') continue
-    parts.push(typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''))
-  }
-  const t2 = parts.join(' ').replace(/\s+/g, ' ').trim()
-  return t2.length <= MAX_PREVIEW ? t2 || '—' : t2.slice(0, MAX_PREVIEW) + '…'
-}
-
-function inputPreviewFull(t: ExecutionTrace): string {
-  const inp = t.inputs
-  if (!inp || typeof inp !== 'object') return '(无)'
-  return Object.entries(inp)
-    .filter(([k]) => k !== 'system_prompt')
-    .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-    .join('\n') || '(无)'
 }
 
 async function openCompareDialog(t1: ExecutionTrace, t2: ExecutionTrace) {

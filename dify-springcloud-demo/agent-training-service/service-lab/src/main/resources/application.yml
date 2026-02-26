@@ -1,0 +1,28 @@
+server:
+  port: 8084
+
+dify:
+  api:
+    base-url: http://localhost:80
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5434/agent_training_demo
+    username: lilac
+    password: 3458
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: localhost
+      port: 16379
+      password:
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  type-handlers-package: com.agent.training.common.handler
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0

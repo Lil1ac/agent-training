@@ -6,6 +6,41 @@
         导出实验报告
       </el-button>
     </div>
+    <!-- 执行链路（节点级）对比：当两条 trace 均有 node_finished 步骤时展示 -->
+    <div v-if="nodeCompareRows.length > 0" class="compare-node-section">
+      <h4 class="compare-section-title">执行链路对比（按节点）</h4>
+      <div class="compare-node-rows">
+        <div
+          v-for="(row, idx) in nodeCompareRows"
+          :key="idx"
+          class="compare-node-row"
+        >
+          <div class="compare-node-index">#{{ idx + 1 }}</div>
+          <div class="compare-node-cell compare-node-cell--left">
+            <div class="compare-node-cell-head">
+              <span class="compare-node-type">{{ nodeStepLabel(row.left) }}</span>
+              <span class="compare-node-title">{{ row.left?.title || row.left?.node_type || '—' }}</span>
+            </div>
+            <div v-if="row.left" class="compare-node-cell-body">
+              <div v-if="nodeStepInputPreview(row.left)" class="compare-node-preview">{{ nodeStepInputPreview(row.left) }}</div>
+              <div v-if="row.left.elapsed_time != null" class="compare-node-meta">{{ formatDurationSeconds(row.left.elapsed_time) }}</div>
+            </div>
+            <div v-else class="compare-node-empty">—</div>
+          </div>
+          <div class="compare-node-cell compare-node-cell--right">
+            <div class="compare-node-cell-head">
+              <span class="compare-node-type">{{ nodeStepLabel(row.right) }}</span>
+              <span class="compare-node-title">{{ row.right?.title || row.right?.node_type || '—' }}</span>
+            </div>
+            <div v-if="row.right" class="compare-node-cell-body">
+              <div v-if="nodeStepInputPreview(row.right)" class="compare-node-preview">{{ nodeStepInputPreview(row.right) }}</div>
+              <div v-if="row.right.elapsed_time != null" class="compare-node-meta">{{ formatDurationSeconds(row.right.elapsed_time) }}</div>
+            </div>
+            <div v-else class="compare-node-empty">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="compare-columns">
       <div
         v-for="(trace, colIndex) in traces"
@@ -50,10 +85,12 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import type { ExecutionTrace } from '@/api/types'
+import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
 import { renderMarkdown } from '@/utils/markdown'
 import { compareTraceFields } from '@/utils/textDiff'
+import { getStatusTagType, traceStatusLabel, formatDurationSeconds } from '@/utils/executionTraceFormat'
+import { parseNodeSteps } from '@/utils/executionTraceParse'
 
 const props = withDefaults(
   defineProps<{
@@ -80,33 +117,9 @@ const defaultRunIdShort = (t: ExecutionTrace) => {
   return String(id).slice(0, 8) || 'N/A'
 }
 
-function normalizeStatus(s: string): 'success' | 'failed' | 'running' | null {
-  const u = (s || '').toUpperCase()
-  if (u === 'SUCCESS' || u === 'SUCCEEDED' || u === 'COMPLETED') return 'success'
-  if (u === 'FAILED' || u === 'ERROR' || u === 'STOPPED') return 'failed'
-  if (u === 'RUNNING' || u === 'PROCESSING') return 'running'
-  return null
-}
-
-const defaultGetStatusType = (s: string): string => {
-  const k = normalizeStatus(s)
-  if (k === 'success') return 'success'
-  if (k === 'failed') return 'danger'
-  if (k === 'running') return 'primary'
-  return 'info'
-}
-
-const defaultStatusLabel = (s: string): string => {
-  const k = normalizeStatus(s)
-  if (k === 'success') return '成功'
-  if (k === 'failed') return '失败'
-  if (k === 'running') return '运行中'
-  return s || '—'
-}
-
 const runIdShort = props.runIdShort ?? defaultRunIdShort
-const getStatusType = props.getStatusType ?? defaultGetStatusType
-const statusLabel = props.statusLabel ?? defaultStatusLabel
+const getStatusType = props.getStatusType ?? getStatusTagType
+const statusLabel = props.statusLabel ?? traceStatusLabel
 
 const INPUT_DIFF_KEYS = ['system_prompt', 'query', 'context', 'input', 'question']
 
@@ -114,6 +127,46 @@ const inputDiffRows = computed(() => {
   const [a, b] = props.traces
   return compareTraceFields(a, b, INPUT_DIFF_KEYS)
 })
+
+const nodeCompareRows = computed(() => {
+  const [a, b] = props.traces
+  const leftSteps = parseNodeSteps(a)
+  const rightSteps = parseNodeSteps(b)
+  if (leftSteps.length === 0 && rightSteps.length === 0) return []
+  const maxLen = Math.max(leftSteps.length, rightSteps.length)
+  const rows: { left: ParsedStep | null; right: ParsedStep | null }[] = []
+  for (let i = 0; i < maxLen; i++) {
+    rows.push({
+      left: leftSteps[i] ?? null,
+      right: rightSteps[i] ?? null
+    })
+  }
+  return rows
+})
+
+function nodeStepLabel(step: ParsedStep | null): string {
+  if (!step) return '—'
+  const t = (step.node_type || '').toLowerCase()
+  const title = (step.title || '').toLowerCase()
+  if (t.includes('knowledge') || t.includes('retrieval') || title.includes('知识') || title.includes('检索')) return 'RAG'
+  if (t.includes('llm') || t.includes('agent') || title.includes('llm') || title.includes('大模型')) return 'LLM'
+  if (t === 'start') return '开始'
+  if (t === 'end') return '结束'
+  return step.node_type || '节点'
+}
+
+function nodeStepInputPreview(step: ParsedStep): string {
+  if (!step?.inputs) return ''
+  const inp = step.inputs
+  const q = inp.query ?? inp.query_text ?? inp.input ?? inp.message
+  if (typeof q === 'string') return q.length > 80 ? q.slice(0, 80) + '…' : q
+  try {
+    const s = JSON.stringify(inp)
+    return s.length > 80 ? s.slice(0, 80) + '…' : s
+  } catch {
+    return ''
+  }
+}
 
 function fieldLabel(key: string): string {
   const labels: Record<string, string> = {
@@ -209,6 +262,100 @@ watch(
   font-size: 12px;
   color: var(--cp-muted);
   letter-spacing: 0.02em;
+}
+
+.compare-node-section {
+  margin-bottom: 20px;
+  padding: 14px;
+  background: var(--cp-bg);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+.compare-section-title {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cp-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.compare-node-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compare-node-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 12px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-sm);
+}
+
+.compare-node-index {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cp-muted);
+  padding-top: 2px;
+}
+
+.compare-node-cell {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.compare-node-cell-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.compare-node-type {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--cp-muted);
+  padding: 2px 6px;
+  background: var(--cp-bg);
+  border-radius: 4px;
+}
+
+.compare-node-title {
+  font-weight: 500;
+  color: var(--cp-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-node-cell-body {
+  padding-left: 0;
+}
+
+.compare-node-preview {
+  color: var(--cp-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.compare-node-meta {
+  font-size: 11px;
+  color: var(--cp-muted);
+  margin-top: 4px;
+}
+
+.compare-node-empty {
+  color: var(--cp-muted);
+  font-size: 12px;
 }
 
 .compare-columns {

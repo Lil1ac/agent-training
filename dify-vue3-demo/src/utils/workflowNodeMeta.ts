@@ -35,7 +35,7 @@ const META: Record<string, Omit<WorkflowNodeCardOption, 'value'>> = {
   end: { label: 'End', description: '工作流结束节点（系统节点）', icon: 'InfoFilled' }
 }
 
-export const WORKFLOW_NODE_CARD_OPTIONS: WorkflowNodeCardOption[] = ORDER.filter(t => META[t])
+const WORKFLOW_NODE_CARD_OPTIONS: WorkflowNodeCardOption[] = ORDER.filter(t => META[t])
   .map(value => ({
     value,
     ...META[value]

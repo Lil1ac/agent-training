@@ -1,5 +1,4 @@
-import type { StandardStep, StandardStepPolicy, StandardStepValidator } from '@/interface/StandardTraining'
-import type { DifyGraph } from '@/interface/DifyGraph'
+import type { StandardStep, StandardStepPolicy, StandardStepValidator, DifyGraph } from '@/types'
 
 export interface PreviewGraphResult {
   nodes: DifyGraph['nodes']

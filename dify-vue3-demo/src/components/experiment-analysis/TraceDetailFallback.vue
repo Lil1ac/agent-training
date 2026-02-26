@@ -1,0 +1,238 @@
+<template>
+  <div class="trace-detail-fallback">
+    <div class="eaw-detail-board-header">
+      <div class="eaw-detail-stats">
+        <span class="eaw-detail-stat">Token: {{ detailTokenCount ?? '—' }}</span>
+        <span class="eaw-detail-stat">成本: {{ detailCost ?? '—' }}</span>
+        <span class="eaw-trace-dot eaw-dot--inline" :class="`eaw-dot--${(trace.status || '').toLowerCase()}`" :title="traceStatusLabel(trace.status)" />
+      </div>
+      <div class="eaw-detail-actions">
+        <el-button type="primary" link size="small" @click="$emit('fillInputsFromTrace', trace)">以此重试</el-button>
+        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
+        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
+      </div>
+    </div>
+    <div class="eaw-waterfall">
+      <section class="eaw-waterfall-block eaw-waterfall-input">
+        <h4 class="eaw-waterfall-title">输入</h4>
+        <div class="eaw-detail-inputs">
+          <template v-for="(val, key) in (trace.inputs || {})" :key="String(key)">
+            <div v-show="key !== 'system_prompt'" class="eaw-detail-var">
+              <span class="eaw-detail-var-key">{{ key }}</span>
+              <span class="eaw-detail-var-val">{{ formatJsonSafe(val) }}</span>
+            </div>
+          </template>
+          <div v-if="systemPromptFromTrace" class="eaw-detail-var eaw-detail-var--block">
+            <span class="eaw-detail-var-key">system_prompt</span>
+            <span class="eaw-detail-var-val eaw-detail-var-block">{{ systemPromptFromTrace }}</span>
+          </div>
+          <div v-if="(!trace.inputs || Object.keys(trace.inputs).length === 0) && !systemPromptFromTrace" class="eaw-detail-empty">暂无输入</div>
+        </div>
+      </section>
+      <section v-if="detailThinkHtml" class="eaw-waterfall-block eaw-waterfall-think">
+        <h4 class="eaw-waterfall-title">
+          <span class="eaw-think-icon" title="模型推理">🧠</span>
+          推理链
+        </h4>
+        <div class="eaw-detail-think markdown-body" v-html="detailThinkHtml" />
+      </section>
+      <section class="eaw-waterfall-block eaw-waterfall-output">
+        <h4 class="eaw-waterfall-title">输出</h4>
+        <div class="eaw-detail-output markdown-body" v-html="detailOutputHtml" />
+      </section>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { renderMarkdown } from '@/utils/markdown'
+import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
+import { traceStatusLabel, formatJsonSafe } from '@/utils/executionTraceFormat'
+import { getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
+import type { ExecutionTrace } from '@/api/types'
+
+const props = defineProps<{
+  trace: ExecutionTrace
+  feedbackLoading?: boolean
+}>()
+
+defineEmits<{
+  (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
+  (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
+}>()
+
+const systemPromptFromTrace = computed(() => {
+  const t = props.trace
+  if (!t?.inputs || typeof t.inputs !== 'object') return ''
+  const sp = (t.inputs as Record<string, unknown>).system_prompt
+  if (typeof sp === 'string') return sp
+  const raw = t.parsedLogs
+  if (raw) {
+    try {
+      const obj = typeof raw === 'string' ? JSON.parse(raw) : raw
+      const steps = obj?.steps
+      if (Array.isArray(steps)) {
+        for (const s of steps) {
+          if (s?.inputs?.system_prompt) return s.inputs.system_prompt
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return ''
+})
+
+const detailThinkHtml = computed(() => {
+  const t = props.trace
+  if (!t) return ''
+  const text = extractThinkBlock(getOutputText(t))
+  return text ? renderMarkdown(text) : ''
+})
+
+const detailOutputHtml = computed(() => {
+  const t = props.trace
+  if (!t) return ''
+  const text = getOutputTextWithoutThink(t)
+  return text ? renderMarkdown(text) : ''
+})
+
+const detailTokenCount = computed(() => {
+  const summary = getSummaryFromParsedLogs(props.trace?.parsedLogs)
+  if (!summary) return null
+  const t = summary.total_tokens
+  return t != null ? String(t) : null
+})
+
+const detailCost = computed(() => {
+  const summary = getSummaryFromParsedLogs(props.trace?.parsedLogs)
+  if (!summary) return null
+  const c = summary.cost ?? (summary as Record<string, unknown>).cost
+  return c != null ? String(c) : null
+})
+</script>
+
+<style scoped>
+.trace-detail-fallback {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.eaw-detail-board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--eaw-border, #e2e8f0);
+  margin-bottom: 12px;
+}
+
+.eaw-detail-stats {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--eaw-text, #0f172a);
+}
+
+.eaw-detail-stat {
+  font-variant-numeric: tabular-nums;
+}
+
+.eaw-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eaw-waterfall {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.eaw-waterfall-block {
+  padding: 12px 14px;
+  background: var(--eaw-card-solid, #f1f5f9);
+  border: 1px solid var(--eaw-border, #e2e8f0);
+  border-radius: var(--eaw-radius-sm, 8px);
+}
+
+.eaw-waterfall-title {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--eaw-muted, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.eaw-waterfall-think .eaw-detail-think {
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: rgba(14, 165, 233, 0.08);
+  border-radius: 6px;
+}
+
+.eaw-detail-var {
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.eaw-detail-var-key {
+  display: block;
+  font-weight: 600;
+  color: var(--eaw-muted, #64748b);
+  margin-bottom: 4px;
+}
+
+.eaw-detail-var-val {
+  word-break: break-word;
+  white-space: pre-wrap;
+  color: var(--eaw-text, #0f172a);
+}
+
+.eaw-detail-var--block .eaw-detail-var-val {
+  display: block;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.eaw-detail-empty {
+  color: var(--eaw-muted, #64748b);
+  font-size: 12px;
+}
+
+.eaw-trace-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.eaw-trace-dot.eaw-dot--inline {
+  margin-left: 4px;
+}
+
+.eaw-dot--succeeded {
+  background: #4ade80;
+}
+
+.eaw-dot--failed,
+.eaw-dot--stopped {
+  background: #f87171;
+}
+
+.eaw-dot--running {
+  background: #60a5fa;
+}
+</style>

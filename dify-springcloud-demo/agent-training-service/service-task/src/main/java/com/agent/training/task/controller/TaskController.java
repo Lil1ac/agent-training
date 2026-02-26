@@ -42,14 +42,14 @@ public class TaskController implements TaskClient {
     }
 
     /**
-     * 根据ID获取任务
+     * 根据ID获取任务。内部服务（知识库列表、执行等）需按 id 查任务取 difyApiKey，故不要求已发布。
      */
     @Override
     @GetMapping("/{id}")
     public TaskDTO getTaskById(@PathVariable("id") UUID id) {
         log.info("根据ID获取任务: id={}", id);
         TaskRepository task = taskService.getTaskById(id);
-        if (task == null || !"PUBLISHED".equals(task.getPublishStatus())) {
+        if (task == null) {
             throw new BusinessException("not_found", "任务不存在");
         }
         return taskConverter.toDTO(task);

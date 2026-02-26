@@ -1,0 +1,549 @@
+<template>
+  <div class="run-input-result-panel">
+    <!-- 沉浸式输入盒：背景加深，与回答区拉开层次 -->
+    <div class="panel-input-box">
+      <h4 class="input-box-title">实验输入</h4>
+      <div class="input-inner">
+        <div class="params-container">
+          <div v-for="(param, index) in inputList" :key="index" class="param-row">
+            <el-input v-model="param.key" placeholder="Key" class="param-key" disabled />
+            <span class="separator">:</span>
+            <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
+              <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
+            </el-select>
+            <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
+          </div>
+          <div v-if="inputList.length === 0" class="empty-params">无需参数</div>
+        </div>
+        <div v-if="hasFileUpload" class="file-upload-section">
+          <span class="input-label">文件上传</span>
+          <slot name="file-upload" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-actions">
+      <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
+      <el-button type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
+      <el-button v-if="lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
+      <el-button link type="primary" size="small" class="prompt-btn" @click="$emit('show-prompt')">查看本次运行 Prompt</el-button>
+    </div>
+
+    <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
+      <h4 class="section-title">回答</h4>
+      <div v-if="lastRunResultText" class="result-content markdown-body">
+        <ResultWithThinkSection
+          :result-html="lastRunResultHtml"
+          :think-parts="lastRunThinkParts"
+          :loading="!lastRunThinkText && runLoading"
+          think-hint="点击展开 · 理解模型推理逻辑"
+        >
+          <template #before-result>
+            <div v-if="displayUserInput || retrievalContext" class="result-context-blocks">
+              <div v-if="displayUserInput" class="result-context-block result-context-block--user">
+                <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
+                <div class="result-context-block__content">{{ displayUserInput }}</div>
+              </div>
+              <div v-if="retrievalContext" class="result-context-block result-context-block--knowledge">
+                <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
+                <div class="result-context-block__content">{{ retrievalContext }}</div>
+              </div>
+              <p class="result-context-legend-desc">思考过程中模型会综合上述两类信息进行推理。</p>
+            </div>
+          </template>
+        </ResultWithThinkSection>
+      </div>
+      <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { renderMarkdown } from '@/utils/markdown'
+import ResultWithThinkSection from './ResultWithThinkSection.vue'
+import { stripThinkFromText, extractThinkBlock, extractAllThinkBlocks } from '@/utils/traceOutput'
+
+export interface InputParam {
+  key: string
+  value: string
+  fixedKey?: boolean
+  label?: string
+  required?: boolean
+  controlType?: 'text-input' | 'paragraph' | 'select'
+  options?: string[]
+}
+
+const props = withDefaults(
+  defineProps<{
+    inputList: InputParam[]
+    lastRunResultText: string
+    runLoading: boolean
+    stopLoading?: boolean
+    canRun?: boolean
+    hasFileUpload?: boolean
+    uploadedFileName?: string
+    lastWorkflowRunId?: string | null
+    /** 运行刚结束，用于触发回答区飞入高亮动效 */
+    runJustFinished?: boolean
+    /** 当前运行对应的用户输入摘要（与 legend「用户输入」对应，有则展示） */
+    userInputSummary?: string
+    /** 当前运行对应的检索知识/上下文（与 legend「检索到的知识」对应，有则展示） */
+    retrievalContext?: string
+  }>(),
+  {
+    inputList: () => [],
+    lastRunResultText: '',
+    runLoading: false,
+    stopLoading: false,
+    canRun: true,
+    hasFileUpload: false,
+    uploadedFileName: '',
+    lastWorkflowRunId: null,
+    runJustFinished: false,
+    userInputSummary: '',
+    retrievalContext: ''
+  }
+)
+
+defineEmits<{
+  (e: 'run'): void
+  (e: 'stop'): void
+  (e: 'show-run-result', runId: string): void
+  (e: 'show-prompt'): void
+}>()
+
+const lastRunResultHtml = computed(() => {
+  const text = stripThinkFromText(props.lastRunResultText)
+  return text ? renderMarkdown(text) : ''
+})
+
+/** 用户输入展示：优先用 prop，否则从 inputList 取 query/expression 等主输入 */
+const displayUserInput = computed(() => {
+  if (props.userInputSummary && props.userInputSummary.trim()) return props.userInputSummary.trim()
+  const list = props.inputList
+  const queryKeys = ['query', 'expression', 'message', 'input', 'user_message', 'text']
+  for (const key of queryKeys) {
+    const p = list.find((x) => (x.key || '').toLowerCase() === key.toLowerCase())
+    if (p?.value?.trim()) return p.value.trim()
+  }
+  return list.length > 0 && list[0].value?.trim() ? list[0].value.trim() : ''
+})
+
+const lastRunThinkText = computed(() => extractThinkBlock(props.lastRunResultText))
+
+/** 支持嵌套 think：按顺序展示每一块思考内容 */
+const lastRunThinkParts = computed(() => {
+  const blocks = extractAllThinkBlocks(props.lastRunResultText)
+  return blocks.map((t) => renderMarkdown(t))
+})
+</script>
+
+<style scoped>
+.run-input-result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 沉浸式输入盒：背景加深，与回答区拉开距离 */
+.panel-input-box {
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #e8ecf4 0%, #dde3ed 100%);
+  border: 1px solid #c8d0df;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.input-box-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  margin: 0 0 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.input-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.params-container {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.param-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.param-row:last-child {
+  margin-bottom: 0;
+}
+
+.param-key {
+  width: 100px;
+}
+
+.param-value {
+  flex: 1;
+}
+
+.separator {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.empty-params {
+  color: #64748b;
+  font-size: 12px;
+  padding: 6px 0;
+}
+
+.input-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #64748b;
+  margin-bottom: 4px;
+  display: block;
+}
+
+.file-upload-section {
+  padding-top: 10px;
+  margin-top: 4px;
+  border-top: 1px solid #cbd5e1;
+}
+
+.panel-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prompt-btn {
+  margin-left: auto;
+}
+
+.result-section {
+  flex: 1;
+  min-height: 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: box-shadow 0.5s ease, border-color 0.5s ease;
+}
+
+.result-section.result-just-finished {
+  animation: result-fly-in 0.6s ease-out;
+}
+
+@keyframes result-fly-in {
+  0% {
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3);
+    border-color: #6ee7b7;
+    transform: translateY(4px);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+  100% {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    border-color: #e2e8f0;
+    transform: translateY(0);
+  }
+}
+
+.result-section .section-title {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #e8ecf4;
+  letter-spacing: -0.01em;
+}
+
+.result-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-size: 14.5px;
+  line-height: 1.72;
+  max-width: 100%;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.result-content :deep(.markdown-body) {
+  line-height: 1.72;
+}
+
+.result-content :deep(.markdown-body p),
+.result-content :deep(.markdown-body li) {
+  line-height: 1.72;
+  margin-bottom: 0.6em;
+}
+
+.think-placeholder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+
+/* 用户输入 / 检索到的知识：与 legend 对应，有内容才展示 */
+.result-context-blocks {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.result-context-block {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 4px solid transparent;
+}
+
+.result-context-block--user {
+  background: #ecfdf5;
+  border-left-color: #10b981;
+}
+
+.result-context-block--knowledge {
+  background: #eff6ff;
+  border-left-color: #0ea5e9;
+}
+
+.result-context-block__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+
+.result-context-block__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.result-context-block__dot--user {
+  background: #10b981;
+}
+
+.result-context-block__dot--knowledge {
+  background: #0ea5e9;
+}
+
+.result-context-block__content {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.result-context-legend-desc {
+  font-size: 11px;
+  color: #64748b;
+  margin: 4px 0 0;
+}
+
+/* 逻辑演进：思考过程独立区块，置于回答上方 */
+.logic-evolution-section {
+  margin-bottom: 16px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.think-collapse {
+  border: none;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.think-collapse--evolution :deep(.el-collapse-item__header) {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border: 1px solid #ddd6fe;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  height: auto;
+  line-height: 1.4;
+}
+
+.think-collapse--evolution :deep(.el-collapse-item__wrap) {
+  border: 1px solid #e9d5ff;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  background: #faf5ff;
+}
+
+.think-collapse--evolution :deep(.el-collapse-item__content) {
+  padding: 14px 16px;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.think-collapse--evolution :deep(.el-collapse-item__header) {
+  overflow: hidden;
+}
+
+.think-content :deep(pre) {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.think-content :deep(code) {
+  word-break: break-all;
+}
+
+.think-evolution-title {
+  font-weight: 700;
+  color: #5b21b6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.think-evolution-icon {
+  font-size: 16px;
+}
+
+.think-collapse-hint {
+  margin-left: 10px;
+  font-size: 11px;
+  color: #7c3aed;
+  font-weight: 400;
+}
+
+.think-evolution-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #fff;
+  border-radius: 8px;
+  border: 1px solid #e9d5ff;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-item--user i {
+  background: #10b981;
+}
+
+.legend-item--knowledge i {
+  background: #0ea5e9;
+}
+
+.legend-desc {
+  width: 100%;
+  margin-top: 2px;
+  color: #9ca3af;
+}
+
+.think-content {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #475569;
+  overflow-x: hidden;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.think-content + .think-content {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.result-body-wrap {
+  margin-top: 4px;
+}
+
+.result-body-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.result-body {
+  line-height: 1.72;
+  overflow-x: hidden;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.result-body :deep(pre) {
+  padding: 12px 14px;
+  background: #f5f5f4;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 13px;
+  border-left: 3px solid #10b981;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.result-body :deep(code) {
+  font-size: 13px;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.result-placeholder {
+  color: #94a3b8;
+  font-size: 12px;
+  padding: 12px 0;
+}
+</style>

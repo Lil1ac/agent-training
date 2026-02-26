@@ -11,6 +11,7 @@
             :model-value="editingValidator.type"
             placeholder="选择校验类型"
             style="width: 100%"
+            clearable
             @update:model-value="$emit('validatorTypeChange', $event)"
           >
             <el-option label="NODE_EXISTS（节点存在）" value="NODE_EXISTS" />
@@ -35,6 +36,7 @@
               filterable
               placeholder="选择节点 ID"
               style="width: 100%"
+              clearable
               @update:model-value="$emit('update:editingValidator', { ...editingValidator, nodeId: $event })"
             >
               <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
@@ -63,6 +65,7 @@
               filterable
               placeholder="源节点 ID"
               style="width: 100%"
+              clearable
               @update:model-value="$emit('update:editingValidator', { ...editingValidator, sourceNodeId: $event })"
             >
               <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
@@ -74,6 +77,7 @@
               filterable
               placeholder="目标节点 ID"
               style="width: 100%"
+              clearable
               @update:model-value="$emit('update:editingValidator', { ...editingValidator, targetNodeId: $event })"
             >
               <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
@@ -89,6 +93,7 @@
             filterable
             placeholder="选择节点 ID"
             style="width: 100%"
+            clearable
             @update:model-value="$emit('update:editingValidator', { ...editingValidator, nodeId: $event })"
           >
             <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.title || n.id} (${n.type})`" :value="n.id" />
@@ -102,6 +107,7 @@
             default-first-option
             placeholder="先选节点后可从下拉选择字段"
             style="width: 100%"
+            clearable
             @update:model-value="$emit('update:editingValidator', { ...editingValidator, fieldPath: $event })"
           >
             <el-option v-for="fp in editingValidatorFieldPathOptions" :key="fp" :label="fp" :value="fp" />

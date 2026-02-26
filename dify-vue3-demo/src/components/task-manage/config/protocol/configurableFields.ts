@@ -25,10 +25,12 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
   llm: [
     ...COMMON_FIELDS,
     { label: '模型', path: 'data.model' },
-    { label: '上下文 (Prompt)', path: 'data.prompt_template' },
-    { label: '上下文 (Prompt) - System', path: 'data.prompt_template.system' },
-    { label: '上下文 (Prompt) - User', path: 'data.prompt_template.user' },
-    { label: '上下文 (Prompt) - Assistant', path: 'data.prompt_template.assistant' }
+    { label: '上下文（引用）', path: 'data.context.enabled' },
+    { label: '上下文来源', path: 'data.context.variable_selector' },
+    { label: 'Prompt', path: 'data.prompt_template' },
+    { label: 'Prompt - System', path: 'data.prompt_template.system' },
+    { label: 'Prompt - User', path: 'data.prompt_template.user' },
+    { label: 'Prompt - Assistant', path: 'data.prompt_template.assistant' }
   ],
   agent: [
     ...COMMON_FIELDS,
@@ -42,6 +44,16 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
     { label: '指令', path: 'data.agent_parameters.instruction' },
     { label: '查询', path: 'data.agent_parameters.query' },
     { label: '最大迭代次数', path: 'data.agent_parameters.max_iterations' }
+  ],
+  'knowledge-retrieval': [
+    ...COMMON_FIELDS,
+    { label: '知识库', path: 'data.dataset_ids' },
+    { label: '检索模式', path: 'data.retrieval_mode' },
+    { label: '多路 Top K', path: 'data.multiple_retrieval_config.top_k' },
+    { label: '多路重排序', path: 'data.multiple_retrieval_config.reranking_enable' },
+    { label: '多路重排模型', path: 'data.multiple_retrieval_config.reranking_model' },
+    { label: '单路 Top K', path: 'data.single_retrieval_config.top_k' },
+    { label: '单路 Score Threshold 开关', path: 'data.single_retrieval_config.score_threshold_enabled' }
   ]
 }
 
@@ -66,7 +78,7 @@ function getPromptRolesInNodeData(nodeData: any): string[] {
 /**
  * 按节点类型返回可配置项列表（用于协议步骤「配置字段」下拉）。
  */
-export function getConfigurableFieldsForNodeType(type: string): ConfigurableFieldItem[] {
+function getConfigurableFieldsForNodeType(type: string): ConfigurableFieldItem[] {
   const t = String(type || '').trim().toLowerCase()
   return FIELDS_BY_NODE_TYPE[t] ?? COMMON_FIELDS
 }

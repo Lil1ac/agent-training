@@ -53,7 +53,7 @@
             </div>
             <div class="stat-item full-width">
               <span class="stat-label">平均耗时</span>
-              <span class="stat-value">{{ formatDuration(statsMap.get(task.id)!.avgDurationMs) }}</span>
+              <span class="stat-value">{{ formatDurationMs(statsMap.get(task.id)!.avgDurationMs) }}</span>
             </div>
           </div>
           <div v-else class="stats-placeholder">
@@ -71,6 +71,7 @@ import { Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
+import { formatDurationMs } from '@/utils/executionTraceFormat'
 
 interface TaskStats {
   total: number
@@ -94,11 +95,6 @@ function difficultyLabel(d: string) {
   return d || '-'
 }
 
-function formatDuration(ms: number | undefined | null) {
-  if (ms == null) return '-'
-  if (ms < 1000) return `${Math.round(ms)} ms`
-  return `${(ms / 1000).toFixed(2)} s`
-}
 
 function applyFilter() {
   const kw = (searchKeyword.value || '').trim().toLowerCase()

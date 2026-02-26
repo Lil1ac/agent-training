@@ -6,6 +6,7 @@
         placeholder="选择策略"
         style="width: 100%"
         :disabled="!canEdit('data.agent_strategy_name')"
+        clearable
         @update:model-value="onAgentStrategyChange"
       >
         <el-option label="Function Calling" value="function_calling" />
@@ -65,6 +66,7 @@
                 placeholder="时区"
                 style="width: 100%"
                 :disabled="!canEdit('data.agent_parameters.tools')"
+                clearable
                 @update:model-value="(v: string) => setTimeToolTimezone(Number(idx), v)"
               >
                 <el-option v-for="opt in TIMEZONE_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />

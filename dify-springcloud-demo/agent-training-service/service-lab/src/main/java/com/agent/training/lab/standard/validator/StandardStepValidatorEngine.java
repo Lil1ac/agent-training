@@ -1,0 +1,215 @@
+package com.agent.training.lab.standard.validator;
+
+import com.agent.training.lab.standard.dto.StandardStepProtocolDTO;
+import com.agent.training.lab.standard.dto.StepValidationResultDTO;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 标准模式步骤校验引擎。协议固定：NODE_EXISTS、EDGE_EXISTS、FIELD_EQUALS；
+ * 字段路径为 data.xxx（如 data.prompt_template、data.agent_parameters.tools）。
+ */
+public final class StandardStepValidatorEngine {
+
+    /** 字段路径类型，决定「有期望值时的比较方式」与「无期望值时的已配置判定」。 */
+    private enum FieldPathKind {
+        AGENT_TOOLS,   // data.agent_parameters.tools
+        PROMPT_WHOLE,  // data.prompt_template
+        DATASET_IDS,   // data.dataset_ids（知识检索节点）
+        OTHER
+    }
+
+    private static final String DATA_PREFIX = "data.";
+
+    public StepValidationResultDTO validate(StandardStepProtocolDTO.StepDTO step, Map<String, Object> graphData) {
+        StepValidationResultDTO result = new StepValidationResultDTO();
+        List<StepValidationResultDTO.ValidationErrorDTO> errors = new ArrayList<>();
+        if (step == null) {
+            result.setPassed(true);
+            result.setErrors(errors);
+            return result;
+        }
+        if (step.getValidators() != null) {
+            for (StandardStepProtocolDTO.ValidatorDTO v : step.getValidators()) {
+                if (v == null || v.getType() == null) continue;
+                switch (v.getType()) {
+                    case "NODE_EXISTS" -> validateNodeExists(v, graphData, errors);
+                    case "EDGE_EXISTS" -> validateEdgeExists(v, graphData, errors);
+                    case "FIELD_EQUALS" -> validateFieldEquals(v, graphData, errors);
+                    default -> {}
+                }
+            }
+        }
+        result.setPassed(errors.isEmpty());
+        result.setErrors(errors);
+        return result;
+    }
+
+    private void validateNodeExists(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
+                                    List<StepValidationResultDTO.ValidationErrorDTO> errors) {
+        String nodeId = v.getNodeId();
+        if (nodeId == null || nodeId.isBlank()) return;
+        Map<String, Object> node = GraphDataHelper.getNodeById(graphData, nodeId);
+        if (node == null) {
+            addError(errors, v, "NODE_EXISTS", null, defaultMessage(v, "节点不存在"));
+            return;
+        }
+        String expectedType = v.getNodeType();
+        if (expectedType != null && !expectedType.isBlank()) {
+            String actualType = GraphDataHelper.getNodeType(node);
+            if (actualType == null || !expectedType.equalsIgnoreCase(actualType)) {
+                String name = GraphDataHelper.getNodeDisplayName(node);
+                addError(errors, v, "NODE_EXISTS", null, defaultMessage(v, "节点「" + name + "」类型应为: " + expectedType));
+            }
+        }
+    }
+
+    private void validateEdgeExists(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
+                                    List<StepValidationResultDTO.ValidationErrorDTO> errors) {
+        String sourceNodeId = v.getSourceNodeId();
+        String targetNodeId = v.getTargetNodeId();
+        if (sourceNodeId == null || sourceNodeId.isBlank() || targetNodeId == null || targetNodeId.isBlank()) return;
+        for (Map<String, Object> edge : GraphDataHelper.getEdges(graphData)) {
+            String source = edge.get("source") != null ? String.valueOf(edge.get("source")) : null;
+            String target = edge.get("target") != null ? String.valueOf(edge.get("target")) : null;
+            if (sourceNodeId.equals(source) && targetNodeId.equals(target)) return;
+        }
+        Map<String, Map<String, Object>> index = GraphDataHelper.indexNodesById(graphData);
+        String srcName = GraphDataHelper.getNodeDisplayName(index.get(sourceNodeId));
+        String tgtName = GraphDataHelper.getNodeDisplayName(index.get(targetNodeId));
+        if (srcName == null) srcName = sourceNodeId;
+        if (tgtName == null) tgtName = targetNodeId;
+        addError(errors, v, "EDGE_EXISTS", null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName));
+    }
+
+    private void validateFieldEquals(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
+                                     List<StepValidationResultDTO.ValidationErrorDTO> errors) {
+        String nodeId = v.getNodeId();
+        String fieldPath = v.getFieldPath();
+        if (nodeId == null || nodeId.isBlank() || fieldPath == null || fieldPath.isBlank()) return;
+
+        Map<String, Object> node = GraphDataHelper.getNodeById(graphData, nodeId);
+        if (node == null) {
+            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请配置该节点的字段 " + fieldPath + "（节点 ID 须与答案一致）"));
+            return;
+        }
+        Map<String, Object> data = GraphDataHelper.getNodeData(node);
+        Object actual = GraphDataHelper.getFieldValueFromNodeData(data, fieldPath);
+        FieldPathKind kind = resolveFieldPathKind(fieldPath);
+
+        if (v.getEqualsTo() != null) {
+            if (!valueMatches(kind, actual, v.getEqualsTo())) {
+                String name = GraphDataHelper.getNodeDisplayName(node);
+                addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "节点「" + name + "」的 " + fieldPath + " 应为: " + v.getEqualsTo()));
+            }
+            return;
+        }
+
+        if (!isConfigured(kind, actual)) {
+            String name = GraphDataHelper.getNodeDisplayName(node);
+            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请配置节点「" + name + "」的字段 " + fieldPath));
+        }
+    }
+
+    private static FieldPathKind resolveFieldPathKind(String fieldPath) {
+        if (fieldPath == null) return FieldPathKind.OTHER;
+        String path = fieldPath.startsWith(DATA_PREFIX) ? fieldPath.substring(DATA_PREFIX.length()) : fieldPath;
+        if ("agent_parameters.tools".equals(path)) return FieldPathKind.AGENT_TOOLS;
+        if ("prompt_template".equals(path)) return FieldPathKind.PROMPT_WHOLE;
+        if ("dataset_ids".equals(path)) return FieldPathKind.DATASET_IDS;
+        return FieldPathKind.OTHER;
+    }
+
+    private static boolean valueMatches(FieldPathKind kind, Object actual, Object expected) {
+        return switch (kind) {
+            case AGENT_TOOLS -> toolsValueEquals(actual, expected);
+            case PROMPT_WHOLE -> GraphDataHelper.promptTemplateListEquals(actual, expected);
+            case DATASET_IDS -> datasetIdsEquals(actual, expected);
+            case OTHER -> fieldValueEquals(actual, GraphDataHelper.unwrapDifyFieldValue(expected));
+        };
+    }
+
+    private static boolean isConfigured(FieldPathKind kind, Object actual) {
+        return switch (kind) {
+            case AGENT_TOOLS -> isToolsConfigured(actual);
+            case PROMPT_WHOLE -> GraphDataHelper.isPromptTemplateListConfigured(actual);
+            case DATASET_IDS -> isDatasetIdsConfigured(actual);
+            case OTHER -> isFieldConfigured(actual);
+        };
+    }
+
+    private static String defaultMessage(StandardStepProtocolDTO.ValidatorDTO v, String fallback) {
+        return v.getMessage() != null ? v.getMessage() : fallback;
+    }
+
+    private static void addError(List<StepValidationResultDTO.ValidationErrorDTO> errors,
+                                 StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String message) {
+        StepValidationResultDTO.ValidationErrorDTO e = new StepValidationResultDTO.ValidationErrorDTO();
+        e.setCode(code);
+        e.setFieldPath(fieldPath);
+        e.setMessage(message);
+        errors.add(e);
+    }
+
+    private static boolean fieldValueEquals(Object actual, Object expected) {
+        if (actual == null && expected == null) return true;
+        if (actual == null || expected == null) return false;
+        if (actual instanceof String a && expected instanceof String e) return a.trim().equalsIgnoreCase(e.trim());
+        return java.util.Objects.equals(actual, expected);
+    }
+
+    private static Set<String> normalizeToolsToKeySet(Object value) {
+        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
+        if (raw == null || !(raw instanceof List<?> list)) return Set.of();
+        Set<String> keys = new HashSet<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            String provider = map.get("provider_name") != null ? String.valueOf(map.get("provider_name")).trim() : "";
+            String tool = map.get("tool_name") != null ? String.valueOf(map.get("tool_name")).trim() : "";
+            if (!provider.isEmpty() || !tool.isEmpty()) keys.add(provider + "/" + tool);
+        }
+        return keys;
+    }
+
+    private static boolean toolsValueEquals(Object actual, Object expected) {
+        return normalizeToolsToKeySet(actual).equals(normalizeToolsToKeySet(expected));
+    }
+
+    private static boolean isToolsConfigured(Object value) {
+        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
+        return raw instanceof List<?> list && !list.isEmpty();
+    }
+
+    private static boolean isFieldConfigured(Object value) {
+        if (value == null) return false;
+        if (value instanceof List<?> list) return !list.isEmpty();
+        if (value instanceof Map<?, ?> map) return !map.isEmpty();
+        if (value instanceof String s) return !s.isBlank();
+        return true;
+    }
+
+    private static Set<String> normalizeToStringSet(Object value) {
+        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
+        if (raw == null || !(raw instanceof List<?> list)) return Set.of();
+        Set<String> ids = new HashSet<>();
+        for (Object item : list) {
+            if (item != null) {
+                String s = String.valueOf(item).trim();
+                if (!s.isEmpty()) ids.add(s);
+            }
+        }
+        return ids;
+    }
+
+    private static boolean datasetIdsEquals(Object actual, Object expected) {
+        return normalizeToStringSet(actual).equals(normalizeToStringSet(expected));
+    }
+
+    private static boolean isDatasetIdsConfigured(Object value) {
+        return !normalizeToStringSet(value).isEmpty();
+    }
+}

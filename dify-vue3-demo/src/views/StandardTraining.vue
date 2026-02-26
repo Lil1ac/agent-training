@@ -5,71 +5,109 @@
         <h2 class="current-task-title">{{ viewData?.taskName || '标准演练' }}</h2>
         <div class="header-right">
           <el-tag type="primary" effect="plain">STANDARD</el-tag>
-          <el-button type="info" plain :disabled="!viewData" @click="runDialogVisible = true">运行实验</el-button>
+          <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
+          <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
         </div>
       </div>
 
       <div class="workbench-main" v-if="viewData">
-        <div class="step-content immersive-canvas-container">
-          <div class="canvas-wrapper">
-            <WorkflowCanvas
-              :read-only="isAllStepsCompleted"
-              :step-policy="effectiveStepPolicy"
-              :current-step="currentStep"
-              @node-select="handleNodeSelect"
-            />
-          </div>
-
-          <div class="node-library-anchor">
-            <NodeSidebar :step-allowed-node-types="isAllStepsCompleted ? [] : stepAllowedNodeTypesForSidebar" />
-          </div>
-
-          <TaskGuidePanel
-            v-model:show="showGuide"
-            :steps="guidedSteps"
-            :show-reset="false"
-            @complete="handleStepComplete"
-          />
-
-          <transition name="slide-fade">
-            <div v-if="selectedNode" class="floating-drawer">
-              <div class="drawer-header">
-                <span>属性配置</span>
-                <el-icon class="close-btn" @click="selectedNode = null"><Close /></el-icon>
+        <div class="workbench-top">
+          <div class="workbench-left">
+            <div class="step-content immersive-canvas-container">
+              <div class="floating-actions floating-actions--top">
+                <el-button-group>
+                  <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
+                  <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
+                  <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
+                  <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
+                </el-button-group>
               </div>
-              <div class="drawer-content">
-                <PropertyPanel
-                  :node="selectedNode"
-                  :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
-                  :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
+              <div class="canvas-wrapper">
+                <WorkflowCanvas
+                  :read-only="isAllStepsCompleted"
+                  :step-policy="effectiveStepPolicy"
+                  :current-step="currentStep"
+                  :node-execution-by-node-id="nodeExecutionByNodeId"
+                  :focus-node-id="focusNodeId"
+                  @node-select="handleNodeSelect"
                 />
               </div>
+              <div class="node-library-anchor">
+                <NodeSidebar :step-allowed-node-types="isAllStepsCompleted ? [] : stepAllowedNodeTypesForSidebar" />
+              </div>
+              <TaskGuidePanel
+                v-model:show="showGuide"
+                :steps="guidedSteps"
+                :show-reset="false"
+                @complete="handleStepComplete"
+              />
+              <transition name="slide-fade">
+                <div v-if="selectedNode" class="floating-drawer">
+                  <div class="drawer-header">
+                    <span>属性配置</span>
+                    <el-icon class="close-btn" @click="selectedNode = null"><Close /></el-icon>
+                  </div>
+                  <div class="drawer-content">
+                    <PropertyPanel
+                      :node="selectedNode"
+                      :task-id="taskId"
+                      :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
+                      :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
+                    />
+                  </div>
+                </div>
+              </transition>
             </div>
-          </transition>
-
-          <div class="floating-actions">
-            <el-button-group>
-              <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
-              <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
-              <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
-              <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
-            </el-button-group>
+            <div class="execution-log-strip-wrap">
+              <ExecutionLogStrip :log-entries="effectiveLogEntries" :active-node-id="activeNodeId" @node-click="onStripNodeClick" />
+            </div>
           </div>
+          <aside ref="runPanelRef" class="run-panel run-panel--right">
+            <RunInputAndResultPanel
+              :input-list="inputList"
+              :last-run-result-text="lastRunResultText"
+              :run-loading="runLoading"
+              :stop-loading="stopLoading"
+              :can-run="canRun"
+              :has-file-upload="hasFileUpload"
+              :uploaded-file-name="uploadedFileName"
+              :last-workflow-run-id="lastWorkflowRunId"
+              :run-just-finished="runJustFinished"
+              :retrieval-context="lastRunRetrievalContext"
+              @run="runStandard"
+              @stop="stopRunClick"
+              @show-run-result="showRunResultByRunId"
+              @show-prompt="showPromptDialog = true"
+            >
+              <template #file-upload>
+                <div class="file-upload-row">
+                  <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
+                  <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
+                  <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
+                  <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
+                </div>
+              </template>
+            </RunInputAndResultPanel>
+          </aside>
         </div>
+      </div>
 
-        <RunAndHistoryWindow
-          v-model:visible="runDialogVisible"
-          v-model:active-tab="runDialogActiveTab"
-          v-model:show-prompt-dialog="showPromptDialog"
-          v-model:compare-dialog-visible="compareDialogVisible"
-          :input-list="inputList"
-          :logs="logs"
-          :last-run-result-text="lastRunResultText"
-          :run-loading="runLoading"
-          :step-progress-steps="stepProgressSteps"
-          :has-file-upload="hasFileUpload"
-          :uploaded-file-name="uploadedFileName"
-          :uploaded-file-id="uploadedFileId"
+      <div v-else class="empty-selection">
+        <div class="empty-content">
+          <h3>加载中...</h3>
+        </div>
+      </div>
+
+      <el-drawer
+        v-model="runHistoryDrawerVisible"
+        title="运行记录"
+        direction="rtl"
+        size="65%"
+        class="run-history-drawer"
+        destroy-on-close
+        @open="onRunHistoryDrawerOpen"
+      >
+        <RunHistoryDrawerContent
           :trace-list="traceList"
           :trace-list-loading="traceListLoading"
           :trace-total="traceTotal"
@@ -78,41 +116,36 @@
           :selected-trace-ids-for-compare="selectedTraceIdsForCompare"
           :compare-traces="compareTraces"
           :compare-traces-loading="compareTracesLoading"
-          :run-detail-loading="runDetailLoading"
           :run-detail-data="runDetailData"
           :detail-trace="detailTrace"
-          :current-dify-task-id="currentDifyTaskId"
-          :last-workflow-run-id="lastWorkflowRunId"
-          :can-run="canRun"
-          :stop-loading="stopLoading"
           :feedback-loading="feedbackLoading"
-          @run="runStandard"
-          @stop="stopRunClick"
-          @show-run-result="showRunResultByRunId"
-          @show-prompt="showPromptDialog = true"
           @trace-page-change="onTracePageChange"
           @toggle-compare="toggleTraceForCompare"
-          @open-compare="openCompareFromHistory"
           @open-run-detail="openRunDetail"
-          @fill-inputs-from-trace="fillInputsFromTrace"
+          @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
           @set-feedback="onSetFeedback"
-        >
-          <template #file-upload>
-            <div class="file-upload-row">
-              <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
-              <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
-              <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
-              <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
-            </div>
-          </template>
-        </RunAndHistoryWindow>
-      </div>
+        />
+      </el-drawer>
 
-      <div v-else class="empty-selection">
-        <div class="empty-content">
-          <h3>加载中...</h3>
+      <el-dialog :model-value="showPromptDialog" title="本次运行 Prompt" width="480px" class="eaw-prompt-dialog" append-to-body @update:model-value="showPromptDialog = $event">
+        <div class="eaw-prompt-body">
+          <div class="eaw-prompt-block">
+            <span class="eaw-prompt-label">输入参数</span>
+            <div class="eaw-prompt-params">
+              <div v-for="(param, index) in inputList" :key="index" class="eaw-prompt-row">
+                <span class="eaw-prompt-key">{{ param.key }}</span>
+                <span class="eaw-prompt-sep">:</span>
+                <span class="eaw-prompt-value">{{ param.value || '(空)' }}</span>
+              </div>
+            </div>
+            <div v-if="inputList.length === 0" class="eaw-prompt-empty">无需参数</div>
+          </div>
+          <div v-if="uploadedFileId" class="eaw-prompt-block">
+            <span class="eaw-prompt-label">已上传文件</span>
+            <span class="eaw-prompt-value">{{ uploadedFileName || uploadedFileId }}</span>
+          </div>
         </div>
-      </div>
+      </el-dialog>
     </div>
   </div>
 </template>
@@ -129,13 +162,17 @@ import type { ExecutionTrace } from '@/api/types'
 import type { StandardTrainingView, StandardStep, StepValidationResult } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff } from '@/utils/WorkflowSerializer'
+import { generateDiff } from '@/utils/workflowSerializer'
+import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
-import RunAndHistoryWindow from '@/components/experiment-analysis/RunAndHistoryWindow.vue'
+import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
+import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
+import { isRagStep, getRagChunks } from '@/composables/useRagStep'
+import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
 
 const route = useRoute()
 const { user } = useAuth()
@@ -148,8 +185,7 @@ const viewData = ref<StandardTrainingView | null>(null)
 const selectedNode = ref<any | null>(null)
 const showGuide = ref(true)
 
-// 标准模式：运行与记录使用弹窗展示，避免常驻在页面底部
-const runDialogVisible = ref(false)
+// 同屏实验台：右侧 Insight Panel 常驻，不再使用弹窗/抽屉显隐
 
 const saveLoading = ref(false)
 const validateLoading = ref(false)
@@ -160,14 +196,31 @@ const currentDifyTaskId = ref<string | null>(null)
 const lastWorkflowRunId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
-const runDialogActiveTab = ref<'params' | 'history'>('params')
-const traceList = ref<ExecutionTrace[]>([])
-const traceListLoading = ref(false)
-const traceTotal = ref(0)
-const tracePage = ref(1)
-const tracePageSize = ref(10)
+const runHistoryDrawerVisible = ref(false)
+const runPanelRef = ref<HTMLElement | null>(null)
+/** 运行刚结束，用于右侧回答区飞入高亮动效 */
+const runJustFinished = ref(false)
+const activeNodeId = ref<string | null>(null)
+const focusNodeId = ref<string | null>(null)
+const {
+  traceList,
+  traceListLoading,
+  traceTotal,
+  tracePage,
+  tracePageSize,
+  selectedTraceForDetail,
+  detailTrace,
+  runDetailData,
+  runDetailLoading,
+  nodeExecutionByNodeIdFromTrace,
+  logEntriesFromTrace,
+  loadTraceList,
+  onTracePageChange,
+  openRunDetail,
+  fillInputsFromTrace
+} = useStandardTrainingTraceHistory(taskId, currentUserId)
+
 const selectedTraceIdsForCompare = ref<Set<string>>(new Set())
-const compareDialogVisible = ref(false)
 const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
 const compareTracesLoading = ref(false)
 
@@ -188,23 +241,42 @@ interface Log {
   type: 'info' | 'success' | 'error' | 'warning'
   isStream?: boolean
 }
-const logs = ref<Log[]>([])
+/** 执行日志条目：普通 log 与节点步骤（Argument/Observation）按时间顺序混合，统一展示在执行日志区域内 */
+export type LogEntry =
+  | { type: 'log'; time: string; message: string; logType: Log['type']; isStream?: boolean }
+  | { type: 'step'; step: Record<string, unknown> }
+const logEntries = ref<LogEntry[]>([])
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
 
-watch(runDialogActiveTab, tab => {
-  if (tab === 'history' && currentUserId.value && taskId) loadTraceList()
+/** 本次运行中最后一次知识检索节点的输出，供右侧回答区「检索到的知识」展示（与卡片一致：展示段落内容，非 JSON） */
+const lastRunRetrievalContext = computed(() => {
+  const entries = logEntries.value.filter((e) => e.type === 'step') as { type: 'step'; step: Record<string, unknown> }[]
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const step = entries[i].step
+    if (isRagStep(step)) {
+      const chunks = getRagChunks(step)
+      if (chunks.length === 0) return ''
+      const parts = chunks.map((c) => (c.content ?? c.text ?? '').trim()).filter(Boolean)
+      return parts.length ? parts.join('\n\n---\n\n') : ''
+    }
+  }
+  return ''
 })
 
-// 从实训首页「上次实验」跳转：打开运行记录弹窗并选中指定 trace
+// 运行记录 Drawer 打开时加载列表
+function onRunHistoryDrawerOpen() {
+  if (currentUserId.value && taskId) loadTraceList()
+}
+
+// 从实训首页「上次实验」跳转：打开运行记录 Drawer 并选中指定 trace
 const pendingTraceIdFromQuery = ref<string | null>(null)
 watch(
   () => route.query.traceId as string | undefined,
   (traceId) => {
     if (!traceId || route.params.taskId !== taskId) return
     pendingTraceIdFromQuery.value = traceId
-    runDialogVisible.value = true
-    runDialogActiveTab.value = 'history'
+    runHistoryDrawerVisible.value = true
   },
   { immediate: true }
 )
@@ -239,56 +311,6 @@ watch(
     }).catch(() => { pendingTraceIdFromQuery.value = null })
   }
 )
-
-/** 从 logs 推导的简化步骤（接收输入 → 推理 → 完成），用于步骤进度条 */
-const stepProgressSteps = computed(() => {
-  const list: { label: string; active: boolean; done: boolean }[] = [
-    { label: '接收输入', active: false, done: false },
-    { label: '逻辑推理', active: false, done: false },
-    { label: '格式化输出', active: false, done: false }
-  ]
-  let hasStart = false
-  let hasNode = false
-  let hasEnd = false
-  for (const log of logs.value) {
-    const msg = (log.message || '').toLowerCase()
-    if (msg.includes('开始执行') || msg.includes('工作流启动')) hasStart = true
-    if (msg.includes('节点') || msg.includes('执行节点')) hasNode = true
-    if (msg.includes('工作流结束') || msg.includes('执行完成')) hasEnd = true
-  }
-  list[0].done = hasStart
-  list[0].active = hasStart && !hasNode && !hasEnd
-  list[1].done = hasNode
-  list[1].active = hasNode && !hasEnd
-  list[2].done = hasEnd
-  list[2].active = hasEnd
-  return list
-})
-
-const loadTraceList = async () => {
-  if (!currentUserId.value) return
-  try {
-    traceListLoading.value = true
-    const res = await executionTraceApi.getExecutionTraceList({
-      userId: currentUserId.value,
-      taskId,
-      page: tracePage.value,
-      size: tracePageSize.value
-    })
-    traceList.value = res?.list ?? []
-    traceTotal.value = res?.total ?? 0
-  } catch (e) {
-    traceList.value = []
-    traceTotal.value = 0
-  } finally {
-    traceListLoading.value = false
-  }
-}
-
-const onTracePageChange = (p: number) => {
-  tracePage.value = p
-  loadTraceList()
-}
 
 function toggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
   const set = new Set(selectedTraceIdsForCompare.value)
@@ -325,12 +347,32 @@ const openCompareFromHistory = async () => {
 }
 
 const showPromptDialog = ref(false)
-const runDetailLoading = ref(false)
 const feedbackLoading = ref(false)
-const runDetailData = ref<any>(null)
-const selectedTraceForDetail = ref<ExecutionTrace | null>(null)
-/** 运行详情弹窗使用的完整 trace（含 parsedLogs/inputs/outputs），来自 getExecutionTraceById */
-const detailTrace = ref<ExecutionTrace | null>(null)
+
+/** 本次运行实时流中的节点执行数据（从 logEntries 的 step 条目按 node_id 取最新），运行中画布节点可实时展示 */
+const liveNodeExecutionByNodeId = computed<Record<string, any>>(() => {
+  const entries = logEntries.value
+  const map: Record<string, any> = {}
+  for (const e of entries) {
+    if (e.type !== 'step' || !e.step?.node_id) continue
+    map[String(e.step.node_id)] = e.step
+  }
+  return map
+})
+
+/** 当前供画布使用的节点执行数据：运行中=实时流；结束后=保留本次运行数据；仅当用户打开历史详情时才显示该条 trace */
+const nodeExecutionByNodeId = computed<Record<string, any>>(() => {
+  if (runLoading.value) return liveNodeExecutionByNodeId.value
+  if (detailTrace.value && Object.keys(nodeExecutionByNodeIdFromTrace.value).length > 0) return nodeExecutionByNodeIdFromTrace.value
+  return liveNodeExecutionByNodeId.value
+})
+
+/** 底部执行流使用的 logEntries：运行中=实时流；选中历史记录=trace 推导 */
+const effectiveLogEntries = computed<LogEntry[]>(() => {
+  if (runLoading.value) return logEntries.value
+  if (detailTrace.value && logEntriesFromTrace.value.length > 0) return logEntriesFromTrace.value
+  return logEntries.value
+})
 
 const hasFileUpload = computed(() => {
   const fu = viewData.value?.parameters?.file_upload
@@ -373,52 +415,41 @@ const clearUploadedFile = () => {
   if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
-const openRunDetail = (trace: ExecutionTrace) => {
-  selectedTraceForDetail.value = trace
-  runDetailData.value = null
-  detailTrace.value = null
-  runDetailLoading.value = true
-  Promise.all([
-    executionTraceApi.getExecutionTraceById(trace.id),
-    trace?.runId && taskId ? executionTraceApi.getRunDetail(taskId, trace.runId) : Promise.resolve(null)
-  ])
-    .then(([fullTrace, runDetail]) => {
-      detailTrace.value = fullTrace ?? null
-      runDetailData.value = runDetail
-    })
-    .catch(() => {
-      detailTrace.value = null
-      runDetailData.value = null
-    })
-    .finally(() => {
-      runDetailLoading.value = false
-    })
-}
-
-const showRunResultByRunId = (workflowRunId: string) => {
+const showRunResultByRunId = async (workflowRunId: string) => {
   if (!taskId || !workflowRunId) return
-  runDialogActiveTab.value = 'history'
+  runHistoryDrawerVisible.value = true
   selectedTraceForDetail.value = null
   detailTrace.value = null
   runDetailData.value = null
   runDetailLoading.value = true
-  executionTraceApi.getRunDetail(taskId, workflowRunId).then(res => {
-    runDetailData.value = res
-  }).catch(() => {
-    runDetailData.value = null
-  }).finally(() => {
-    runDetailLoading.value = false
-  })
+  const findAndOpenTrace = () => {
+    const runIdNorm = String(workflowRunId).trim()
+    const found = traceList.value.find(
+      (t) =>
+        (t.runId && String(t.runId).trim() === runIdNorm) ||
+        ((t as unknown as { executionId?: string }).executionId && String((t as unknown as { executionId?: string }).executionId).trim() === runIdNorm)
+    )
+    if (found) {
+      openRunDetail(found)
+      return true
+    }
+    return false
+  }
+  tracePage.value = 1
+  await loadTraceList()
+  if (findAndOpenTrace()) {
+    return
+  }
+  // 刚跑完可能尚未入库，稍后重试一次
+  await new Promise((r) => setTimeout(r, 1500))
+  await loadTraceList()
+  findAndOpenTrace()
+  runDetailLoading.value = false
 }
 
-function fillInputsFromTrace(trace: ExecutionTrace) {
-  const inp = trace.inputs
-  if (!inp || typeof inp !== 'object') return
-  const map = new Map(Object.entries(inp).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')]))
-  inputList.value.forEach((p) => {
-    if (map.has(p.key)) p.value = map.get(p.key)!
-  })
-  runDialogActiveTab.value = 'params'
+function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
+  fillInputsFromTrace(trace, inputList)
+  runHistoryDrawerVisible.value = false
 }
 
 async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
@@ -553,7 +584,7 @@ const handleReset = async () => {
     ElMessage.success('重置成功')
     
     // 清空日志
-    logs.value = []
+    logEntries.value = []
     
     // 重新加载页面数据
     await loadView()
@@ -568,10 +599,11 @@ const handleReset = async () => {
 }
 
 const appendLog = (message: string, type: Log['type'] = 'info') => {
-  logs.value.push({
+  logEntries.value.push({
+    type: 'log',
     time: new Date().toLocaleTimeString(),
     message,
-    type
+    logType: type
   })
 }
 
@@ -588,17 +620,46 @@ const handleSSEEvent = (eventData: any) => {
     appendLog('工作流启动', 'info')
   } else if (event === 'node_started') {
     appendLog(`执行节点: ${data?.title || data?.node_type || ''}`, 'info')
+    logEntries.value.push({
+      type: 'step',
+      step: {
+        event: 'node_started',
+        title: data?.title ?? data?.node_type ?? '',
+        node_id: data?.node_id,
+        node_type: data?.node_type ?? '',
+        inputs: data?.inputs ?? {},
+        at: eventData.at ?? Date.now() / 1000
+      }
+    })
+  } else if (event === 'node_finished') {
+    logEntries.value.push({
+      type: 'step',
+      step: {
+        event: 'node_finished',
+        title: data?.title ?? data?.node_type ?? '',
+        node_id: data?.node_id,
+        node_type: data?.node_type ?? '',
+        inputs: data?.inputs ?? {},
+        process_data: data?.process_data ?? null,
+        outputs: data?.outputs ?? {},
+        status: data?.status,
+        elapsed_time: data?.elapsed_time,
+        execution_metadata: data?.execution_metadata ?? null,
+        at: eventData.at ?? Date.now() / 1000
+      }
+    })
   } else if (event === 'text_chunk') {
     const text = data?.text || ''
     lastRunResultText.value += text
-    const lastLog = logs.value[logs.value.length - 1]
-    if (lastLog && lastLog.isStream) {
-      lastLog.message += text
+    const lastEntry = logEntries.value[logEntries.value.length - 1]
+    if (lastEntry?.type === 'log' && lastEntry.isStream) {
+      lastEntry.message += text
     } else {
-      logs.value.push({
+      logEntries.value.push({
+        type: 'log',
         time: new Date().toLocaleTimeString(),
         message: text,
-        type: 'info',
+        logType: 'info',
         isStream: true
       })
     }
@@ -690,6 +751,13 @@ onUnmounted(() => {
 
 const handleNodeSelect = (node: any) => {
   selectedNode.value = node
+  activeNodeId.value = node?.id ?? null
+}
+
+function onStripNodeClick(nodeId: string) {
+  activeNodeId.value = nodeId
+  focusNodeId.value = nodeId
+  setTimeout(() => { focusNodeId.value = null }, 1200)
 }
 
 const saveGraph = async () => {
@@ -760,6 +828,14 @@ const handleStepComplete = async () => {
   await completeStep()
 }
 
+function onRunExperimentClick() {
+  if (!canRun.value) {
+    ElMessage.warning('请先完成所有步骤')
+    return
+  }
+  runPanelRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+}
+
 const runStandard = async () => {
   if (!currentUserId.value) return
   if (!canRun.value) {
@@ -771,8 +847,12 @@ const runStandard = async () => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
-  logs.value = []
+  detailTrace.value = null
+  selectedTraceForDetail.value = null
+  logEntries.value = []
   lastRunResultText.value = ''
+  activeNodeId.value = null
+  focusNodeId.value = null
   appendLog('开始执行（发布态）...', 'info')
 
   const inputs: Record<string, any> = {}
@@ -811,6 +891,8 @@ const runStandard = async () => {
       runLoading.value = false
       currentDifyTaskId.value = null
       runAbortController.value = null
+      runJustFinished.value = true
+      setTimeout(() => { runJustFinished.value = false }, 700)
       // 保留 lastWorkflowRunId 以便点击「查看结果」
     }
   )
@@ -888,6 +970,51 @@ const stopRunClick = async () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-height: 0;
+}
+
+.workbench-top {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.workbench-left {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.run-panel {
+  flex-shrink: 0;
+  width: 420px;
+  min-width: 320px;
+  background: #f8fafc;
+  border-left: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.run-panel--right {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.execution-log-strip-wrap {
+  flex-shrink: 0;
+  height: 120px;
+  min-height: 90px;
+  max-height: 200px;
+  border-top: 1px solid #e2e8f0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .immersive-canvas-container {
@@ -945,8 +1072,11 @@ const stopRunClick = async () => {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 20px;
   z-index: 30;
+}
+
+.floating-actions--top {
+  top: 16px;
 }
 
 .file-upload-row {
@@ -962,6 +1092,62 @@ const stopRunClick = async () => {
 
 .uploaded-name {
   font-size: 12px;
+  color: #64748b;
+}
+
+.eaw-prompt-dialog :deep(.el-dialog__body) {
+  padding: 16px 20px;
+}
+
+.eaw-prompt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.eaw-prompt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eaw-prompt-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.eaw-prompt-params {
+  background: #f8fafc;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+}
+
+.eaw-prompt-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.eaw-prompt-key {
+  color: #475569;
+  min-width: 90px;
+}
+
+.eaw-prompt-sep {
+  color: #64748b;
+}
+
+.eaw-prompt-value {
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.eaw-prompt-empty {
   color: #64748b;
 }
 

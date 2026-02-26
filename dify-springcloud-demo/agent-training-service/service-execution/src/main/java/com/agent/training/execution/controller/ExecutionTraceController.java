@@ -1,13 +1,14 @@
 package com.agent.training.execution.controller;
 
+import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DashboardStatsResponse;
+import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
-import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.service.ExecutionService;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -15,10 +16,11 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/execution-trace")
 @Slf4j
+@RequiredArgsConstructor
 public class ExecutionTraceController {
 
-    @Autowired
-    private ExecutionService executionService;
+    private final ExecutionService executionService;
+    private final ExecutionTraceConverter executionTraceConverter;
 
     /**
      * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback 可选。
@@ -47,8 +49,8 @@ public class ExecutionTraceController {
     }
 
     @GetMapping("/{id}")
-    public ExecutionTrace getExecutionTraceById(@PathVariable UUID id) {
-        return executionService.getById(id);
+    public ExecutionTraceDTO getExecutionTraceById(@PathVariable UUID id) {
+        return executionTraceConverter.toDTO(executionService.getById(id));
     }
 
     /**

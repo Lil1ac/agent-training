@@ -6,6 +6,7 @@
         placeholder="选择模型"
         style="width: 100%"
         :disabled="disabled"
+        clearable
         @update:model-value="$emit('update:modelId', $event)"
       >
         <el-option v-for="(meta, id) in modelMeta" :key="id" :label="meta.label" :value="id" />

@@ -85,7 +85,7 @@
           <el-input v-model="createForm.name" />
         </el-form-item>
         <el-form-item label="类型">
-          <el-select v-model="createForm.mode" placeholder="选择应用类型">
+          <el-select v-model="createForm.mode" placeholder="选择应用类型" clearable>
             <el-option label="Chatbot" value="chatbot" />
             <el-option label="Workflow" value="workflow" />
             <el-option label="Agent" value="agent" />

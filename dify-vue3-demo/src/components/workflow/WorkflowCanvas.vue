@@ -1,5 +1,5 @@
 <template>
-  <div class="workflow-canvas-wrap" :class="{ 'is-external-graph': isExternalGraph }">
+  <div class="workflow-canvas-wrap" :class="{ 'is-external-graph': isExternalGraph, 'is-running': hasRunningExecution }">
     <div v-if="isExternalGraph && (props.warnings?.length ?? 0) > 0" class="warnings-bar">
       <el-icon class="warn-icon"><WarningFilled /></el-icon>
       <span v-for="(w, i) in (props.warnings || [])" :key="i" class="warn-text">{{ w }}</span>
@@ -24,8 +24,9 @@
         :min-zoom="0.2"
         :max-zoom="4"
         :default-edge-options="{ 
-          type: 'smoothstep', 
-          style: { strokeWidth: 2, stroke: '#94a3b8' }, 
+          type: 'default', 
+          class: 'edge-data-packet',
+          style: { strokeWidth: 1.5, stroke: '#a0aec0' }, 
           markerEnd: 'arrowclosed' 
         }"
         fit-view-on-init
@@ -45,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -74,6 +75,10 @@ const props = withDefaults(defineProps<{
   warnings?: string[]
   /** 外部图模式下节点是否可拖动（如实时进度图） */
   draggable?: boolean
+  /** 当前运行/选中 trace 的节点执行数据 node_id -> step，用于节点内展示 */
+  nodeExecutionByNodeId?: Record<string, any>
+  /** 聚焦到指定节点（从日志条点击传入），自动居中+高亮 */
+  focusNodeId?: string | null
 }>(), {
   readOnly: false,
   stepPolicy: undefined,
@@ -82,18 +87,25 @@ const props = withDefaults(defineProps<{
   highlightNodeIds: () => [],
   highlightEdgeIds: () => [],
   warnings: () => [],
-  draggable: false
+  draggable: false,
+  nodeExecutionByNodeId: () => ({}),
+  focusNodeId: null
 })
 
 const taskStore = useTaskStore()
 const { canAddNode } = useWorkflowPermission()
-const { project } = useVueFlow()
+const { project, fitView } = useVueFlow()
 
 const nodes = ref<any[]>([])
 const edges = ref<any[]>([])
 const canvasEl = ref<HTMLElement | null>(null)
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
+
+const hasRunningExecution = computed(() => {
+  const map = props.nodeExecutionByNodeId || {}
+  return Object.values(map).some((step: any) => String(step?.event || '') === 'node_started')
+})
 
 const effectiveStepPolicy = computed(() => {
   if (isExternalGraph.value) {
@@ -181,7 +193,7 @@ const onConnect = (params: any) => {
     ElMessage.warning('当前任务不允许修改连线')
     return
   }
-  edges.value.push({ ...params, id: `e-${params.source}-${params.target}`, type: 'default' })
+  edges.value.push({ ...params, id: `e-${params.source}-${params.target}`, type: 'default', class: 'edge-data-packet' })
 }
 
 // 节点拖拽结束处理 (更可靠的位置更新方式)
@@ -288,18 +300,53 @@ const onDrop = (event: DragEvent) => {
   taskStore.addNode(newNode)
 }
 
-// 从 Store 同步（仅编辑模式）
-watch(() => taskStore.originalGraph, (newGraph) => {
-  if (isExternalGraph.value) return
-  if (newGraph) {
-    const { nodes: newNodes, edges: newEdges } = difyToVueFlow(newGraph)
-    nodes.value = newNodes
-    edges.value = newEdges
-  } else {
-    nodes.value = []
-    edges.value = []
-  }
-}, { immediate: true })
+// 从 Store 同步（仅编辑模式），并合并节点执行数据用于节点内展示
+function mergeExecutionIntoNodes(nodeList: any[], execMap?: Record<string, any>): any[] {
+  const map = execMap ?? props.nodeExecutionByNodeId ?? {}
+  return nodeList.map((n: any) => ({
+    ...n,
+    data: {
+      ...n.data,
+      executionStep: map[String(n.id)] ?? null
+    }
+  }))
+}
+
+// 同步图结构（从 Store），并合并当前执行数据
+watch(
+  () => taskStore.originalGraph,
+  () => {
+    if (isExternalGraph.value) return
+    const newGraph = taskStore.originalGraph
+    if (newGraph) {
+      const { nodes: newNodes, edges: newEdges } = difyToVueFlow(newGraph)
+      nodes.value = mergeExecutionIntoNodes(newNodes, props.nodeExecutionByNodeId)
+      edges.value = newEdges
+    } else {
+      nodes.value = []
+      edges.value = []
+    }
+  },
+  { immediate: true, deep: true }
+)
+
+// 仅监听执行数据变化：运行中实时把 nodeExecutionByNodeId 合并进当前节点，保证画布实时更新
+watch(
+  () => props.nodeExecutionByNodeId,
+  (newExecMap) => {
+    if (isExternalGraph.value) return
+    if (!nodes.value.length) return
+    const map = newExecMap || {}
+    nodes.value = nodes.value.map((n: any) => ({
+      ...n,
+      data: {
+        ...n.data,
+        executionStep: map[String(n.id)] ?? null
+      }
+    }))
+  },
+  { deep: true }
+)
 
 watch(
   [() => taskStore.graphConfig, () => taskStore.stepPolicy, () => canMoveNodes.value],
@@ -316,6 +363,27 @@ watch(
     })
   },
   { deep: true, immediate: true }
+)
+
+watch(
+  () => props.focusNodeId,
+  (nodeId, oldId) => {
+    if (oldId) {
+      nodes.value = nodes.value.map(n =>
+        n.id === oldId ? { ...n, class: (n.class || '').replace('node-focus', '').trim() } : n
+      )
+    }
+    if (!nodeId) return
+    nodes.value = nodes.value.map(n => ({
+      ...n,
+      class: n.id === nodeId
+        ? ((n.class || '') + ' node-focus').trim()
+        : (n.class || '').replace('node-focus', '').trim()
+    }))
+    nextTick(() => {
+      fitView({ nodes: [nodeId], duration: 500, padding: 0.85 })
+    })
+  }
 )
 
 const onNodeClick = (event: any) => {
@@ -415,5 +483,34 @@ const onKeyDown = (event: KeyboardEvent) => {
   50% {
     opacity: 0.85;
   }
+}
+
+/* 运行中：连线变为醒目的流动虚线 */
+.workflow-canvas-wrap.is-running :deep(.edge-data-packet path) {
+  stroke-dasharray: 8 5;
+  stroke: #3b82f6;
+  stroke-width: 2.2;
+  animation: edge-dash-flow 0.8s linear infinite;
+}
+
+@keyframes edge-dash-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+
+.workflow-canvas-wrap :deep(.node-focus) {
+  outline: 2.5px solid #3b82f6;
+  outline-offset: 4px;
+  border-radius: 14px;
+  animation: node-focus-ring 1.8s ease-out forwards;
+}
+
+@keyframes node-focus-ring {
+  0% { outline-width: 4px; outline-color: rgba(59, 130, 246, 0.55); }
+  100% { outline-width: 2px; outline-color: rgba(59, 130, 246, 0.25); }
 }
 </style>

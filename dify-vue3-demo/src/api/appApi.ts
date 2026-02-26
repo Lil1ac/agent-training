@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { DifyApp, CreateAppRequest, TestConnectionRequest } from '@/interface/DifyApp'
+import type { DifyApp, CreateAppRequest, TestConnectionRequest } from '@/types'
 
 export interface PageResult<T> {
   items: T[]

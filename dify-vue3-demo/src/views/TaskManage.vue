@@ -102,14 +102,14 @@
                           </div>
                           <div class="basic-info-row basic-info-row--pair">
                             <el-form-item label="难度" class="basic-info-field">
-                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%">
+                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%" clearable>
                                 <el-option label="基础（easy）" value="easy" />
                                 <el-option label="进阶（medium）" value="medium" />
                                 <el-option label="高阶（hard）" value="hard" />
                               </el-select>
                             </el-form-item>
                             <el-form-item label="任务类型" class="basic-info-field">
-                              <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%">
+                              <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%" clearable>
                                 <el-option label="智能对话" value="智能对话" />
                                 <el-option label="知识问答" value="知识问答" />
                                 <el-option label="插件工具" value="插件工具" />
@@ -155,7 +155,7 @@
 
                       <div class="template-canvas-layout">
                         <div class="template-canvas">
-                          <WorkflowCanvas :read-only="false" @node-select="handleNodeSelect" />
+                          <WorkflowCanvas :key="task?.id" :read-only="false" @node-select="handleNodeSelect" />
                         </div>
                         <aside class="template-property" :class="{ 'is-open': selectedNode }">
                           <div v-if="selectedNode" class="template-property-inner">
@@ -166,7 +166,7 @@
                               </el-icon>
                             </div>
                             <div class="drawer-content">
-                              <PropertyPanel :node="selectedNode" />
+                              <PropertyPanel :node="selectedNode" :task-id="task?.id" />
                             </div>
                           </div>
                         </aside>
@@ -274,7 +274,7 @@ import TaskSteps from '@/components/task-manage/layout/TaskSteps.vue'
 import TaskEditorPanel from '@/components/task-manage/layout/TaskEditorPanel.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff } from '@/utils/WorkflowSerializer'
+import { generateDiff } from '@/utils/workflowSerializer'
 
 const taskStore = useTaskStore()
 
@@ -532,7 +532,10 @@ const hydrateFormFromTask = () => {
   form.description = task.value.description || ''
   form.difficulty = task.value.difficulty || 'easy'
   form.taskType = task.value.taskType || '流程编排'
-  form.difyApiKey = task.value.difyApiKey || ''
+  // 后端已返回 difyApiKey，直接回显；若未返回则保留当前输入避免被清空
+  if (task.value.difyApiKey !== undefined && task.value.difyApiKey !== null) {
+    form.difyApiKey = task.value.difyApiKey || ''
+  }
   form.standardStepProtocol = task.value.standardStepProtocol || null
   answerJson.value = task.value.difyGraph ? JSON.stringify(task.value.difyGraph, null, 2) : ''
 }
@@ -547,7 +550,11 @@ const processGraphData = (data: any) => {
 const loadTemplateToCanvas = () => {
   if (!task.value) return
   const graphObj = processGraphData(task.value.templateGraph)
-  taskStore.setTaskData(graphObj, undefined, [])
+  // 传入新引用，确保 WorkflowCanvas 的 watch 能触发、画布能刷新
+  const graphClone = graphObj && typeof graphObj === 'object'
+    ? deepClone(graphObj)
+    : graphObj
+  taskStore.setTaskData(graphClone, undefined, [])
 }
 
 const templateNodes = computed(() => {

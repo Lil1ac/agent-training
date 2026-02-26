@@ -10,8 +10,3 @@ export const register = (data: RegisterRequest) => {
   console.log('[userApi] register 被调用', data)
   return request.post<any, User>('/users/register', data)
 }
-
-export const getUserInfo = (id: string) => {
-  console.log(`[userApi] getUserInfo 被调用 id=${id}`)
-  return request.get<any, User>(`/users/${id}`)
-}

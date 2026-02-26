@@ -17,7 +17,7 @@ function escapeHtml(s: string): string {
 /**
  * 将 diff 片段数组转成 HTML，diff 部分用 <mark class="eaw-diff-highlight"> 包裹。
  */
-export function diffSegmentsToHtml(segments: DiffSegment[]): string {
+function diffSegmentsToHtml(segments: DiffSegment[]): string {
   return segments
     .map((s) => (s.type === 'diff' ? `<mark class="eaw-diff-highlight">${escapeHtml(s.text)}</mark>` : escapeHtml(s.text)))
     .join('')
@@ -66,7 +66,7 @@ function lcsMask(a: string[], b: string[]): boolean[] {
 /**
  * 两段文本按词对比，返回左右两侧的 DiffSegment 数组。
  */
-export function diffChars(a: string, b: string): { left: DiffSegment[]; right: DiffSegment[] } {
+function diffChars(a: string, b: string): { left: DiffSegment[]; right: DiffSegment[] } {
   const tokensA = tokenize(a)
   const tokensB = tokenize(b)
   const maskA = lcsMask(tokensA, tokensB)

@@ -21,7 +21,7 @@
           :form-data="formDataForConfig"
           :update-field="updateField"
           :can-edit="canEdit"
-          :variable-groups="promptVariableGroups"
+          :variable-groups="llmVariableGroups"
         />
         <AgentNodeConfig
           v-if="isAgentNode"
@@ -42,6 +42,13 @@
           :update-field="updateField"
           :can-edit="canEdit"
           :source-nodes="sourceNodes"
+        />
+        <KnowledgeRetrievalNodeConfig
+          v-if="isKnowledgeRetrievalNode"
+          :form-data="formDataForConfig"
+          :update-field="updateField"
+          :can-edit="canEdit"
+          :task-id="taskId"
         />
 
         <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
@@ -78,10 +85,12 @@ import LLMNodeConfig from './configs/LLMNodeConfig.vue'
 import AgentNodeConfig from './configs/AgentNodeConfig.vue'
 import StartNodeConfig from './configs/StartNodeConfig.vue'
 import EndNodeConfig from './configs/EndNodeConfig.vue'
+import KnowledgeRetrievalNodeConfig from './configs/KnowledgeRetrievalNodeConfig.vue'
 
 const props = defineProps<{
   node: any | null
   readonly?: boolean
+  taskId?: string
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
@@ -109,6 +118,10 @@ const isEndNode = computed(() => {
 const isAgentNode = computed(() => {
   const type = formData.value.type || formData.value.originalType
   return type === 'agent'
+})
+const isKnowledgeRetrievalNode = computed(() => {
+  const type = formData.value.type || formData.value.originalType
+  return type === 'knowledge-retrieval'
 })
 
 /** 根据边计算能到达 currentId 的所有前置节点 ID（反向 BFS） */
@@ -169,6 +182,19 @@ const outputVariablesRefList = computed(() => {
 
 const { promptVariableGroups } = usePromptVariableGroups(sourceNodes)
 
+/** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
+const llmVariableGroups = computed(() => {
+  const base = promptVariableGroups.value
+  if (!isLLMNode.value) return base
+  const ctx = formData.value?.context
+  if (!ctx?.enabled || !Array.isArray(ctx.variable_selector) || ctx.variable_selector.length < 2) return base
+  // Dify DSL：prompt 中用 {{#context#}}，由 context.variable_selector 指定实际来源
+  return [
+    { id: 'context', label: 'context / 上下文', options: [{ label: 'context / 上下文', value: 'context', type: 'String' }] },
+    ...base
+  ]
+})
+
 function normalizePromptItem(item: any): { role: string; text: string; id: string } {
   if (item && typeof item === 'object' && item.role != null) {
     return {
@@ -190,6 +216,8 @@ watch(
         if (!formData.value.model) formData.value.model = { name: 'qwen3-8b', provider: 'langgenius/tongyi/tongyi', mode: 'chat', completion_params: {} }
         if (!formData.value.model.name) formData.value.model.name = 'qwen3-8b'
         if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
+        if (!formData.value.context) formData.value.context = { enabled: false, variable_selector: [] }
+        if (!Array.isArray(formData.value.context.variable_selector)) formData.value.context.variable_selector = []
         const pt = formData.value.prompt_template
         if (!Array.isArray(pt)) {
           formData.value.prompt_template =
@@ -234,6 +262,28 @@ watch(
         formData.value.outputs.forEach((o: any) => {
           if (!o.value_selector) o.value_selector = ['', '']
         })
+      }
+
+      if (isKnowledgeRetrievalNode.value) {
+        if (!Array.isArray(formData.value.query_variable_selector)) formData.value.query_variable_selector = []
+        if (!Array.isArray(formData.value.query_attachment_selector)) formData.value.query_attachment_selector = []
+        if (!Array.isArray(formData.value.dataset_ids)) formData.value.dataset_ids = []
+        if (!formData.value.retrieval_mode) formData.value.retrieval_mode = 'multiple'
+        if (!formData.value.multiple_retrieval_config) {
+          formData.value.multiple_retrieval_config = {
+            top_k: 4,
+            reranking_mode: 'reranking_model',
+            reranking_model: { provider: 'langgenius/tongyi/tongyi', model: 'gte-rerank' },
+            reranking_enable: true
+          }
+        }
+        if (!formData.value.single_retrieval_config) {
+          formData.value.single_retrieval_config = {
+            top_k: 3,
+            score_threshold_enabled: false,
+            score_threshold: 0.5
+          }
+        }
       }
     } else {
       formData.value = {}

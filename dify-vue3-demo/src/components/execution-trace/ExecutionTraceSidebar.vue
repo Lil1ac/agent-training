@@ -1,60 +1,68 @@
 <template>
-  <div class="trace-sidebar">
-    <div class="sidebar-title">筛选</div>
-    <el-input
-      v-model="localKeyword"
-      placeholder="Run ID 或输入内容"
-      clearable
-      size="small"
-      class="sidebar-search"
-      @clear="emitChange"
-      @keyup.enter="emitChange"
-    >
-      <template #prefix>
-        <el-icon><Search /></el-icon>
-      </template>
-    </el-input>
-    <el-select
-      v-model="localTaskId"
-      placeholder="按任务"
-      clearable
-      size="small"
-      class="sidebar-select full-width"
-      @change="emitChange"
-    >
-      <el-option label="全部任务" value="" />
-      <el-option
-        v-for="t in taskList"
-        :key="t.id"
-        :label="t.name"
-        :value="t.id"
-      />
-    </el-select>
-    <el-select
-      v-model="localStatus"
-      placeholder="按状态"
-      clearable
-      size="small"
-      class="sidebar-select full-width"
-      @change="emitChange"
-    >
-      <el-option label="成功" value="SUCCEEDED" />
-      <el-option label="失败" value="FAILED" />
-      <el-option label="运行中" value="RUNNING" />
-    </el-select>
-    <el-select
-      v-model="localFeedback"
-      placeholder="按评价"
-      clearable
-      size="small"
-      class="sidebar-select full-width"
-      @change="emitChange"
-    >
-      <el-option label="全部" value="" />
-      <el-option label="满意" value="satisfied" />
-      <el-option label="不满意" value="unsatisfied" />
-    </el-select>
-    <el-button type="primary" size="small" class="full-width" @click="emitChange">应用筛选</el-button>
+  <div class="trace-sidebar" :class="{ 'trace-sidebar--inline': inline }">
+    <div v-if="!inline" class="sidebar-title">筛选</div>
+    <div class="sidebar-fields" :class="{ 'sidebar-fields--row': inline }">
+      <el-input
+        v-model="localKeyword"
+        :placeholder="inline ? 'Run ID / 关键词' : 'Run ID 或输入内容'"
+        clearable
+        size="small"
+        class="sidebar-search"
+        :class="{ 'sidebar-search--inline': inline }"
+        @clear="emitChange"
+        @keyup.enter="emitChange"
+      >
+        <template #prefix>
+          <el-icon><Search /></el-icon>
+        </template>
+      </el-input>
+      <el-select
+        v-model="localTaskId"
+        placeholder="任务"
+        clearable
+        size="small"
+        class="sidebar-select"
+        :class="{ 'full-width': !inline }"
+        @change="emitChange"
+      >
+        <el-option label="全部任务" value="" />
+        <el-option
+          v-for="t in taskList"
+          :key="t.id"
+          :label="t.name"
+          :value="t.id"
+        />
+      </el-select>
+      <el-select
+        v-model="localStatus"
+        placeholder="状态"
+        clearable
+        size="small"
+        class="sidebar-select"
+        :class="{ 'full-width': !inline }"
+        @change="emitChange"
+      >
+        <el-option label="成功" value="SUCCEEDED" />
+        <el-option label="失败" value="FAILED" />
+        <el-option label="运行中" value="RUNNING" />
+      </el-select>
+      <el-select
+        v-model="localFeedback"
+        placeholder="评价"
+        clearable
+        size="small"
+        class="sidebar-select"
+        :class="{ 'full-width': !inline }"
+        @change="emitChange"
+      >
+        <el-option label="全部" value="" />
+        <el-option label="满意" value="satisfied" />
+        <el-option label="不满意" value="unsatisfied" />
+      </el-select>
+      <el-button type="primary" size="small" :class="{ 'full-width': !inline }" @click="emitChange">
+        {{ inline ? '筛选' : '应用筛选' }}
+      </el-button>
+    </div>
   </div>
 </template>
 
@@ -63,13 +71,18 @@ import { ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import type { Task } from '@/api/types'
 
-const props = defineProps<{
-  taskList: Task[]
-  keyword: string
-  taskId: string
-  status: string
-  feedback: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    taskList: Task[]
+    keyword: string
+    taskId: string
+    status: string
+    feedback: string
+    /** 内联模式：用于顶部工具栏横向排列 */
+    inline?: boolean
+  }>(),
+  { inline: false }
+)
 
 const emit = defineEmits<{
   (e: 'update:keyword', v: string): void
@@ -112,6 +125,28 @@ function emitChange() {
   background: rgba(255, 255, 255, 0.7);
   border-radius: 8px;
   border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.trace-sidebar--inline {
+  padding: 0;
+  background: transparent;
+  border: none;
+  gap: 0;
+}
+
+.sidebar-fields--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebar-fields--row .sidebar-search--inline {
+  width: 160px;
+}
+
+.sidebar-fields--row .sidebar-select {
+  width: 100px;
 }
 
 .sidebar-title {
