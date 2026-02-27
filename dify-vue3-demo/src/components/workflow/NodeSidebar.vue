@@ -53,6 +53,7 @@ import {
   Lock, Setting, List
 } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
+import { getDefaultLlmModel, getDefaultAgentModelValue } from '@/config/defaultModel'
 
 const props = withDefaults(defineProps<{
   stepAllowedNodeTypes?: string[]
@@ -103,12 +104,7 @@ const NODE_TYPES = [
     defaultData: {
       type: 'llm',
       title: 'LLM',
-      model: {
-        provider: 'langgenius/tongyi/tongyi',
-        name: 'qwen3-8b',
-        mode: 'chat',
-        completion_params: { temperature: 0.7 }
-      },
+      model: getDefaultLlmModel(),
       prompt_template: [
         { role: 'system', text: '', id: crypto.randomUUID() }
       ],
@@ -142,6 +138,17 @@ const NODE_TYPES = [
   { type: 'code', label: '代码执行', icon: Odometer, defaultData: { title: '代码执行', type: 'code' } },
   { type: 'http-request', label: 'HTTP 请求', icon: Setting, defaultData: { title: 'HTTP 请求', type: 'http-request' } },
   {
+    type: 'template-transform',
+    label: '模板转换',
+    icon: Document,
+    defaultData: {
+      title: '模板转换',
+      type: 'template-transform',
+      template: '',
+      variables: []
+    }
+  },
+  {
     type: 'agent',
     label: 'Agent',
     icon: ChatDotRound,
@@ -158,14 +165,7 @@ const NODE_TYPES = [
         query: { type: 'constant', value: '' },
         model: {
           type: 'constant',
-          value: {
-            provider: 'langgenius/tongyi/tongyi',
-            model: 'qwen3-8b',
-            model_type: 'llm',
-            mode: 'chat',
-            completion_params: {},
-            type: 'model-selector'
-          }
+          value: getDefaultAgentModelValue()
         },
         tools: { type: 'constant', value: [] },
         max_iterations: { type: 'constant', value: 3 }

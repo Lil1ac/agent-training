@@ -67,7 +67,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
-import { Lock, User, VideoPlay, Setting, ChatDotRound, MoreFilled, Plus, Delete, Search } from '@element-plus/icons-vue'
+ import { Lock, User, VideoPlay, Setting, ChatDotRound, MoreFilled, Plus, Delete, Search, Document } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
@@ -139,10 +139,9 @@ const onMouseLeave = () => {
   showMenu.value = false
 }
 
-/** 规范化类型为 CSS 可用的 class（连字符、小写），避免 undefined/下划线导致样式失效 */
 const normalizedType = computed(() => {
-  const t = (props.data?.originalType ?? props.data?.type ?? 'default').toString().trim().toLowerCase()
-  return t ? t.replace(/_/g, '-') : 'default'
+  const t = (props.data?.originalType || 'default').toLowerCase()
+  return t.replace(/_/g, '-')
 })
 
 const headerTypeClass = computed(() => `type-${normalizedType.value}`)
@@ -155,6 +154,7 @@ const getIcon = (type: string) => {
     case 'llm': return ChatDotRound
     case 'agent': return ChatDotRound
     case 'knowledge-retrieval': return Search
+    case 'template-transform': return Document
     default: return Setting
   }
 }
@@ -279,19 +279,14 @@ const executionPopoverMeta = computed(() => {
   transition: background 0.3s;
 }
 
-/* Node Types Coloring - 按类型区分卡片头部颜色 */
+/* Node Types Coloring */
 .node-header.type-start { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); color: #1d4ed8; }
 .node-header.type-end { background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); color: #be123c; }
 .node-header.type-llm { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); color: #6d28d9; }
 .node-header.type-agent { background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%); color: #0e7490; }
 .node-header.type-tool { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); color: #15803d; }
 .node-header.type-knowledge-retrieval { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
-.node-header.type-code { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); color: #a16207; }
-.node-header.type-http-request { background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); color: #c2410c; }
-.node-header.type-question-classifier { background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%); color: #7e22ce; }
-.node-header.type-if-else { background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); color: #0369a1; }
-.node-header.type-template-transform { background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); color: #475569; }
-.node-header.type-default { background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); color: #64748b; }
+.node-header.type-template-transform { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); color: #92400e; }
 
 .node-icon {
   font-size: 16px;
@@ -304,12 +299,7 @@ const executionPopoverMeta = computed(() => {
 .icon-llm { color: #7c3aed; }
 .icon-agent { color: #0891b2; }
 .icon-knowledge-retrieval { color: #059669; }
-.icon-code { color: #a16207; }
-.icon-http-request { color: #c2410c; }
-.icon-question-classifier { color: #7e22ce; }
-.icon-if-else { color: #0369a1; }
-.icon-template-transform { color: #475569; }
-.icon-default { color: #64748b; }
+.icon-template-transform { color: #d97706; }
 
 /* 仅在节点运行时展示动效（execution-running） */
 .custom-node.execution-running .icon-llm {

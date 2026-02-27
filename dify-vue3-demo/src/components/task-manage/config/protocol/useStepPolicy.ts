@@ -17,6 +17,17 @@ import {
 type NodeItem = { id: string; type: string; title: string; data: any }
 type NodeTypeOption = { value: string; label: string }
 export type StepActionType = 'ADD_NODE' | 'CONNECT_EDGE' | 'CONFIGURE_FIELD'
+export type StepAction = {
+  id: string
+  type: StepActionType
+  nodeId?: string
+  nodeType?: string
+  sourceNodeId?: string
+  targetNodeId?: string
+  fieldNodeId?: string
+  fieldPath?: string
+  equalsToText?: string
+}
 export type EditableRow = { key: string; nodeId: string; fieldPaths: string[] }
 
 export function useStepPolicy(
@@ -47,6 +58,10 @@ export function useStepPolicy(
     fieldPath: '',
     equalsToText: ''
   })
+  /** 当前步骤的动作列表：一步可以包含多个原子动作 */
+  const stepActions = ref<StepAction[]>([])
+  /** 当前在表单中编辑的动作 ID；为空则表示正在创建新动作 */
+  const editingActionId = ref<string | null>(null)
   const stepPolicySwitches = ref({ allowMoveNode: true, allowDeleteNode: true })
 
   const nodeTypeOptions = computed<NodeTypeOption[]>(() => {
@@ -153,52 +168,89 @@ export function useStepPolicy(
 
   function syncFormFromValidators() {
     const step = activeStep.value
-    if (!step?.validators?.length) {
-      stepPolicySwitches.value = {
-        allowMoveNode: (step?.policy as any)?.allowMoveNode !== false,
-        allowDeleteNode: (step?.policy as any)?.allowDeleteNode !== false
+    const actions: StepAction[] = []
+    if (step?.validators?.length) {
+      for (const raw of step.validators as any[]) {
+        if (!raw || !raw.type) continue
+        if (raw.type === 'NODE_EXISTS') {
+          actions.push({
+            id: createId(),
+            type: 'ADD_NODE',
+            nodeId: raw.nodeId || '',
+            nodeType: raw.nodeType || ''
+          })
+        } else if (raw.type === 'EDGE_EXISTS') {
+          actions.push({
+            id: createId(),
+            type: 'CONNECT_EDGE',
+            sourceNodeId: raw.sourceNodeId || '',
+            targetNodeId: raw.targetNodeId || ''
+          })
+        } else if (raw.type === 'FIELD_EQUALS') {
+          const eq = raw.equalsTo
+          let equalsToText = ''
+          if (typeof eq === 'number' || typeof eq === 'boolean') equalsToText = String(eq)
+          else if (typeof eq === 'string') equalsToText = eq
+          else if (eq != null) equalsToText = JSON.stringify(eq, null, 2)
+          actions.push({
+            id: createId(),
+            type: 'CONFIGURE_FIELD',
+            fieldNodeId: raw.nodeId || '',
+            fieldPath: raw.fieldPath || '',
+            equalsToText
+          })
+        }
       }
-      return
     }
-    const v = step.validators[0] as any
-    if (v.type === 'NODE_EXISTS') {
+    stepActions.value = actions
+
+    const first = actions[0]
+    if (first) {
+      stepActionType.value = first.type
+      if (first.type === 'ADD_NODE') {
+        stepActionForm.value = {
+          nodeId: first.nodeId || '',
+          nodeType: first.nodeType || '',
+          sourceNodeId: '',
+          targetNodeId: '',
+          fieldNodeId: '',
+          fieldPath: '',
+          equalsToText: ''
+        }
+      } else if (first.type === 'CONNECT_EDGE') {
+        stepActionForm.value = {
+          nodeId: '',
+          nodeType: '',
+          sourceNodeId: first.sourceNodeId || '',
+          targetNodeId: first.targetNodeId || '',
+          fieldNodeId: '',
+          fieldPath: '',
+          equalsToText: ''
+        }
+      } else if (first.type === 'CONFIGURE_FIELD') {
+        stepActionForm.value = {
+          nodeId: '',
+          nodeType: '',
+          sourceNodeId: '',
+          targetNodeId: '',
+          fieldNodeId: first.fieldNodeId || '',
+          fieldPath: first.fieldPath || '',
+          equalsToText: first.equalsToText || ''
+        }
+      }
+      editingActionId.value = first.id
+    } else {
       stepActionType.value = 'ADD_NODE'
       stepActionForm.value = {
-        nodeId: v.nodeId || '',
-        nodeType: v.nodeType || '',
+        nodeId: '',
+        nodeType: '',
         sourceNodeId: '',
         targetNodeId: '',
         fieldNodeId: '',
         fieldPath: '',
         equalsToText: ''
       }
-    } else if (v.type === 'EDGE_EXISTS') {
-      stepActionType.value = 'CONNECT_EDGE'
-      stepActionForm.value = {
-        nodeId: '',
-        nodeType: '',
-        sourceNodeId: v.sourceNodeId || '',
-        targetNodeId: v.targetNodeId || '',
-        fieldNodeId: '',
-        fieldPath: '',
-        equalsToText: ''
-      }
-    } else if (v.type === 'FIELD_EQUALS') {
-      stepActionType.value = 'CONFIGURE_FIELD'
-      const eq = v.equalsTo
-      let equalsToText = ''
-      if (typeof eq === 'number' || typeof eq === 'boolean') equalsToText = String(eq)
-      else if (typeof eq === 'string') equalsToText = eq
-      else if (eq != null) equalsToText = JSON.stringify(eq, null, 2)
-      stepActionForm.value = {
-        nodeId: '',
-        nodeType: '',
-        sourceNodeId: '',
-        targetNodeId: '',
-        fieldNodeId: v.nodeId || '',
-        fieldPath: v.fieldPath || '',
-        equalsToText
-      }
+      editingActionId.value = null
     }
     stepPolicySwitches.value = {
       allowMoveNode: (step?.policy as any)?.allowMoveNode !== false,
@@ -212,94 +264,111 @@ export function useStepPolicy(
     { immediate: true, deep: true }
   )
 
-  function buildValidatorAndPolicy(): { validator: any; policy: any } {
-    const type = stepActionType.value
-    const form = stepActionForm.value
+  function parseEqualsTo(rawText: string): any | undefined {
+    const raw = (rawText || '').trim()
+    if (raw === '') return undefined
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+    const n = Number(raw)
+    if (!Number.isNaN(n) && String(n) === raw.trim()) return n
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return raw
+    }
+  }
+
+  function buildValidatorsAndPolicy(): { validators: any[]; policy: any } {
     const policy: any = {
       ...defaultPolicy(),
       allowMoveNode: stepPolicySwitches.value.allowMoveNode,
       allowDeleteNode: stepPolicySwitches.value.allowDeleteNode
     }
-    if (type === 'ADD_NODE') {
-      if (!form.nodeId) return { validator: null, policy }
-      const validator = {
-        type: 'NODE_EXISTS',
-        nodeId: form.nodeId,
-        nodeType: form.nodeType || undefined,
-        message: `请添加节点 ${form.nodeId}`
-      }
-      policy.targetNodeId = form.nodeId
-      policy.allowConnect = []
-      policy.allowEditNodeIds = []
-      policy.editableFields = {}
-      return { validator, policy }
-    }
-    if (type === 'CONNECT_EDGE') {
-      if (!form.sourceNodeId || !form.targetNodeId) return { validator: null, policy }
-      const validator = {
-        type: 'EDGE_EXISTS',
-        sourceNodeId: form.sourceNodeId,
-        targetNodeId: form.targetNodeId,
-        message: `请连接 ${form.sourceNodeId} → ${form.targetNodeId}`
-      }
-      policy.allowConnect = [{ sourceNodeId: form.sourceNodeId, targetNodeId: form.targetNodeId }]
-      policy.targetNodeId = undefined
-      policy.allowEditNodeIds = []
-      policy.editableFields = {}
-      return { validator, policy }
-    }
-    if (type === 'CONFIGURE_FIELD') {
-      if (!form.fieldNodeId || !form.fieldPath) return { validator: null, policy }
-      const node = selectedFieldNode.value
-      const nodeType = node?.data?.type || node?.data?.originalType || ''
-      const pathsForEdit = getPathsForEdit(form.fieldPath, nodeType)
-      const fieldLabel = getLabelForPath(form.fieldPath, nodeType)
-      const message = fieldLabel
-        ? `请配置节点 ${form.fieldNodeId} 的「${fieldLabel}」`
-        : `请配置节点 ${form.fieldNodeId} 的字段 ${form.fieldPath}`
-      let equalsTo: any = undefined
-      const raw = (form.equalsToText || '').trim()
-      if (raw !== '') {
-        if (raw === 'true') equalsTo = true
-        else if (raw === 'false') equalsTo = false
-        else {
-          const n = Number(raw)
-          if (raw !== '' && !Number.isNaN(n) && String(n) === raw.trim()) equalsTo = n
-          else {
-            try {
-              equalsTo = JSON.parse(raw)
-            } catch {
-              equalsTo = raw
-            }
+    policy.allowConnect = []
+    policy.allowEditNodeIds = []
+    policy.editableFields = {}
+
+    const validators: any[] = []
+    let targetNodeId: string | undefined
+
+    for (const action of stepActions.value) {
+      if (action.type === 'ADD_NODE') {
+        const nodeId = action.nodeId || ''
+        if (!nodeId) continue
+        validators.push({
+          type: 'NODE_EXISTS',
+          nodeId,
+          nodeType: action.nodeType || undefined,
+          message: `请添加节点 ${nodeId}`
+        })
+        if (!targetNodeId) {
+          targetNodeId = nodeId
+        }
+      } else if (action.type === 'CONNECT_EDGE') {
+        const sourceNodeId = action.sourceNodeId || ''
+        const targetNodeIdForEdge = action.targetNodeId || ''
+        if (!sourceNodeId || !targetNodeIdForEdge) continue
+        validators.push({
+          type: 'EDGE_EXISTS',
+          sourceNodeId,
+          targetNodeId: targetNodeIdForEdge,
+          message: `请连接 ${sourceNodeId} → ${targetNodeIdForEdge}`
+        })
+        policy.allowConnect.push({ sourceNodeId, targetNodeId: targetNodeIdForEdge })
+      } else if (action.type === 'CONFIGURE_FIELD') {
+        const fieldNodeId = action.fieldNodeId || ''
+        const fieldPath = action.fieldPath || ''
+        if (!fieldNodeId || !fieldPath) continue
+        const node = nodesForSelect.value.find((n) => n.id === fieldNodeId) || null
+        const nodeType = node?.data?.type || node?.data?.originalType || ''
+        const pathsForEdit = getPathsForEdit(fieldPath, nodeType)
+        const fieldLabel = getLabelForPath(fieldPath, nodeType)
+        const message = fieldLabel
+          ? `请配置节点 ${fieldNodeId} 的「${fieldLabel}」`
+          : `请配置节点 ${fieldNodeId} 的字段 ${fieldPath}`
+        const equalsTo = parseEqualsTo(action.equalsToText || '')
+        const validator: any = {
+          type: 'FIELD_EQUALS',
+          nodeId: fieldNodeId,
+          fieldPath,
+          message
+        }
+        if (equalsTo !== undefined) validator.equalsTo = equalsTo
+        validators.push(validator)
+
+        if (!policy.allowEditNodeIds.includes(fieldNodeId)) {
+          policy.allowEditNodeIds.push(fieldNodeId)
+        }
+        if (!policy.editableFields[fieldNodeId]) {
+          policy.editableFields[fieldNodeId] = []
+        }
+        for (const p of pathsForEdit) {
+          if (!policy.editableFields[fieldNodeId].includes(p)) {
+            policy.editableFields[fieldNodeId].push(p)
           }
         }
       }
-      const validator: any = {
-        type: 'FIELD_EQUALS',
-        nodeId: form.fieldNodeId,
-        fieldPath: form.fieldPath,
-        message
-      }
-      if (equalsTo !== undefined) validator.equalsTo = equalsTo
-      policy.allowConnect = []
-      policy.targetNodeId = undefined
-      policy.allowEditNodeIds = [form.fieldNodeId]
-      policy.editableFields = { [form.fieldNodeId]: pathsForEdit }
-      return { validator, policy }
     }
-    return { validator: null, policy }
+
+    if (targetNodeId) {
+      policy.targetNodeId = targetNodeId
+    } else {
+      policy.targetNodeId = undefined
+    }
+
+    return { validators, policy }
   }
 
-  function applyStepAction() {
+  function applyStepActions() {
     const step = activeStep.value
     if (!step) return
-    const { validator, policy } = buildValidatorAndPolicy()
-    step.validators = validator ? [validator] : []
-    step.policy = policy
+    const { validators, policy } = buildValidatorsAndPolicy()
+    ;(step as any).validators = validators
+    ;(step as any).policy = policy
     emitIfChanged()
   }
 
-  function onStepActionTypeChange() {
+  function resetStepActionForm() {
     stepActionForm.value = {
       nodeId: '',
       nodeType: '',
@@ -309,7 +378,110 @@ export function useStepPolicy(
       fieldPath: '',
       equalsToText: ''
     }
-    applyStepAction()
+  }
+
+  function saveCurrentAction() {
+    const type = stepActionType.value
+    const form = stepActionForm.value
+    let action: StepAction | null = null
+    if (type === 'ADD_NODE') {
+      if (!form.nodeId) return
+      action = {
+        id: editingActionId.value || createId(),
+        type,
+        nodeId: form.nodeId,
+        nodeType: form.nodeType
+      }
+    } else if (type === 'CONNECT_EDGE') {
+      if (!form.sourceNodeId || !form.targetNodeId) return
+      action = {
+        id: editingActionId.value || createId(),
+        type,
+        sourceNodeId: form.sourceNodeId,
+        targetNodeId: form.targetNodeId
+      }
+    } else if (type === 'CONFIGURE_FIELD') {
+      if (!form.fieldNodeId || !form.fieldPath) return
+      action = {
+        id: editingActionId.value || createId(),
+        type,
+        fieldNodeId: form.fieldNodeId,
+        fieldPath: form.fieldPath,
+        equalsToText: form.equalsToText
+      }
+    }
+    if (!action) return
+
+    const idx = stepActions.value.findIndex((a) => a.id === action.id)
+    if (idx >= 0) {
+      stepActions.value.splice(idx, 1, action)
+    } else {
+      stepActions.value.push(action)
+    }
+    // 保存后默认视为「新增完成」，下次再点保存应追加新动作而不是覆盖上一条
+    editingActionId.value = null
+    resetStepActionForm()
+    applyStepActions()
+  }
+
+  function editStepAction(index: number) {
+    const action = stepActions.value[index]
+    if (!action) return
+    editingActionId.value = action.id
+    stepActionType.value = action.type
+    if (action.type === 'ADD_NODE') {
+      stepActionForm.value = {
+        nodeId: action.nodeId || '',
+        nodeType: action.nodeType || '',
+        sourceNodeId: '',
+        targetNodeId: '',
+        fieldNodeId: '',
+        fieldPath: '',
+        equalsToText: ''
+      }
+    } else if (action.type === 'CONNECT_EDGE') {
+      stepActionForm.value = {
+        nodeId: '',
+        nodeType: '',
+        sourceNodeId: action.sourceNodeId || '',
+        targetNodeId: action.targetNodeId || '',
+        fieldNodeId: '',
+        fieldPath: '',
+        equalsToText: ''
+      }
+    } else if (action.type === 'CONFIGURE_FIELD') {
+      stepActionForm.value = {
+        nodeId: '',
+        nodeType: '',
+        sourceNodeId: '',
+        targetNodeId: '',
+        fieldNodeId: action.fieldNodeId || '',
+        fieldPath: action.fieldPath || '',
+        equalsToText: action.equalsToText || ''
+      }
+    }
+  }
+
+  function removeStepAction(index: number) {
+    if (index < 0 || index >= stepActions.value.length) return
+    const removed = stepActions.value.splice(index, 1)[0]
+    if (removed && removed.id === editingActionId.value) {
+      editingActionId.value = null
+      resetStepActionForm()
+    }
+    applyStepActions()
+  }
+
+  function clearStepActions() {
+    stepActions.value = []
+    editingActionId.value = null
+    resetStepActionForm()
+    applyStepActions()
+  }
+
+  function onStepActionTypeChange() {
+    resetStepActionForm()
+    editingActionId.value = null
   }
 
   function onAddNodeIdChange() {
@@ -318,18 +490,15 @@ export function useStepPolicy(
       const node = nodesForAddNode.value.find((n) => n.id === id)
       if (node?.type) stepActionForm.value.nodeType = node.type
     }
-    applyStepAction()
   }
 
   function onConfigFieldNodeChange() {
     stepActionForm.value.fieldPath = ''
     stepActionForm.value.equalsToText = ''
-    applyStepAction()
   }
 
   function onFieldPathChange() {
     fillExpectedFromCurrentNode()
-    applyStepAction()
   }
 
   function fillExpectedFromCurrentNode() {
@@ -345,7 +514,6 @@ export function useStepPolicy(
     } else {
       stepActionForm.value.equalsToText = String(value)
     }
-    applyStepAction()
   }
 
   function applyStepPolicySwitches() {
@@ -431,6 +599,7 @@ export function useStepPolicy(
   return {
     stepActionType,
     stepActionForm,
+    stepActions,
     stepPolicySwitches,
     nodeTypeOptions,
     fieldPathOptions,
@@ -438,9 +607,11 @@ export function useStepPolicy(
     nodesForSelect,
     selectedFieldNode,
     fieldPathOptionsForConfigStep,
+    saveCurrentAction,
+    editStepAction,
+    removeStepAction,
+    clearStepActions,
     syncFormFromValidators,
-    buildValidatorAndPolicy,
-    applyStepAction,
     onStepActionTypeChange,
     onAddNodeIdChange,
     onConfigFieldNodeChange,

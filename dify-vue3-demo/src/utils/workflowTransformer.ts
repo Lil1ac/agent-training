@@ -10,12 +10,9 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[], edges: Edge[] 
     type: 'custom', 
     data: {
       ...node.data,
-      originalType: node.data.type || 'default', 
+      originalType: node.data.type || node.type || 'default', 
       label: node.data.title || node.id
     },
-    // 如果需要保留尺寸，可以取消注释，但 Vue Flow 通常会自动计算
-    // width: node.width,
-    // height: node.height
   }))
 
   const edges: Edge[] = (graph.edges || []).map((edge) => ({

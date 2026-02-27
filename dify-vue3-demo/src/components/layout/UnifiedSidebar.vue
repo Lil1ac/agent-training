@@ -182,34 +182,31 @@ const isTrainingActive = computed(() => {
   return n === 'student-workflow' || n.startsWith('training-')
 })
 
-// Group tasks logic
+// 按任务分类（taskType）分组显示，无 taskType 的归入「未分类」
+const TASK_TYPE_ORDER = ['基础功能', '插件工具', '知识问答', '插件工具','流程编排'] as const
+
 const groupedTasks = computed(() => {
-  const groups: Record<string, Task[]> = {
-    '基础实验': [],
-    '进阶实验': [],
-    '高阶实验': []
-  }
-  
+  const groups: Record<string, Task[]> = {}
   tasks.value.forEach(task => {
-    let groupName = '基础实验'
-    const difficulty = (task.difficulty || '').toString().toLowerCase()
-    if (difficulty === 'medium' || task.difficulty === '中等') groupName = '进阶实验'
-    else if (difficulty === 'hard' || task.difficulty === '困难') groupName = '高阶实验'
-    
+    const groupName = (task.taskType && task.taskType.trim()) ? task.taskType.trim() : '未分类'
     if (!groups[groupName]) {
       groups[groupName] = []
     }
     groups[groupName].push(task)
   })
-  
-  // Cleanup empty groups
-  Object.keys(groups).forEach(key => {
-    if (groups[key].length === 0) {
-      delete groups[key]
-    }
+  // 按约定顺序排序分组键，未在顺序表中的分类排在后面
+  const keys = Object.keys(groups)
+  keys.sort((a, b) => {
+    const ia = TASK_TYPE_ORDER.indexOf(a as any)
+    const ib = TASK_TYPE_ORDER.indexOf(b as any)
+    if (ia !== -1 && ib !== -1) return ia - ib
+    if (ia !== -1) return -1
+    if (ib !== -1) return 1
+    return a.localeCompare(b)
   })
-  
-  return groups
+  const ordered: Record<string, Task[]> = {}
+  keys.forEach(k => { ordered[k] = groups[k] })
+  return ordered
 })
 
 const fetchTasks = async () => {

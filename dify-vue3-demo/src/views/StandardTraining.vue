@@ -63,6 +63,10 @@
             </div>
           </div>
           <aside ref="runPanelRef" class="run-panel run-panel--right">
+            <TaskTestCasesPanel
+              :test-cases="viewData?.testCases ?? []"
+              @fill="fillTestQuestion"
+            />
             <RunInputAndResultPanel
               :input-list="inputList"
               :last-run-result-text="lastRunResultText"
@@ -170,6 +174,7 @@ import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
 import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
+import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
 import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
 import { isRagStep, getRagChunks } from '@/composables/useRagStep'
 import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
@@ -450,6 +455,13 @@ const showRunResultByRunId = async (workflowRunId: string) => {
 function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
   fillInputsFromTrace(trace, inputList)
   runHistoryDrawerVisible.value = false
+}
+
+function fillTestQuestion(question: string) {
+  const list = inputList.value
+  const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
+  const target = queryKey ?? list[0]
+  if (target) target.value = question
 }
 
 async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {

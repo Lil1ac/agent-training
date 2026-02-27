@@ -157,55 +157,58 @@ export function generatePreview(
 
   for (let i = 0; i <= maxIndex; i++) {
     const step = steps[i]
-    const validator: StandardStepValidator | undefined = step?.validators?.[0]
+    const validators: StandardStepValidator[] = Array.isArray(step?.validators) ? (step!.validators as StandardStepValidator[]) : []
     const policy: StandardStepPolicy | undefined = step?.policy
     const isSelected = i === maxIndex
+    if (!validators.length) continue
 
-    if (validator?.type === 'NODE_EXISTS') {
-      const nodeId = validator.nodeId || (policy as any)?.targetNodeId
-      if (nodeId) {
-        const node = findNodeById(answer.nodes, nodeId)
-        if (node) {
-          addNode(node)
-          if (isSelected) highlightNodeIds = [String(nodeId)]
-        }
-      }
-    } else if (validator?.type === 'FIELD_EQUALS') {
-      const nodeId = validator.nodeId
-      const fieldPath = (validator as any).fieldPath ?? (validator as any).field_path
-      if (nodeId) {
-        const id = String(nodeId)
-        if (!configuredFieldsByNode.has(id)) configuredFieldsByNode.set(id, new Set())
-        if (fieldPath) {
-          configuredFieldsByNode.get(id)!.add(fieldPath)
-        } else {
-          // 兼容旧协议：未指定 fieldPath 时按整段回填
-          configuredFieldsByNode.get(id)!.add('data.variables').add('data.prompt_template')
-        }
-        if (isSelected) highlightNodeIds = [id]
-      }
-    } else if (validator?.type === 'EDGE_EXISTS') {
-      const sourceId = validator.sourceNodeId || (policy as any)?.allowConnect?.[0]?.sourceNodeId
-      const targetId = validator.targetNodeId || (policy as any)?.allowConnect?.[0]?.targetNodeId
-      if (sourceId && targetId) {
-        const hasSource = nodeMap.has(String(sourceId))
-        const hasTarget = nodeMap.has(String(targetId))
-        if (!hasSource) warnings.push(`步骤 ${i + 1}：连线前源节点 "${sourceId}" 尚未添加`)
-        if (!hasTarget) warnings.push(`步骤 ${i + 1}：连线前目标节点 "${targetId}" 尚未添加`)
-        const edge = findEdgeByEndpoints(answer.edges, sourceId, targetId)
-        if (edge) {
-          addEdge(edge)
-          if (isSelected) {
-            const eid = edge.id || `${sourceId}-${targetId}`
-            highlightEdgeIds = [eid]
-            highlightNodeIds = [String(sourceId), String(targetId)]
+    for (const validator of validators) {
+      if (validator?.type === 'NODE_EXISTS') {
+        const nodeId = validator.nodeId || (policy as any)?.targetNodeId
+        if (nodeId) {
+          const node = findNodeById(answer.nodes, nodeId)
+          if (node) {
+            addNode(node)
+            if (isSelected) highlightNodeIds = [String(nodeId)]
           }
-        } else {
-          if (isSelected && hasSource && hasTarget) {
-            highlightNodeIds = [String(sourceId), String(targetId)]
-            const eid = `e-${sourceId}-${targetId}`
-            highlightEdgeIds = [eid]
-            addEdge({ id: eid, source: sourceId, target: targetId })
+        }
+      } else if (validator?.type === 'FIELD_EQUALS') {
+        const nodeId = validator.nodeId
+        const fieldPath = (validator as any).fieldPath ?? (validator as any).field_path
+        if (nodeId) {
+          const id = String(nodeId)
+          if (!configuredFieldsByNode.has(id)) configuredFieldsByNode.set(id, new Set())
+          if (fieldPath) {
+            configuredFieldsByNode.get(id)!.add(fieldPath)
+          } else {
+            // 兼容旧协议：未指定 fieldPath 时按整段回填
+            configuredFieldsByNode.get(id)!.add('data.variables').add('data.prompt_template')
+          }
+          if (isSelected) highlightNodeIds = [id]
+        }
+      } else if (validator?.type === 'EDGE_EXISTS') {
+        const sourceId = validator.sourceNodeId || (policy as any)?.allowConnect?.[0]?.sourceNodeId
+        const targetId = validator.targetNodeId || (policy as any)?.allowConnect?.[0]?.targetNodeId
+        if (sourceId && targetId) {
+          const hasSource = nodeMap.has(String(sourceId))
+          const hasTarget = nodeMap.has(String(targetId))
+          if (!hasSource) warnings.push(`步骤 ${i + 1}：连线前源节点 "${sourceId}" 尚未添加`)
+          if (!hasTarget) warnings.push(`步骤 ${i + 1}：连线前目标节点 "${targetId}" 尚未添加`)
+          const edge = findEdgeByEndpoints(answer.edges, sourceId, targetId)
+          if (edge) {
+            addEdge(edge)
+            if (isSelected) {
+              const eid = edge.id || `${sourceId}-${targetId}`
+              highlightEdgeIds = [eid]
+              highlightNodeIds = [String(sourceId), String(targetId)]
+            }
+          } else {
+            if (isSelected && hasSource && hasTarget) {
+              highlightNodeIds = [String(sourceId), String(targetId)]
+              const eid = `e-${sourceId}-${targetId}`
+              highlightEdgeIds = [eid]
+              addEdge({ id: eid, source: sourceId, target: targetId })
+            }
           }
         }
       }

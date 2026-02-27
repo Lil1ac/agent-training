@@ -93,7 +93,7 @@
                 <el-collapse-item name="policy" title="本步动作">
                   <el-form label-position="top" class="form-tight">
                     <el-alert type="info" :closable="false" show-icon class="mb-3">
-                      每步只配置一个原子动作，权限与校验自动对应。学生完成本步后即可进入下一步。
+                      每步可以包含一个或多个原子动作。「本步动作」主要维护第一个动作，其余动作可在下方「校验规则」中补充配置。
                     </el-alert>
                     <el-form-item label="动作类型">
                       <el-radio-group v-model="stepActionType" @change="onStepActionTypeChange">
@@ -126,7 +126,6 @@
                           placeholder="如 llm、start、end"
                           style="width: 100%"
                           clearable
-                          @change="applyStepAction"
                         >
                           <el-option v-for="opt in nodeTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
                         </el-select>
@@ -141,7 +140,6 @@
                           clearable
                           placeholder="Source（可点选答案图）"
                           style="width: 100%"
-                          @change="applyStepAction"
                           @focus="graphTab = 'answer'; pickMode = true"
                         >
                           <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
@@ -154,7 +152,6 @@
                           clearable
                           placeholder="Target（可点选答案图）"
                           style="width: 100%"
-                          @change="applyStepAction"
                           @focus="graphTab = 'answer'; pickMode = true"
                         >
                           <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
@@ -213,7 +210,6 @@
                             type="textarea"
                             :rows="2"
                             placeholder="点选上方节点+字段路径后已自动填答案图该值，留空不校验；可改或点「使用该节点当前值」重填"
-                            @blur="applyStepAction"
                           />
                           <div class="expected-value-actions">
                             <el-button
@@ -230,16 +226,69 @@
                         </div>
                       </el-form-item>
                     </template>
+                    <div class="actions-toolbar">
+                      <el-button type="primary" size="small" @click="saveCurrentAction">保存为动作</el-button>
+                      <el-text type="info" size="small">
+                        当前步骤可配置多个动作：保存后出现在下方列表中，最终校验会按全部动作一起执行。
+                      </el-text>
+                    </div>
+
+                    <el-table :data="stepActions" size="small" style="width: 100%; margin-top: 10px">
+                      <el-table-column label="类型" width="120">
+                        <template #default="{ row }">
+                          <el-tag size="small" effect="plain">{{ row.type }}</el-tag>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="动作详情">
+                        <template #default="{ row }">
+                          <span v-if="row.type === 'ADD_NODE'">
+                            添加节点：{{ row.nodeId }}<span v-if="row.nodeType">（{{ row.nodeType }}）</span>
+                          </span>
+                          <span v-else-if="row.type === 'CONNECT_EDGE'">
+                            连线：{{ row.sourceNodeId }} → {{ row.targetNodeId }}
+                          </span>
+                          <span v-else-if="row.type === 'CONFIGURE_FIELD'">
+                            配置字段：节点 {{ row.fieldNodeId }} · {{ row.fieldPath }}
+                          </span>
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="操作" width="160">
+                        <template #default="scope">
+                          <el-button size="small" text type="primary" @click="editStepAction(scope.$index)">编辑</el-button>
+                          <el-button size="small" text type="danger" @click="removeStepAction(scope.$index)">删除</el-button>
+                        </template>
+                      </el-table-column>
+                    </el-table>
+                    <div v-if="stepActions.length === 0" class="empty-hint">
+                      <el-text type="info">
+                        先在上方选择动作类型并填写表单，再点击「保存为动作」；同一步可以重复添加多个动作。
+                      </el-text>
+                    </div>
+                    <div v-else class="actions-footer">
+                      <el-button size="small" text type="danger" @click="clearStepActions">清空本步所有动作</el-button>
+                    </div>
                   </el-form>
                 </el-collapse-item>
 
                 <el-collapse-item name="validators" title="校验规则">
                   <div class="validators-shell">
                     <el-alert type="info" :closable="false" show-icon class="mb-3">
-                      校验规则由上方「本步动作」自动生成，每步对应一个原子校验。
+                      校验规则通常由上方「本步动作」自动生成，你也可以在这里新增或编辑多条校验，使一步任务包含多个动作。
                     </el-alert>
                     <div class="validators-toolbar">
-                      <el-button size="small" @click="copyValidatorsFromPrev" :disabled="activeIndex <= 0">复制上一条步骤校验</el-button>
+                      <el-button size="small" type="primary" @click="openValidatorDialog()">新增校验</el-button>
+                      <el-button size="small" @click="copyValidatorsFromPrev" :disabled="activeIndex <= 0">
+                        复制上一条步骤校验
+                      </el-button>
+                      <el-button
+                        size="small"
+                        type="danger"
+                        text
+                        @click="clearValidators"
+                        :disabled="activeValidators.length === 0"
+                      >
+                        清空本步校验
+                      </el-button>
                     </div>
                     <el-table :data="activeValidators" size="small" style="width: 100%">
                       <el-table-column label="类型" width="140">
@@ -257,9 +306,21 @@
                           <span class="validator-message">{{ row.message || '-' }}</span>
                         </template>
                       </el-table-column>
+                      <el-table-column label="操作" width="160">
+                        <template #default="scope">
+                          <el-button size="small" text type="primary" @click="openValidatorDialog(scope.$index)">
+                            编辑
+                          </el-button>
+                          <el-button size="small" text type="danger" @click="removeValidator(scope.$index)">
+                            删除
+                          </el-button>
+                        </template>
+                      </el-table-column>
                     </el-table>
                     <div v-if="activeValidators.length === 0" class="empty-hint">
-                      <el-text type="info">请在「本步动作」中选择动作类型并填写配置，将自动生成本步校验。</el-text>
+                      <el-text type="info">
+                        请在「本步动作」中选择动作类型并填写配置，或点击「新增校验」手动添加其他动作校验。
+                      </el-text>
                     </div>
                   </div>
                 </el-collapse-item>
@@ -368,13 +429,17 @@ const {
 const {
   stepActionType,
   stepActionForm,
+  stepActions,
   nodeTypeOptions,
   fieldPathOptions,
   nodesForAddNode,
   nodesForSelect,
   selectedFieldNode,
   fieldPathOptionsForConfigStep,
-  applyStepAction,
+  saveCurrentAction,
+  editStepAction,
+  removeStepAction,
+  clearStepActions,
   onStepActionTypeChange,
   onAddNodeIdChange,
   onConfigFieldNodeChange,
@@ -397,6 +462,7 @@ const {
   summarizeValidator,
   validatorDialogVisible,
   validatorDialogTitle,
+  openValidatorDialog,
   editingValidator,
   editingEqualsText,
   editingEqualsMode,
@@ -407,6 +473,8 @@ const {
   onValidatorTypeChange,
   formatEqualsJson,
   saveValidator,
+  removeValidator,
+  clearValidators,
   copyValidatorsFromPrev
 } = useValidators(
   localProtocol,
@@ -471,7 +539,7 @@ function formatJsonFieldModal() {
 }
 function applyJsonFieldModal() {
   stepActionForm.value.equalsToText = jsonFieldModalText.value
-  applyStepAction()
+  saveCurrentAction()
   jsonFieldModalVisible.value = false
 }
 
@@ -526,14 +594,12 @@ function onAnswerNodeClick(node: { id: string; data?: any; [k: string]: any }) {
   if (!pickMode.value || !node?.id) return
   if (stepActionType.value === 'ADD_NODE') {
     stepActionForm.value.nodeId = String(node.id)
-    applyStepAction()
     pickMode.value = false
     ElMessage.success(`已选择节点：${node.id}`)
     return
   }
   if (stepActionType.value === 'CONFIGURE_FIELD') {
     stepActionForm.value.fieldNodeId = String(node.id)
-    applyStepAction()
     pickMode.value = false
     ElMessage.success(`已选择节点：${node.id}`)
     return
@@ -544,7 +610,6 @@ function onAnswerNodeClick(node: { id: string; data?: any; [k: string]: any }) {
       ElMessage.success(`已选源节点：${node.id}，请再点选目标节点`)
     } else {
       stepActionForm.value.targetNodeId = String(node.id)
-      applyStepAction()
       pickMode.value = false
       ElMessage.success(`已选择目标节点：${node.id}`)
     }

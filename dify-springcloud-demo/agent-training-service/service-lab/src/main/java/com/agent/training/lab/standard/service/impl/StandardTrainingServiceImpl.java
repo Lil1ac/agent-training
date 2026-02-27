@@ -13,9 +13,9 @@ import com.agent.training.lab.standard.service.StudentStandardStateService;
 import com.agent.training.lab.standard.validator.StandardStepValidatorEngine;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
-import com.dify.infra.app.workflow.appinfo.client.DifyAppInfoClient;
-import com.dify.infra.app.workflow.appinfo.dto.AppParametersResponse;
-import com.dify.infra.app.workflow.files.client.DifyAppFilesClient;
+import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
+import com.dify.infra.app.common.appinfo.dto.AppParametersResponse;
+import com.dify.infra.app.common.files.client.DifyAppFilesClient;
 import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
 import com.dify.infra.app.workflow.run.dto.StopTaskRequest;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunRequest;
@@ -105,6 +105,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         view.setProtocol(protocol);
         view.setState(toDTO(state));
         view.setParameters(parameters);
+        view.setTestCases(task.getTestCases() != null ? task.getTestCases() : Collections.emptyList());
         return view;
     }
 

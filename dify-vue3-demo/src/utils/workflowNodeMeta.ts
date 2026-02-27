@@ -11,6 +11,7 @@ const ORDER: string[] = [
   'agent',
   'knowledge-retrieval',
   'http-request',
+  'template-transform',
   'code',
   'if-else',
   'question-classifier',
@@ -26,6 +27,11 @@ const META: Record<string, Omit<WorkflowNodeCardOption, 'value'>> = {
     description: '从知识库中检索相关信息并注入上下文',
     icon: 'Document',
     recommended: true
+  },
+  'template-transform': {
+    label: '模板转换',
+    description: '根据上游检索/计算结果填充模板文本',
+    icon: 'Document'
   },
   'http-request': { label: 'HTTP 请求', description: '可调用外部 API 并处理响应', icon: 'Connection' },
   code: { label: '代码执行', description: '执行代码片段以完成计算与数据处理', icon: 'Operation' },

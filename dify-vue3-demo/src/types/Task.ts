@@ -1,5 +1,11 @@
 import type { StandardStepProtocol } from './StandardTraining'
 
+/** 任务建议测试用例（编排后测试用） */
+export interface TaskTestCase {
+  question: string
+  hint?: string
+}
+
 export interface Task {
   id: string
   name: string
@@ -22,6 +28,8 @@ export interface Task {
   difyAppName?: string
   difyAppMode?: string
   difyGraphUpdatedAt?: string
+  /** 建议测试用例（编排后测试用） */
+  testCases?: TaskTestCase[]
 }
 
 export interface CreateTaskRequest {

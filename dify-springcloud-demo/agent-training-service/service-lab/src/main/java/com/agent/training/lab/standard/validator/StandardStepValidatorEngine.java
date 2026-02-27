@@ -20,6 +20,7 @@ public final class StandardStepValidatorEngine {
         AGENT_TOOLS,   // data.agent_parameters.tools
         PROMPT_WHOLE,  // data.prompt_template
         DATASET_IDS,   // data.dataset_ids（知识检索节点）
+        VARIABLES,     // data.variables（例如模板转换节点的变量映射）
         OTHER
     }
 
@@ -121,6 +122,7 @@ public final class StandardStepValidatorEngine {
         if ("agent_parameters.tools".equals(path)) return FieldPathKind.AGENT_TOOLS;
         if ("prompt_template".equals(path)) return FieldPathKind.PROMPT_WHOLE;
         if ("dataset_ids".equals(path)) return FieldPathKind.DATASET_IDS;
+        if ("variables".equals(path)) return FieldPathKind.VARIABLES;
         return FieldPathKind.OTHER;
     }
 
@@ -129,6 +131,7 @@ public final class StandardStepValidatorEngine {
             case AGENT_TOOLS -> toolsValueEquals(actual, expected);
             case PROMPT_WHOLE -> GraphDataHelper.promptTemplateListEquals(actual, expected);
             case DATASET_IDS -> datasetIdsEquals(actual, expected);
+            case VARIABLES -> variablesEquals(actual, expected);
             case OTHER -> fieldValueEquals(actual, GraphDataHelper.unwrapDifyFieldValue(expected));
         };
     }
@@ -138,6 +141,7 @@ public final class StandardStepValidatorEngine {
             case AGENT_TOOLS -> isToolsConfigured(actual);
             case PROMPT_WHOLE -> GraphDataHelper.isPromptTemplateListConfigured(actual);
             case DATASET_IDS -> isDatasetIdsConfigured(actual);
+            case VARIABLES -> isVariablesConfigured(actual);
             case OTHER -> isFieldConfigured(actual);
         };
     }
@@ -158,8 +162,16 @@ public final class StandardStepValidatorEngine {
     private static boolean fieldValueEquals(Object actual, Object expected) {
         if (actual == null && expected == null) return true;
         if (actual == null || expected == null) return false;
-        if (actual instanceof String a && expected instanceof String e) return a.trim().equalsIgnoreCase(e.trim());
+        if (actual instanceof String a && expected instanceof String e) {
+            return normalizeNewlines(a).trim().equalsIgnoreCase(normalizeNewlines(e).trim());
+        }
         return java.util.Objects.equals(actual, expected);
+    }
+
+    private static String normalizeNewlines(String s) {
+        if (s == null) return null;
+        // 将 \r\n / \r 统一为 \n，避免不同环境换行符导致“看起来一样”却比较失败
+        return s.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     private static Set<String> normalizeToolsToKeySet(Object value) {
@@ -211,5 +223,33 @@ public final class StandardStepValidatorEngine {
 
     private static boolean isDatasetIdsConfigured(Object value) {
         return !normalizeToStringSet(value).isEmpty();
+    }
+
+    /**
+     * variables 字段（例如模板转换节点的变量映射）比对：
+     * 仅关心 variable + value_selector，相同集合视为相等，忽略 value_type 等附加字段以及顺序差异。
+     */
+    private static Set<String> normalizeVariables(Object value) {
+        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
+        if (!(raw instanceof List<?> list)) return Set.of();
+        Set<String> sig = new HashSet<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) continue;
+            Object var = map.get("variable");
+            Object selector = map.get("value_selector");
+            String v = var != null ? String.valueOf(var).trim() : "";
+            String sel = selector != null ? String.valueOf(selector).trim() : "";
+            if (v.isEmpty() && sel.isEmpty()) continue;
+            sig.add(v + "|" + sel);
+        }
+        return sig;
+    }
+
+    private static boolean variablesEquals(Object actual, Object expected) {
+        return normalizeVariables(actual).equals(normalizeVariables(expected));
+    }
+
+    private static boolean isVariablesConfigured(Object value) {
+        return !normalizeVariables(value).isEmpty();
     }
 }

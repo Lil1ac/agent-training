@@ -48,12 +48,31 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
 .edp-card-type {
   font-size: 11px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: #fff;
   text-transform: uppercase;
   padding: 2px 6px;
-  background: #e2e8f0;
+  background: #94a3b8;
   border-radius: 4px;
 }
+
+/* 按节点类型区分卡片头部颜色 */
+.edp-card.edp-card--start .edp-card-head { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); }
+.edp-card.edp-card--start .edp-card-type { background: #3b82f6; }
+
+.edp-card.edp-card--end .edp-card-head { background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); }
+.edp-card.edp-card--end .edp-card-type { background: #e11d48; }
+
+.edp-card.edp-card--llm .edp-card-head { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); }
+.edp-card.edp-card--llm .edp-card-type { background: #7c3aed; }
+
+.edp-card.edp-card--agent .edp-card-head { background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%); }
+.edp-card.edp-card--agent .edp-card-type { background: #0891b2; }
+
+.edp-card.edp-card--rag .edp-card-head { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); }
+.edp-card.edp-card--rag .edp-card-type { background: #059669; }
+
+.edp-card.edp-card--generic .edp-card-head { background: #f8fafc; }
+.edp-card.edp-card--generic .edp-card-type { background: #94a3b8; }
 
 .edp-card-title {
   font-weight: 600;

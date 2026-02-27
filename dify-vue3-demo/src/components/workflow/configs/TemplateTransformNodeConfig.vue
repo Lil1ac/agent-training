@@ -1,0 +1,226 @@
+<template>
+  <div class="tt-node-config">
+    <div class="section">
+      <h4>模板内容</h4>
+      <el-input
+        type="textarea"
+        :rows="6"
+        v-model="localTemplate"
+        :disabled="!canEdit('data.template')"
+        placeholder="在此编写模板，可使用 {{variable_A}} 形式占位符"
+        @change="onTemplateChange"
+      />
+      <p class="form-tip">
+        模板会以字符串形式传给 Dify 的模板转换节点，变量名需和下方变量映射中的 <code>variable</code> 一致。
+      </p>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <h4>变量映射</h4>
+        <el-button
+          type="primary"
+          link
+          size="small"
+          :disabled="!canEdit('data.variables')"
+          @click="addVariable"
+        >
+          新增变量
+        </el-button>
+      </div>
+      <div v-if="variables.length === 0" class="empty-variables">
+        暂无变量，请点击「新增变量」添加。
+      </div>
+      <div v-else class="variables-list">
+        <div
+          v-for="(item, index) in variables"
+          :key="item._id"
+          class="variable-row"
+        >
+          <div class="field-inline">
+            <span class="field-label">变量名</span>
+            <el-input
+              v-model="item.variable"
+              :disabled="!canEdit('data.variables')"
+              placeholder="例如 variable_A"
+              @change="emitVariables"
+            />
+          </div>
+          <div class="field-inline">
+            <span class="field-label">来源</span>
+            <VariableSelector
+              v-model="item.value_selector"
+              :source-nodes="sourceNodes"
+              @change="onValueSelectorChange(index, $event)"
+            />
+          </div>
+          <div class="row-actions">
+            <el-button
+              type="danger"
+              link
+              size="small"
+              :disabled="!canEdit('data.variables')"
+              @click="removeVariable(index)"
+            >
+              删除
+            </el-button>
+          </div>
+        </div>
+      </div>
+      <p class="form-tip">
+        Dify DSL 约定：<code>value_selector</code> 为 <code>[nodeId, field]</code>，例如 <code>["1772174873924","result"]</code>。
+      </p>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, watch, computed } from 'vue'
+import VariableSelector from '../VariableSelector.vue'
+
+const props = defineProps<{
+  formData: Record<string, any>
+  updateField: (path: string, value: any) => void
+  canEdit: (path: string) => boolean
+  sourceNodes: any[]
+}>()
+
+const localTemplate = ref<string>('')
+
+type LocalVar = {
+  _id: string
+  variable: string
+  value_selector: [string, string]
+}
+
+const variables = ref<LocalVar[]>([])
+
+const formData = computed(() => props.formData ?? {})
+
+watch(
+  formData,
+  (fd) => {
+    localTemplate.value = String(fd.template ?? '')
+    const rawList = Array.isArray(fd.variables) ? fd.variables : []
+    variables.value = rawList.map((v: any, idx: number) => ({
+      _id: v._id || `${idx}_${Date.now()}`,
+      variable: String(v.variable ?? ''),
+      value_selector: Array.isArray(v.value_selector) && v.value_selector.length >= 2
+        ? [String(v.value_selector[0]), String(v.value_selector[1])]
+        : ['', '']
+    }))
+  },
+  { immediate: true, deep: true }
+)
+
+const canEdit = (path: string) => props.canEdit(path)
+
+const onTemplateChange = (val: string) => {
+  props.updateField('data.template', val ?? '')
+}
+
+const emitVariables = () => {
+  const payload = variables.value.map(v => ({
+    variable: v.variable,
+    value_selector: v.value_selector
+  }))
+  props.updateField('data.variables', payload)
+}
+
+const addVariable = () => {
+  if (!canEdit('data.variables')) return
+  variables.value.push({
+    _id: `${Date.now()}_${variables.value.length}`,
+    variable: '',
+    value_selector: ['', '']
+  })
+  emitVariables()
+}
+
+const removeVariable = (index: number) => {
+  if (!canEdit('data.variables')) return
+  variables.value.splice(index, 1)
+  emitVariables()
+}
+
+const onValueSelectorChange = (index: number, val: [string, string]) => {
+  variables.value[index].value_selector = val
+  emitVariables()
+}
+</script>
+
+<style scoped>
+.tt-node-config {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.section h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #606266;
+}
+
+.form-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.variables-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.variable-row {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-label {
+  flex-shrink: 0;
+  width: 54px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.empty-variables {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  border-radius: 6px;
+  background: #f9fafb;
+  border: 1px dashed #e5e7eb;
+}
+</style>
+

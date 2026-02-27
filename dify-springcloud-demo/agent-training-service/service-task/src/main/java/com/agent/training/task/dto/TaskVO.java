@@ -29,4 +29,9 @@ public class TaskVO implements Serializable {
     private String difyAppMode;
     private OffsetDateTime difyGraphUpdatedAt;
     private Map<String, Object> difyGraph;
+
+    /**
+     * 建议测试用例（编排后测试用）
+     */
+    private Object testCases;
 }

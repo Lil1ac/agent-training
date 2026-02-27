@@ -50,6 +50,13 @@
           :can-edit="canEdit"
           :task-id="taskId"
         />
+        <TemplateTransformNodeConfig
+          v-if="isTemplateTransformNode"
+          :form-data="formDataForConfig"
+          :update-field="updateField"
+          :can-edit="canEdit"
+          :source-nodes="sourceNodes"
+        />
 
         <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
         <div v-if="outputVariablesRefList.length > 0" class="output-vars-ref">
@@ -86,6 +93,8 @@ import AgentNodeConfig from './configs/AgentNodeConfig.vue'
 import StartNodeConfig from './configs/StartNodeConfig.vue'
 import EndNodeConfig from './configs/EndNodeConfig.vue'
 import KnowledgeRetrievalNodeConfig from './configs/KnowledgeRetrievalNodeConfig.vue'
+import TemplateTransformNodeConfig from './configs/TemplateTransformNodeConfig.vue'
+import { getDefaultLlmModel, getDefaultAgentModelValue } from '@/config/defaultModel'
 
 const props = defineProps<{
   node: any | null
@@ -122,6 +131,10 @@ const isAgentNode = computed(() => {
 const isKnowledgeRetrievalNode = computed(() => {
   const type = formData.value.type || formData.value.originalType
   return type === 'knowledge-retrieval'
+})
+const isTemplateTransformNode = computed(() => {
+  const type = formData.value.type || formData.value.originalType
+  return type === 'template-transform'
 })
 
 /** 根据边计算能到达 currentId 的所有前置节点 ID（反向 BFS） */
@@ -173,6 +186,7 @@ const outputVariablesRefList = computed(() => {
     llm: [{ name: 'text', type: 'String' }],
     agent: [{ name: 'text', type: 'String' }],
     'knowledge-retrieval': [{ name: 'result', type: 'Array' }],
+    'template-transform': [{ name: 'output', type: 'String' }],
     'if-else': [{ name: 'branch', type: 'String' }],
     code: [{ name: 'result', type: 'Any' }],
     'http-request': [{ name: 'body', type: 'Any' }, { name: 'status_code', type: 'Number' }]
@@ -213,8 +227,9 @@ watch(
       formData.value = reactive(JSON.parse(JSON.stringify(newNode.data)))
 
       if (isLLMNode.value) {
-        if (!formData.value.model) formData.value.model = { name: 'qwen3-8b', provider: 'langgenius/tongyi/tongyi', mode: 'chat', completion_params: {} }
-        if (!formData.value.model.name) formData.value.model.name = 'qwen3-8b'
+        const defaultLlm = getDefaultLlmModel()
+        if (!formData.value.model) formData.value.model = { ...defaultLlm }
+        if (!formData.value.model.name) formData.value.model.name = defaultLlm.name
         if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
         if (!formData.value.context) formData.value.context = { enabled: false, variable_selector: [] }
         if (!Array.isArray(formData.value.context.variable_selector)) formData.value.context.variable_selector = []
@@ -238,14 +253,7 @@ watch(
         if (!m || typeof m.value !== 'object') {
           m = {
             type: 'constant',
-            value: {
-              provider: 'langgenius/tongyi/tongyi',
-              model: 'qwen3-8b',
-              model_type: 'llm',
-              mode: 'chat',
-              completion_params: { temperature: 0.7 },
-              type: 'model-selector'
-            }
+            value: getDefaultAgentModelValue()
           }
           formData.value.agent_parameters.model = m
         }

@@ -1,0 +1,189 @@
+{
+  "main": {
+    "id": "20a46488d8d858a7",
+    "type": "split",
+    "children": [
+      {
+        "id": "7d79f1658079c779",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "0dcb626a160f6134",
+            "type": "leaf",
+            "state": {
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "新标签页"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "a49334690361d071",
+    "type": "split",
+    "children": [
+      {
+        "id": "7bf3a425e34b0f02",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "2c2bcf2ca12338ef",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "文件列表"
+            }
+          },
+          {
+            "id": "35bb470fac1a9527",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "搜索"
+            }
+          },
+          {
+            "id": "f03a3da01a468e24",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "书签"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "23f05fdf16559099",
+    "type": "split",
+    "children": [
+      {
+        "id": "1d6c57dee0a4a388",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "288f21a5cab8873e",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "反向链接"
+            }
+          },
+          {
+            "id": "91f623c518a349c1",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "出链"
+            }
+          },
+          {
+            "id": "344021fd1d49a33d",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "标签"
+            }
+          },
+          {
+            "id": "40d3f148ad1271a0",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "添加笔记属性"
+            }
+          },
+          {
+            "id": "2ffb7e048c2a6d46",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "大纲"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:打开快速切换": false,
+      "graph:查看关系图谱": false,
+      "canvas:新建白板": false,
+      "daily-notes:打开/创建今天的日记": false,
+      "templates:插入模板": false,
+      "command-palette:打开命令面板": false,
+      "bases:新建数据库": false
+    }
+  },
+  "active": "0dcb626a160f6134",
+  "lastOpenFiles": [
+    "dify-springcloud-demo/docs/DIFY-app-api/DIFY知识库API.md",
+    "dify/docker/volumes/redis/data/temp-1482.rdb",
+    "dify-springcloud-demo/docs/DIFY-app-api/java-dify-app-sdk.md",
+    "dify-springcloud-demo/docs/DIFY_API_ANALYSIS.md",
+    "dify-springcloud-demo/docs/DEVELOPER_GUIDE.md",
+    "dify-springcloud-demo/docs/API_DOCS.md",
+    "dify-springcloud-demo/docs/architecture/ERROR_HANDLING.md"
+  ]
+}

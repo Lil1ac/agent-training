@@ -10,7 +10,7 @@ import com.agent.training.dify.client.DifyAdminClient;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.dify.infra.app.workflow.appinfo.manager.DifyAppInfoManager;
+import com.dify.infra.app.common.appinfo.manager.DifyAppInfoManager;
 import com.dify.infra.console.client.DifyWorkflowClient;
 import com.dify.infra.console.model.DifyApp;
 import com.dify.infra.console.model.DifyWorkflowDraft;

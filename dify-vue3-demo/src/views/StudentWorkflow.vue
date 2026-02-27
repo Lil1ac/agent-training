@@ -106,6 +106,10 @@
           <div class="panel-body flex-col">
             <div class="experiment-layout-student">
               <div class="experiment-input-section">
+                <TaskTestCasesPanel
+                  :test-cases="testCases"
+                  @fill="fillTestQuestion"
+                />
                 <div class="debug-section-header">
                   <h4><el-icon><Operation /></el-icon> 实验输入</h4>
                   <el-button link type="primary" @click="addInputParam" size="small">
@@ -238,6 +242,7 @@ import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
+import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
 import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
@@ -273,6 +278,15 @@ interface InputParam {
 const inputList = ref<InputParam[]>([
   { key: 'query', value: '你好' }
 ])
+
+const testCases = computed(() => (currentTask.value as any)?.testCases ?? [])
+
+function fillTestQuestion(question: string) {
+  const list = inputList.value
+  const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
+  const target = queryKey ?? list[0]
+  if (target) target.value = question
+}
 
 const lastRunResultHtmlStudent = computed(() => {
   const text = stripThinkFromText(lastRunResultTextStudent.value)

@@ -61,6 +61,10 @@
               :step="step"
               :trace="trace"
             />
+            <TemplateTransformStepCard
+              v-else-if="(step.node_type || '').toLowerCase() === 'template-transform'"
+              :step="step"
+            />
             <StartStepCard
               v-else-if="(step.node_type || '').toLowerCase() === 'start'"
               :step="step"
@@ -91,6 +95,7 @@ import { isAgentStep, isLlmStep } from './execution-detail-cards/shared'
 import RagStepCard from './execution-detail-cards/RagStepCard.vue'
 import AgentStepCard from './execution-detail-cards/AgentStepCard.vue'
 import LlmStepCard from './execution-detail-cards/LlmStepCard.vue'
+import TemplateTransformStepCard from './execution-detail-cards/TemplateTransformStepCard.vue'
 import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
 import StartStepCard from './execution-detail-cards/StartStepCard.vue'
 import EndStepCard from './execution-detail-cards/EndStepCard.vue'

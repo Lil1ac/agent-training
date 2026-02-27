@@ -54,6 +54,11 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
     { label: '多路重排模型', path: 'data.multiple_retrieval_config.reranking_model' },
     { label: '单路 Top K', path: 'data.single_retrieval_config.top_k' },
     { label: '单路 Score Threshold 开关', path: 'data.single_retrieval_config.score_threshold_enabled' }
+  ],
+  'template-transform': [
+    ...COMMON_FIELDS,
+    { label: '模板内容', path: 'data.template' },
+    { label: '变量映射', path: 'data.variables' }
   ]
 }
 

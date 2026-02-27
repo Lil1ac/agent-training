@@ -301,14 +301,27 @@ function isNodeFailed(node: MergedNode): boolean {
   return s === 'FAILED' || s === 'ERROR' || s === 'STOPPED'
 }
 
+function nodeTypeClass(node: MergedNode): string {
+  const t = (node.nodeType || '').toLowerCase().replace(/_/g, '-')
+  if (t.includes('start')) return 'exec-node--type-start'
+  if (t.includes('end')) return 'exec-node--type-end'
+  if (t.includes('knowledge') || t.includes('retrieval')) return 'exec-node--type-rag'
+  if (t === 'agent') return 'exec-node--type-agent'
+  if (t.includes('llm')) return 'exec-node--type-llm'
+  return ''
+}
+
 function nodeClasses(node: MergedNode) {
-  return {
-    'exec-node--minor': isMinor(node),
-    'exec-node--running': node.event === 'node_started',
-    'exec-node--success': isNodeDone(node) && !isNodeFailed(node),
-    'exec-node--fail': isNodeFailed(node),
-    'exec-node--active': props.activeNodeId === node.nodeId,
-  }
+  return [
+    nodeTypeClass(node),
+    {
+      'exec-node--minor': isMinor(node),
+      'exec-node--running': node.event === 'node_started',
+      'exec-node--success': isNodeDone(node) && !isNodeFailed(node),
+      'exec-node--fail': isNodeFailed(node),
+      'exec-node--active': props.activeNodeId === node.nodeId,
+    }
+  ]
 }
 
 function connectorClass(idx: number) {
@@ -575,7 +588,6 @@ watch(
 
 .exec-node--success {
   border-color: #86efac;
-  border-left: 3px solid #10b981;
 }
 
 .exec-node--fail {
@@ -587,6 +599,19 @@ watch(
   border-color: #60a5fa;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18), 0 2px 8px rgba(59, 130, 246, 0.08);
 }
+
+/* 按节点类型区分左边框颜色 */
+.exec-node--type-start { border-left: 3px solid #3b82f6; }
+.exec-node--type-end { border-left: 3px solid #e11d48; }
+.exec-node--type-llm { border-left: 3px solid #7c3aed; }
+.exec-node--type-agent { border-left: 3px solid #0891b2; }
+.exec-node--type-rag { border-left: 3px solid #059669; }
+
+.exec-node--type-start .exec-node__icon { color: #3b82f6; }
+.exec-node--type-end .exec-node__icon { color: #e11d48; }
+.exec-node--type-llm .exec-node__icon { color: #7c3aed; }
+.exec-node--type-agent .exec-node__icon { color: #0891b2; }
+.exec-node--type-rag .exec-node__icon { color: #059669; }
 
 .exec-node__icon {
   font-size: 15px;

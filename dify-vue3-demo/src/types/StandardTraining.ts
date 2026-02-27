@@ -1,3 +1,5 @@
+import type { TaskTestCase } from './Task'
+
 /** 按 ID：边的 source/target 节点 ID */
 export interface StandardConnectRule {
   sourceNodeId?: string
@@ -78,4 +80,6 @@ export interface StandardTrainingView {
   state: StudentStandardState
   parameters?: any
   taskGraphData?: any
+  /** 建议测试用例（编排后测试用） */
+  testCases?: TaskTestCase[]
 }

@@ -52,6 +52,8 @@ export function usePromptVariableGroups(sourceNodes: Ref<any[]>) {
         ]
       } else if (nodeType === 'knowledge-retrieval') {
         options = [{ label: 'result', value: 'result', type: 'Array[Object]' }]
+      } else if (nodeType === 'template-transform') {
+        options = [{ label: 'output', value: 'output', type: 'String' }]
       } else if (nodeType === 'code') {
         options = [{ label: 'result', value: 'result', type: 'Any' }]
       } else if (nodeType === 'http-request') {

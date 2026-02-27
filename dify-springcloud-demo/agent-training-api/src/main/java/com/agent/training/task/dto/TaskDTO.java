@@ -3,6 +3,7 @@ package com.agent.training.task.dto;
 import lombok.Data;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -92,4 +93,9 @@ public class TaskDTO implements Serializable {
      * 拉取答案更新时间
      */
     private OffsetDateTime difyGraphUpdatedAt;
+
+    /**
+     * 建议测试用例（编排后测试用），question + hint
+     */
+    private List<TestCaseDTO> testCases;
 }

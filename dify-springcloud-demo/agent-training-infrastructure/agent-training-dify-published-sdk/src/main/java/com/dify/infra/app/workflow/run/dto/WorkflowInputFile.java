@@ -7,7 +7,7 @@ import lombok.Data;
  * Workflow 输入中的文件变量项（service-api）。
  * <p>
  * 用于 run 请求的 inputs 里：某变量为文件列表时，值为 List&lt;WorkflowInputFile&gt;。
- * 先通过 {@link com.dify.infra.app.workflow.files.client.DifyAppFilesClient#uploadFileBlocking} 上传得到 id，再设 transfer_method=local_file、upload_file_id=id。
+ * 先通过 {@link com.dify.infra.app.common.files.client.DifyAppFilesClient#uploadFileBlocking} 上传得到 id，再设 transfer_method=local_file、upload_file_id=id。
  * </p>
  */
 @Data

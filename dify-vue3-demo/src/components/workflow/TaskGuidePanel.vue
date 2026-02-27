@@ -179,6 +179,10 @@ watch(() => props.steps, (newSteps) => {
   }
 }, { immediate: true, deep: true })
 
+// 防止拖拽松手后触发 click 导致面板关闭
+const isDraggingByClick = ref(false)
+const DRAG_THRESHOLD = 5 // 超过该像素数视为拖拽，否则视为点击
+
 // 拖拽逻辑
 const startDrag = (e: MouseEvent) => {
   if (!panelRef.value) return
@@ -204,7 +208,10 @@ const startDrag = (e: MouseEvent) => {
   const onMouseMove = (moveEvent: MouseEvent) => {
     const deltaX = moveEvent.clientX - startX
     const deltaY = moveEvent.clientY - startY
-    
+    // 发生明显位移时标记为“拖拽中”，松手后的 click 不再触发折叠
+    if (Math.abs(deltaX) > DRAG_THRESHOLD || Math.abs(deltaY) > DRAG_THRESHOLD) {
+      isDraggingByClick.value = true
+    }
     panelStyle.left = `${startLeft + deltaX}px`
     panelStyle.top = `${startTop + deltaY}px`
   }
@@ -213,19 +220,17 @@ const startDrag = (e: MouseEvent) => {
     isDragging.value = false
     window.removeEventListener('mousemove', onMouseMove)
     window.removeEventListener('mouseup', onMouseUp)
-    
-    // 如果位移很小，才允许触发 click 事件
-    setTimeout(() => {
-      isDraggingByClick.value = false
-    }, 0)
+    // 下一帧再清除，确保随后触发的 click 能读到“刚拖拽过”
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        isDraggingByClick.value = false
+      }, 0)
+    })
   }
   
   window.addEventListener('mousemove', onMouseMove)
   window.addEventListener('mouseup', onMouseUp)
 }
-
-// 防止拖拽后触发 click
-const isDraggingByClick = ref(false)
 const togglePanel = () => {
   if (isDraggingByClick.value) return
   emit('update:show', !props.show)

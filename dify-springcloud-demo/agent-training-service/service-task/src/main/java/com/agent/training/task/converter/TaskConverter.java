@@ -1,13 +1,17 @@
 package com.agent.training.task.converter;
 
+import com.agent.training.task.dto.TestCaseDTO;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.dto.TaskVO;
 import com.agent.training.task.entity.TaskRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -44,6 +48,9 @@ public class TaskConverter {
             if (entity.getStandardStepProtocol() != null) {
                 dto.setStandardStepProtocol(objectMapper.readValue(entity.getStandardStepProtocol(), Object.class));
             }
+            if (entity.getTestCases() != null && !entity.getTestCases().isBlank()) {
+                dto.setTestCases(objectMapper.readValue(entity.getTestCases(), new TypeReference<List<TestCaseDTO>>() {}));
+            }
         } catch (Exception e) {
             log.error("将实体 JSON 字段转换为 DTO 时出错", e);
         }
@@ -76,6 +83,9 @@ public class TaskConverter {
             }
             if (dto.getStandardStepProtocol() != null) {
                 entity.setStandardStepProtocol(objectMapper.writeValueAsString(dto.getStandardStepProtocol()));
+            }
+            if (dto.getTestCases() != null && !dto.getTestCases().isEmpty()) {
+                entity.setTestCases(objectMapper.writeValueAsString(dto.getTestCases()));
             }
         } catch (Exception e) {
             log.error("将 DTO 字段转换为实体 JSON 时出错", e);
@@ -111,6 +121,9 @@ public class TaskConverter {
             }
             if (entity.getStandardStepProtocol() != null) {
                 vo.setStandardStepProtocol(objectMapper.readValue(entity.getStandardStepProtocol(), Object.class));
+            }
+            if (entity.getTestCases() != null && !entity.getTestCases().isBlank()) {
+                vo.setTestCases(objectMapper.readValue(entity.getTestCases(), new TypeReference<List<TestCaseDTO>>() {}));
             }
         } catch (Exception e) {
             log.error("将实体 JSON 字段转换为 VO 时出错", e);

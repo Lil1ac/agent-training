@@ -78,4 +78,10 @@ public class TaskRepository extends BaseEntity {
      */
     @TableField("dify_graph_updated_at")
     private OffsetDateTime difyGraphUpdatedAt;
+
+    /**
+     * 建议测试用例 (JSON String), [{ "question": "", "hint": "" }]
+     */
+    @TableField(value = "test_cases", typeHandler = StringToJsonbTypeHandler.class)
+    private String testCases;
 }

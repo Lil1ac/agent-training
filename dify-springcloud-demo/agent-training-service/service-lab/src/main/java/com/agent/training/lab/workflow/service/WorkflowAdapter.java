@@ -305,6 +305,21 @@ public class WorkflowAdapter {
                 validateVariableReferences(item, validNodeIds);
             }
         } else if (node.isObject()) {
+            JsonNode valueSelector = node.get("value_selector");
+            if (valueSelector != null && valueSelector.isArray() && valueSelector.size() > 0) {
+                JsonNode first = valueSelector.get(0);
+                if (first != null && first.isTextual()) {
+                    String referencedNodeId = first.asText();
+                    if (!"sys".equals(referencedNodeId)
+                            && !"conversation".equals(referencedNodeId)
+                            && !"env".equals(referencedNodeId)
+                            && !validNodeIds.contains(referencedNodeId)) {
+                        log.error("检测到非法变量引用 (value_selector): {} (目标节点不存在)", referencedNodeId);
+                        throw new BusinessException("invalid_variable_reference",
+                                "Referenced node ID does not exist: " + referencedNodeId);
+                    }
+                }
+            }
             Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
             while (fields.hasNext()) {
                 validateVariableReferences(fields.next().getValue(), validNodeIds);

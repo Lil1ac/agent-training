@@ -5,13 +5,11 @@
     :title="step.title || 'LLM'"
     card-class="edp-card--llm"
   >
-      <!-- 上下文：传入本节点的上下文（如检索结果等），不是 Prompt -->
-      <div v-if="sections.context" class="edp-llm-section">
+      <div v-if="inputContext" class="edp-llm-section">
         <span class="edp-llm-section__label">上下文 (Context)</span>
         <div class="edp-prompt-three-colors">
           <div class="edp-prompt-block edp-prompt-context">
-            <span class="edp-prompt-block-label">传入的上下文</span>
-            <div class="edp-prompt-content" v-html="highlightPrompt(sections.context)"></div>
+            <div class="edp-prompt-content" v-html="highlightPrompt(inputContext)"></div>
           </div>
         </div>
       </div>
@@ -67,59 +65,50 @@ const props = defineProps<{
   trace: ExecutionTrace
 }>()
 
-const sections = computed(() => llmPromptSections(props.step))
+const inputContext = computed(() => {
+  const inp = props.step.inputs as Record<string, string> | undefined
+  if (!inp) return ''
+  return inp.context ?? inp.retrieval_context ?? ''
+})
 
-function llmPromptSections(step: ParsedStep): { system: string; context: string; user: string } {
-  const inp = step.inputs
-  const empty = { system: '', context: '', user: '' }
-  if (!inp || typeof inp !== 'object') return empty
-  const system = typeof inp.system_prompt === 'string' ? inp.system_prompt : (typeof (inp as Record<string, unknown>).system === 'string' ? (inp as Record<string, string>).system : '')
-  const context = typeof (inp as Record<string, unknown>).context === 'string' ? (inp as Record<string, string>).context : (typeof (inp as Record<string, unknown>).retrieval_context === 'string' ? (inp as Record<string, string>).retrieval_context : '')
-  const user = typeof (inp as Record<string, unknown>).user_message === 'string' ? (inp as Record<string, string>).user_message : (typeof (inp as Record<string, unknown>).query === 'string' ? (inp as Record<string, string>).query : (typeof (inp as Record<string, unknown>).message === 'string' ? (inp as Record<string, string>).message : ''))
-  return { system, context, user }
-}
-
-/** process_data.prompts：本次实际发给模型的 prompt 列表（system/user 等） */
-interface ProcessPromptItem { role?: string; text?: string }
-const processDataPrompts = computed((): ProcessPromptItem[] => {
-  const step = props.step as Record<string, unknown>
-  const inner = step.data as Record<string, unknown> | undefined
-  const pd = (step.process_data ?? inner?.process_data) as Record<string, unknown> | undefined
+interface PromptItem { role: string; text: string }
+const processDataPrompts = computed((): PromptItem[] => {
+  const pd = props.step.process_data as Record<string, unknown> | undefined
   if (!pd) return []
   const prompts = pd.prompts
   if (!Array.isArray(prompts)) return []
   return prompts
-    .filter((p): p is ProcessPromptItem => p != null && typeof p === 'object')
+    .filter((p): p is Record<string, unknown> => p != null && typeof p === 'object')
     .map((p) => ({
-      role: typeof (p as ProcessPromptItem).role === 'string' ? (p as ProcessPromptItem).role : '',
-      text: typeof (p as ProcessPromptItem).text === 'string' ? (p as ProcessPromptItem).text : String((p as ProcessPromptItem).text ?? '')
+      role: typeof p.role === 'string' ? p.role : '',
+      text: typeof p.text === 'string' ? p.text : String(p.text ?? '')
     }))
 })
 
 function promptRoleLabel(role: string): string {
-  const r = (role || '').toLowerCase()
+  const r = role.toLowerCase()
   if (r === 'system') return '系统 (System)'
   if (r === 'user') return '用户 (User)'
   if (r === 'assistant') return '助手 (Assistant)'
-  return role ? `角色: ${role}` : 'Prompt'
+  return role || 'Prompt'
 }
 
 function promptBlockClass(role: string): string {
-  const r = (role || '').toLowerCase()
+  const r = role.toLowerCase()
   if (r === 'system') return 'edp-prompt-system'
   if (r === 'user') return 'edp-prompt-user'
   return 'edp-prompt-context'
 }
 
-/** 无 process_data.prompts 时回退：用 inputs 拼一段说明 */
 const fallbackPromptText = computed(() => {
-  const { system, context, user } = sections.value
+  const inp = props.step.inputs as Record<string, string> | undefined
+  if (!inp) return '(无本次 Prompt 数据)'
   const parts: string[] = []
-  if (system) parts.push('[系统]\n' + system)
-  if (context) parts.push('[上下文]\n' + context)
+  const sys = inp.system_prompt ?? inp.system
+  const user = inp.user_message ?? inp.query ?? inp.message
+  if (sys) parts.push('[系统]\n' + sys)
   if (user) parts.push('[用户]\n' + user)
-  if (parts.length) return parts.join('\n\n')
-  return '(无本次 Prompt 数据)'
+  return parts.length ? parts.join('\n\n') : '(无本次 Prompt 数据)'
 })
 
 function highlightPrompt(text: string): string {

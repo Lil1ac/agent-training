@@ -146,6 +146,7 @@ import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import InsertVariablePopover from './InsertVariablePopover.vue'
 import VariableChipInput from './VariableChipInput.vue'
 import { MODEL_META } from './constants'
+import { getDefaultAgentModelValue, DEFAULT_LLM_MODEL_NAME } from '@/config/defaultModel'
 import { BUILDIN_AGENT_TOOLS, TIMEZONE_OPTIONS } from '@/tools'
 import type { VariableGroup } from '../composables/usePromptVariableGroups'
 
@@ -169,14 +170,7 @@ function ensureAgentModelValue() {
   if (!m || typeof m.value !== 'object') {
     m = {
       type: 'constant',
-      value: {
-        provider: 'langgenius/tongyi/tongyi',
-        model: 'qwen3-8b',
-        model_type: 'llm',
-        mode: 'chat',
-        completion_params: { temperature: 0.7 },
-        type: 'model-selector'
-      }
+      value: getDefaultAgentModelValue()
     }
     data.agent_parameters.model = m
   }
@@ -206,7 +200,7 @@ const agentStrategyOption = computed({
 const agentModelName = computed({
   get: () => {
     const p = props.formData?.agent_parameters?.model?.value
-    return p?.model || 'qwen3-8b'
+    return p?.model || DEFAULT_LLM_MODEL_NAME
   },
   set: (v: string) => {
     ensureAgentModelValue()

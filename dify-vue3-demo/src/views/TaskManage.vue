@@ -240,6 +240,46 @@
                           :read-only="true"
                         />
                       </div>
+                      <el-card shadow="never" class="answer-box__test-cases">
+                        <template #header>
+                          <div class="test-cases-card-header">
+                            <el-icon class="test-cases-card-icon"><Document /></el-icon>
+                            <span>本任务建议测试问题</span>
+                            <el-tag size="small" type="info" effect="plain">可选</el-tag>
+                          </div>
+                        </template>
+                        <p class="test-cases-card-hint">学生完成编排后，可在运行区使用这些建议问题一键填入并测试。</p>
+                        <div class="test-cases-editor">
+                          <div v-for="(tc, idx) in form.testCases" :key="idx" class="test-case-row">
+                            <span class="test-case-row-index">{{ idx + 1 }}</span>
+                            <el-input
+                              v-model="tc.question"
+                              placeholder="建议测试问题（必填）"
+                              class="test-case-question"
+                              clearable
+                            />
+                            <el-input
+                              v-model="tc.hint"
+                              placeholder="提示（可选）"
+                              class="test-case-hint"
+                              clearable
+                            />
+                            <el-button
+                              type="danger"
+                              link
+                              class="test-case-delete-btn"
+                              @click="form.testCases.splice(idx, 1)"
+                            >
+                              <el-icon><Delete /></el-icon>
+                              删除
+                            </el-button>
+                          </div>
+                          <el-button type="primary" class="test-cases-add-btn" @click="form.testCases.push({ question: '', hint: '' })">
+                            <el-icon><Plus /></el-icon>
+                            添加建议问题
+                          </el-button>
+                        </div>
+                      </el-card>
                       <el-collapse class="answer-json-collapse">
                         <el-collapse-item name="json" title="查看原始数据（答案图 JSON）">
                           <el-input v-model="answerJson" type="textarea" :rows="12" readonly
@@ -261,7 +301,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
+import { Close, DArrowLeft, DArrowRight, Document, Plus, Delete } from '@element-plus/icons-vue'
 import appApi from '@/api/appApi'
 import taskManageApi from '@/api/taskManageApi'
 import type { DifyApp, Task } from '@/api/types'
@@ -346,7 +386,8 @@ function buildComparable() {
     taskType: form.taskType,
     difyApiKey: form.difyApiKey,
     standardStepProtocol: form.standardStepProtocol || null,
-    templateGraph: task.value?.templateGraph || null
+    templateGraph: task.value?.templateGraph || null,
+    testCases: JSON.stringify(form.testCases || [])
   }
 }
 
@@ -386,7 +427,8 @@ const form = reactive({
   difficulty: 'easy',
   taskType: '流程编排',
   difyApiKey: '',
-  standardStepProtocol: null as any
+  standardStepProtocol: null as any,
+  testCases: [] as { question: string; hint?: string }[]
 })
 
 const appPage = ref(1)
@@ -537,6 +579,8 @@ const hydrateFormFromTask = () => {
     form.difyApiKey = task.value.difyApiKey || ''
   }
   form.standardStepProtocol = task.value.standardStepProtocol || null
+  const raw = (task.value as any).testCases
+  form.testCases = Array.isArray(raw) ? raw.map((t: any) => ({ question: t?.question ?? '', hint: t?.hint ?? '' })) : []
   answerJson.value = task.value.difyGraph ? JSON.stringify(task.value.difyGraph, null, 2) : ''
 }
 
@@ -723,7 +767,8 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
       difficulty: form.difficulty,
       taskType: form.taskType,
       standardStepProtocol: form.standardStepProtocol || {},
-      templateGraph: task.value.templateGraph
+      templateGraph: task.value.templateGraph,
+      testCases: (form.testCases || []).filter((t) => (t.question || '').trim() !== '').map((t) => ({ question: t.question.trim(), hint: (t.hint || '').trim() || undefined }))
     }
 
     task.value = await taskManageApi.update(task.value.id, payload)
@@ -1198,6 +1243,13 @@ const publishTask = async () => {
   border-radius: 6px;
 }
 
+.basic-info__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: -4px 0 10px;
+  line-height: 1.5;
+}
+
 .basic-info-aside {
   position: sticky;
   top: 0;
@@ -1243,6 +1295,41 @@ const publishTask = async () => {
 
   .basic-info-aside {
     position: static;
+  }
+
+  .test-case-row {
+    grid-template-columns: 28px 1fr auto;
+  }
+
+  .test-case-row .test-case-hint {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .test-case-row {
+    grid-template-columns: 28px 1fr auto;
+    grid-template-rows: auto auto;
+  }
+
+  .test-case-row .test-case-row-index {
+    grid-row: 1 / -1;
+    align-self: start;
+  }
+
+  .test-case-row .test-case-question {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .test-case-row .test-case-hint {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .test-case-row .test-case-delete-btn {
+    grid-row: 1 / -1;
+    align-self: start;
   }
 }
 
@@ -1576,6 +1663,128 @@ const publishTask = async () => {
   overflow: hidden;
   background: #f8fafc;
   box-shadow: var(--card-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.answer-box__test-cases {
+  margin-top: 14px;
+  border-radius: var(--el-border-radius-base);
+  overflow: hidden;
+}
+
+.answer-box__test-cases :deep(.el-card__header) {
+  padding: 14px 18px;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-bottom: 1px solid var(--card-border);
+}
+
+.test-cases-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.test-cases-card-icon {
+  font-size: 18px;
+  color: var(--el-color-primary);
+}
+
+.test-cases-card-hint {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+  margin: 0 0 14px;
+  line-height: 1.5;
+  padding: 0 2px;
+}
+
+.test-cases-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.test-case-row {
+  display: grid;
+  grid-template-columns: 28px 1fr 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--bg-color);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.test-case-row:hover {
+  border-color: var(--primary-border);
+  box-shadow: 0 2px 8px rgba(0, 181, 120, 0.06);
+}
+
+.test-case-row-index {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  background: var(--primary-light);
+  border-radius: 6px;
+}
+
+.test-case-question {
+  min-width: 0;
+}
+
+.test-case-question :deep(.el-input__wrapper) {
+  border-radius: 6px;
+  transition: box-shadow 0.2s ease;
+}
+
+.test-case-question :deep(.el-input__wrapper:hover),
+.test-case-question :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+
+.test-case-hint {
+  min-width: 0;
+}
+
+.test-case-hint :deep(.el-input__wrapper) {
+  border-radius: 6px;
+}
+
+.test-case-delete-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.test-case-delete-btn:hover {
+  color: var(--el-color-danger);
+}
+
+.test-cases-add-btn {
+  margin-top: 4px;
+  border-style: dashed;
+  border-width: 1px;
+  background: var(--primary-light);
+  color: var(--el-color-primary);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.test-cases-add-btn:hover {
+  background: rgba(0, 181, 120, 0.15);
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.answer-box__test-cases .basic-info__hint {
+  margin-top: 0;
 }
 
 .answer-json-collapse {
