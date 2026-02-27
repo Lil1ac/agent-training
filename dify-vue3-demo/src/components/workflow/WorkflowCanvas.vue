@@ -38,7 +38,7 @@
         <Background pattern-color="#aaa" :gap="16" :size="1" />
         <Controls />
         <template #node-custom="nodeProps">
-          <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" />
+          <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
         </template>
       </VueFlow>
     </div>
@@ -79,6 +79,8 @@ const props = withDefaults(defineProps<{
   nodeExecutionByNodeId?: Record<string, any>
   /** 聚焦到指定节点（从日志条点击传入），自动居中+高亮 */
   focusNodeId?: string | null
+  /** 断点节点 ID 列表，用于调试运行时在节点上显示红点 */
+  breakpointNodeIds?: string[]
 }>(), {
   readOnly: false,
   stepPolicy: undefined,
@@ -89,7 +91,8 @@ const props = withDefaults(defineProps<{
   warnings: () => [],
   draggable: false,
   nodeExecutionByNodeId: () => ({}),
-  focusNodeId: null
+  focusNodeId: null,
+  breakpointNodeIds: () => []
 })
 
 const taskStore = useTaskStore()

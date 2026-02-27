@@ -23,4 +23,5 @@ public class ExecutionTraceDTO {
     private Object parsedLogs;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    private UUID comparisonGroupId;
 }

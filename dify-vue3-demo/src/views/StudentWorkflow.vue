@@ -236,7 +236,7 @@ import studentWorkflowApi from '@/api/studentWorkflowApi'
 import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, StandardStep, StandardStepProtocol } from '@/api/types'
 import useAuth from '@/composables/useAuth'
 import { renderMarkdown } from '@/utils/markdown'
-import { stripThinkFromText, extractThinkBlock } from '@/utils/traceOutput'
+import { extractThinkBlock, getDisplayableResultText } from '@/utils/traceOutput'
 
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
@@ -289,7 +289,7 @@ function fillTestQuestion(question: string) {
 }
 
 const lastRunResultHtmlStudent = computed(() => {
-  const text = stripThinkFromText(lastRunResultTextStudent.value)
+  const text = getDisplayableResultText(lastRunResultTextStudent.value)
   return text ? renderMarkdown(text) : ''
 })
 const lastRunThinkTextStudent = computed(() => extractThinkBlock(lastRunResultTextStudent.value))

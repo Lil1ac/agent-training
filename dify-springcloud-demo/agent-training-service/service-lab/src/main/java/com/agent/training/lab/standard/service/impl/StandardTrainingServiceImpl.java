@@ -2,6 +2,7 @@ package com.agent.training.lab.standard.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.execution.client.ExecutionClient;
+import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.common.workflow.stream.WorkflowStreamAuditContext;
 import com.agent.training.common.workflow.stream.WorkflowStreamEventParser;
@@ -10,7 +11,12 @@ import com.agent.training.lab.standard.dto.*;
 import com.agent.training.lab.standard.entity.StudentStandardState;
 import com.agent.training.lab.standard.service.StandardTrainingService;
 import com.agent.training.lab.standard.service.StudentStandardStateService;
+import com.agent.training.lab.standard.debug.DebugSession;
+import com.agent.training.lab.standard.debug.DebugSessionManager;
+import com.agent.training.lab.standard.hook.HookEngine;
+import com.agent.training.lab.standard.hook.HookResult;
 import com.agent.training.lab.standard.validator.StandardStepValidatorEngine;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
@@ -30,9 +36,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 标准演练模式服务实现类
@@ -62,6 +70,12 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private HookEngine hookEngine;
+
+    @Autowired
+    private DebugSessionManager debugSessionManager;
 
     // 步骤校验引擎，负责执行具体的校验逻辑（如节点数量、连线关系、参数匹配等）
     private final StandardStepValidatorEngine validatorEngine = new StandardStepValidatorEngine();
@@ -241,8 +255,14 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
     private void saveExecutionTraceAsync(UUID userId, UUID taskId, StudentStandardState state, Object inputs,
             WorkflowStreamAuditContext ctx) {
+        saveExecutionTraceAsync(userId, taskId, state, inputs, ctx, null);
+    }
+
+    private void saveExecutionTraceAsync(UUID userId, UUID taskId, StudentStandardState state, Object inputs,
+            WorkflowStreamAuditContext ctx, UUID traceId) {
         ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
                 ctx, userId, taskId, inputs, "STANDARD", state.getId(), null, objectMapper);
+        if (traceId != null) trace.setId(traceId);
         Mono.fromRunnable(() -> {
             try {
                 executionClient.saveTrace(trace);
@@ -254,10 +274,31 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 .subscribe();
     }
 
+    private void saveSnapshotAsync(UUID traceId, UUID userId, UUID taskId, String nodeId, int nodeIndex,
+            Map<String, Object> inputs, Map<String, Object> outputs) {
+        ExecutionSnapshotDTO dto = new ExecutionSnapshotDTO();
+        dto.setExecutionTraceId(traceId);
+        dto.setUserId(userId);
+        dto.setTaskId(taskId);
+        dto.setNodeId(nodeId);
+        dto.setNodeIndex(nodeIndex);
+        Map<String, Object> snapshotData = new LinkedHashMap<>();
+        snapshotData.put("inputs", inputs != null ? inputs : Collections.emptyMap());
+        snapshotData.put("outputs", outputs != null ? outputs : Collections.emptyMap());
+        dto.setSnapshotData(snapshotData);
+        Mono.fromRunnable(() -> {
+            try {
+                executionClient.saveSnapshot(dto);
+            } catch (Exception e) {
+                log.warn("保存快照失败 nodeId={}", nodeId, e);
+            }
+        }).subscribeOn(Schedulers.boundedElastic()).subscribe();
+    }
+
     /**
      * 运行标准演练工作流 (SSE 流式响应)
      * 前置条件：必须完成所有步骤 (CompletedSteps 覆盖所有 Protocol Steps)。
-     * 运行逻辑：直接调用 Dify 发布态应用 (Published App) 的 API；执行在 Dify 内完成。
+     * 运行逻辑：Pre-Hook 修改 inputs -> 调用 Dify 发布态 API -> Post-Hook 质检，若有警告则追加 hook_warning 事件。
      */
     @Override
     public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Object inputs) {
@@ -274,18 +315,334 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             return Flux.error(new BusinessException("standard_not_completed", "标准演练需要先完成所有步骤"));
         }
 
-        WorkflowRunRequest request = buildWorkflowRunRequest(userId, inputs);
+        Map<String, Object> rawInputs = inputs != null ? objectMapper.convertValue(inputs, Map.class) : new LinkedHashMap<>();
+        Object hooksConfig = protocol != null && protocol.getHooks() != null ? protocol.getHooks() : null;
+        @SuppressWarnings("unchecked")
+        Object preHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("pre") : null;
+        HookResult preResult = hookEngine.applyPreHooks(rawInputs, preHooks);
+        Map<String, Object> effectiveInputs = preResult.getModifiedInputs() != null ? preResult.getModifiedInputs() : rawInputs;
+
+        WorkflowRunRequest request = buildWorkflowRunRequest(userId, effectiveInputs);
+        WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
+        WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
+        AtomicReference<HookResult> postHookResult = new AtomicReference<>(HookResult.empty());
+        UUID traceId = UUID.randomUUID();
+
+        Flux<ServerSentEvent<String>> mainFlux = difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), request)
+                .doOnNext(sse -> {
+                    WorkflowStreamEvent ev = sse.data();
+                    if (ev != null) {
+                        parser.parseEvent(ev.getEvent(), ev.getData(), ctx);
+                        if ("node_finished".equals(ev.getEvent()) && ev.getData() != null) {
+                            JsonNode data = ev.getData();
+                            String nodeId = data.has("node_id") ? data.get("node_id").asText(null) : null;
+                            int nodeIndex = data.has("index") ? data.get("index").asInt(0) : 0;
+                            Map<String, Object> nodeInputs = data.has("inputs") ? objectMapper.convertValue(data.get("inputs"), Map.class) : Collections.emptyMap();
+                            Map<String, Object> nodeOutputs = data.has("outputs") ? objectMapper.convertValue(data.get("outputs"), Map.class) : Collections.emptyMap();
+                            if (nodeId != null) saveSnapshotAsync(traceId, userId, taskId, nodeId, nodeIndex, nodeInputs, nodeOutputs);
+                        }
+                        if ("workflow_finished".equals(ev.getEvent())) {
+                            @SuppressWarnings("unchecked")
+                            Object postHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("post") : null;
+                            Map<String, Object> out = ctx.getOutputs().get();
+                            HookResult pr = hookEngine.applyPostHooks(out, postHooks, effectiveInputs);
+                            postHookResult.set(pr != null ? pr : HookResult.empty());
+                        }
+                    }
+                })
+                .map(this::toServerSentEvent)
+                .doOnComplete(() -> saveExecutionTraceAsync(userId, taskId, state, effectiveInputs, ctx, traceId));
+
+        Flux<ServerSentEvent<String>> hookWarningFlux = Flux.defer(() -> {
+            HookResult pr = postHookResult.get();
+            if (pr != null && pr.getWarnings() != null && !pr.getWarnings().isEmpty()) {
+                return Flux.just(buildHookWarningEvent(pr.getWarnings()));
+            }
+            return Flux.empty();
+        });
+
+        return mainFlux.concatWith(hookWarningFlux);
+    }
+
+    private ServerSentEvent<String> buildHookWarningEvent(List<String> warnings) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("warnings", warnings);
+        try {
+            String json = objectMapper.writeValueAsString(data);
+            return ServerSentEvent.<String>builder().event("hook_warning").data(json).build();
+        } catch (Exception e) {
+            log.warn("序列化 hook_warning 失败", e);
+            return ServerSentEvent.<String>builder().event("hook_warning").data("{\"warnings\":[]}").build();
+        }
+    }
+
+    @Override
+    public Flux<ServerSentEvent<String>> runDebugStream(RunDebugRequest request) {
+        if (request == null || request.getUserId() == null || request.getTaskId() == null) {
+            return Flux.error(new BusinessException("bad_request", "userId/taskId 不能为空"));
+        }
+        UUID userId = request.getUserId();
+        UUID taskId = request.getTaskId();
+        TaskDTO task = getTaskOrThrow(taskId);
+        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
+            return Flux.error(new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key"));
+        }
+        StudentStandardState state = getOneState(userId, taskId);
+        if (state == null) {
+            return Flux.error(new BusinessException("standard_state_not_found", "未找到标准演练进度记录"));
+        }
+        StandardStepProtocolDTO protocol = getProtocolForState(state);
+        if (!canRun(state, protocol)) {
+            return Flux.error(new BusinessException("standard_not_completed", "标准演练需要先完成所有步骤"));
+        }
+
+        Map<String, Object> rawInputs = request.getInputs() != null ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>();
+        Object hooksConfig = protocol != null && protocol.getHooks() != null ? protocol.getHooks() : null;
+        @SuppressWarnings("unchecked")
+        Object preHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("pre") : null;
+        HookResult preResult = hookEngine.applyPreHooks(rawInputs, preHooks);
+        Map<String, Object> effectiveInputs = preResult.getModifiedInputs() != null ? preResult.getModifiedInputs() : rawInputs;
+
+        WorkflowRunRequest runRequest = buildWorkflowRunRequest(userId, effectiveInputs);
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
 
-        return difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), request)
-                .doOnNext(sse -> {
-                    WorkflowStreamEvent ev = sse.data();
-                    if (ev != null)
-                        parser.parseEvent(ev.getEvent(), ev.getData(), ctx);
+        UUID sessionId = UUID.randomUUID();
+        Set<String> breakpoints = request.getBreakpoints() != null && !request.getBreakpoints().isEmpty()
+                ? new LinkedHashSet<>(request.getBreakpoints()) : Set.of();
+        Sinks.Many<ServerSentEvent<String>> sink = Sinks.many().unicast().onBackpressureBuffer();
+        DebugSession session = debugSessionManager.createSession(sessionId, breakpoints, sink);
+
+        ServerSentEvent<String> sessionEvent = buildDebugSessionEvent(sessionId);
+        Flux<ServerSentEvent<WorkflowStreamEvent>> difyFlux = difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), runRequest);
+
+        Flux<ServerSentEvent<String>> mainFlux = sink.asFlux();
+        return Flux.just(sessionEvent)
+                .concatWith(mainFlux)
+                .doOnSubscribe(ignore -> {
+                    difyFlux.subscribe(
+                            sse -> {
+                                WorkflowStreamEvent ev = sse.data();
+                                if (ev != null) parser.parseEvent(ev.getEvent(), ev.getData(), ctx);
+                                ServerSentEvent<String> strSse = toServerSentEvent(sse);
+                                if (session.getState() == DebugSession.State.PAUSED) {
+                                    session.bufferEvent(strSse);
+                                    return;
+                                }
+                                if ("node_finished".equals(ev != null ? ev.getEvent() : null) && ev != null && ev.getData() != null) {
+                                    JsonNode data = ev.getData();
+                                    String nodeId = data.has("node_id") ? data.get("node_id").asText(null) : null;
+                                    if (session.hasBreakpoint(nodeId)) {
+                                        session.setCurrentNodeId(nodeId);
+                                        sink.tryEmitNext(strSse);
+                                        sink.tryEmitNext(buildDebugPausedEvent(nodeId, ev.getData()));
+                                        session.setState(DebugSession.State.PAUSED);
+                                        return;
+                                    }
+                                }
+                                if ("workflow_finished".equals(ev != null ? ev.getEvent() : null)) {
+                                    session.setState(DebugSession.State.COMPLETED);
+                                }
+                                sink.tryEmitNext(strSse);
+                            },
+                            err -> sink.tryEmitError(err),
+                            () -> {
+                                saveExecutionTraceAsync(userId, taskId, state, effectiveInputs, ctx);
+                                if (session.getState() == DebugSession.State.PAUSED) {
+                                    session.setSourceCompleted(true);
+                                } else {
+                                    sink.tryEmitComplete();
+                                }
+                            }
+                    );
                 })
-                .map(this::toServerSentEvent)
-                .doOnComplete(() -> saveExecutionTraceAsync(userId, taskId, state, inputs, ctx));
+                .doOnCancel(() -> debugSessionManager.removeSession(sessionId));
+    }
+
+    private ServerSentEvent<String> buildDebugSessionEvent(UUID sessionId) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("__debug_session", true);
+        data.put("sessionId", sessionId.toString());
+        try {
+            return ServerSentEvent.<String>builder().event("debug_session").data(objectMapper.writeValueAsString(data)).build();
+        } catch (Exception e) {
+            return ServerSentEvent.<String>builder().event("debug_session").data("{\"__debug_session\":true,\"sessionId\":\"" + sessionId + "\"}").build();
+        }
+    }
+
+    private ServerSentEvent<String> buildDebugPausedEvent(String nodeId, JsonNode data) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("__debug_paused", true);
+        payload.put("node_id", nodeId);
+        if (data != null && data.isObject()) {
+            if (data.has("title")) payload.put("title", data.get("title").asText(null));
+            payload.put("observation", data.has("outputs")
+                    ? objectMapper.convertValue(data.get("outputs"), Object.class) : null);
+        }
+        try {
+            return ServerSentEvent.<String>builder().event("debug_paused").data(objectMapper.writeValueAsString(payload)).build();
+        } catch (Exception e) {
+            return ServerSentEvent.<String>builder().event("debug_paused").data("{\"__debug_paused\":true,\"node_id\":\"" + nodeId + "\"}").build();
+        }
+    }
+
+    @Override
+    public DebugStateDTO getDebugState(UUID sessionId) {
+        DebugSession session = sessionId != null ? debugSessionManager.getSession(sessionId) : null;
+        if (session == null) {
+            DebugStateDTO dto = new DebugStateDTO();
+            dto.setSessionId(sessionId);
+            dto.setState("UNKNOWN");
+            return dto;
+        }
+        DebugStateDTO dto = new DebugStateDTO();
+        dto.setSessionId(session.getSessionId());
+        dto.setState(session.getState().name());
+        dto.setCurrentNodeId(session.getCurrentNodeId());
+        dto.setBreakpoints(session.getBreakpoints() != null ? new ArrayList<>(session.getBreakpoints()) : List.of());
+        return dto;
+    }
+
+    @Override
+    public void resumeDebug(UUID sessionId) {
+        if (sessionId == null) throw new BusinessException("bad_request", "sessionId 不能为空");
+        DebugSession session = debugSessionManager.getSession(sessionId);
+        if (session == null) throw new BusinessException("debug_session_not_found", "调试会话不存在或已过期");
+        if (session.getState() != DebugSession.State.PAUSED) {
+            throw new BusinessException("debug_not_paused", "当前未处于暂停状态");
+        }
+        session.setState(DebugSession.State.RUNNING);
+        session.flushBufferToSink();
+        session.completeSinkIfSourceCompleted();
+    }
+
+    @Override
+    public List<ExecutionSnapshotDTO> listSnapshots(UUID traceId) {
+        if (traceId == null) return List.of();
+        return executionClient.listSnapshots(traceId);
+    }
+
+    @Override
+    public Flux<ServerSentEvent<String>> rollbackStream(RollbackRequest request) {
+        if (request == null || request.getUserId() == null || request.getTaskId() == null
+                || request.getTraceId() == null || request.getNodeId() == null || request.getNodeId().isBlank()) {
+            return Flux.error(new BusinessException("bad_request", "userId、taskId、traceId、nodeId 不能为空"));
+        }
+        ExecutionTraceDTO trace = executionClient.getTrace(request.getTraceId());
+        if (trace == null) {
+            return Flux.error(new BusinessException("trace_not_found", "未找到该次执行记录"));
+        }
+        // 回溯使用「该次执行」的工作流级初始 inputs（当时发给 Dify 的入参），而非节点快照里的节点级 inputs
+        @SuppressWarnings("unchecked")
+        Map<String, Object> baseInputs = trace.getInputs() instanceof Map
+                ? new LinkedHashMap<>((Map<String, Object>) trace.getInputs())
+                : trace.getInputs() != null
+                        ? objectMapper.convertValue(trace.getInputs(), Map.class)
+                        : new LinkedHashMap<>();
+        if (request.getModifiedInputs() != null && !request.getModifiedInputs().isEmpty()) {
+            baseInputs.putAll(request.getModifiedInputs());
+        }
+        return runStream(request.getUserId(), request.getTaskId(), baseInputs);
+    }
+
+    @Override
+    public Flux<ServerSentEvent<String>> runShadowStream(ShadowRunRequest request) {
+        if (request == null || request.getUserId() == null || request.getTaskId() == null
+                || request.getVariantInputs() == null || request.getVariantInputs().size() < 2) {
+            return Flux.error(new BusinessException("bad_request", "userId、taskId 及至少两组 variantInputs 不能为空"));
+        }
+        TaskDTO task = getTaskOrThrow(request.getTaskId());
+        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
+            return Flux.error(new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key"));
+        }
+        StudentStandardState state = getOneState(request.getUserId(), request.getTaskId());
+        if (state == null) {
+            return Flux.error(new BusinessException("standard_state_not_found", "未找到标准演练进度记录"));
+        }
+        StandardStepProtocolDTO protocol = getProtocolForState(state);
+        if (!canRun(state, protocol)) {
+            return Flux.error(new BusinessException("standard_not_completed", "标准演练需要先完成所有步骤"));
+        }
+
+        Map<String, Object> inputsA = request.getVariantInputs().get(0) != null ? request.getVariantInputs().get(0) : new LinkedHashMap<>();
+        Map<String, Object> inputsB = request.getVariantInputs().get(1) != null ? request.getVariantInputs().get(1) : new LinkedHashMap<>();
+        Object hooksConfig = protocol != null && protocol.getHooks() != null ? protocol.getHooks() : null;
+        @SuppressWarnings("unchecked")
+        Object preHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("pre") : null;
+        Map<String, Object> effectiveARaw = hookEngine.applyPreHooks(inputsA, preHooks).getModifiedInputs();
+        final Map<String, Object> effectiveA = effectiveARaw != null ? effectiveARaw : inputsA;
+        Map<String, Object> effectiveBRaw = hookEngine.applyPreHooks(inputsB, preHooks).getModifiedInputs();
+        final Map<String, Object> effectiveB = effectiveBRaw != null ? effectiveBRaw : inputsB;
+
+        UUID comparisonGroupId = UUID.randomUUID();
+        final String apiKey = task.getDifyApiKey();
+        final UUID reqUserId = request.getUserId();
+        final UUID reqTaskId = request.getTaskId();
+        final UUID stateId = state.getId();
+        final WorkflowRunRequest runRequestA = buildWorkflowRunRequest(reqUserId, effectiveA);
+        final WorkflowRunRequest runRequestB = buildWorkflowRunRequest(reqUserId, effectiveB);
+
+        Mono<WorkflowStreamAuditContext> branchA = Mono.fromCallable(() ->
+                runWorkflowAndCollectContext(apiKey, runRequestA))
+                .subscribeOn(Schedulers.boundedElastic());
+        Mono<WorkflowStreamAuditContext> branchB = Mono.fromCallable(() ->
+                runWorkflowAndCollectContext(apiKey, runRequestB))
+                .subscribeOn(Schedulers.boundedElastic());
+
+        return Mono.zip(branchA, branchB)
+                .flatMap(tuple -> {
+                    WorkflowStreamAuditContext ctxA = tuple.getT1();
+                    WorkflowStreamAuditContext ctxB = tuple.getT2();
+                    ExecutionTraceDTO traceA = WorkflowStreamTraceBuilder.buildTrace(
+                            ctxA, reqUserId, reqTaskId, effectiveA, "STANDARD", stateId, null, objectMapper);
+                    ExecutionTraceDTO traceB = WorkflowStreamTraceBuilder.buildTrace(
+                            ctxB, reqUserId, reqTaskId, effectiveB, "STANDARD", stateId, null, objectMapper);
+                    traceA.setComparisonGroupId(comparisonGroupId);
+                    traceB.setComparisonGroupId(comparisonGroupId);
+                    try {
+                        executionClient.saveTrace(traceA);
+                        executionClient.saveTrace(traceB);
+                    } catch (Exception e) {
+                        log.error("保存影子执行 trace 失败", e);
+                    }
+                    Map<String, Object> branchAData = new LinkedHashMap<>();
+                    branchAData.put("runId", ctxA.getRunId().get());
+                    branchAData.put("status", ctxA.getStatus().get());
+                    branchAData.put("outputs", ctxA.getOutputs().get());
+                    branchAData.put("steps", new ArrayList<>(ctxA.getSteps()));
+                    Map<String, Object> branchBData = new LinkedHashMap<>();
+                    branchBData.put("runId", ctxB.getRunId().get());
+                    branchBData.put("status", ctxB.getStatus().get());
+                    branchBData.put("outputs", ctxB.getOutputs().get());
+                    branchBData.put("steps", new ArrayList<>(ctxB.getSteps()));
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("__shadow_result", true);
+                    data.put("branchA", branchAData);
+                    data.put("branchB", branchBData);
+                    return Mono.just(buildShadowResultEvent(data));
+                })
+                .flux();
+    }
+
+    private WorkflowStreamAuditContext runWorkflowAndCollectContext(String apiKey, WorkflowRunRequest runRequest) {
+        WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
+        WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
+        difyAppWorkflowClient.runWorkflowStream(apiKey, runRequest)
+                .doOnNext(sse -> {
+                    if (sse.data() != null)
+                        parser.parseEvent(sse.data().getEvent(), sse.data().getData(), ctx);
+                })
+                .blockLast();
+        return ctx;
+    }
+
+    private ServerSentEvent<String> buildShadowResultEvent(Map<String, Object> data) {
+        try {
+            String json = objectMapper.writeValueAsString(data);
+            return ServerSentEvent.<String>builder().event("shadow_result").data(json).build();
+        } catch (Exception e) {
+            return ServerSentEvent.<String>builder().event("shadow_result").data("{}").build();
+        }
     }
 
     /**

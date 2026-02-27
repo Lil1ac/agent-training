@@ -41,12 +41,14 @@ export function useProtocolState(
       policy: s?.policy && typeof s.policy === 'object' ? s.policy : defaultPolicy(),
       validators: Array.isArray(s?.validators) ? s.validators : []
     }))
-    return {
+    const out: StandardStepProtocol = {
       mode: 'STANDARD',
       taskId: String(merged.taskId || taskId),
       version: String(merged.version || '1.0.0'),
       steps
     }
+    if (merged.hooks && typeof merged.hooks === 'object') out.hooks = merged.hooks
+    return out
   }
 
   const normalizeForEmit = (p: StandardStepProtocol): StandardStepProtocol => {
@@ -57,12 +59,14 @@ export function useProtocolState(
       policy: s.policy && typeof s.policy === 'object' ? s.policy : defaultPolicy(),
       validators: Array.isArray(s.validators) ? s.validators : []
     }))
-    return {
+    const out: StandardStepProtocol = {
       mode: 'STANDARD',
       taskId: p.taskId || taskId,
       version: p.version || '1.0.0',
       steps: normalizedSteps
     }
+    if (p.hooks && typeof p.hooks === 'object') out.hooks = p.hooks
+    return out
   }
 
   const localProtocol = ref<StandardStepProtocol>(normalizeProtocol(modelValue()))

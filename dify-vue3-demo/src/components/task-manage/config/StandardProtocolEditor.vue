@@ -46,6 +46,22 @@
 
       <div class="column-steps">
         <template v-if="!showStepDetailView">
+          <el-collapse class="hooks-collapse">
+            <el-collapse-item name="hooks" title="实训 Hook（执行前/后注入与质检）">
+              <el-form label-position="top" class="form-tight">
+                <el-form-item label="Hook 配置 JSON（pre: 执行前注入，post: 执行后质检）">
+                  <el-input
+                    v-model="hooksJson"
+                    type="textarea"
+                    :rows="6"
+                    placeholder='{"pre":[{"type":"INJECT_CONSTRAINT","params":{"suffix":"请在回答中包含关键词：{keyword}"}}],"post":[{"type":"SUMMARY_RATIO_CHECK","params":{"maxRatio":0.3,"warningMessage":"摘要过长"}}]}'
+                    @blur="applyHooksJson"
+                  />
+                  <el-text type="info" size="small">pre 会修改发给工作流的 inputs；post 会检查 outputs 并可能弹出警告。</el-text>
+                </el-form-item>
+              </el-form>
+            </el-collapse-item>
+          </el-collapse>
           <ProtocolStepList
             :steps="localProtocol.steps"
             :active-index="activeIndex"
@@ -407,6 +423,36 @@ const {
 const showStepDetailView = ref(false)
 const graphTab = ref<'answer' | 'preview'>('preview')
 const pickMode = ref(false)
+
+const hooksJson = ref('')
+watch(
+  () => localProtocol.value.hooks,
+  (h) => {
+    try {
+      hooksJson.value = h && Object.keys(h).length > 0 ? JSON.stringify(h, null, 2) : ''
+    } catch {
+      hooksJson.value = ''
+    }
+  },
+  { immediate: true, deep: true }
+)
+function applyHooksJson() {
+  const raw = hooksJson.value?.trim()
+  if (!raw) {
+    if (localProtocol.value.hooks) {
+      localProtocol.value = { ...localProtocol.value, hooks: undefined }
+    }
+    return
+  }
+  try {
+    const parsed = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object') {
+      localProtocol.value = { ...localProtocol.value, hooks: parsed }
+    }
+  } catch (e) {
+    ElMessage.warning('Hook JSON 格式错误')
+  }
+}
 
 const {
   activeIndex,

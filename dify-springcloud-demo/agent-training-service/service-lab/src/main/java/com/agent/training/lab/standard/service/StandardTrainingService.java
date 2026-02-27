@@ -1,10 +1,12 @@
 package com.agent.training.lab.standard.service;
 
+import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.lab.standard.dto.*;
 import org.springframework.core.io.Resource;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface StandardTrainingService {
@@ -17,6 +19,21 @@ public interface StandardTrainingService {
     StudentStandardStateDTO completeCurrentStep(StepActionRequest request);
 
     Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Object inputs);
+
+    /**
+     * 调试模式运行：支持断点，命中断点时暂停并发送 debug_paused，客户端可调用 resume 继续。
+     */
+    Flux<ServerSentEvent<String>> runDebugStream(RunDebugRequest request);
+
+    /**
+     * 查询当前调试会话状态。
+     */
+    DebugStateDTO getDebugState(UUID sessionId);
+
+    /**
+     * 从暂停恢复：将缓冲事件推送给客户端并继续转发后续事件。
+     */
+    void resumeDebug(UUID sessionId);
 
     /**
      * 停止正在运行的流式任务（调用 Dify POST /workflows/tasks/:task_id/stop）。
@@ -34,5 +51,20 @@ public interface StandardTrainingService {
     AppInfoViewDTO getAppInfo(UUID taskId);
 
     void resetState(UUID userId, UUID taskId);
+
+    /**
+     * 按执行记录查询快照列表（用于回溯时选择节点）。
+     */
+    List<ExecutionSnapshotDTO> listSnapshots(UUID traceId);
+
+    /**
+     * 回溯到指定快照节点并用快照/修改后的 inputs 重新执行工作流。
+     */
+    Flux<ServerSentEvent<String>> rollbackStream(RollbackRequest request);
+
+    /**
+     * 影子执行：并发跑两组输入，收集结果后返回 shadow_result 事件（并保存两条 trace，comparison_group_id 相同）。
+     */
+    Flux<ServerSentEvent<String>> runShadowStream(ShadowRunRequest request);
 }
 

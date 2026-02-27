@@ -2,12 +2,15 @@ package com.agent.training.execution.client;
 
 import com.agent.training.common.config.FeignInnerConfig;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -32,4 +35,16 @@ public interface ExecutionClient {
      */
     @GetMapping("/trace/{id}")
     ExecutionTraceDTO getTrace(@PathVariable("id") UUID id);
+
+    /**
+     * 保存节点快照（用于回溯）
+     */
+    @PostMapping("/snapshots")
+    ExecutionSnapshotDTO saveSnapshot(@RequestBody ExecutionSnapshotDTO snapshot);
+
+    /**
+     * 按执行记录查询快照列表（按 node_index 排序）
+     */
+    @GetMapping("/snapshots")
+    List<ExecutionSnapshotDTO> listSnapshots(@RequestParam("traceId") UUID traceId);
 }

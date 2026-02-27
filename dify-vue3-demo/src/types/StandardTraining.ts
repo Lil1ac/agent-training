@@ -40,11 +40,22 @@ export interface StandardStep {
   validators?: StandardStepValidator[]
 }
 
+/** 实训 Hook 配置项 */
+export interface HookConfigItem {
+  type: string
+  params?: Record<string, unknown>
+}
+
 export interface StandardStepProtocol {
   mode: 'STANDARD'
   taskId: string
   version: string
   steps: StandardStep[]
+  /** 实训 Hook：执行前/后注入与质检 */
+  hooks?: {
+    pre?: HookConfigItem[]
+    post?: HookConfigItem[]
+  }
 }
 
 export interface StudentStandardState {

@@ -31,7 +31,7 @@
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
       <h4 class="section-title">回答</h4>
-      <div v-if="lastRunResultText" class="result-content markdown-body">
+      <div v-if="lastRunResultText && hasDisplayableResult" class="result-content markdown-body">
         <ResultWithThinkSection
           :result-html="lastRunResultHtml"
           :think-parts="lastRunThinkParts"
@@ -62,7 +62,7 @@
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
-import { stripThinkFromText, extractThinkBlock, extractAllThinkBlocks } from '@/utils/traceOutput'
+import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 
 export interface InputParam {
   key: string
@@ -113,10 +113,15 @@ defineEmits<{
   (e: 'show-prompt'): void
 }>()
 
+const displayableResultText = computed(() => getDisplayableResultText(props.lastRunResultText))
+
 const lastRunResultHtml = computed(() => {
-  const text = stripThinkFromText(props.lastRunResultText)
+  const text = displayableResultText.value
   return text ? renderMarkdown(text) : ''
 })
+
+/** 是否有可展示的结果（有正文才显示结果区，否则显示占位，避免显示 raw JSON） */
+const hasDisplayableResult = computed(() => displayableResultText.value.length > 0)
 
 /** 用户输入展示：优先用 prop，否则从 inputList 取 query/expression 等主输入 */
 const displayUserInput = computed(() => {

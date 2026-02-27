@@ -37,4 +37,8 @@ public class ExecutionTrace extends BaseEntity {
 
     /** 结果评价：satisfied | unsatisfied | null */
     private String feedback;
+
+    /** 对比实验组 ID，同组两条记录相同 */
+    @TableField("comparison_group_id")
+    private UUID comparisonGroupId;
 }

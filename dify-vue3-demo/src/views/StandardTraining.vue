@@ -6,6 +6,7 @@
         <div class="header-right">
           <el-tag type="primary" effect="plain">STANDARD</el-tag>
           <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
+          <el-button type="warning" plain :disabled="!viewData || !canRun" @click="debugDialogVisible = true">调试运行</el-button>
           <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
         </div>
       </div>
@@ -29,6 +30,8 @@
                   :current-step="currentStep"
                   :node-execution-by-node-id="nodeExecutionByNodeId"
                   :focus-node-id="focusNodeId"
+                  :breakpoint-node-ids="breakpoints"
+                  :highlight-node-ids="rollbackDialogVisible && rollbackNodeId ? [rollbackNodeId] : []"
                   @node-select="handleNodeSelect"
                 />
               </div>
@@ -58,8 +61,20 @@
                 </div>
               </transition>
             </div>
+            <div v-if="debugPaused" class="debug-paused-bar">
+              <span class="debug-paused-label">等待确认</span>
+              <span v-if="debugPausedObservation" class="debug-paused-hint">可查看上方 Observation 后点击继续</span>
+              <el-button type="primary" size="small" @click="onResumeDebug">继续执行</el-button>
+            </div>
             <div class="execution-log-strip-wrap">
-              <ExecutionLogStrip :log-entries="effectiveLogEntries" :active-node-id="activeNodeId" @node-click="onStripNodeClick" />
+              <ExecutionLogStrip
+                :log-entries="effectiveLogEntries"
+                :active-node-id="activeNodeId"
+                :paused-at-node-id="debugPaused ? debugPausedNodeId : null"
+                :trace-id="detailTrace?.id ?? null"
+                @node-click="onStripNodeClick"
+                @rollback-to-node="onRollbackToNode"
+              />
             </div>
           </div>
           <aside ref="runPanelRef" class="run-panel run-panel--right">
@@ -67,7 +82,12 @@
               :test-cases="viewData?.testCases ?? []"
               @fill="fillTestQuestion"
             />
+            <div class="run-panel-compare-bar">
+              <span>对比实验</span>
+              <el-switch v-model="compareMode" @change="onCompareModeChange" />
+            </div>
             <RunInputAndResultPanel
+              v-if="!compareMode"
               :input-list="inputList"
               :last-run-result-text="lastRunResultText"
               :run-loading="runLoading"
@@ -92,6 +112,42 @@
                 </div>
               </template>
             </RunInputAndResultPanel>
+            <div v-else class="compare-run-box">
+              <div class="compare-inputs">
+                <div class="compare-input-col">
+                  <h4 class="compare-input-title">输入 A</h4>
+                  <div v-for="(p, i) in inputList" :key="'a-' + i" class="param-row">
+                    <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
+                    <span class="separator">:</span>
+                    <el-input v-model="p.value" placeholder="Value" class="param-value" />
+                  </div>
+                </div>
+                <div class="compare-input-col">
+                  <h4 class="compare-input-title">输入 B</h4>
+                  <div v-for="(p, i) in inputListB" :key="'b-' + i" class="param-row">
+                    <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
+                    <span class="separator">:</span>
+                    <el-input v-model="p.value" placeholder="Value" class="param-value" />
+                  </div>
+                </div>
+              </div>
+              <div class="compare-actions">
+                <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="runShadow">运行对比</el-button>
+              </div>
+              <div v-if="shadowResult" class="compare-result">
+                <h4 class="compare-result-title">对比结果</h4>
+                <div class="compare-result-cols">
+                  <div class="compare-result-col">
+                    <div class="compare-result-label">分支 A</div>
+                    <div class="compare-result-body markdown-body">{{ shadowOutputText(shadowResult.branchA) }}</div>
+                  </div>
+                  <div class="compare-result-col">
+                    <div class="compare-result-label">分支 B</div>
+                    <div class="compare-result-body markdown-body">{{ shadowOutputText(shadowResult.branchB) }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </aside>
         </div>
       </div>
@@ -131,6 +187,41 @@
         />
       </el-drawer>
 
+      <el-dialog v-model="rollbackDialogVisible" title="回溯到此节点并重新执行" width="520px" append-to-body>
+        <div v-if="rollbackSnapshot" class="rollback-panel">
+          <p class="rollback-hint">将使用该节点完成时的快照数据作为输入，可修改后重新执行工作流。</p>
+          <el-form label-position="top" class="rollback-form">
+            <el-form-item v-for="(val, key) in rollbackInputs" :key="key" :label="key">
+              <el-input v-if="typeof val === 'string'" v-model="rollbackInputs[key]" type="textarea" :rows="2" />
+              <el-input v-else v-model="rollbackInputs[key]" placeholder="JSON 或文本" />
+            </el-form-item>
+            <p v-if="Object.keys(rollbackInputs).length === 0" class="text-secondary">该节点快照无 inputs 或需从 outputs 查看。</p>
+          </el-form>
+        </div>
+        <template #footer>
+          <el-button @click="rollbackDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="runLoading" :disabled="!rollbackSnapshot" @click="confirmRollback">重新执行</el-button>
+        </template>
+      </el-dialog>
+      <el-dialog v-model="debugDialogVisible" title="调试运行：选择断点节点" width="420px" append-to-body>
+        <p class="debug-dialog-hint">执行到所选节点（如知识检索）后会暂停，可查看 Observation 再点击「继续执行」。</p>
+        <div class="debug-breakpoint-list">
+          <el-checkbox
+            v-for="n in graphNodeIdsForDebug"
+            :key="n.id"
+            :model-value="breakpoints.includes(n.id)"
+            class="debug-node-cb"
+            @update:model-value="(v: boolean) => setBreakpoint(n.id, v)"
+          >
+            {{ n.id }} <span v-if="n.title" class="debug-node-title">{{ n.title }}</span>
+          </el-checkbox>
+          <p v-if="graphNodeIdsForDebug.length === 0" class="text-secondary">当前图中无节点，请先完成步骤并保存。</p>
+        </div>
+        <template #footer>
+          <el-button @click="debugDialogVisible = false">取消</el-button>
+          <el-button type="primary" :disabled="!canRun" @click="startDebugRun">开始调试</el-button>
+        </template>
+      </el-dialog>
       <el-dialog :model-value="showPromptDialog" title="本次运行 Prompt" width="480px" class="eaw-prompt-dialog" append-to-body @update:model-value="showPromptDialog = $event">
         <div class="eaw-prompt-body">
           <div class="eaw-prompt-block">
@@ -504,6 +595,18 @@ const guidedSteps = computed<GuideStep[]>(() => {
   })
 })
 
+const graphNodeIdsForDebug = computed(() => {
+  const base = viewData.value?.state?.graphData || viewData.value?.taskGraphData
+  const obj = processGraphData(base)
+  const nodes = obj?.nodes || []
+  return nodes.map((n: any) => ({ id: n.id || n.data?.id, title: n.data?.title || n.title || n.type })).filter((n: any) => n.id)
+})
+
+function setBreakpoint(nodeId: string, checked: boolean) {
+  if (checked && !breakpoints.value.includes(nodeId)) breakpoints.value = [...breakpoints.value, nodeId]
+  if (!checked) breakpoints.value = breakpoints.value.filter((id) => id !== nodeId)
+}
+
 const canRun = computed(() => {
   const protocol = viewData.value?.protocol
   const state = viewData.value?.state
@@ -619,7 +722,57 @@ const appendLog = (message: string, type: Log['type'] = 'info') => {
   })
 }
 
+const debugSessionId = ref<string | null>(null)
+const debugPaused = ref(false)
+const debugPausedNodeId = ref<string | null>(null)
+const debugPausedObservation = ref<any>(null)
+const breakpoints = ref<string[]>([])
+const debugDialogVisible = ref(false)
+const rollbackDialogVisible = ref(false)
+const rollbackTraceId = ref<string | null>(null)
+const rollbackNodeId = ref<string | null>(null)
+const rollbackSnapshot = ref<import('@/api/standardTrainingApi').ExecutionSnapshotDTO | null>(null)
+const rollbackInputs = ref<Record<string, any>>({})
+const compareMode = ref(false)
+const inputListB = ref<InputParam[]>([])
+const shadowResult = ref<{ branchA: any; branchB: any } | null>(null)
+
 const handleSSEEvent = (eventData: any) => {
+  // 调试会话 ID（后端第一条 SSE：debug_session）
+  if (eventData?.__debug_session === true) {
+    debugSessionId.value = eventData.sessionId
+    return
+  }
+  // 影子执行结果：后端发送 shadow_result
+  if (eventData?.__shadow_result === true) {
+    shadowResult.value = { branchA: eventData.branchA, branchB: eventData.branchB }
+    appendLog('对比实验完成', 'success')
+    return
+  }
+  // 调试暂停：后端发送 debug_paused，data 含 __debug_paused 标识
+  if (eventData?.__debug_paused === true) {
+    debugPaused.value = true
+    debugPausedNodeId.value = eventData.node_id ?? null
+    debugPausedObservation.value = eventData.observation ?? null
+    appendLog('已暂停，等待确认后继续', 'warning')
+    return
+  }
+  // 实训 Hook 质检警告：后端在流末尾追加的 hook_warning 事件（仅含 warnings 数组）
+  if (Array.isArray(eventData?.warnings) && eventData.warnings.length > 0) {
+    const text = eventData.warnings.join('\n')
+    appendLog('质检提示: ' + text, 'warning')
+    logEntries.value.push({
+      type: 'log',
+      time: new Date().toLocaleTimeString(),
+      message: '[Hook 质检] ' + text,
+      logType: 'warning'
+    })
+    ElMessageBox.alert(text, '实验质检提示', {
+      type: 'warning',
+      confirmButtonText: '知道了'
+    }).catch(() => {})
+    return
+  }
   const { event, data } = eventData
   if (eventData.task_id && !currentDifyTaskId.value) {
     currentDifyTaskId.value = eventData.task_id
@@ -859,6 +1012,10 @@ const runStandard = async () => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
+  debugSessionId.value = null
+  debugPaused.value = false
+  debugPausedNodeId.value = null
+  debugPausedObservation.value = null
   detailTrace.value = null
   selectedTraceForDetail.value = null
   logEntries.value = []
@@ -931,9 +1088,339 @@ const stopRunClick = async () => {
     runAbortController.value = null
   }
 }
+
+function startDebugRun() {
+  debugDialogVisible.value = false
+  if (!currentUserId.value || !canRun.value) return
+  runLoading.value = true
+  currentDifyTaskId.value = null
+  lastWorkflowRunId.value = null
+  runAbortController.value = null
+  debugSessionId.value = null
+  debugPaused.value = false
+  debugPausedNodeId.value = null
+  debugPausedObservation.value = null
+  detailTrace.value = null
+  selectedTraceForDetail.value = null
+  logEntries.value = []
+  lastRunResultText.value = ''
+  activeNodeId.value = null
+  focusNodeId.value = null
+  appendLog('开始调试运行（断点: ' + (breakpoints.value.length ? breakpoints.value.join(', ') : '无') + '）...', 'info')
+
+  const inputs: Record<string, any> = {}
+  inputList.value.forEach(param => {
+    if (param.key) inputs[param.key] = param.value
+  })
+  if (uploadedFileId.value) {
+    inputs['file'] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+  }
+
+  const controller = standardTrainingApi.runDebugStream(
+    { userId: currentUserId.value, taskId, inputs, breakpoints: [...breakpoints.value] },
+    (msg: string) => {
+      if (!msg) return
+      const parts = msg.split('}{')
+      if (parts.length > 1) {
+        for (let i = 0; i < parts.length; i++) {
+          let part = parts[i]
+          if (i > 0) part = '{' + part
+          if (i < parts.length - 1) part = part + '}'
+          safeHandleEvent(part)
+        }
+      } else {
+        safeHandleEvent(msg)
+      }
+    },
+    (err: any) => {
+      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
+      runLoading.value = false
+      debugPaused.value = false
+      runAbortController.value = null
+    },
+    () => {
+      if (!debugPaused.value) {
+        appendLog('执行完成', 'success')
+        runLoading.value = false
+        runJustFinished.value = true
+        setTimeout(() => { runJustFinished.value = false }, 700)
+      }
+      runAbortController.value = null
+    }
+  )
+  runAbortController.value = controller ?? null
+}
+
+async function onResumeDebug() {
+  const sid = debugSessionId.value
+  if (!sid) {
+    ElMessage.warning('无调试会话')
+    return
+  }
+  try {
+    await standardTrainingApi.resumeDebug({ sessionId: sid })
+    debugPaused.value = false
+    debugPausedNodeId.value = null
+    debugPausedObservation.value = null
+    appendLog('已继续执行', 'info')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '继续失败')
+  }
+}
+
+async function onRollbackToNode(nodeId: string) {
+  const traceId = detailTrace.value?.id
+  if (!traceId || !currentUserId.value || !taskId) return
+  rollbackTraceId.value = traceId
+  rollbackNodeId.value = nodeId
+  rollbackSnapshot.value = null
+  rollbackInputs.value = {}
+  try {
+    const list = await standardTrainingApi.listSnapshots(traceId)
+    const snap = list.find((s) => s.nodeId === nodeId)
+    if (snap) {
+      rollbackSnapshot.value = snap
+      const data = snap.snapshotData as { inputs?: Record<string, any> } | undefined
+      rollbackInputs.value = data?.inputs ? { ...data.inputs } : {}
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '获取快照失败')
+    return
+  }
+  rollbackDialogVisible.value = true
+}
+
+function onCompareModeChange() {
+  if (compareMode.value && inputListB.value.length === 0) {
+    inputListB.value = inputList.value.map((p) => ({ ...p, value: '' }))
+  }
+}
+
+function shadowOutputText(branch: any): string {
+  if (!branch?.outputs) return ''
+  const o = branch.outputs
+  if (typeof o.text === 'string') return o.text
+  if (typeof o.result === 'string') return o.result
+  if (typeof o.answer === 'string') return o.answer
+  if (typeof o === 'string') return o
+  return JSON.stringify(o, null, 2)
+}
+
+function runShadow() {
+  if (!currentUserId.value || !taskId || !canRun.value) return
+  const inputsA: Record<string, any> = {}
+  inputList.value.forEach((p) => { if (p.key) inputsA[p.key] = p.value })
+  const inputsB: Record<string, any> = {}
+  inputListB.value.forEach((p) => { if (p.key) inputsB[p.key] = p.value })
+  shadowResult.value = null
+  runLoading.value = true
+  appendLog('开始对比实验...', 'info')
+  const controller = standardTrainingApi.runShadowStream(
+    { userId: currentUserId.value, taskId, variantInputs: [inputsA, inputsB] },
+    (msg: string) => {
+      if (!msg) return
+      try {
+        const data = JSON.parse(msg)
+        if (data?.branchA != null && data?.branchB != null) {
+          shadowResult.value = { branchA: data.branchA, branchB: data.branchB }
+          appendLog('对比实验完成', 'success')
+        }
+      } catch (_) {}
+    },
+    (err: any) => {
+      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
+      runLoading.value = false
+    },
+    () => { runLoading.value = false }
+  )
+  runAbortController.value = controller ?? null
+}
+
+function confirmRollback() {
+  if (!currentUserId.value || !taskId || !rollbackTraceId.value || !rollbackNodeId.value) return
+  rollbackDialogVisible.value = false
+  runLoading.value = true
+  currentDifyTaskId.value = null
+  lastWorkflowRunId.value = null
+  debugSessionId.value = null
+  debugPaused.value = false
+  detailTrace.value = null
+  selectedTraceForDetail.value = null
+  logEntries.value = []
+  lastRunResultText.value = ''
+  activeNodeId.value = null
+  focusNodeId.value = null
+  appendLog('从回溯节点重新执行...', 'info')
+
+  const payload: import('@/api/standardTrainingApi').RollbackRequest = {
+    userId: currentUserId.value,
+    taskId,
+    traceId: rollbackTraceId.value,
+    nodeId: rollbackNodeId.value,
+    modifiedInputs: Object.keys(rollbackInputs.value).length ? rollbackInputs.value : undefined
+  }
+
+  const controller = standardTrainingApi.rollbackStream(
+    payload,
+    (msg: string) => {
+      if (!msg) return
+      const parts = msg.split('}{')
+      if (parts.length > 1) {
+        for (let i = 0; i < parts.length; i++) {
+          let part = parts[i]
+          if (i > 0) part = '{' + part
+          if (i < parts.length - 1) part = part + '}'
+          safeHandleEvent(part)
+        }
+      } else {
+        safeHandleEvent(msg)
+      }
+    },
+    (err: any) => {
+      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
+      runLoading.value = false
+      runAbortController.value = null
+    },
+    () => {
+      appendLog('执行完成', 'success')
+      runLoading.value = false
+      runAbortController.value = null
+      runJustFinished.value = true
+      setTimeout(() => { runJustFinished.value = false }, 700)
+    }
+  )
+  runAbortController.value = controller ?? null
+}
 </script>
 
 <style scoped>
+.debug-paused-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #fef3c7;
+  border-bottom: 1px solid #fcd34d;
+  font-size: 13px;
+}
+.debug-paused-label {
+  font-weight: 600;
+  color: #b45309;
+}
+.debug-paused-hint {
+  color: #92400e;
+  flex: 1;
+}
+.debug-dialog-hint {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 12px;
+}
+.debug-breakpoint-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.debug-node-cb {
+  display: block;
+  margin-bottom: 8px;
+}
+.debug-node-title {
+  color: #64748b;
+  font-size: 12px;
+  margin-left: 4px;
+}
+.text-secondary {
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.rollback-panel {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.rollback-hint {
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 12px;
+}
+.rollback-form {
+  margin-top: 8px;
+}
+
+.run-panel-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.compare-run-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.compare-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.compare-input-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.compare-input-title {
+  margin: 0 0 4px 0;
+  font-size: 12px;
+  color: #64748b;
+}
+.compare-input-col .param-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.compare-input-col .param-key { width: 80px; flex-shrink: 0; }
+.compare-input-col .param-value { flex: 1; }
+.compare-input-col .separator { color: #94a3b8; }
+.compare-actions { margin-top: 4px; }
+.compare-result {
+  margin-top: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.compare-result-title {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  background: #f1f5f9;
+  color: #475569;
+}
+.compare-result-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  max-height: 400px;
+  overflow-y: auto;
+}
+.compare-result-col {
+  padding: 12px;
+  border-right: 1px solid #e2e8f0;
+}
+.compare-result-col:last-child { border-right: none; }
+.compare-result-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+.compare-result-body {
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .workflow-container {
   display: flex;
   flex-direction: column;

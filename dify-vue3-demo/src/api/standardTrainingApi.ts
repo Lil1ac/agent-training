@@ -25,6 +25,24 @@ export interface StopRunRequest {
   difyTaskId: string
 }
 
+export interface RunDebugRequest {
+  userId: string
+  taskId: string
+  inputs: Record<string, any>
+  breakpoints: string[]
+}
+
+export interface DebugStateResponse {
+  sessionId: string
+  state: string
+  currentNodeId?: string
+  breakpoints?: string[]
+}
+
+export interface ResumeDebugRequest {
+  sessionId: string
+}
+
 const standardTrainingApi = {
   getView: (userId: string, taskId: string) => {
     return request.get<any, StandardTrainingView>(`/standard-training/view?userId=${userId}&taskId=${taskId}`)
@@ -59,6 +77,29 @@ const standardTrainingApi = {
     )
   },
 
+  runDebugStream: (
+    payload: RunDebugRequest,
+    onMessage?: (msg: string) => void,
+    onError?: (err: any) => void,
+    onComplete?: () => void
+  ) => {
+    return sseRequest(
+      '/standard-training/run/debug-stream',
+      { body: JSON.stringify(payload) },
+      onMessage,
+      onError,
+      onComplete
+    )
+  },
+
+  getDebugState: (sessionId: string) => {
+    return request.get<any, DebugStateResponse>(`/standard-training/run/debug-state?sessionId=${sessionId}`)
+  },
+
+  resumeDebug: (payload: ResumeDebugRequest) => {
+    return request.post('/standard-training/run/resume', payload)
+  },
+
   stopRun: (payload: StopRunRequest) => {
     return request.post('/standard-training/run/stop', payload)
   },
@@ -77,7 +118,66 @@ const standardTrainingApi = {
 
   resetState: (userId: string, taskId: string) => {
     return request.post('/standard-training/reset', { userId, taskId })
+  },
+
+  listSnapshots: (traceId: string) => {
+    return request.get<any, ExecutionSnapshotDTO[]>(`/standard-training/snapshots?traceId=${traceId}`)
+  },
+
+  runShadowStream: (
+    payload: ShadowRunRequest,
+    onMessage?: (msg: string) => void,
+    onError?: (err: any) => void,
+    onComplete?: () => void
+  ) => {
+    return sseRequest(
+      '/standard-training/run/shadow-stream',
+      { body: JSON.stringify(payload) },
+      onMessage,
+      onError,
+      onComplete
+    )
+  },
+
+  rollbackStream: (
+    payload: RollbackRequest,
+    onMessage?: (msg: string) => void,
+    onError?: (err: any) => void,
+    onComplete?: () => void
+  ) => {
+    return sseRequest(
+      '/standard-training/run/rollback-stream',
+      { body: JSON.stringify(payload) },
+      onMessage,
+      onError,
+      onComplete
+    )
   }
+}
+
+export interface ExecutionSnapshotDTO {
+  id: string
+  executionTraceId: string
+  userId: string
+  taskId: string
+  nodeId: string
+  nodeIndex: number
+  snapshotData?: { inputs?: Record<string, any>; outputs?: Record<string, any> }
+  createdAt?: string
+}
+
+export interface ShadowRunRequest {
+  userId: string
+  taskId: string
+  variantInputs: Record<string, any>[]
+}
+
+export interface RollbackRequest {
+  userId: string
+  taskId: string
+  traceId: string
+  nodeId: string
+  modifiedInputs?: Record<string, any>
 }
 
 export default standardTrainingApi

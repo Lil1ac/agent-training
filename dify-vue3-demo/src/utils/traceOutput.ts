@@ -50,3 +50,25 @@ export function extractAllThinkBlocks(text: string): string[] {
 export function stripThinkFromText(text: string): string {
   return stripAllThinkBlocks(text || '')
 }
+
+/**
+ * 从原始结果中取出可展示的正文：若为空或为「仅结构 JSON 无正文」则返回空，
+ * 避免底部卡片显示 raw JSON（例如输入为空时后端返回的 {} / {"result":""} 等）。
+ */
+export function getDisplayableResultText(raw: string): string {
+  const t = stripThinkFromText(raw || '').trim()
+  if (!t) return ''
+  if ((t.startsWith('{') && t.includes('}')) || (t.startsWith('[') && t.includes(']'))) {
+    try {
+      const parsed = JSON.parse(t)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const msg = parsed.text ?? parsed.result ?? parsed.answer ?? parsed.message ?? parsed.content
+        if (typeof msg === 'string') return msg.trim()
+        if (msg == null) return ''
+      }
+    } catch {
+      // 非合法 JSON，按原文展示
+    }
+  }
+  return t
+}

@@ -13,6 +13,7 @@
               <span class="result-with-think__think-title">
                 <span class="result-with-think__think-icon" aria-hidden="true">🧠</span>
                 思考过程 (Thinking)
+                
               </span>
               <span class="result-with-think__think-hint">{{ thinkHint }}</span>
             </template>

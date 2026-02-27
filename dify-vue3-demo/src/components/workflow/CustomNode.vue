@@ -17,6 +17,7 @@
     <div class="node-header" :class="headerTypeClass">
       <el-icon class="node-icon" :class="iconTypeClass"><component :is="getIcon(normalizedType)" /></el-icon>
       <span class="node-title">{{ data.label }}</span>
+      <span v-if="isBreakpoint" class="node-breakpoint-dot" title="断点" />
       <el-icon v-if="isLocked" class="lock-icon"><Lock /></el-icon>
       
       <!-- 操作菜单：如果有可用操作则始终渲染 -->
@@ -73,12 +74,16 @@ import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
 import { formatDurationSeconds } from '@/utils/executionTraceFormat'
 
-const props = defineProps<{
-  id: string
-  data: any
-  selected: boolean
-  stepPolicy?: any
-}>()
+const props = withDefaults(
+  defineProps<{
+    id: string
+    data: any
+    selected: boolean
+    stepPolicy?: any
+    breakpointNodeIds?: string[]
+  }>(),
+  { breakpointNodeIds: () => [] }
+)
 
 const showMenu = ref(false)
 const { removeNodes } = useVueFlow()
@@ -95,6 +100,8 @@ const canDeleteByStep = computed(() => {
   if (props.stepPolicy.allowDeleteNode === undefined) return true
   return Boolean(props.stepPolicy.allowDeleteNode)
 })
+
+const isBreakpoint = computed(() => (props.breakpointNodeIds || []).includes(props.id))
 
 const isLocked = computed(() => {
   if (taskStore.stepPolicy && taskStore.stepAllowEditNodeIds?.length && !taskStore.stepAllowEditNodeIds.includes(props.id)) return true
@@ -287,6 +294,15 @@ const executionPopoverMeta = computed(() => {
 .node-header.type-tool { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); color: #15803d; }
 .node-header.type-knowledge-retrieval { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
 .node-header.type-template-transform { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); color: #92400e; }
+
+.node-breakpoint-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+  flex-shrink: 0;
+  margin-left: 6px;
+}
 
 .node-icon {
   font-size: 16px;

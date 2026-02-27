@@ -25,6 +25,7 @@
       <template v-for="(node, idx) in mergedNodes" :key="node.nodeId">
         <div v-if="idx > 0" class="exec-connector" :class="connectorClass(idx)">
           <span class="exec-connector__line" />
+          <span v-if="props.pausedAtNodeId && mergedNodes[idx - 1]?.nodeId === props.pausedAtNodeId" class="exec-connector__waiting-label">等待确认</span>
           <svg class="exec-connector__arrow" viewBox="0 0 8 10" fill="currentColor">
             <path d="M0 0L8 5L0 10z" />
           </svg>
@@ -87,6 +88,11 @@
                 :step="nodeToStep(node)"
                 :step-index="0"
               />
+            </div>
+            <div v-if="props.traceId && isNodeDone(node)" class="exec-detail__rollback-row">
+              <el-button type="primary" size="small" link @click="emit('rollback-to-node', node.nodeId)">
+                回溯到此
+              </el-button>
             </div>
           </div>
         </el-popover>
@@ -159,12 +165,17 @@ const props = withDefaults(
   defineProps<{
     logEntries: LogEntry[]
     activeNodeId?: string | null
+    /** 调试暂停时，数据流停在此节点之后，连接线闪烁「等待确认」 */
+    pausedAtNodeId?: string | null
+    /** 有值时显示「回溯到此」按钮（查看历史 trace 时传 execution trace id） */
+    traceId?: string | null
   }>(),
-  { logEntries: () => [], activeNodeId: null }
+  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null }
 )
 
 const emit = defineEmits<{
   (e: 'node-click', nodeId: string): void
+  (e: 'rollback-to-node', nodeId: string): void
 }>()
 
 const trackEl = ref<HTMLElement | null>(null)
@@ -331,6 +342,7 @@ function connectorClass(idx: number) {
     'exec-connector--done': isNodeDone(prev) && !isNodeFailed(prev),
     'exec-connector--fail': isNodeFailed(prev),
     'exec-connector--flow': prev.event === 'node_started',
+    'exec-connector--waiting': props.pausedAtNodeId && prev.nodeId === props.pausedAtNodeId,
   }
 }
 
@@ -527,6 +539,19 @@ watch(
 .exec-connector--flow {
   color: #93c5fd;
   animation: connector-flow 1.2s ease-in-out infinite;
+}
+
+.exec-connector--waiting {
+  color: #f59e0b;
+  animation: connector-flow 0.8s ease-in-out infinite;
+}
+
+.exec-connector__waiting-label {
+  font-size: 10px;
+  color: #f59e0b;
+  white-space: nowrap;
+  margin-right: 4px;
+  animation: connector-flow 0.8s ease-in-out infinite;
 }
 
 @keyframes connector-flow {
@@ -786,6 +811,12 @@ watch(
 .exec-detail__card-wrap {
   max-height: 420px;
   overflow-y: auto;
+}
+
+.exec-detail__rollback-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #eef1f6;
 }
 
 .exec-detail--card-popover .exec-detail__card-wrap :deep(.edp-card) {
