@@ -14,7 +14,6 @@ public class ExecutionTraceConverter {
         dto.setUserId(entity.getUserId());
         dto.setTaskId(entity.getTaskId());
         dto.setWorkflowId(entity.getWorkflowId());
-        dto.setStandardStateId(entity.getStandardStateId());
         dto.setRunId(entity.getRunId());
         dto.setExecutionMode(entity.getExecutionMode());
         dto.setStatus(entity.getStatus());
@@ -35,7 +34,6 @@ public class ExecutionTraceConverter {
         trace.setUserId(dto.getUserId());
         trace.setTaskId(dto.getTaskId());
         trace.setWorkflowId(dto.getWorkflowId());
-        trace.setStandardStateId(dto.getStandardStateId());
         trace.setRunId(dto.getRunId());
         trace.setExecutionMode(dto.getExecutionMode());
         trace.setStatus(dto.getStatus());

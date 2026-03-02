@@ -26,21 +26,31 @@
           </div>
         </div>
       </div>
-      <!-- 执行轮次：ROUND / Thought / CALL -->
-      <div v-if="agentLogEntries.length" class="edp-agent-section">
+      <!-- 执行轮次：按轮分组，每轮下展示 思考 / 工具调用 -->
+      <div v-if="roundsWithEntries.length" class="edp-agent-section">
         <span class="edp-agent-section__label">执行轮次</span>
         <div class="edp-agent-rounds">
           <div
-            v-for="(entry, i) in agentLogEntries"
-            :key="i"
-            class="edp-agent-round-item"
-            :class="entryLabelClass(entry.label)"
+            v-for="(group, gi) in roundsWithEntries"
+            :key="gi"
+            class="edp-agent-round-group"
           >
-            <div class="edp-agent-round-head">
-              <span class="edp-agent-round-label">{{ entry.label }}</span>
-              <el-tag v-if="entry.status" :type="entry.status === 'success' ? 'success' : 'info'" size="small">{{ entry.status }}</el-tag>
+            <div class="edp-agent-round-group-title">{{ group.roundLabel }}</div>
+            <div class="edp-agent-round-group-body">
+              <template v-for="(entry, ei) in group.entries" :key="gi + '-' + ei">
+                <div
+                  v-if="entryHasVisibleContent(entry)"
+                  class="edp-agent-round-item"
+                  :class="entryLabelClass(entry.label)"
+                >
+                  <div class="edp-agent-round-head">
+                    <span class="edp-agent-round-label">{{ entryDisplayLabel(entry) }}</span>
+                    <el-tag v-if="entry.status" :type="entry.status === 'success' ? 'success' : 'info'" size="small">{{ entry.status }}</el-tag>
+                  </div>
+                  <div v-if="entryContent(entry)" class="edp-agent-round-content markdown-body" v-html="entryContentHtml(entry)"></div>
+                </div>
+              </template>
             </div>
-            <div v-if="entryContent(entry)" class="edp-agent-round-content markdown-body" v-html="entryContentHtml(entry)"></div>
           </div>
         </div>
       </div>
@@ -60,6 +70,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
+import { extractThinkBlock } from '@/utils/traceOutput'
+import { getToolCardConfig, getWorkflowToolsList, getToolDisplayLabel } from '@/components/workflow/tools'
 import { formatDurationSeconds } from './shared'
 import type { ParsedStep } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
@@ -102,9 +114,11 @@ const agentModel = computed(() => {
 
 const agentTools = computed(() => {
   const inp = stepInputs.value
-  const tools = inp?.tools as Array<{ tool_name?: string; tool_label?: string }> | undefined
+  const tools = inp?.tools as Array<{ tool_name?: string; tool_label?: string; provider_name?: string }> | undefined
   if (!Array.isArray(tools)) return []
-  return tools.map((t) => (t.tool_label ?? t.tool_name ?? '')).filter(Boolean)
+  return tools
+    .map((t) => t.tool_label ?? getToolDisplayLabel(t.provider_name ?? '', t.tool_name ?? '') ?? t.tool_name ?? '')
+    .filter(Boolean)
 })
 
 /** 从 outputs.json 或 execution_metadata.agent_log 取轮次列表 */
@@ -117,6 +131,27 @@ const agentLogEntries = computed(() => {
   return Array.isArray(log) ? log : []
 })
 
+/** 按 ROUND 分组：每遇到 ROUND 开始新组，该 ROUND 后的 Thought/CALL 归入该组（不含 ROUND 条本身，仅作分组标题） */
+const roundsWithEntries = computed(() => {
+  const list = agentLogEntries.value
+  const groups: { roundLabel: string; entries: Record<string, unknown>[] }[] = []
+  let current: { roundLabel: string; entries: Record<string, unknown>[] } | null = null
+  for (const entry of list) {
+    const label = String(entry?.label ?? '').toLowerCase()
+    if (label.startsWith('round')) {
+      const num = label.replace(/\D/g, '') || '1'
+      current = { roundLabel: `第 ${num} 轮`, entries: [] }
+      groups.push(current)
+    } else if (current) {
+      current.entries.push(entry)
+    }
+  }
+  if (groups.length === 0 && list.length > 0) {
+    groups.push({ roundLabel: '执行过程', entries: list })
+  }
+  return groups
+})
+
 function entryLabelClass(label: unknown): string {
   const l = String(label || '').toLowerCase()
   if (l.startsWith('round')) return 'edp-agent-round--round'
@@ -125,24 +160,86 @@ function entryLabelClass(label: unknown): string {
   return ''
 }
 
+/** 是否展示该条目：思考类仅在有 <think> 内容时展示，其余有标题或内容即展示 */
+function entryHasVisibleContent(entry: Record<string, unknown>): boolean {
+  const label = String(entry?.label ?? '').toLowerCase()
+  const content = entryContent(entry)
+  if (label.includes('thought')) return !!content
+  return !!(entryDisplayLabel(entry) || content)
+}
+
+/** 条目标题：ROUND → 第 N 轮，Thought → 思考，CALL → 调用 · 工具名 */
+function entryDisplayLabel(entry: Record<string, unknown>): string {
+  const label = String(entry?.label ?? '')
+  const lower = label.toLowerCase()
+  if (lower.startsWith('round')) {
+    const num = label.replace(/\D/g, '') || '1'
+    return `第 ${num} 轮`
+  }
+  if (lower.includes('thought')) return '思考'
+  if (lower.startsWith('call ')) {
+    const toolName = label.slice(5).trim()
+    const list = getWorkflowToolsList()
+    const def = list.find((t) => t.tool_name === toolName)
+    return def ? `调用 · ${def.label}` : `调用 · ${toolName}`
+  }
+  return label
+}
+
 function entryContent(entry: Record<string, unknown>): string {
   const data = entry.data as Record<string, unknown> | undefined
-  const output = (data?.output ?? entry.output) as Record<string, unknown> | undefined
-  if (!output) return ''
-  const llm = output.llm_response
-  if (typeof llm === 'string') return llm
-  const tr = output.tool_response
-  if (typeof tr === 'string') return tr
-  const toolName = output.tool_call_name ?? output.tool_name
-  const toolInput = output.tool_call_input
-  if (toolName || toolInput) {
-    const parts: string[] = []
-    if (toolName) parts.push(`工具: ${toolName}`)
-    if (toolInput && typeof toolInput === 'object') parts.push(`输入: ${JSON.stringify(toolInput)}`)
-    if (typeof tr === 'string') parts.push(`结果: ${tr}`)
-    return parts.join('\n')
+  const label = String(entry?.label ?? '').toLowerCase()
+  const isThought = label.includes('thought')
+  const isCall = label.startsWith('call ')
+
+  if (isThought) {
+    let raw = ''
+    const out = data?.output
+    if (typeof out === 'string' && out.trim()) raw = out
+    else if (out && typeof out === 'object' && !Array.isArray(out)) {
+      const llm = (out as Record<string, unknown>).llm_response
+      if (typeof llm === 'string' && llm.trim()) raw = llm
+    }
+    if (!raw) return ''
+    // 思考框只展示 <think>...</think> 内的内容，非思考模型无 think 标签则显示空
+    const thinkOnly = extractThinkBlock(raw)
+    return thinkOnly
   }
-  return ''
+
+  const output = (data?.output ?? entry.output) as Record<string, unknown> | undefined
+  if (!output || typeof output !== 'object') return ''
+
+  if (isCall) {
+    const tr = output.tool_response
+    if (typeof tr === 'string' && tr.trim()) return tr
+    const toolName = (output.tool_call_name ?? output.tool_name ?? label.slice(5).trim()) as string
+    const parsedToolName = typeof toolName === 'string' && toolName.toUpperCase().startsWith('CALL ')
+      ? toolName.slice(5).trim()
+      : String(toolName ?? '')
+    const cardConfig = parsedToolName ? getToolCardConfig('', parsedToolName) : undefined
+    if (cardConfig?.outputFields?.length) {
+      const lines = cardConfig.outputFields
+        .filter((f) => output[f.key] != null && output[f.key] !== '')
+        .map((f) => `${f.label}：${formatToolOutputValue(output[f.key])}`)
+      if (lines.length) return lines.join('\n')
+    }
+    return ''
+  }
+
+  const llm = output.llm_response
+  return typeof llm === 'string' && llm.trim() ? llm : ''
+}
+
+function formatToolOutputValue(v: unknown): string {
+  if (v == null) return '—'
+  if (typeof v === 'string') return v
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  try {
+    const s = JSON.stringify(v)
+    return s.length > 120 ? s.slice(0, 120) + '…' : s
+  } catch {
+    return String(v)
+  }
 }
 
 function entryContentHtml(entry: Record<string, unknown>): string {
@@ -280,14 +377,37 @@ const usage = computed(() => {
 .edp-agent-rounds {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+}
+
+.edp-agent-round-group {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fafafa;
+}
+
+.edp-agent-round-group-title {
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5b21b6;
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.edp-agent-round-group-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .edp-agent-round-item {
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid #e2e8f0;
-  background: #fafafa;
+  background: #fff;
 }
 
 .edp-agent-round-item.edp-agent-round--round {

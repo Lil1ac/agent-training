@@ -24,8 +24,20 @@ export const useTaskStore = defineStore('task', () => {
   const addedNodes = ref<any[]>([])
   const deletedNodes = ref<string[]>([]) // 存储被删除的节点 ID
   const currentEdges = ref<any[]>([]) // 实时边数据
+  /** 画布视口（用于保存为 Dify DSL 时写入 graph.viewport），由 WorkflowCanvas 同步 */
+  const viewport = ref<{ x: number; y: number; zoom: number } | null>(null)
+  /** 为 true 时忽略下一次节点点击（用于拉伸循环/迭代框后不弹出属性配置） */
+  const skipNextNodeSelect = ref(false)
 
   // 动作
+  function setSkipNextNodeSelect(v: boolean) {
+    skipNextNodeSelect.value = v
+  }
+
+  function setViewport(v: { x: number; y: number; zoom: number } | null) {
+    viewport.value = v
+  }
+
   function setTaskData(graph: any, config?: GraphConfig, allowed?: string[]) {
     originalGraph.value = graph
     graphConfig.value = config || null
@@ -108,6 +120,10 @@ export const useTaskStore = defineStore('task', () => {
     originalGraph,
     graphConfig,
     allowedNodes,
+    viewport,
+    skipNextNodeSelect,
+    setViewport,
+    setSkipNextNodeSelect,
     stepPolicy,
     stepAllowedAddNodeTypes,
     stepAllowedConnect,

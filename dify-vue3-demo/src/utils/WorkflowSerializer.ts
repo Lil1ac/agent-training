@@ -1,6 +1,17 @@
+/**
+ * 工作流序列化为 Dify DSL 图结构（nodes + edges + viewport）。
+ * 保存时由 StudentWorkflow / StandardTraining 将 generateDiff() 结果合并进 graph 或 workflow.graph。
+ */
 import { useTaskStore } from '@/stores/taskStore'
+import { isDifyNodeType } from '@/constants/difyNodeTypes'
 
-export const generateDiff = () => {
+export interface GenerateDiffResult {
+  nodes: any[]
+  edges: any[]
+  viewport?: { x: number; y: number; zoom: number } | null
+}
+
+export const generateDiff = (): GenerateDiffResult => {
   const taskStore = useTaskStore()
   const changes = taskStore.changedData
   const originalNodes = taskStore.originalGraph?.nodes || []
@@ -18,14 +29,15 @@ export const generateDiff = () => {
 
   const resultNodes: any[] = []
 
-  /** Only remove UI-only fields so Dify-required node data is preserved. */
-  const cleanData = (data: any, keepLoopId = false) => {
+  const cleanData = (data: any) => {
     const cleaned = { ...data }
     delete cleaned.selected
     delete cleaned.dragging
     delete cleaned.resizing
     delete cleaned.handleBounds
     delete cleaned.hovered
+    delete cleaned.isNew
+    delete cleaned.executionStep
     if (cleaned.originalType) {
       cleaned.type = cleaned.originalType
       delete cleaned.originalType
@@ -34,7 +46,6 @@ export const generateDiff = () => {
       cleaned.title = cleaned.label
     }
     delete cleaned.label
-    if (!keepLoopId) delete cleaned.loop_id
     const isLlm = (cleaned.type || '').toString().toLowerCase() === 'llm'
     if (isLlm && cleaned.memory != null && !cleaned.memory?.window?.enabled) {
       delete cleaned.memory
@@ -48,6 +59,7 @@ export const generateDiff = () => {
     }
   }
 
+  // 原有节点（应用变更）
   for (const node of originalNodes) {
     if (deletedNodes.includes(node.id)) continue
     let nodePayload = JSON.parse(JSON.stringify(node))
@@ -62,28 +74,67 @@ export const generateDiff = () => {
         }
       }
     }
-    nodePayload.data = cleanData(nodePayload.data, true)
-    nodePayload.type = 'custom'
-    ensurePositionAbsolute(nodePayload)
-    if (nodePayload.width == null && (nodePayload.data?.type === 'loop' || nodePayload.data?.originalType === 'loop')) {
-      nodePayload.width = 800
-      nodePayload.height = 400
+    nodePayload.data = cleanData(nodePayload.data)
+    // Vue Flow 的 type 转回 Dify DSL 格式
+    const dataType = nodePayload.data?.type || ''
+    if (dataType === 'loop-start' || nodePayload.type === 'custom-loop-start') {
+      nodePayload.type = 'custom-loop-start'
+    } else if (dataType === 'iteration-start' || nodePayload.type === 'custom-iteration-start') {
+      nodePayload.type = 'custom-iteration-start'
+    } else {
+      nodePayload.type = 'custom'
     }
+    // 确保 loop / iteration 节点有 width/height
+    if (dataType === 'loop') {
+      if (!nodePayload.width) nodePayload.width = nodePayload.data?.width || 800
+      if (!nodePayload.height) nodePayload.height = nodePayload.data?.height || 300
+    }
+    if (dataType === 'iteration') {
+      if (!nodePayload.width) nodePayload.width = nodePayload.data?.width || 386
+      if (!nodePayload.height) nodePayload.height = nodePayload.data?.height || 175
+    }
+    // 清除 Vue Flow 特有的属性，转换为 Dify DSL
+    if (nodePayload.parentNode) {
+      nodePayload.parentId = nodePayload.parentNode
+      delete nodePayload.parentNode
+    }
+    delete nodePayload.expandParent
+    delete nodePayload.style
+    ensurePositionAbsolute(nodePayload)
     resultNodes.push(nodePayload)
   }
 
+  // 新增节点
   for (const node of addedNodes) {
+    const dataType = node.data?.type || node.data?.originalType || ''
+    const isLoop = dataType === 'loop'
+    const isLoopStart = dataType === 'loop-start'
+    const isIteration = dataType === 'iteration'
+    const isIterationStart = dataType === 'iteration-start'
+
     const nodePayload: any = {
       id: node.id,
-      type: 'custom',
+      type: isLoopStart ? 'custom-loop-start' : isIterationStart ? 'custom-iteration-start' : 'custom',
       position: { ...(node.position || { x: 0, y: 0 }) },
       data: JSON.parse(JSON.stringify(node.data)),
-      width: node.width ?? (node.data?.type === 'loop' || node.data?.originalType === 'loop' ? 800 : 244),
-      height: node.height ?? (node.data?.type === 'loop' || node.data?.originalType === 'loop' ? 400 : 97),
-      positionAbsolute: node.positionAbsolute ?? node.position,
+      width: node.width ?? (isLoop ? 800 : isIteration ? 386 : 244),
+      height: node.height ?? (isLoop ? 300 : isIteration ? 175 : 97),
       targetPosition: node.targetPosition ?? 'left',
       sourcePosition: node.sourcePosition ?? 'right'
     }
+
+    // 父子关系
+    if (node.parentNode) {
+      nodePayload.parentId = node.parentNode
+    }
+    if (node.zIndex != null) {
+      nodePayload.zIndex = node.zIndex
+    }
+    if (isLoopStart || isIterationStart) {
+      nodePayload.draggable = false
+      nodePayload.selectable = false
+    }
+
     if (changes[node.id]) {
       const changedFields = changes[node.id]
       for (const [path, value] of Object.entries(changedFields)) {
@@ -95,38 +146,45 @@ export const generateDiff = () => {
         }
       }
     }
-    nodePayload.data = cleanData(nodePayload.data, true)
-    ensurePositionAbsolute(nodePayload)
+    nodePayload.data = cleanData(nodePayload.data)
+    nodePayload.positionAbsolute = nodePayload.positionAbsolute ?? { ...nodePayload.position }
+    delete nodePayload.style
+    delete nodePayload.expandParent
+    delete nodePayload.parentNode
     resultNodes.push(nodePayload)
   }
 
-  // 扁平画布逻辑：仅对带 data.loop_id 的节点写回 parentId 与相对位置（来自 Dify 的已有 parentId 的节点不动）
-  const loopIdToPosition = new Map<string, { x: number; y: number }>()
+  // 确保循环节点有 start_node_id
   for (const n of resultNodes) {
-    const t = n.data?.type || n.data?.originalType || 'custom'
-    if (t === 'loop') {
-      const pos = n.positionAbsolute ?? n.position ?? { x: 0, y: 0 }
-      loopIdToPosition.set(String(n.id), pos)
+    const t = n.data?.type || ''
+    if (t !== 'loop') continue
+    if (n.data?.start_node_id) continue
+    const loopStart = resultNodes.find(
+      (inner: any) => inner.parentId === n.id && inner.data?.type === 'loop-start'
+    )
+    if (loopStart) {
+      n.data.start_node_id = loopStart.id
     }
-  }
-  for (const n of resultNodes) {
-    const loopId = n.data?.loop_id
-    if (loopId && loopIdToPosition.has(String(loopId))) {
-      const loopPos = loopIdToPosition.get(String(loopId))!
-      n.parentId = loopId
-      n.position = {
-        x: (n.position?.x ?? 0) - loopPos.x,
-        y: (n.position?.y ?? 0) - loopPos.y
-      }
-      if (n.positionAbsolute) n.positionAbsolute = { ...n.position }
-    }
-    n.data = cleanData(n.data, false)
   }
 
+  // 确保迭代节点有 start_node_id
+  for (const n of resultNodes) {
+    const t = n.data?.type || ''
+    if (t !== 'iteration') continue
+    if (n.data?.start_node_id) continue
+    const iterStart = resultNodes.find(
+      (inner: any) => inner.parentId === n.id && inner.data?.type === 'iteration-start'
+    )
+    if (iterStart) {
+      n.data.start_node_id = iterStart.id
+    }
+  }
+
+  // 构建节点类型映射用于边处理
   const nodeTypeById = new Map<string, string>()
   const nodeParentById = new Map<string, string>()
   for (const n of resultNodes) {
-    const t = n.data?.type || n.data?.originalType || 'custom'
+    const t = n.data?.type || 'custom'
     nodeTypeById.set(String(n.id), t)
     if (n.parentId) nodeParentById.set(String(n.id), n.parentId)
   }
@@ -139,6 +197,15 @@ export const generateDiff = () => {
     return getLoopIdForNode(parentId)
   }
 
+  const getIterationIdForNode = (nodeId: string): string | null => {
+    const parentId = nodeParentById.get(String(nodeId))
+    if (!parentId) return null
+    const parentType = nodeTypeById.get(parentId)
+    if (parentType === 'iteration') return parentId
+    return getIterationIdForNode(parentId)
+  }
+
+  const viewport = taskStore.viewport ?? null
   return {
     nodes: resultNodes,
     edges: plainEdges.map((edge) => {
@@ -150,6 +217,9 @@ export const generateDiff = () => {
       const sourceLoopId = getLoopIdForNode(String(edge.source))
       const targetLoopId = getLoopIdForNode(String(edge.target))
       const loopId = sourceLoopId && sourceLoopId === targetLoopId ? sourceLoopId : null
+      const sourceIterationId = getIterationIdForNode(String(edge.source))
+      const targetIterationId = getIterationIdForNode(String(edge.target))
+      const iterationId = sourceIterationId && sourceIterationId === targetIterationId ? sourceIterationId : null
       return {
         id,
         source: edge.source,
@@ -160,14 +230,51 @@ export const generateDiff = () => {
         data: {
           sourceType,
           targetType,
-          isInIteration: edge.data?.isInIteration ?? false,
+          isInIteration: iterationId != null || (edge.data?.isInIteration ?? false),
           isInLoop: loopId != null || (edge.data?.isInLoop ?? false),
-          ...(loopId ? { loop_id: loopId } : {})
+          ...(loopId ? { loop_id: loopId } : {}),
+          ...(iterationId ? { iteration_id: iterationId } : {})
         },
         zIndex: edge.zIndex || 0
       }
-    })
+    }),
+    viewport: viewport ?? undefined
   }
+}
+
+/**
+ * 保存前轻量校验：确保 graph 符合 Dify DSL 基本结构
+ */
+export function validateDifyDSLGraph(graph: { nodes?: any[]; edges?: any[] }): boolean {
+  if (!graph || typeof graph !== 'object') return false
+  const nodes = graph.nodes
+  if (!Array.isArray(nodes)) return true
+  let ok = true
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i]
+    if (!n || typeof n !== 'object') {
+      console.warn('[validateDifyDSLGraph] 节点非对象:', i, n)
+      ok = false
+      continue
+    }
+    if (n.id == null || String(n.id).trim() === '') {
+      console.warn('[validateDifyDSLGraph] 节点缺少 id:', i, n)
+      ok = false
+    }
+    const dtype = n.data?.type ?? n.data?.originalType
+    if (dtype == null || String(dtype).trim() === '') {
+      console.warn('[validateDifyDSLGraph] 节点缺少 data.type:', i, n.id)
+      ok = false
+    }
+    if (!isDifyNodeType(String(dtype))) {
+      console.warn('[validateDifyDSLGraph] 节点类型不在 Dify 清单:', dtype, n.id)
+    }
+    if (n.position == null || typeof n.position !== 'object') {
+      console.warn('[validateDifyDSLGraph] 节点缺少 position:', i, n.id)
+      ok = false
+    }
+  }
+  return ok
 }
 
 function deepSet(obj: any, path: string, value: any) {
@@ -179,4 +286,23 @@ function deepSet(obj: any, path: string, value: any) {
     current = current[key]
   }
   current[keys[keys.length - 1]] = value
+}
+
+/**
+ * 从 Dify/保存格式中取出 graph（nodes+edges），供 StandardTraining / StudentWorkflow / TaskManage 复用。
+ */
+export function processGraphData(data: any): { nodes?: any[]; edges?: any[] } | null {
+  if (!data) return null
+  const o = typeof data === 'string' ? JSON.parse(data) : data
+  if (o?.workflow?.graph) return o.workflow.graph
+  if (o?.graph) return o.graph
+  return o
+}
+
+/**
+ * 从任意 graph 数据得到节点数组，供运行记录详情等按 data.memory 区分聊天/普通 LLM。
+ */
+export function getWorkflowNodesFromGraphData(raw: any): any[] {
+  const graph = processGraphData(raw)
+  return Array.isArray(graph?.nodes) ? graph.nodes : []
 }

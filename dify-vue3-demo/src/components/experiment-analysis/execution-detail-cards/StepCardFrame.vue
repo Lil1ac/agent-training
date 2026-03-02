@@ -74,6 +74,36 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
 .edp-card.edp-card--generic .edp-card-head { background: var(--node-card-head-bg); }
 .edp-card.edp-card--generic .edp-card-type { background: var(--node-type-generic); }
 
+.edp-card.edp-card--code .edp-card-head { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); }
+.edp-card.edp-card--code .edp-card-type { background: #4338ca; }
+.edp-card.edp-card--http .edp-card-head { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); }
+.edp-card.edp-card--http .edp-card-type { background: #475569; }
+.edp-card.edp-card--ifelse .edp-card-head { background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); }
+.edp-card.edp-card--ifelse .edp-card-type { background: #c2410c; }
+.edp-card.edp-card--question-classifier .edp-card-head { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); }
+.edp-card.edp-card--question-classifier .edp-card-type { background: #6d28d9; }
+.edp-card.edp-card--tool .edp-card-head { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); }
+.edp-card.edp-card--tool .edp-card-type { background: #15803d; }
+.edp-card.edp-card--variable-aggregator .edp-card-head { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); }
+.edp-card.edp-card--variable-aggregator .edp-card-type { background: #0369a1; }
+.edp-card.edp-card--assigner .edp-card-head { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); }
+.edp-card.edp-card--assigner .edp-card-type { background: #64748b; }
+.edp-card.edp-card--parameter-extractor .edp-card-head { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); }
+.edp-card.edp-card--parameter-extractor .edp-card-type { background: #059669; }
+.edp-card.edp-card--document-extractor .edp-card-head { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); }
+.edp-card.edp-card--document-extractor .edp-card-type { background: #059669; }
+.edp-card.edp-card--list-operator .edp-card-head { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); }
+.edp-card.edp-card--list-operator .edp-card-type { background: #4338ca; }
+.edp-card.edp-card--loop .edp-card-head { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); }
+.edp-card.edp-card--loop .edp-card-type { background: #0369a1; }
+.edp-card.edp-card--iteration .edp-card-head { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); }
+.edp-card.edp-card--iteration .edp-card-type { background: #1d4ed8; }
+.edp-card.edp-card--answer .edp-card-head { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); }
+.edp-card.edp-card--answer .edp-card-type { background: #047857; }
+
+.edp-card.edp-card--template .edp-card-head { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); }
+.edp-card.edp-card--template .edp-card-type { background: #92400e; }
+
 .edp-card-title {
   font-weight: 600;
   color: var(--panel-text);

@@ -185,15 +185,15 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 .build();
     }
 
-    private void saveExecutionTraceAsync(UUID userId, UUID taskId, UUID standardStateId, Object inputs,
+    private void saveExecutionTraceAsync(UUID userId, UUID taskId, Object inputs,
             WorkflowStreamAuditContext ctx) {
-        saveExecutionTraceAsync(userId, taskId, standardStateId, inputs, ctx, null);
+        saveExecutionTraceAsync(userId, taskId, inputs, ctx, null);
     }
 
-    private void saveExecutionTraceAsync(UUID userId, UUID taskId, UUID standardStateId, Object inputs,
+    private void saveExecutionTraceAsync(UUID userId, UUID taskId, Object inputs,
             WorkflowStreamAuditContext ctx, UUID traceId) {
         ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
-                ctx, userId, taskId, inputs, "STANDARD", standardStateId, null, objectMapper, null);
+                ctx, userId, taskId, inputs, "STANDARD", null, objectMapper, null);
         if (traceId != null) trace.setId(traceId);
         Mono.fromRunnable(() -> {
             try {
@@ -335,7 +335,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                         log.warn("解析标准演练 SSE 失败: {}", e.getMessage());
                     }
                 })
-                .doOnComplete(() -> saveExecutionTraceAsync(userId, taskId, progress.getId(), effectiveInputs, ctx, traceId));
+                .doOnComplete(() -> saveExecutionTraceAsync(userId, taskId, effectiveInputs, ctx, traceId));
 
         Flux<ServerSentEvent<String>> hookWarningFlux = Flux.defer(() -> {
             HookResult pr = postHookResult.get();
@@ -431,7 +431,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                             },
                             err -> sink.tryEmitError(err),
                             () -> {
-                                saveExecutionTraceAsync(userId, taskId, progress.getId(), effectiveInputs, ctx);
+                                saveExecutionTraceAsync(userId, taskId, effectiveInputs, ctx);
                                 if (session.getState() == DebugSession.State.PAUSED) {
                                     session.setSourceCompleted(true);
                                 } else {
@@ -595,9 +595,9 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
         return merged.concatWith(Mono.defer(() -> {
             ExecutionTraceDTO traceA = WorkflowStreamTraceBuilder.buildTrace(
-                    ctxA, reqUserId, reqTaskId, effectiveA, "STANDARD", stateId, null, objectMapper, null);
+                    ctxA, reqUserId, reqTaskId, effectiveA, "STANDARD", null, objectMapper, null);
             ExecutionTraceDTO traceB = WorkflowStreamTraceBuilder.buildTrace(
-                    ctxB, reqUserId, reqTaskId, effectiveB, "STANDARD", stateId, null, objectMapper, null);
+                    ctxB, reqUserId, reqTaskId, effectiveB, "STANDARD", null, objectMapper, null);
             traceA.setComparisonGroupId(comparisonGroupId);
             traceB.setComparisonGroupId(comparisonGroupId);
             // Feign 为阻塞调用，必须在 boundedElastic 线程执行，避免在 reactor-http-nio 上 block()

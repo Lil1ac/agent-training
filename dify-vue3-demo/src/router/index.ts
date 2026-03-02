@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import MainLayout from '@/layout/MainLayout.vue'
-import WorkflowExecution from '@/views/WorkflowExecution.vue'
 import TrainingDashboard from '@/views/TrainingDashboard.vue'
 import TrainingMode from '@/views/TrainingMode.vue'
 import WorkflowWorkbench from '@/views/WorkflowWorkbench.vue'
@@ -62,11 +61,6 @@ const routes: Array<RouteRecordRaw> = [
         name: 'statistics',
         component: ExecutionStatistics,
         meta: { requiresTeacher: true }
-      },
-      {
-        path: 'workflow-execution',
-        name: 'workflow-execution',
-        component: WorkflowExecution
       },
       {
         path: 'task-manage',

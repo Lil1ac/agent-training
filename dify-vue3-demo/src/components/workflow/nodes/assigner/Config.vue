@@ -1,4 +1,353 @@
-<script lang="ts">
-import VariableAssignerConfig from '../variable-assigner/Config.vue'
-export default VariableAssignerConfig
+<template>
+  <div class="assigner-config">
+    <p class="form-tip">为变量赋值，支持多个变量。聊天工作流中仅可引用「全局变量」中的变量。</p>
+
+    <div class="section">
+      <div class="section-head">
+        <h4>变量列表</h4>
+        <el-button
+          type="primary"
+          link
+          size="small"
+          :disabled="!canEdit('data.items')"
+          @click="addItem"
+        >
+          添加变量
+        </el-button>
+      </div>
+
+      <div v-if="!itemsList.length" class="empty-hint">暂无赋值项，点击「添加变量」添加。</div>
+
+      <div v-for="(item, idx) in itemsList" :key="idx" class="item-card">
+        <div class="item-card__head">
+          <span class="item-card__title">变量 {{ idx + 1 }}</span>
+          <el-button
+            type="danger"
+            link
+            size="small"
+            :disabled="!canEdit('data.items') || itemsList.length <= 1"
+            @click="removeItem(idx)"
+          >
+            删除
+          </el-button>
+        </div>
+
+        <div class="item-row">
+          <span class="item-label">变量</span>
+          <template v-if="isChatWorkflow && conversationVariables?.length">
+            <el-select
+              :model-value="item.variable_selector?.[1] ?? ''"
+              placeholder="选择全局变量"
+              style="flex: 1"
+              :disabled="!canEdit('data.items')"
+              filterable
+              @update:model-value="(v: string) => setItemVarName(idx, v)"
+            >
+              <el-option
+                v-for="cv in conversationVariables"
+                :key="cv.id || cv.name"
+                :label="cv.name"
+                :value="cv.name"
+              >
+                <span>{{ cv.name }}</span>
+                <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
+              </el-option>
+            </el-select>
+          </template>
+          <div v-else-if="isChatWorkflow" class="assigner-chat-empty-hint">
+            请在右侧「全局变量」中先添加变量后再选择
+          </div>
+          <VariableSelector
+            v-else
+            :model-value="item.variable_selector ?? ['', '']"
+            :source-nodes="sourceNodes"
+            style="flex: 1"
+            @update:model-value="(v: [string, string]) => setItemSelector(idx, v)"
+          />
+        </div>
+
+        <div class="item-row">
+          <span class="item-label">操作</span>
+          <el-select
+            :model-value="uiOperation(item)"
+            placeholder="选择操作"
+            style="flex: 1"
+            :disabled="!canEdit('data.items')"
+            @update:model-value="(v: string) => setItemOperation(idx, v)"
+          >
+            <el-option label="覆盖" value="over-write" />
+            <el-option label="清空" value="clear" />
+            <el-option label="设置" value="set" />
+          </el-select>
+        </div>
+
+        <template v-if="uiOperation(item) === 'set' || uiOperation(item) === 'over-write'">
+          <div class="item-row">
+            <span class="item-label">赋值内容</span>
+            <template v-if="isChatWorkflow">
+              <div v-if="!conversationVariables?.length" class="assigner-chat-empty-hint">请在右侧「全局变量」中先添加变量</div>
+              <el-select
+                v-else
+                :model-value="item.value_selector?.[1] ?? item.value ?? ''"
+                placeholder="从全局变量选择"
+                style="flex: 1"
+                :disabled="!canEdit('data.items')"
+                filterable
+                @update:model-value="(v: string) => setItemValueFromGlobalVar(idx, v)"
+              >
+                <el-option
+                  v-for="cv in conversationVariables"
+                  :key="cv.id || cv.name"
+                  :label="cv.name"
+                  :value="cv.name"
+                >
+                  <span>{{ cv.name }}</span>
+                  <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
+                </el-option>
+              </el-select>
+            </template>
+            <template v-else>
+              <el-select
+                :model-value="item.input_type ?? 'constant'"
+                placeholder="输入类型"
+                size="small"
+                style="width: 100px; flex-shrink: 0"
+                :disabled="!canEdit('data.items')"
+                @update:model-value="(v: string) => setItemField(idx, 'input_type', v)"
+              >
+                <el-option label="常量" value="constant" />
+                <el-option label="变量" value="variable" />
+              </el-select>
+              <el-input
+                v-if="(item.input_type ?? 'constant') === 'constant'"
+                :model-value="item.value ?? ''"
+                placeholder="赋值内容"
+                size="small"
+                style="flex: 1"
+                :disabled="!canEdit('data.items')"
+                @update:model-value="(v: string) => setItemField(idx, 'value', v)"
+              />
+              <VariableSelector
+                v-else
+                :model-value="item.value_selector ?? ['', '']"
+                :source-nodes="sourceNodes"
+                style="flex: 1"
+                @update:model-value="(v: [string, string]) => setItemValueSelector(idx, v)"
+              />
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import VariableSelector from '../../VariableSelector.vue'
+
+export interface ConversationVariable {
+  id?: string
+  name: string
+  value_type?: string
+  value?: string
+  description?: string
+}
+
+const props = defineProps<{
+  formData: Record<string, any>
+  updateField: (path: string, value: any) => void
+  canEdit: (path: string) => boolean
+  sourceNodes: any[]
+  conversationVariables?: ConversationVariable[]
+  isChatWorkflow?: boolean
+}>()
+
+function normalizeItem(raw: any): Record<string, any> {
+  const sel = raw?.variable_selector
+  const selector: [string, string] = Array.isArray(sel) && sel.length >= 2
+    ? [String(sel[0]), String(sel[1])]
+    : ['conversation', '']
+  return {
+    variable_selector: selector,
+    write_mode: raw?.write_mode ?? 'over-write',
+    input_type: raw?.input_type ?? 'constant',
+    value: raw?.value ?? '',
+    operation: raw?.operation ?? 'set',
+    value_selector: Array.isArray(raw?.value_selector) && raw.value_selector.length >= 2
+      ? [String(raw.value_selector[0]), String(raw.value_selector[1])]
+      : (['', ''] as [string, string])
+  }
+}
+
+function ensureItems(): Record<string, any>[] {
+  const form = props.formData
+  if (!form) return []
+  if (Array.isArray(form.items) && form.items.length > 0) {
+    return form.items.map((v: any) => normalizeItem(v))
+  }
+  if (Array.isArray(form.variables) && form.variables.length > 0) {
+    return form.variables.map((v: any) => ({
+      variable_selector: Array.isArray(v?.variable_selector) && v.variable_selector.length >= 2
+        ? [String(v.variable_selector[0]), String(v.variable_selector[1])]
+        : (['conversation', ''] as [string, string]),
+      write_mode: v?.write_mode ?? 'over-write',
+      input_type: v?.input_type ?? 'constant',
+      value: v?.value ?? '',
+      operation: v?.operation ?? 'set',
+      value_selector: Array.isArray(v?.value_selector) && v.value_selector.length >= 2
+        ? [String(v.value_selector[0]), String(v.value_selector[1])]
+        : (['', ''] as [string, string])
+    }))
+  }
+  return [normalizeItem({})]
+}
+
+const itemsList = computed(() => ensureItems())
+
+function uiOperation(item: Record<string, any>): string {
+  if (item?.operation === 'clear') return 'clear'
+  if (item?.write_mode === 'over-write') return 'over-write'
+  return 'set'
+}
+
+function writeItems(newList: Record<string, any>[]) {
+  props.updateField('data.items', newList)
+}
+
+function addItem() {
+  const list = ensureItems().map((i) => ({ ...i }))
+  list.push(normalizeItem({}))
+  writeItems(list)
+}
+
+function removeItem(idx: number) {
+  const list = ensureItems().map((i) => ({ ...i }))
+  if (list.length <= 1) return
+  list.splice(idx, 1)
+  writeItems(list)
+}
+
+function updateItemAt(idx: number, partial: Record<string, any>) {
+  const list = ensureItems().map((i) => ({ ...i }))
+  if (idx < 0 || idx >= list.length) return
+  Object.assign(list[idx], partial)
+  writeItems(list)
+}
+
+function setItemVarName(idx: number, name: string) {
+  updateItemAt(idx, { variable_selector: ['conversation', name] })
+}
+
+function setItemSelector(idx: number, v: [string, string]) {
+  updateItemAt(idx, { variable_selector: v })
+}
+
+function setItemOperation(idx: number, uiOp: string) {
+  if (uiOp === 'clear') {
+    updateItemAt(idx, { operation: 'clear' })
+    return
+  }
+  if (uiOp === 'over-write') {
+    updateItemAt(idx, { operation: 'set', write_mode: 'over-write' })
+    return
+  }
+  updateItemAt(idx, { operation: 'set', write_mode: 'append' })
+}
+
+function setItemField(idx: number, field: string, value: any) {
+  updateItemAt(idx, { [field]: value })
+}
+
+function setItemValueSelector(idx: number, v: [string, string]) {
+  updateItemAt(idx, { value_selector: v })
+}
+
+function setItemValueFromGlobalVar(idx: number, varName: string) {
+  updateItemAt(idx, {
+    input_type: 'variable',
+    value_selector: ['conversation', varName],
+    value: ''
+  })
+}
 </script>
+
+<style scoped>
+.assigner-config {
+  margin-top: 8px;
+}
+.form-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 0 0 10px 0;
+}
+.section {
+  margin-bottom: 16px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.section h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.empty-hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  padding: 8px 10px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+.item-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--el-fill-color-blank);
+}
+.item-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.item-card__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.item-row:last-child {
+  margin-bottom: 0;
+}
+.item-label {
+  flex-shrink: 0;
+  width: 56px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.var-type-tag {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  margin-left: 6px;
+}
+.assigner-chat-empty-hint {
+  flex: 1;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  padding: 6px 8px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 4px;
+}
+</style>

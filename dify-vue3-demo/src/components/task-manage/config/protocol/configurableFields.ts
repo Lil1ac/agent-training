@@ -67,7 +67,6 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
   answer: [...COMMON_FIELDS],
   tool: [...COMMON_FIELDS],
   'variable-aggregator': [...COMMON_FIELDS],
-  'variable-assigner': [...COMMON_FIELDS],
   assigner: [...COMMON_FIELDS],
   loop: [...COMMON_FIELDS],
   'loop-start': [...COMMON_FIELDS],

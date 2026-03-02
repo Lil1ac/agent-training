@@ -288,7 +288,7 @@ function onToolSelect(toolId: string) {
 .tool-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 .section {
   margin-bottom: 0;
@@ -297,36 +297,45 @@ function onToolSelect(toolId: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: var(--config-gap-sm);
 }
 .section h4 {
-  margin: 0 0 8px 0;
-  font-size: 13px;
+  margin: 0 0 var(--config-gap-sm) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .form-tip {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 4px;
-  margin-bottom: 8px;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin-top: var(--config-gap-xs);
+  margin-bottom: var(--config-gap-sm);
+  line-height: 1.5;
 }
 .setting-row {
-  margin-bottom: 12px;
+  margin-bottom: var(--config-gap-md);
 }
 .setting-label {
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  margin-bottom: 4px;
+  gap: var(--config-gap-xs);
+  font-size: var(--config-title-size);
+  margin-bottom: var(--config-gap-xs);
+  color: var(--config-title-color);
 }
 .help-icon {
   font-size: 14px;
-  color: #94a3b8;
+  color: var(--config-tip-color);
   cursor: help;
 }
 .setting-desc {
-  font-size: 12px;
-  color: #64748b;
-  margin: 0 0 6px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
+}
+.tool-node-config :deep(.el-form-item__label) {
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 </style>

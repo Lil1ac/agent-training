@@ -20,7 +20,6 @@ import * as templateTransformMeta from './template-transform/meta'
 import * as questionClassifierMeta from './question-classifier/meta'
 import * as toolMeta from './tool/meta'
 import * as variableAggregatorMeta from './variable-aggregator/meta'
-import * as variableAssignerMeta from './variable-assigner/meta'
 import * as assignerMeta from './assigner/meta'
 import * as parameterExtractorMeta from './parameter-extractor/meta'
 import * as documentExtractorMeta from './document-extractor/meta'
@@ -42,7 +41,6 @@ import TemplateTransformConfig from './template-transform/Config.vue'
 import QuestionClassifierConfig from './question-classifier/Config.vue'
 import ToolConfig from './tool/Config.vue'
 import VariableAggregatorConfig from './variable-aggregator/Config.vue'
-import VariableAssignerConfig from './variable-assigner/Config.vue'
 import AssignerConfig from './assigner/Config.vue'
 import ParameterExtractorConfig from './parameter-extractor/Config.vue'
 import DocumentExtractorConfig from './document-extractor/Config.vue'
@@ -74,7 +72,6 @@ const metaList = [
   questionClassifierMeta,
   toolMeta,
   variableAggregatorMeta,
-  variableAssignerMeta,
   assignerMeta,
   parameterExtractorMeta,
   documentExtractorMeta,
@@ -99,6 +96,11 @@ export function getDefaultDataForType(type: string): Record<string, unknown> {
   return (meta.defaultData as () => Record<string, unknown>)()
 }
 
+/** 循环节点：生成 loop-start 节点 id（与 Dify start_node_id 约定一致） */
+export { getStartNodeIdForNewLoop } from './loop/meta'
+/** 迭代节点：生成 iteration-start 节点 id（与 Dify start_node_id 约定一致） */
+export { getStartNodeIdForNewIteration } from './iteration/meta'
+
 const CONFIG_COMPONENTS: [string, Component][] = [
   ['start', StartConfig],
   ['end', EndConfig],
@@ -112,7 +114,6 @@ const CONFIG_COMPONENTS: [string, Component][] = [
   ['question-classifier', QuestionClassifierConfig],
   ['tool', ToolConfig],
   ['variable-aggregator', VariableAggregatorConfig],
-  ['variable-assigner', VariableAssignerConfig],
   ['assigner', AssignerConfig],
   ['parameter-extractor', ParameterExtractorConfig],
   ['document-extractor', DocumentExtractorConfig],
@@ -145,7 +146,6 @@ const ICON_MAP: Record<string, Component> = {
   'question-classifier': ChatDotRound,
   tool: Setting,
   'variable-aggregator': Setting,
-  'variable-assigner': Setting,
   assigner: Setting,
   'parameter-extractor': Document,
   'document-extractor': Document,
@@ -168,6 +168,10 @@ export function getNodeTypeLabel(type: string): string {
   const normalized = (type || '').toLowerCase().replace(/_/g, '-')
   if (normalized === 'if-else') return 'IF-ELSE'
   if (normalized === 'question-classifier') return '问题分类'
+  if (normalized === 'loop-start') return '循环开始'
+  if (normalized === 'loop-end') return '退出循环'
+  if (normalized === 'iteration') return '迭代'
+  if (normalized === 'iteration-start') return '迭代开始'
   return type || ''
 }
 
@@ -192,10 +196,12 @@ const STATIC_OUTPUT_VARS: Record<string, { name: string; type: string }[]> = {
     { name: 'body', type: 'Any' },
     { name: 'status_code', type: 'Number' }
   ],
-  'variable-assigner': [{ name: 'result', type: 'Any' }],
   assigner: [{ name: 'result', type: 'Any' }],
   'parameter-extractor': [{ name: 'result', type: 'Object' }],
-  'document-extractor': [{ name: 'result', type: 'Any' }],
+  'document-extractor': [
+    { name: 'text', type: 'String' },
+    { name: 'result', type: 'Any' }
+  ],
   'list-operator': [{ name: 'result', type: 'Any' }],
   'human-input': [{ name: 'result', type: 'Any' }]
 }

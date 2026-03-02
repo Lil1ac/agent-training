@@ -10,7 +10,6 @@ public class ExecutionTraceDTO {
     private UUID userId;
     private UUID taskId;
     private UUID workflowId;
-    private UUID standardStateId;
     private String runId;
     /**
      * 执行模式：STANDARD | EXPERIMENT

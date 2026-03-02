@@ -153,13 +153,13 @@ const onValueSelectorChange = (index: number, val: [string, string]) => {
 .tt-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 
 .section-header {
@@ -170,43 +170,44 @@ const onValueSelectorChange = (index: number, val: [string, string]) => {
 
 .section h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  line-height: 1.5;
 }
 
 .variables-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--config-gap-md);
 }
 
 .variable-row {
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  background: #f9fafb;
+  padding: var(--config-gap-md);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  background: var(--config-section-bg);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 
 .field-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 
 .field-label {
   flex-shrink: 0;
   width: 54px;
-  font-size: 12px;
-  color: #6b7280;
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 
 .row-actions {
@@ -215,12 +216,12 @@ const onValueSelectorChange = (index: number, val: [string, string]) => {
 }
 
 .empty-variables {
-  padding: 10px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  border-radius: 6px;
-  background: #f9fafb;
-  border: 1px dashed #e5e7eb;
+  padding: var(--config-gap-md);
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  border-radius: var(--config-section-radius);
+  background: var(--config-empty-bg);
+  border: 1px dashed var(--config-empty-border);
 }
 </style>
 

@@ -2,14 +2,14 @@
  * 工作流工具节点 - 适配工具注册表
  * 工作流工具节点与 Agent 节点共用本列表，在本目录新增工具并在此注册即可
  */
-import type { WorkflowToolDefinition } from './types'
+import type { WorkflowToolDefinition, ToolCardConfig } from './types'
 import { currentTimeDefinition } from './currentTime'
 
 const registry: WorkflowToolDefinition[] = [
   currentTimeDefinition
 ]
 
-export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue } from './types'
+export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
 
 /** 所有已适配工具列表（供工作流工具节点 / Agent 节点下拉选择） */
 export function getWorkflowToolsList(): WorkflowToolDefinition[] {
@@ -27,6 +27,49 @@ export function resolveWorkflowToolId(providerName: string, toolName: string): s
     (t) => t.provider_name === providerName && t.tool_name === toolName
   )
   return found?.id
+}
+
+/**
+ * 根据 provider_name + tool_name 获取该工具的执行流卡片配置；
+ * 若 providerName 为空则仅按 toolName 匹配（仅当唯一时返回），无配置时返回 undefined，卡片侧使用通用 tool 展示。
+ */
+export function getToolCardConfig(providerName: string, toolName: string): ToolCardConfig | undefined {
+  if (toolName) {
+    if (providerName) {
+      const tool = registry.find(
+        (t) => t.provider_name === providerName && t.tool_name === toolName
+      )
+      return tool?.card
+    }
+    const byName = registry.filter((t) => t.tool_name === toolName)
+    if (byName.length === 1) return byName[0].card
+  }
+  return undefined
+}
+
+/**
+ * 根据步骤标题（节点名称）匹配工具并返回其卡片配置，用于执行流中 step.inputs 无 provider_name/tool_name 时回退匹配。
+ */
+export function getToolCardConfigByTitle(stepTitle: string): ToolCardConfig | undefined {
+  if (!stepTitle || typeof stepTitle !== 'string') return undefined
+  const t = stepTitle.trim()
+  const tool = registry.find((def) => def.label === t || def.tool_label === t)
+  return tool?.card
+}
+
+/**
+ * 根据 provider_name + tool_name 解析工具的中文展示名（tool_label），用于画布与执行流卡片统一显示。
+ */
+export function getToolDisplayLabel(providerName: string, toolName: string): string | undefined {
+  if (!toolName) return undefined
+  if (providerName) {
+    const tool = registry.find(
+      (t) => t.provider_name === providerName && t.tool_name === toolName
+    )
+    return tool ? (tool.tool_label ?? tool.label) : undefined
+  }
+  const byName = registry.filter((t) => t.tool_name === toolName)
+  return byName.length === 1 ? (byName[0].tool_label ?? byName[0].label) : undefined
 }
 
 /**

@@ -231,7 +231,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+/**
+ * 标准演练视图。画布相关 UI 与逻辑（布局、节点库、属性面板、执行条、运行记录、Start 输入同步等）与自由实验共用，
+ * 由 WorkflowWorkbenchLayout 与 useWorkbenchStartNodeInputs 等统一实现；此处仅保留标准演练独有逻辑（含「校验本步」）。
+ */
+import { computed, onMounted, onUnmounted, ref, watch, inject } from 'vue'
+import type { Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
@@ -241,7 +246,7 @@ import type { ExecutionTrace } from '@/api/types'
 import type { StandardTrainingView, StandardStep, StepValidationResult } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff } from '@/utils/workflowSerializer'
+import { generateDiff, processGraphData } from '@/utils/workflowSerializer'
 import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 
 import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
@@ -252,6 +257,7 @@ import WorkflowChatPanel from '@/components/experiment-analysis/WorkflowChatPane
 import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
 import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
 import { isRagStep, getRagChunks } from '@/composables/useRagStep'
+import { useWorkbenchStartNodeInputs } from '@/composables/useWorkbenchStartNodeInputs'
 import { useConversationVariables } from '@/composables/useConversationVariables'
 import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
 import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
@@ -302,33 +308,57 @@ const currentDifyTaskId = ref<string | null>(null)
 const lastWorkflowRunId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
-const runHistoryDrawerVisible = ref(false)
+/** 由 WorkflowWorkbench 注入的运行记录，未注入时使用本地 composable */
+const injectedRunHistory = inject<{
+  runHistoryDrawerVisible: Ref<boolean>
+  setRunHistoryDrawerVisible: (v: boolean) => void
+  traceList: Ref<any[]>
+  traceListLoading: Ref<boolean>
+  traceTotal: Ref<number>
+  tracePage: Ref<number>
+  tracePageSize: Ref<number>
+  detailTrace: Ref<any>
+  runDetailData: Ref<any>
+  loadTraceList: () => Promise<void>
+  onTracePageChange: (p: number) => void
+  openRunDetail: (trace: any) => void
+  createFillInputsFromTraceAndCloseDrawer: (inputListRef: Ref<{ key: string; value: string }[]>) => (trace: any) => void
+  selectedTraceIdsForCompare: Ref<Set<string>>
+  compareTraces: Ref<[any, any] | null>
+  compareTracesLoading: Ref<boolean>
+  feedbackLoading: Ref<boolean>
+  toggleTraceForCompare: (trace: any, selected: boolean) => void
+  openCompareFromHistory: () => Promise<void>
+  onSetFeedback: (traceId: string, feedback: 'satisfied' | 'unsatisfied') => Promise<void>
+}>('workbenchRunHistory')
+
+const localRunHistoryDrawerVisible = ref(false)
 const layoutRef = ref<InstanceType<typeof WorkflowWorkbenchLayout> | null>(null)
 /** 运行刚结束，用于右侧回答区飞入高亮动效 */
 const runJustFinished = ref(false)
 const activeNodeId = ref<string | null>(null)
 const focusNodeId = ref<string | null>(null)
 const {
-  traceList,
-  traceListLoading,
-  traceTotal,
-  tracePage,
-  tracePageSize,
-  selectedTraceForDetail,
-  detailTrace,
-  runDetailData,
-  runDetailLoading,
-  nodeExecutionByNodeIdFromTrace,
-  logEntriesFromTrace,
-  loadTraceList,
-  onTracePageChange,
-  openRunDetail,
-  fillInputsFromTrace
+  traceList: localTraceList,
+  traceListLoading: localTraceListLoading,
+  traceTotal: localTraceTotal,
+  tracePage: localTracePage,
+  tracePageSize: localTracePageSize,
+  selectedTraceForDetail: localSelectedTraceForDetail,
+  detailTrace: localDetailTrace,
+  runDetailData: localRunDetailData,
+  runDetailLoading: localRunDetailLoading,
+  nodeExecutionByNodeIdFromTrace: localNodeExecutionByNodeIdFromTrace,
+  logEntriesFromTrace: localLogEntriesFromTrace,
+  loadTraceList: localLoadTraceList,
+  onTracePageChange: localOnTracePageChange,
+  openRunDetail: localOpenRunDetail,
+  fillInputsFromTrace: localFillInputsFromTrace
 } = useStandardTrainingTraceHistory(taskId, currentUserId)
 
-const selectedTraceIdsForCompare = ref<Set<string>>(new Set())
-const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
-const compareTracesLoading = ref(false)
+const localSelectedTraceIdsForCompare = ref<Set<string>>(new Set())
+const localCompareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
+const localCompareTracesLoading = ref(false)
 
 interface InputParam {
   key: string
@@ -340,6 +370,86 @@ interface InputParam {
   options?: string[]
 }
 const inputList = ref<InputParam[]>([])
+
+const runHistoryDrawerVisible = computed({
+  get: () => injectedRunHistory ? injectedRunHistory.runHistoryDrawerVisible.value : localRunHistoryDrawerVisible.value,
+  set: (v) => (injectedRunHistory ? injectedRunHistory.setRunHistoryDrawerVisible(v) : (localRunHistoryDrawerVisible.value = v))
+})
+const traceList = computed(() => injectedRunHistory?.traceList.value ?? localTraceList.value)
+const traceListLoading = computed(() => injectedRunHistory?.traceListLoading.value ?? localTraceListLoading.value)
+const traceTotal = computed(() => injectedRunHistory?.traceTotal.value ?? localTraceTotal.value)
+const tracePage = computed(() => injectedRunHistory?.tracePage.value ?? localTracePage.value)
+const tracePageSize = computed(() => injectedRunHistory?.tracePageSize.value ?? localTracePageSize.value)
+const detailTrace = computed(() => injectedRunHistory?.detailTrace.value ?? localDetailTrace.value)
+const runDetailData = computed(() => injectedRunHistory?.runDetailData.value ?? localRunDetailData.value)
+const loadTraceList = () => (injectedRunHistory ? injectedRunHistory.loadTraceList() : localLoadTraceList())
+const onTracePageChange = (p: number) => (injectedRunHistory ? injectedRunHistory.onTracePageChange(p) : localOnTracePageChange(p))
+const openRunDetail = (t: any) => (injectedRunHistory ? injectedRunHistory.openRunDetail(t) : localOpenRunDetail(t))
+const selectedTraceIdsForCompare = injectedRunHistory ? injectedRunHistory.selectedTraceIdsForCompare : localSelectedTraceIdsForCompare
+const compareTraces = injectedRunHistory ? injectedRunHistory.compareTraces : localCompareTraces
+const compareTracesLoading = injectedRunHistory ? injectedRunHistory.compareTracesLoading : localCompareTracesLoading
+const localFeedbackLoading = ref(false)
+const feedbackLoading = injectedRunHistory ? injectedRunHistory.feedbackLoading : localFeedbackLoading
+const runDetailLoading = injectedRunHistory ? (injectedRunHistory as any).runDetailLoading : localRunDetailLoading
+const nodeExecutionByNodeIdFromTrace = injectedRunHistory ? (injectedRunHistory as any).nodeExecutionByNodeIdFromTrace : localNodeExecutionByNodeIdFromTrace
+const logEntriesFromTrace = computed(() => (injectedRunHistory ? (injectedRunHistory as any).logEntriesFromTrace?.value : localLogEntriesFromTrace.value) ?? [])
+/** 可写 ref，用于在 showRunResultByRunId 等处赋值 */
+const detailTraceRef = injectedRunHistory ? injectedRunHistory.detailTrace : localDetailTrace
+const runDetailDataRef = injectedRunHistory ? injectedRunHistory.runDetailData : localRunDetailData
+const selectedTraceForDetailRef = injectedRunHistory ? (injectedRunHistory as any).selectedTraceForDetail : localSelectedTraceForDetail
+const tracePageRef = injectedRunHistory ? injectedRunHistory.tracePage : localTracePage
+const toggleTraceForCompare = (trace: ExecutionTrace, selected: boolean) =>
+  injectedRunHistory ? injectedRunHistory.toggleTraceForCompare(trace, selected) : localToggleTraceForCompare(trace, selected)
+const openCompareFromHistory = () => (injectedRunHistory ? injectedRunHistory.openCompareFromHistory() : localOpenCompareFromHistory())
+const onSetFeedback = (traceId: string, feedback: 'satisfied' | 'unsatisfied') =>
+  injectedRunHistory ? injectedRunHistory.onSetFeedback(traceId, feedback) : localOnSetFeedback(traceId, feedback)
+const fillInputsFromTraceAndCloseDrawer = injectedRunHistory
+  ? injectedRunHistory.createFillInputsFromTraceAndCloseDrawer(inputList)
+  : ((trace: ExecutionTrace) => {
+      localFillInputsFromTrace(trace, inputList)
+      localRunHistoryDrawerVisible.value = false
+    })
+
+async function localOpenCompareFromHistory() {
+  const set = localSelectedTraceIdsForCompare.value
+  if (set.size !== 2) return
+  const [id1, id2] = Array.from(set)
+  const t1 = localTraceList.value.find((t: any) => t.id === id1)
+  const t2 = localTraceList.value.find((t: any) => t.id === id2)
+  if (!t1 || !t2) return
+  localCompareTraces.value = null
+  localCompareTracesLoading.value = true
+  try {
+    const [full1, full2] = await Promise.all([
+      executionTraceApi.getExecutionTraceById(t1.id),
+      executionTraceApi.getExecutionTraceById(t2.id)
+    ])
+    localCompareTraces.value = [full1, full2]
+  } catch (e) {
+    localCompareTraces.value = [t1, t2]
+  } finally {
+    localCompareTracesLoading.value = false
+  }
+}
+function localToggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
+  const set = new Set(localSelectedTraceIdsForCompare.value)
+  if (selected) {
+    if (set.size >= 2) return
+    set.add(trace.id)
+  } else set.delete(trace.id)
+  localSelectedTraceIdsForCompare.value = set
+  if (set.size === 2) localOpenCompareFromHistory()
+}
+async function localOnSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
+  localFeedbackLoading.value = true
+  try {
+    const next = localDetailTrace.value?.id === traceId && localDetailTrace.value?.feedback === feedback ? null : feedback
+    await executionTraceApi.updateFeedback(traceId, next)
+    if (localDetailTrace.value?.id === traceId) localDetailTrace.value = { ...localDetailTrace.value, feedback: next ?? undefined }
+  } finally {
+    localFeedbackLoading.value = false
+  }
+}
 
 interface Log {
   time: string
@@ -468,60 +578,14 @@ watch(
     }
     executionTraceApi.getExecutionTraceById(traceId).then((full) => {
       if (full && full.taskId === taskId.value) {
-        selectedTraceForDetail.value = full
-        detailTrace.value = full
-        runDetailData.value = null
-        runDetailLoading.value = true
-        const runId = full.runId ?? (full as unknown as { executionId?: string }).executionId
-        if (runId) {
-          executionTraceApi.getRunDetail(taskId.value, runId).then((runDetail) => {
-            runDetailData.value = runDetail
-          }).catch(() => { runDetailData.value = null }).finally(() => { runDetailLoading.value = false })
-        } else {
-          runDetailLoading.value = false
-        }
+        openRunDetail(full)
       }
       pendingTraceIdFromQuery.value = null
     }).catch(() => { pendingTraceIdFromQuery.value = null })
   }
 )
 
-function toggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
-  const set = new Set(selectedTraceIdsForCompare.value)
-  if (selected) {
-    if (set.size >= 2) return
-    set.add(trace.id)
-  } else {
-    set.delete(trace.id)
-  }
-  selectedTraceIdsForCompare.value = set
-  if (set.size === 2) openCompareFromHistory()
-}
-
-const openCompareFromHistory = async () => {
-  const set = selectedTraceIdsForCompare.value
-  if (set.size !== 2) return
-  const [id1, id2] = Array.from(set)
-  const t1 = traceList.value.find(t => t.id === id1)
-  const t2 = traceList.value.find(t => t.id === id2)
-  if (!t1 || !t2) return
-  compareTraces.value = null
-  compareTracesLoading.value = true
-  try {
-    const [full1, full2] = await Promise.all([
-      executionTraceApi.getExecutionTraceById(t1.id),
-      executionTraceApi.getExecutionTraceById(t2.id)
-    ])
-    compareTraces.value = [full1, full2]
-  } catch (e) {
-    compareTraces.value = [t1, t2]
-  } finally {
-    compareTracesLoading.value = false
-  }
-}
-
 const showPromptDialog = ref(false)
-const feedbackLoading = ref(false)
 
 /** 本次运行实时流中的节点执行数据（从 logEntries 的 step 条目按 node_id 取最新），运行中画布节点可实时展示 */
 const liveNodeExecutionByNodeId = computed<Record<string, any>>(() => {
@@ -599,10 +663,17 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
     : undefined
 }))
 
+/** 画布共用：Start 节点文件变量与输入同步（与 WorkflowWorkbenchLayout 两模式共用一致） */
+const {
+  startNodeHasFileVariable,
+  startNodeFileVariableName,
+  syncInputListFromStartNodeVariables
+} = useWorkbenchStartNodeInputs()
+
 const hasFileUpload = computed(() => {
   const fu = viewData.value?.parameters?.file_upload
-  if (!fu || typeof fu !== 'object') return false
-  return (fu.document?.enabled || fu.image?.enabled) === true
+  const fromParams = fu && typeof fu === 'object' && (fu.document?.enabled || fu.image?.enabled) === true
+  return fromParams || startNodeHasFileVariable.value
 })
 
 const uploadedFileId = ref<string | null>(null)
@@ -643,9 +714,9 @@ const clearUploadedFile = () => {
 const showRunResultByRunId = async (workflowRunId: string) => {
   if (!taskId.value || !workflowRunId) return
   runHistoryDrawerVisible.value = true
-  selectedTraceForDetail.value = null
-  detailTrace.value = null
-  runDetailData.value = null
+  selectedTraceForDetailRef.value = null
+  detailTraceRef.value = null
+  runDetailDataRef.value = null
   runDetailLoading.value = true
   const findAndOpenTrace = () => {
     const runIdNorm = String(workflowRunId).trim()
@@ -660,7 +731,7 @@ const showRunResultByRunId = async (workflowRunId: string) => {
     }
     return false
   }
-  tracePage.value = 1
+  tracePageRef.value = 1
   await loadTraceList()
   if (findAndOpenTrace()) {
     return
@@ -672,11 +743,6 @@ const showRunResultByRunId = async (workflowRunId: string) => {
   runDetailLoading.value = false
 }
 
-function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
-  fillInputsFromTrace(trace, inputList)
-  runHistoryDrawerVisible.value = false
-}
-
 function fillTestQuestion(question: string) {
   if (isChatWorkflow.value) {
     chatInput.value = question
@@ -686,17 +752,6 @@ function fillTestQuestion(question: string) {
   const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
   const target = queryKey ?? list[0]
   if (target) target.value = question
-}
-
-async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
-  feedbackLoading.value = true
-  try {
-    const next = detailTrace.value?.id === traceId && detailTrace.value?.feedback === feedback ? null : feedback
-    await executionTraceApi.updateFeedback(traceId, next)
-    if (detailTrace.value?.id === traceId) detailTrace.value = { ...detailTrace.value, feedback: next ?? undefined }
-  } finally {
-    feedbackLoading.value = false
-  }
 }
 
 const currentStep = computed<StandardStep | null>(() => {
@@ -916,12 +971,6 @@ const safeHandleEvent = (jsonStr: string) => {
   }
 }
 
-const processGraphData = (data: any) => {
-  let graphObj = typeof data === 'string' ? JSON.parse(data) : data || {}
-  if (graphObj.workflow?.graph) return graphObj.workflow.graph
-  if (graphObj.graph) return graphObj.graph
-  return graphObj
-}
 
 const syncInputParamsFromDifyParameters = (parameters: any) => {
   try {
@@ -971,6 +1020,7 @@ const loadView = async () => {
 
   const baseGraph = viewData.value?.state?.graphData || viewData.value?.taskGraphData
   const graphObj = processGraphData(baseGraph)
+  syncInputListFromStartNodeVariables(graphObj, inputList, isChatWorkflow.value)
   taskStore.setTaskData(graphObj, undefined, [])
   taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
   syncConversationVariablesFromGraph()
@@ -1108,8 +1158,8 @@ const runStandard = async () => {
   debugPaused.value = false
   debugPausedNodeId.value = null
   debugPausedObservation.value = null
-  detailTrace.value = null
-  selectedTraceForDetail.value = null
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   logEntries.value = []
   lastRunResultText.value = ''
   activeNodeId.value = null
@@ -1121,7 +1171,8 @@ const runStandard = async () => {
     if (param.key) inputs[param.key] = param.value
   })
   if (uploadedFileId.value) {
-    inputs['file'] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+    const fileKey = startNodeFileVariableName.value
+    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
 
   const controller = standardTrainingApi.runStandardStream(
@@ -1257,8 +1308,8 @@ function startDebugRun() {
   debugPaused.value = false
   debugPausedNodeId.value = null
   debugPausedObservation.value = null
-  detailTrace.value = null
-  selectedTraceForDetail.value = null
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   logEntries.value = []
   lastRunResultText.value = ''
   activeNodeId.value = null
@@ -1270,7 +1321,8 @@ function startDebugRun() {
     if (param.key) inputs[param.key] = param.value
   })
   if (uploadedFileId.value) {
-    inputs['file'] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+    const fileKey = startNodeFileVariableName.value
+    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
 
   const controller = standardTrainingApi.runDebugStream(
@@ -1410,8 +1462,8 @@ function confirmRollback() {
   lastWorkflowRunId.value = null
   debugSessionId.value = null
   debugPaused.value = false
-  detailTrace.value = null
-  selectedTraceForDetail.value = null
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   logEntries.value = []
   lastRunResultText.value = ''
   activeNodeId.value = null

@@ -7,12 +7,8 @@
   >
     <div class="edp-end-section">
         <span class="edp-end-section__label">最终输出</span>
-        <div v-if="displayText" class="edp-end-box edp-end-box--text">
-          <div class="edp-end-content markdown-body" v-html="displayHtml"></div>
-        </div>
-        <div v-else-if="hasOtherOutputs" class="edp-end-box">
-          <pre class="edp-pre">{{ formatJson(displayOutputs) }}</pre>
-        </div>
+        <div v-if="displayText" class="edp-end-content markdown-body" v-html="displayHtml"></div>
+        <pre v-else-if="hasOtherOutputs" class="edp-pre">{{ formatJson(displayOutputs) }}</pre>
         <div v-else class="edp-end-empty">(无输出)</div>
       </div>
   </StepCardFrame>
@@ -111,17 +107,6 @@ const hasOtherOutputs = computed(() => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;
-}
-
-.edp-end-box {
-  border-radius: 8px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  overflow: hidden;
-}
-
-.edp-end-box--text {
-  padding: 12px 14px;
 }
 
 .edp-end-content {

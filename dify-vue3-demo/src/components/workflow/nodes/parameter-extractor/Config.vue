@@ -40,32 +40,63 @@
       <p class="form-tip">定义要提取的字段名、类型及说明，供模型识别。</p>
       <div v-if="parametersList.length === 0" class="empty-tip">暂无参数，点击「添加参数」</div>
       <div v-else class="parameters-list">
-        <div v-for="(p, idx) in parametersList" :key="idx" class="parameter-row">
-          <el-input v-model="p.name" placeholder="参数名" size="small" :disabled="!canEdit('data.parameters')" class="param-name" @change="emitParameters" />
-          <el-select v-model="p.type" placeholder="类型" size="small" :disabled="!canEdit('data.parameters')" style="width: 100px" @change="emitParameters">
-            <el-option label="string" value="string" />
-            <el-option label="number" value="number" />
-            <el-option label="boolean" value="boolean" />
-            <el-option label="array" value="array" />
-            <el-option label="object" value="object" />
-          </el-select>
-          <el-input v-model="p.description" placeholder="说明（可选）" size="small" :disabled="!canEdit('data.parameters')" class="param-desc" @change="emitParameters" />
-          <el-button type="danger" link size="small" :disabled="!canEdit('data.parameters')" @click="removeParameter(idx)">
-            <el-icon><Delete /></el-icon>
-          </el-button>
+        <div v-for="(p, idx) in parametersList" :key="idx" class="parameter-block">
+          <div class="parameter-row">
+            <el-input v-model="p.name" placeholder="参数名" size="small" :disabled="!canEdit('data.parameters')" class="param-name" @change="emitParameters" />
+            <el-select v-model="p.type" placeholder="类型" size="small" :disabled="!canEdit('data.parameters')" class="param-type" @change="emitParameters">
+              <el-option label="string" value="string" />
+              <el-option label="number" value="number" />
+              <el-option label="boolean" value="boolean" />
+              <el-option label="array" value="array" />
+              <el-option label="object" value="object" />
+            </el-select>
+            <el-button type="danger" link size="small" :disabled="!canEdit('data.parameters')" class="param-remove" @click="removeParameter(idx)">
+              <el-icon><Delete /></el-icon>
+            </el-button>
+          </div>
+          <el-input v-model="p.description" placeholder="说明（可选）" size="small" :disabled="!canEdit('data.parameters')" type="textarea" :rows="2" class="param-desc" @change="emitParameters" />
         </div>
       </div>
     </div>
 
     <div class="section">
-      <h4>提取说明（可选）</h4>
-      <el-input
-        v-model="localInstruction"
-        type="textarea"
-        :rows="3"
-        placeholder="补充说明，帮助模型更准确提取"
+      <div class="section-header-row">
+        <h4>提取说明（可选）</h4>
+        <el-popover
+          v-model:visible="insertVarPopoverVisible"
+          placement="bottom-start"
+          :width="300"
+          trigger="manual"
+          popper-class="prompt-variable-popover"
+        >
+          <template #reference>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              class="btn-insert-var"
+              title="插入变量"
+              :disabled="!canEdit('data.instruction')"
+              @click="insertVarPopoverVisible = !insertVarPopoverVisible"
+            >
+              <el-icon><Operation /></el-icon>
+              插入变量
+            </el-button>
+          </template>
+          <InsertVariablePopover
+            :variable-groups="variableGroups"
+            @select="onInsertVariable"
+            @close="insertVarPopoverVisible = false"
+          />
+        </el-popover>
+      </div>
+      <VariableChipInput
+        :model-value="localInstruction"
+        :variable-groups="variableGroups"
+        placeholder="补充说明，帮助模型更准确提取；可插入上游节点变量"
         :disabled="!canEdit('data.instruction')"
-        @change="emitInstruction"
+        :rows="4"
+        @update:model-value="onInstructionInput"
       />
     </div>
 
@@ -87,19 +118,25 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { Plus, Delete } from '@element-plus/icons-vue'
+import { Plus, Delete, Operation } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
+import VariableChipInput from '../shared/VariableChipInput.vue'
+import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import { MODEL_META } from '../shared/constants'
+import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
 const props = defineProps<{
   formData: Record<string, any>
   updateField: (path: string, value: any) => void
   canEdit: (path: string) => boolean
   sourceNodes: any[]
+  variableGroups?: VariableGroup[]
 }>()
 
 const modelOpenKeys = ref<string[]>([])
+const insertVarPopoverVisible = ref(false)
+const variableGroups = computed(() => props.variableGroups ?? [])
 
 const formData = computed(() => props.formData ?? {})
 
@@ -176,8 +213,17 @@ function removeParameter(idx: number) {
   emitParameters()
 }
 
-function emitInstruction() {
+function onInstructionInput(v: string) {
+  localInstruction.value = v
+  props.updateField('data.instruction', v)
+}
+
+function onInsertVariable(nodeId: string, varKey: string) {
+  const refStr = `{{#${nodeId}.${varKey}#}}`
+  const current = localInstruction.value
+  localInstruction.value = current + refStr
   props.updateField('data.instruction', localInstruction.value)
+  insertVarPopoverVisible.value = false
 }
 </script>
 
@@ -208,6 +254,18 @@ function emitInstruction() {
 .section-header h4 {
   margin: 0;
 }
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.section-header-row h4 {
+  margin: 0;
+}
+.btn-insert-var {
+  padding: 2px 6px;
+}
 .empty-tip {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
@@ -216,7 +274,15 @@ function emitInstruction() {
 .parameters-list {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+.parameter-block {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  padding: 8px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
 }
 .parameter-row {
   display: flex;
@@ -224,9 +290,20 @@ function emitInstruction() {
   gap: 8px;
 }
 .param-name {
-  width: 120px;
+  width: 140px;
+  flex-shrink: 0;
+}
+.param-type {
+  width: 110px;
+  flex-shrink: 0;
+}
+.param-remove {
+  margin-left: auto;
 }
 .param-desc {
-  flex: 1;
+  width: 100%;
+}
+.param-desc :deep(.el-textarea__inner) {
+  min-height: 52px;
 }
 </style>

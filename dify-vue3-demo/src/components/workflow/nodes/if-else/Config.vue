@@ -111,7 +111,8 @@
         :disabled="!canEdit('data.cases')"
         @click="addCase"
       >
-        + ELIF
+        <el-icon><Plus /></el-icon>
+        添加 ELIF
       </el-button>
     </div>
   </div>
@@ -119,6 +120,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 
 function genId() {
@@ -252,21 +254,22 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
 .if-else-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 0 0 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
 }
 .case-block {
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  background: #f9fafb;
+  padding: var(--config-section-padding);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  background: var(--config-section-bg);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--config-gap-md);
 }
 .case-header {
   display: flex;
@@ -274,14 +277,14 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
   align-items: center;
 }
 .case-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: #374151;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .section-header {
   display: flex;
@@ -289,44 +292,47 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
   align-items: center;
 }
 .section .field-label {
-  font-size: 12px;
-  color: #6b7280;
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 .variables-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .condition-row {
-  padding: 8px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  background: #fff;
+  padding: var(--config-gap-sm);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  background: var(--config-panel-bg);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .field-inline {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .field-label {
   flex-shrink: 0;
   width: 54px;
-  font-size: 12px;
-  color: #6b7280;
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 .row-actions {
   display: flex;
   justify-content: flex-end;
 }
 .empty-variables {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  border-radius: 6px;
-  background: #f8fafc;
-  border: 1px dashed #e2e8f0;
+  padding: var(--config-gap-sm);
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  border-radius: var(--config-section-radius);
+  background: var(--config-empty-bg);
+  border: 1px dashed var(--config-empty-border);
+}
+.if-else-node-config .el-button .el-icon {
+  margin-right: 4px;
 }
 </style>

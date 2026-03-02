@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * 从 {@link WorkflowStreamAuditContext} 构建 {@link ExecutionTraceDTO}，用于异步落库。
- * 标准演练与自由实验共用，通过参数区分 executionMode、standardStateId、workflowId。
+ * 标准演练与自由实验共用，通过参数区分 executionMode、workflowId。
  */
 public final class WorkflowStreamTraceBuilder {
 
@@ -24,7 +24,6 @@ public final class WorkflowStreamTraceBuilder {
      * @param taskId         任务 ID
      * @param inputs         运行输入（可为 null，会序列化为 trace.inputs）
      * @param executionMode  STANDARD 或 EXPERIMENT
-     * @param standardStateId 标准演练时传，否则 null
      * @param workflowId     自由实验时传，否则 null
      * @param objectMapper   用于序列化 inputs/outputs/parsedLogs
      * @param conversationId 聊天工作流会话 ID（可选，用于运行记录按会话合并）
@@ -36,7 +35,6 @@ public final class WorkflowStreamTraceBuilder {
             UUID taskId,
             Object inputs,
             String executionMode,
-            UUID standardStateId,
             UUID workflowId,
             ObjectMapper objectMapper,
             String conversationId) {
@@ -45,7 +43,6 @@ public final class WorkflowStreamTraceBuilder {
         trace.setId(UUID.randomUUID());
         trace.setUserId(userId);
         trace.setTaskId(taskId);
-        trace.setStandardStateId(standardStateId);
         trace.setWorkflowId(workflowId);
         trace.setRunId(ctx.getRunId().get());
         trace.setExecutionMode(executionMode);

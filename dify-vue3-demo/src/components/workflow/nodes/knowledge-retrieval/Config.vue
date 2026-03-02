@@ -501,13 +501,13 @@ function toggleSegmentExpand(segId: string) {
 .kr-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 
 .section-header {
@@ -519,19 +519,20 @@ function toggleSegmentExpand(segId: string) {
 .section-header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 
 .section h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  line-height: 1.5;
 }
 
 .form-tip.warn {
@@ -539,15 +540,16 @@ function toggleSegmentExpand(segId: string) {
 }
 
 .retrieval-params {
-  margin-top: 4px;
+  margin-top: var(--config-gap-xs);
 }
 
 .retrieval-params :deep(.el-form-item) {
-  margin-bottom: 12px;
+  margin-bottom: var(--config-gap-md);
 }
 
 .retrieval-params :deep(.el-form-item__label) {
-  font-size: 13px;
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 
 .dataset-option {

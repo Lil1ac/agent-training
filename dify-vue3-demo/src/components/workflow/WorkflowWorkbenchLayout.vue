@@ -14,63 +14,84 @@
         <div class="workbench-top">
           <div class="workbench-left">
             <div class="step-content immersive-canvas-container">
-              <!-- 共用：工具栏插槽（标准=重置/保存/校验/完成，自由=恢复/保存/更多）；聊天工作流时显示全局变量入口 -->
-              <div class="floating-actions floating-actions--top">
-                <slot name="toolbar" />
-                <el-badge
-                  v-if="isChatFromMode(workbench.difyAppMode) && workbench.conversationVariables"
-                  :value="globalVarsList.length"
-                  :hidden="globalVarsList.length === 0"
-                  class="toolbar-badge"
-                >
-                  <el-button type="default" plain @click="workbench.conversationVariables.openDrawer()">
-                    变量管理
-                  </el-button>
-                </el-badge>
-              </div>
-              <!-- 共用：画布（两模式同一套，仅 props 不同） -->
-              <div class="canvas-wrapper">
-                <WorkflowCanvas
-                  :read-only="workbench.canvasReadOnly"
-                  :step-policy="workbench.canvasStepPolicy"
-                  :current-step="workbench.canvasCurrentStep"
-                  :node-execution-by-node-id="workbench.nodeExecutionByNodeId"
-                  :focus-node-id="workbench.focusNodeId"
-                  :breakpoint-node-ids="workbench.breakpointNodeIds ?? []"
-                  :highlight-node-ids="workbench.highlightNodeIds ?? []"
-                  :dify-app-mode="workbench.difyAppMode"
-                  @node-select="workbench.onNodeSelect"
-                />
-              </div>
-              <!-- 共用：节点库侧栏 -->
-              <div class="node-library-anchor">
-                <NodeSidebar
-                  :step-allowed-node-types="workbench.stepAllowedNodeTypes"
-                  :allow-answer-node="isChatFromMode(workbench.difyAppMode)"
-                  :selected-node="workbench.selectedNode"
-                />
-              </div>
-              <!-- 共用：步骤引导面板 -->
-              <TaskGuidePanel
-                :show="showGuideValue"
-                @update:show="setShowGuide"
-                :steps="workbench.guideSteps ?? []"
-                :show-reset="workbench.guideShowReset ?? false"
-                @complete="workbench.onGuideComplete"
-                @reset="workbench.onGuideReset"
-              />
-              <!-- 共用：属性抽屉 -->
-              <transition name="slide-fade">
-                <div v-if="workbench.selectedNode" class="floating-drawer">
-                  <div class="drawer-header">
-                    <span>属性配置</span>
-                    <el-icon class="close-btn" @click="workbench.clearSelectedNode"><Close /></el-icon>
+              <div class="workbench-canvas-row">
+                <!-- 画布与浮动层（节点库改为点击弹出） -->
+                <div class="canvas-main">
+                  <div class="floating-actions floating-actions--top">
+                    <el-popover
+                      placement="bottom-start"
+                      :width="280"
+                      trigger="click"
+                      popper-class="node-library-popover"
+                      :show-arrow="false"
+                    >
+                      <template #reference>
+                        <el-button type="default" plain class="node-library-trigger">
+                          <el-icon><Grid /></el-icon>
+                          <span>节点库</span>
+                        </el-button>
+                      </template>
+                      <div class="node-library-popover-inner">
+                        <div class="node-library-popover-hint">拖拽到画布添加</div>
+                        <NodeSidebar
+                          :step-allowed-node-types="workbench.stepAllowedNodeTypes"
+                          :allow-answer-node="isChatFromMode(workbench.difyAppMode)"
+                          :selected-node="workbench.selectedNode"
+                          hide-header
+                        />
+                      </div>
+                    </el-popover>
+                    <slot name="toolbar" />
+                    <el-badge
+                      v-if="isChatFromMode(workbench.difyAppMode) && workbench.conversationVariables"
+                      :value="globalVarsList.length"
+                      :hidden="globalVarsList.length === 0"
+                      class="toolbar-badge"
+                    >
+                      <el-button type="default" plain @click="workbench.conversationVariables.openDrawer()">
+                        变量管理
+                      </el-button>
+                    </el-badge>
                   </div>
-                  <div class="drawer-content">
-                    <slot name="property-panel" :node="workbench.selectedNode" :dify-app-mode="workbench.difyAppMode" />
+                  <div class="canvas-wrapper">
+                    <WorkflowCanvas
+                      :read-only="workbench.canvasReadOnly"
+                      :step-policy="workbench.canvasStepPolicy"
+                      :current-step="workbench.canvasCurrentStep"
+                      :node-execution-by-node-id="workbench.nodeExecutionByNodeId"
+                      :focus-node-id="workbench.focusNodeId"
+                      :breakpoint-node-ids="workbench.breakpointNodeIds ?? []"
+                      :highlight-node-ids="workbench.highlightNodeIds ?? []"
+                      :dify-app-mode="workbench.difyAppMode"
+                      @node-select="workbench.onNodeSelect"
+                    />
                   </div>
+                  <!-- 共用：步骤引导面板 -->
+                  <TaskGuidePanel
+                    :show="showGuideValue"
+                    @update:show="setShowGuide"
+                    :steps="workbench.guideSteps ?? []"
+                    :show-reset="workbench.guideShowReset ?? false"
+                    @complete="workbench.onGuideComplete"
+                    @reset="workbench.onGuideReset"
+                  />
+                  <!-- 共用：属性抽屉 -->
+                  <transition name="slide-fade">
+                    <div v-if="workbench.selectedNode" class="floating-drawer">
+                      <header class="drawer-header">
+                        <span class="drawer-header-title">
+                          <el-icon class="drawer-header-icon"><Setting /></el-icon>
+                          属性配置
+                        </span>
+                        <el-icon class="close-btn" aria-label="关闭" @click="workbench.clearSelectedNode"><Close /></el-icon>
+                      </header>
+                      <div class="drawer-content">
+                        <slot name="property-panel" :node="workbench.selectedNode" :dify-app-mode="workbench.difyAppMode" />
+                      </div>
+                    </div>
+                  </transition>
                 </div>
-              </transition>
+              </div>
             </div>
             <!-- 标准模式独有：调试暂停条 -->
             <div v-if="workbench.debugPaused" class="debug-paused-bar">
@@ -166,7 +187,13 @@
 </template>
 
 <script setup lang="ts">
-import { Close, Files } from '@element-plus/icons-vue'
+/**
+ * 画布工作台布局（两模式共用）
+ * - 本布局为「标准演练」与「自由实验」两模式共用的画布工作台，所有与画布相关的 UI、插槽、执行条、运行记录抽屉等均在此处统一渲染。
+ * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 StandardTraining.vue 中，不在此布局内。
+ * - 两模式通过传入的 workbench 上下文注入数据与回调，共用同一套画布、节点库、属性抽屉、右侧运行面板插槽等。
+ */
+import { Close, Files, Grid, Setting } from '@element-plus/icons-vue'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import NodeSidebar from './NodeSidebar.vue'
 import TaskGuidePanel from './TaskGuidePanel.vue'
@@ -399,17 +426,27 @@ function setShowGuide(v: boolean) {
   overflow: hidden;
 }
 
-.canvas-wrapper {
+.workbench-canvas-row {
   flex: 1;
+  display: flex;
   min-height: 0;
   overflow: hidden;
 }
 
-.node-library-anchor {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-  z-index: 4;
+.canvas-main {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.canvas-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .toolbar-badge :deep(.el-badge__content) {
@@ -420,6 +457,16 @@ function setShowGuide(v: boolean) {
   left: 12px;
   top: 12px;
   z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.node-library-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .floating-drawer {
@@ -427,27 +474,59 @@ function setShowGuide(v: boolean) {
   right: 0;
   top: 0;
   bottom: 0;
-  width: 360px;
-  max-width: 90%;
-  background: #fff;
-  box-shadow: -4px 0 12px rgba(0, 0, 0, 0.08);
+  width: 380px;
+  max-width: 92%;
+  min-width: 280px;
+  background: var(--config-panel-bg, #fff);
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.06);
   z-index: 10;
   display: flex;
   flex-direction: column;
 }
 
 .drawer-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--config-panel-border, #e8ecf0);
+  background: var(--config-panel-bg, #fff);
+}
+
+.drawer-header-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--config-title-color, #0f172a);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-header-icon {
+  font-size: 16px;
+  color: var(--config-label-color, #475569);
+}
+
+.drawer-header .close-btn {
+  font-size: 18px;
+  color: var(--config-tip-color, #64748b);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.drawer-header .close-btn:hover {
+  color: var(--config-title-color, #0f172a);
+  background: var(--config-section-bg, #fafbfc);
 }
 
 .drawer-content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  overflow-x: hidden;
 }
 
 .debug-paused-bar {
@@ -498,5 +577,46 @@ function setShowGuide(v: boolean) {
   font-size: 48px;
   color: #cbd5e1;
   margin-bottom: 16px;
+}
+
+/* 节点库 Popover：高度缩短，内容可滚动 */
+.node-library-popover-inner {
+  max-height: 320px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.node-library-popover-inner :deep(.node-sidebar-root) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.node-library-popover-inner :deep(.sidebar-list) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.node-library-popover-hint {
+  font-size: 11px;
+  color: var(--text-color-secondary, #64748b);
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+</style>
+
+<style>
+/* 节点库 Popover 容器（popper 挂到 body，需全局样式） */
+.node-library-popover.el-popper {
+  max-height: 360px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 </style>

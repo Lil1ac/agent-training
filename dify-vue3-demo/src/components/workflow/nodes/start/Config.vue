@@ -49,7 +49,21 @@
           >
             <template #prepend>Label</template>
           </el-input>
-          <span class="var-type-tag">{{ (variable.variable || '').trim() === 'files' || variable.type === 'file' ? 'Array[File]' : 'String' }}</span>
+        </div>
+        <div class="variable-row mt-1">
+          <span class="var-type-label">类型</span>
+          <el-select
+            :model-value="resolveVariableType(variable)"
+            size="small"
+            placeholder="类型"
+            style="flex: 1; min-width: 120px"
+            :disabled="!canEdit('data.variables')"
+            @update:model-value="(v: string) => setVariableType(resolvedIndex(index), v)"
+          >
+            <el-option label="文本" value="text-input" />
+            <el-option label="段落" value="paragraph" />
+            <el-option label="文件列表" value="file-list" />
+          </el-select>
         </div>
       </div>
     </template>
@@ -87,7 +101,21 @@
           >
             <template #prepend>Label</template>
           </el-input>
-          <span class="var-type-tag">{{ (variable.variable || '').trim() === 'files' || variable.type === 'file' ? 'Array[File]' : 'String' }}</span>
+        </div>
+        <div class="variable-row mt-1">
+          <span class="var-type-label">类型</span>
+          <el-select
+            :model-value="resolveVariableType(variable)"
+            size="small"
+            placeholder="类型"
+            style="flex: 1; min-width: 120px"
+            :disabled="!canEdit('data.variables')"
+            @update:model-value="(v: string) => setVariableType(index, v)"
+          >
+            <el-option label="文本" value="text-input" />
+            <el-option label="段落" value="paragraph" />
+            <el-option label="文件列表" value="file-list" />
+          </el-select>
         </div>
       </div>
       <div v-if="!(props.formData?.variables?.length)" class="empty-tip">暂无变量，请添加</div>
@@ -103,18 +131,37 @@ import { CHAT_SYS_QUERY_VAR, CHAT_SYS_FILES_VAR, CHAT_SYSTEM_VARIABLES } from '@
 function toDifyVariable(raw: any): Record<string, unknown> {
   const variable = String(raw?.variable ?? '').trim() || 'text'
   const label = String(raw?.label ?? '').trim() || variable
-  const isFile = variable === CHAT_SYS_FILES_VAR || raw?.type === 'file' || raw?.type === 'file[]'
+  const rawType = (raw?.type ?? 'text-input').toString().toLowerCase()
+  const isFile = variable === CHAT_SYS_FILES_VAR || rawType === 'file' || rawType === 'file-list' || rawType === 'file[]'
+  const type = isFile ? (rawType === 'paragraph' ? 'text-input' : rawType === 'file-list' ? 'file-list' : 'file') : (rawType === 'paragraph' ? 'paragraph' : 'text-input')
   return {
     variable,
     label,
-    type: isFile ? 'file' : 'text-input',
-    max_length: isFile ? undefined : (raw?.max_length ?? 4096),
+    type,
+    max_length: type === 'file-list' || type === 'file' ? undefined : (raw?.max_length ?? 4096),
     required: raw?.required !== false,
     options: Array.isArray(raw?.options) ? raw.options : [],
     placeholder: '',
     default: '',
     hint: ''
   }
+}
+
+/** 用于下拉展示的变量类型 */
+function resolveVariableType(variable: any): string {
+  const t = (variable?.type ?? '').toString().toLowerCase()
+  if (t === 'file-list' || t === 'file' || t === 'file[]') return 'file-list'
+  if (t === 'paragraph') return 'paragraph'
+  return 'text-input'
+}
+
+function setVariableType(index: number, value: string) {
+  const list = props.formData?.variables || []
+  if (index < 0 || index >= list.length) return
+  const next = list.map((item: any, i: number) =>
+    i === index ? toDifyVariable({ ...item, type: value }) : toDifyVariable(item)
+  )
+  props.updateField('data.variables', next)
 }
 
 const props = defineProps<{
@@ -174,80 +221,82 @@ function removeVariable(index: number) {
 
 <style scoped>
 .variables-section {
-  margin-top: 10px;
+  margin-top: var(--config-gap-md);
 }
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--config-gap-md);
 }
 .section-header h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .variable-item {
-  background: #f8fafc;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 8px;
+  background: var(--config-section-bg);
+  padding: var(--config-gap-md);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  margin-bottom: var(--config-gap-sm);
 }
 .variable-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .mt-1 {
-  margin-top: 6px;
+  margin-top: var(--config-gap-sm);
 }
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 0 0 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
 }
 .empty-tip {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-  padding: 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  padding: var(--config-gap-sm) 0;
 }
-.var-type-tag {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-left: 8px;
+.var-type-label {
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
+  min-width: 36px;
+  flex-shrink: 0;
 }
 
 .sys-var-readonly-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: var(--config-gap-sm);
+  margin-bottom: var(--config-gap-lg);
 }
 
 .sys-var-readonly-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  background: #f5f5f5;
-  border: 1px solid #e8e8e8;
-  border-radius: 6px;
+  gap: var(--config-gap-sm);
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: var(--config-empty-bg);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
 }
 
 .sys-var-readonly__name {
-  font-size: 13px;
-  color: #333;
+  font-size: var(--config-title-size);
+  color: var(--config-title-color);
 }
 
 .sys-var-readonly__ref {
   font-size: 11px;
   padding: 2px 6px;
-  background: #fff;
+  background: var(--config-panel-bg);
   border-radius: 4px;
-  font-family: ui-monospace, monospace;
-  color: #666;
+  font-family: ui-monospace, 'SF Mono', monospace;
+  color: var(--config-tip-color);
 }
 </style>

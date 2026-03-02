@@ -1,25 +1,26 @@
 <template>
   <div class="property-panel" v-if="node">
-    <div class="panel-header">
+    <header class="panel-header">
       <div class="panel-header-row">
-        <h3>属性配置</h3>
-        <el-tag size="small">{{ node.data.originalType || node.data.type }}</el-tag>
+        <span class="panel-node-type-label">当前节点</span>
+        <el-tag size="small" class="panel-node-type" effect="plain">{{ node.data.originalType || node.data.type }}</el-tag>
       </div>
       <div v-if="difyAppMode" class="panel-header-mode">
         <span class="panel-header-mode__label">应用模式</span>
-        <el-tag size="small" :type="isChatFromMode ? 'primary' : 'success'">
+        <el-tag size="small" :type="isChatFromMode ? 'primary' : 'success'" effect="plain">
           {{ isChatFromMode ? '聊天工作流' : '工作流' }}
         </el-tag>
       </div>
-    </div>
+    </header>
 
     <div class="panel-content">
-      <el-form label-position="top">
-        <el-form-item label="节点名称">
+      <el-form label-position="top" class="config-form">
+        <el-form-item label="节点名称" class="config-form-item">
           <el-input
             v-model="formData.title"
             :disabled="!canEdit('data.title')"
             placeholder="节点名称"
+            size="default"
             @change="(val: any) => updateField('data.title', val)"
           />
         </el-form-item>
@@ -31,6 +32,7 @@
           :update-field="updateField"
           :can-edit="canEdit"
           :source-nodes="sourceNodes"
+          :iteration-child-nodes="iterationChildNodes"
           :task-id="taskId"
           :node-id="node?.id"
           :variable-groups="currentVariableGroups"
@@ -39,32 +41,40 @@
         />
 
         <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
-        <div v-if="outputVariablesRefList.length > 0" class="output-vars-ref">
-          <h4>输出变量 <span class="ref-tip">（仅供参考）</span></h4>
+        <section v-if="outputVariablesRefList.length > 0" class="output-vars-ref">
+          <h3 class="output-vars-title">
+            <el-icon><Document /></el-icon>
+            <span>输出变量 <em class="ref-tip">（仅供参考）</em></span>
+          </h3>
           <div class="output-vars-list">
             <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
               <span class="var-name">{{ item.name }}</span>
               <span v-if="item.type" class="var-type">{{ item.type }}</span>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div v-if="!readonly && Object.keys(changes).length > 0" class="changes-summary">
-          <h4>本次修改:</h4>
-          <ul>
+        <section v-if="!readonly && Object.keys(changes).length > 0" class="changes-summary">
+          <h3 class="changes-summary-title">
+            <el-icon><EditPen /></el-icon>
+            <span>本次修改</span>
+          </h3>
+          <ul class="changes-list">
             <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
           </ul>
-        </div>
+        </section>
       </el-form>
     </div>
   </div>
   <div v-else class="empty-panel">
-    请选择一个节点
+    <el-icon class="empty-panel-icon"><Select /></el-icon>
+    <p class="empty-panel-text">请选择一个节点</p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, toRef, provide } from 'vue'
+import { Document, EditPen, Select } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
@@ -135,10 +145,48 @@ const sourceNodes = computed(() => {
   if (!props.node) return all
   const currentId = props.node.id
   const edges = taskStore.currentEdges || taskStore.originalGraph?.edges || []
-  const predecessorIds = getPredecessorNodeIds(currentId, edges)
+  let predecessorIds = getPredecessorNodeIds(currentId, edges)
+
+  // 当前节点在循环内时：还需包含「循环外」的前置节点 + 循环节点本身（其 loop_variables 作为可选变量）
+  const loopId = props.node?.parentNode || props.node?.parentId || props.node?.data?.loop_id
+  if (loopId) {
+    const loopPredecessorIds = getPredecessorNodeIds(loopId, edges)
+    const combined = new Set([...predecessorIds, ...loopPredecessorIds, loopId])
+    predecessorIds = combined
+  }
+  // 当前节点在迭代内时：还需包含迭代容器的前置节点，以便配置 iterator_selector / output_selector
+  const iterationId = props.node?.data?.iteration_id
+  if (iterationId) {
+    const iterPredecessorIds = getPredecessorNodeIds(iterationId, edges)
+    const combined = new Set([...predecessorIds, ...iterPredecessorIds, iterationId])
+    predecessorIds = combined
+  }
+
   const filtered = all.filter((n: any) => n.id !== currentId && predecessorIds.has(String(n.id)))
   // 合并 changedData，使插入变量列表能展示前置节点已新增/修改的变量
   return filtered.map((n: any) => {
+    const changes = taskStore.changedData[n.id] || {}
+    if (Object.keys(changes).length === 0) return n
+    const data = JSON.parse(JSON.stringify(n.data))
+    applyChangedDataToData(data, changes)
+    return { ...n, data }
+  })
+})
+
+/** 迭代节点专用：迭代容器内的子节点列表，用于配置 output_selector（收集哪一节点的哪个输出） */
+const iterationChildNodes = computed(() => {
+  const original = taskStore.originalGraph?.nodes || []
+  const added = taskStore.addedNodes || []
+  const deleted = taskStore.deletedNodes || []
+  const all = [...original, ...added].filter((n: any) => !deleted.includes(n.id))
+  if (!props.node) return []
+  const type = (props.node?.data?.type || props.node?.data?.originalType || '').toLowerCase().replace(/_/g, '-')
+  if (type !== 'iteration') return []
+  const iterationId = props.node.id
+  const childNodes = all.filter(
+    (n: any) => n.parentNode === iterationId || n.parentId === iterationId || n.data?.iteration_id === iterationId
+  )
+  return childNodes.map((n: any) => {
     const changes = taskStore.changedData[n.id] || {}
     if (Object.keys(changes).length === 0) return n
     const data = JSON.parse(JSON.stringify(n.data))
@@ -154,6 +202,7 @@ const outputVariablesRefList = computed(() =>
 
 const difyAppModeRef = toRef(() => props.difyAppMode)
 provide('difyAppMode', difyAppModeRef)
+provide('getOutputVariables', getOutputVariables)
 const { promptVariableGroups } = usePromptVariableGroups(sourceNodes, difyAppModeRef)
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
@@ -285,7 +334,7 @@ watch(
         }
       }
 
-      if (currentType.value === 'variable-assigner' || currentType.value === 'assigner') {
+      if (currentType.value === 'assigner') {
         if (!Array.isArray(formData.value.items)) {
           if (Array.isArray(formData.value.variables) && formData.value.variables.length > 0) {
             formData.value.items = formData.value.variables.map((v: any) => ({
@@ -321,6 +370,10 @@ watch(
       }
 
       if (currentType.value === 'document-extractor') {
+        if (!Array.isArray(formData.value.variable_selector) || formData.value.variable_selector.length < 2) {
+          formData.value.variable_selector = ['', '']
+        }
+        if (formData.value.is_array_file == null) formData.value.is_array_file = false
         if (!formData.value.extract_mode) formData.value.extract_mode = 'text'
         if (!formData.value.preview_mode) formData.value.preview_mode = 'auto'
       }
@@ -416,90 +469,177 @@ function updateField(path: string, value: any) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: white;
+  background: var(--config-panel-bg);
+  min-width: 0;
 }
+
 .panel-header {
-  padding: 16px;
-  border-bottom: 1px solid #f1f5f9;
+  flex-shrink: 0;
+  padding: var(--config-gap-lg) var(--config-gap-xl);
+  border-bottom: 1px solid var(--config-panel-border);
+  background: var(--config-panel-bg);
 }
+
 .panel-header-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--config-gap-md);
 }
+
+.panel-node-type-label {
+  font-size: var(--config-label-size);
+  color: var(--config-tip-color);
+}
+
+.panel-node-type {
+  font-size: 11px;
+  color: var(--config-tip-color);
+  border-color: var(--config-section-border);
+}
+
 .panel-header-mode {
-  margin-top: 8px;
+  margin-top: var(--config-gap-sm);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
+
 .panel-header-mode__label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-size: var(--config-label-size);
+  color: var(--config-tip-color);
 }
+
 .panel-content {
   flex: 1;
-  padding: 16px;
+  padding: var(--config-gap-lg) var(--config-gap-xl);
   overflow-y: auto;
+  min-height: 0;
 }
+
+.config-form :deep(.el-form-item) {
+  margin-bottom: var(--config-gap-lg);
+}
+.config-form :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
+}
+.config-form-item :deep(.el-form-item__label) {
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
+  padding-bottom: var(--config-gap-xs);
+}
+
 .output-vars-ref {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  margin-top: var(--config-gap-xl);
+  padding-top: var(--config-gap-lg);
+  border-top: 1px solid var(--config-section-border);
 }
-.output-vars-ref h4 {
-  margin: 0 0 8px 0;
+
+.output-vars-title {
+  margin: 0 0 var(--config-gap-md) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--config-gap-sm);
+}
+.output-vars-title .el-icon {
   font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  color: var(--config-label-color);
 }
 .output-vars-ref .ref-tip {
   font-weight: 400;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-style: normal;
+  color: var(--config-tip-color);
+  font-size: var(--config-tip-size);
 }
+
 .output-vars-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--config-gap-sm);
 }
-.output-vars-ref .output-var-item {
+
+.output-var-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: #f8fafc;
-  border-radius: 6px;
+  gap: var(--config-gap-md);
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: var(--config-section-bg);
+  border-radius: var(--config-section-radius);
   font-size: 13px;
+  border: 1px solid var(--config-section-border);
 }
-.output-vars-ref .var-name {
-  font-family: ui-monospace, monospace;
-  color: #334155;
+
+.var-name {
+  font-family: ui-monospace, 'SF Mono', monospace;
+  color: var(--config-title-color);
 }
-.output-vars-ref .var-type {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+
+.var-type {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
 }
 
 .changes-summary {
-  margin-top: 12px;
-  padding: 10px;
-  background: #f8fafc;
-  border-radius: 6px;
-  font-size: 12px;
+  margin-top: var(--config-gap-lg);
+  padding: var(--config-gap-md) var(--config-gap-lg);
+  background: var(--config-section-bg);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
 }
-.changes-summary h4 {
-  margin: 0 0 6px 0;
-  font-size: 13px;
+
+.changes-summary-title {
+  margin: 0 0 var(--config-gap-sm) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--config-gap-sm);
 }
-.changes-summary ul {
+.changes-summary-title .el-icon {
+  font-size: 14px;
+  color: var(--config-label-color);
+}
+
+.changes-list {
   margin: 0;
   padding-left: 18px;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  line-height: 1.6;
 }
+
 .empty-panel {
-  padding: 24px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--config-gap-xl);
   text-align: center;
-  color: var(--el-text-color-placeholder);
+  background: var(--config-panel-bg);
+}
+
+.empty-panel-icon {
+  font-size: 40px;
+  color: var(--config-section-border);
+  margin-bottom: var(--config-gap-md);
+}
+
+.empty-panel-text {
+  margin: 0;
   font-size: 14px;
+  color: var(--config-tip-color);
+}
+
+@media (max-width: 768px) {
+  .panel-header,
+  .panel-content {
+    padding-left: var(--config-gap-md);
+    padding-right: var(--config-gap-md);
+  }
 }
 </style>

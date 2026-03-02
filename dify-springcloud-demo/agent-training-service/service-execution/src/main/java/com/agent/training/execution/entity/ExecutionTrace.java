@@ -16,8 +16,6 @@ public class ExecutionTrace extends BaseEntity {
     private UUID userId;
     private UUID taskId;
     private UUID workflowId;
-    @TableField("standard_state_id")
-    private UUID standardStateId;
     private String runId;
     /**
      * 执行模式：STANDARD | EXPERIMENT

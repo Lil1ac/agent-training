@@ -18,6 +18,22 @@ export interface ToolSettingDef {
   placeholder?: string
 }
 
+/** 执行流卡片：单个字段展示配置 */
+export interface ToolCardFieldConfig {
+  /** 对应 step.inputs / step.outputs 的键名 */
+  key: string
+  /** 卡片上显示的标签 */
+  label: string
+}
+
+/** 执行流卡片适配配置：定义该工具在执行详情中的输入/输出展示 */
+export interface ToolCardConfig {
+  /** 要展示的输入字段（键名 + 展示标签），顺序即展示顺序 */
+  inputFields: ToolCardFieldConfig[]
+  /** 要展示的输出字段（键名 + 展示标签），顺序即展示顺序 */
+  outputFields: ToolCardFieldConfig[]
+}
+
 /** 适配工具定义：供节点内选择工具后展示其配置 */
 export interface WorkflowToolDefinition {
   id: string
@@ -32,6 +48,8 @@ export interface WorkflowToolDefinition {
   settings: ToolSettingDef[]
   /** 可选：工具参数（对应 Dify tool_parameters），多数 builtin 无 */
   parameters?: ToolSettingDef[]
+  /** 可选：执行流卡片适配，不填则使用通用 tool 展示（工具名 + result） */
+  card?: ToolCardConfig
 }
 
 /** Dify tool_configurations 单项：扁平结构 { type, value }，如 format: { type: "mixed", value: "%Y-%m-%d %H:%M:%S" } */

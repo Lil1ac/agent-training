@@ -98,7 +98,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
+/**
+ * 自由实验视图。画布相关 UI 与逻辑与标准演练共用，由 WorkflowWorkbenchLayout 与 useWorkbenchStartNodeInputs 等统一实现；
+ * 「校验本步」仅存在于标准演练（StandardTraining），不在此视图。
+ */
+import { ref, reactive, onMounted, computed, watch, nextTick, inject } from 'vue'
+import type { Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -121,7 +126,8 @@ import executionTraceApi from '@/api/executionTraceApi'
 import type { ExecutionTrace } from '@/api/types'
 import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff } from '@/utils/workflowSerializer'
+import { useWorkbenchStartNodeInputs } from '@/composables/useWorkbenchStartNodeInputs'
+import { generateDiff, validateDifyDSLGraph, processGraphData, getWorkflowNodesFromGraphData } from '@/utils/workflowSerializer'
 import { isChatWorkflow as isChatWorkflowUtil, normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowStream } from '@/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
@@ -133,10 +139,38 @@ const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id || '')
 const taskStore = useTaskStore()
 
+/** 由 WorkflowWorkbench 注入：当前任务、运行记录等，未注入时使用本地状态 */
+const injectedTask = inject<Ref<Task | null>>('workbenchTask')
+const injectedTaskId = inject<Ref<string>>('workbenchTaskId')
+const injectedRunHistory = inject<{
+  runHistoryDrawerVisible: Ref<boolean>
+  setRunHistoryDrawerVisible: (v: boolean) => void
+  traceList: Ref<any[]>
+  traceListLoading: Ref<boolean>
+  traceTotal: Ref<number>
+  tracePage: Ref<number>
+  tracePageSize: Ref<number>
+  detailTrace: Ref<any>
+  runDetailData: Ref<any>
+  loadTraceList: () => Promise<void>
+  onTracePageChange: (p: number) => void
+  openRunDetail: (trace: any) => void
+  createFillInputsFromTraceAndCloseDrawer: (inputListRef: Ref<{ key: string; value: string }[]>) => (trace: any) => void
+  selectedTraceIdsForCompare: Ref<Set<string>>
+  compareTraces: Ref<[any, any] | null>
+  compareTracesLoading: Ref<boolean>
+  feedbackLoading: Ref<boolean>
+  toggleTraceForCompare: (trace: any, selected: boolean) => void
+  openCompareFromHistory: () => Promise<void>
+  onSetFeedback: (traceId: string, feedback: 'satisfied' | 'unsatisfied') => Promise<void>
+}>('workbenchRunHistory')
+
 /** 支持由 WorkflowWorkbench 传入 taskId，否则用路由参数 */
 const effectiveTaskId = computed(() => (props.taskId || route.params.taskId || '') as string)
 const currentTaskId = ref<string>('')
-const currentTask = ref<Task | null>(null)
+/** 当前任务：优先使用 WorkflowWorkbench 注入的 workbenchTask，否则用本地加载的 task */
+const localTask = ref<Task | null>(null)
+const currentTask = computed<Task | null>(() => injectedTask?.value ?? localTask.value)
 const layoutRef = ref<InstanceType<typeof WorkflowWorkbenchLayout> | null>(null)
 
 const saveLoading = ref(false)
@@ -188,20 +222,10 @@ const {
   getFallbackGraphData: () => currentTask.value?.templateGraph
 })
 
-/** 从 Dify/保存格式中取出 graph（nodes+edges） */
-function processGraphData(data: any) {
-  if (!data) return null
-  const o = typeof data === 'string' ? JSON.parse(data) : data
-  if (o?.workflow?.graph) return o.workflow.graph
-  if (o?.graph) return o.graph
-  return o
-}
-
-/** 工作流图节点列表，传给运行记录详情以按 data.memory 区分聊天工作流 LLM 与普通 LLM */
+/** 工作流图节点列表，传给运行记录详情以按 data.memory 区分聊天工作流 LLM 与普通 LLM（复用 utils） */
 const workflowNodesForRunHistory = computed(() => {
   const raw = studentWorkflow.value?.graphData ?? currentTask.value?.templateGraph
-  const graph = processGraphData(raw)
-  return Array.isArray(graph?.nodes) ? graph.nodes : []
+  return getWorkflowNodesFromGraphData(raw)
 })
 
 /** 深拷贝图数据；加载时保持 DB 中的 Dify 格式（数字 id、完整节点） */
@@ -233,29 +257,15 @@ function fillTestQuestion(question: string) {
 }
 
 
+/** 画布共用：从 Start 节点同步输入项（排除 file/file-list，与 WorkflowWorkbenchLayout 两模式共用一致） */
+const { buildInputParamsFromStartNode } = useWorkbenchStartNodeInputs()
+
 const syncInputParams = () => {
   try {
     const graphData = generateDiff()
-    const startNode = graphData.nodes?.find((n: any) => n.data?.type === 'start')
-
-    if (startNode?.data?.variables) {
-      let variables = startNode.data.variables
-      // 仅聊天工作流自带 query/files/input；普通工作流不展示这些项
-      if (!isChatWorkflow.value) {
-        const chatOnly = new Set(['query', 'files', 'input'])
-        variables = variables.filter(
-          (v: any) => !chatOnly.has((v?.variable || '').toLowerCase().trim())
-        )
-      }
-      const currentMap = new Map(inputList.value.map((i) => [i.key, i.value]))
-
-      const newInputs = variables.map((v: any) => ({
-        key: v.variable,
-        value: currentMap.get(v.variable) || ''
-      }))
-
-      inputList.value = newInputs.length > 0 ? newInputs : []
-    }
+    const currentMap = new Map(inputList.value.map((i) => [i.key, i.value]))
+    const newInputs = buildInputParamsFromStartNode(graphData, currentMap, isChatWorkflow.value)
+    inputList.value = newInputs.length > 0 ? newInputs : []
   } catch (e) {
     console.error('自动同步 Start 节点参数失败', e)
   }
@@ -280,26 +290,99 @@ export type LogEntry =
 const logEntries = ref<LogEntry[]>([])
 const lastRunResultTextStudent = ref('')
 
-// 运行记录（与标准模式复用 composable + Drawer）
-const runHistoryDrawerVisible = ref(false)
+// 运行记录：优先使用 WorkflowWorkbench 注入的，未注入时使用本地 composable
+const localRunHistoryDrawerVisible = ref(false)
 const {
-  traceList,
-  traceListLoading,
-  traceTotal,
-  tracePage,
-  tracePageSize,
-  detailTrace,
-  runDetailData,
-  logEntriesFromTrace,
-  loadTraceList,
-  onTracePageChange,
-  openRunDetail,
-  fillInputsFromTrace
+  traceList: localTraceList,
+  traceListLoading: localTraceListLoading,
+  traceTotal: localTraceTotal,
+  tracePage: localTracePage,
+  tracePageSize: localTracePageSize,
+  detailTrace: localDetailTrace,
+  runDetailData: localRunDetailData,
+  logEntriesFromTrace: localLogEntriesFromTrace,
+  loadTraceList: localLoadTraceList,
+  onTracePageChange: localOnTracePageChange,
+  openRunDetail: localOpenRunDetail,
+  fillInputsFromTrace: localFillInputsFromTrace
 } = useStandardTrainingTraceHistory(computed(() => currentTaskId.value || ''), currentUserId)
-const selectedTraceIdsForCompare = ref<Set<string>>(new Set())
-const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
-const compareTracesLoading = ref(false)
-const feedbackLoading = ref(false)
+const localSelectedTraceIdsForCompare = ref<Set<string>>(new Set())
+const localCompareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
+const localCompareTracesLoading = ref(false)
+const localFeedbackLoading = ref(false)
+
+/** 有效运行记录：注入存在时用注入，否则用本地（ref 直接复用以便子组件可写） */
+const runHistoryDrawerVisible = computed({
+  get: () => injectedRunHistory ? injectedRunHistory.runHistoryDrawerVisible.value : localRunHistoryDrawerVisible.value,
+  set: (v) => (injectedRunHistory ? injectedRunHistory.setRunHistoryDrawerVisible(v) : (localRunHistoryDrawerVisible.value = v))
+})
+const traceList = computed(() => injectedRunHistory?.traceList.value ?? localTraceList.value)
+const traceListLoading = computed(() => injectedRunHistory?.traceListLoading.value ?? localTraceListLoading.value)
+const traceTotal = computed(() => injectedRunHistory?.traceTotal.value ?? localTraceTotal.value)
+const tracePage = computed(() => injectedRunHistory?.tracePage.value ?? localTracePage.value)
+const tracePageSize = computed(() => injectedRunHistory?.tracePageSize.value ?? localTracePageSize.value)
+const detailTrace = computed(() => injectedRunHistory?.detailTrace.value ?? localDetailTrace.value)
+const runDetailData = computed(() => injectedRunHistory?.runDetailData.value ?? localRunDetailData.value)
+const logEntriesFromTrace = computed(() => (injectedRunHistory ? (injectedRunHistory as any).logEntriesFromTrace?.value : localLogEntriesFromTrace.value) ?? [])
+const loadTraceList = () => (injectedRunHistory ? injectedRunHistory.loadTraceList() : localLoadTraceList())
+const onTracePageChange = (p: number) => (injectedRunHistory ? injectedRunHistory.onTracePageChange(p) : localOnTracePageChange(p))
+const openRunDetail = (t: any) => (injectedRunHistory ? injectedRunHistory.openRunDetail(t) : localOpenRunDetail(t))
+const selectedTraceIdsForCompare = injectedRunHistory ? injectedRunHistory.selectedTraceIdsForCompare : localSelectedTraceIdsForCompare
+const compareTraces = injectedRunHistory ? injectedRunHistory.compareTraces : localCompareTraces
+const compareTracesLoading = injectedRunHistory ? injectedRunHistory.compareTracesLoading : localCompareTracesLoading
+const feedbackLoading = injectedRunHistory ? injectedRunHistory.feedbackLoading : localFeedbackLoading
+const toggleTraceForCompare = (trace: any, selected: boolean) =>
+  injectedRunHistory ? injectedRunHistory.toggleTraceForCompare(trace, selected) : localToggleTraceForCompare(trace, selected)
+const openCompareFromHistory = () => (injectedRunHistory ? injectedRunHistory.openCompareFromHistory() : localOpenCompareFromHistory())
+const onSetFeedback = (traceId: string, feedback: 'satisfied' | 'unsatisfied') =>
+  injectedRunHistory ? injectedRunHistory.onSetFeedback(traceId, feedback) : localOnSetFeedback(traceId, feedback)
+const fillInputsFromTraceAndCloseDrawer = injectedRunHistory
+  ? injectedRunHistory.createFillInputsFromTraceAndCloseDrawer(inputList)
+  : ((trace: any) => {
+      localFillInputsFromTrace(trace, inputList)
+      localRunHistoryDrawerVisible.value = false
+    })
+
+async function localOpenCompareFromHistory() {
+  const set = localSelectedTraceIdsForCompare.value
+  if (set.size !== 2) return
+  const [id1, id2] = Array.from(set)
+  const t1 = localTraceList.value.find((t: any) => t.id === id1)
+  const t2 = localTraceList.value.find((t: any) => t.id === id2)
+  if (!t1 || !t2) return
+  localCompareTraces.value = null
+  localCompareTracesLoading.value = true
+  try {
+    const [full1, full2] = await Promise.all([
+      executionTraceApi.getExecutionTraceById(t1.id),
+      executionTraceApi.getExecutionTraceById(t2.id)
+    ])
+    localCompareTraces.value = [full1, full2]
+  } catch {
+    localCompareTraces.value = [t1, t2]
+  } finally {
+    localCompareTracesLoading.value = false
+  }
+}
+function localToggleTraceForCompare(trace: any, selected: boolean) {
+  const set = new Set(localSelectedTraceIdsForCompare.value)
+  if (selected) {
+    if (set.size >= 2) return
+    set.add(trace.id)
+  } else set.delete(trace.id)
+  localSelectedTraceIdsForCompare.value = set
+  if (set.size === 2) localOpenCompareFromHistory()
+}
+async function localOnSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
+  localFeedbackLoading.value = true
+  try {
+    const next = localDetailTrace.value?.id === traceId && localDetailTrace.value?.feedback === feedback ? null : feedback
+    await executionTraceApi.updateFeedback(traceId, next)
+    if (localDetailTrace.value?.id === traceId) localDetailTrace.value = { ...localDetailTrace.value, feedback: next ?? undefined }
+  } finally {
+    localFeedbackLoading.value = false
+  }
+}
 
 /** 运行动画：从 logEntries 推导节点执行状态，与标准模式一致 */
 const {
@@ -375,58 +458,6 @@ function onRunHistoryDrawerOpen() {
   if (currentUserId.value && currentTaskId.value) loadTraceList()
 }
 
-function toggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
-  const set = new Set(selectedTraceIdsForCompare.value)
-  if (selected) {
-    if (set.size >= 2) return
-    set.add(trace.id)
-  } else {
-    set.delete(trace.id)
-  }
-  selectedTraceIdsForCompare.value = set
-  if (set.size === 2) openCompareFromHistory()
-}
-
-async function openCompareFromHistory() {
-  const set = selectedTraceIdsForCompare.value
-  if (set.size !== 2) return
-  const [id1, id2] = Array.from(set)
-  const t1 = traceList.value.find((t) => t.id === id1)
-  const t2 = traceList.value.find((t) => t.id === id2)
-  if (!t1 || !t2) return
-  compareTraces.value = null
-  compareTracesLoading.value = true
-  try {
-    const [full1, full2] = await Promise.all([
-      executionTraceApi.getExecutionTraceById(t1.id),
-      executionTraceApi.getExecutionTraceById(t2.id)
-    ])
-    compareTraces.value = [full1, full2]
-  } catch {
-    compareTraces.value = [t1, t2]
-  } finally {
-    compareTracesLoading.value = false
-  }
-}
-
-async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
-  feedbackLoading.value = true
-  try {
-    const next = detailTrace.value?.id === traceId && detailTrace.value?.feedback === feedback ? null : feedback
-    await executionTraceApi.updateFeedback(traceId, next)
-    if (detailTrace.value?.id === traceId) {
-      detailTrace.value = { ...detailTrace.value, feedback: next ?? undefined }
-    }
-  } finally {
-    feedbackLoading.value = false
-  }
-}
-
-function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
-  fillInputsFromTrace(trace, inputList)
-  runHistoryDrawerVisible.value = false
-}
-
 const { loading: experimentRunLoading, runStream } = useWorkflowStream()
 
 onMounted(async () => {
@@ -441,7 +472,7 @@ watch(effectiveTaskId, (id) => {
   }
 }, { immediate: false })
 
-// 处理任务选择
+// 处理任务选择：有 WorkflowWorkbench 注入时不再重复拉取任务，只拉取学员工作流并同步
 const handleTaskSelect = async (id: string) => {
   currentTaskId.value = id
 
@@ -459,10 +490,13 @@ const handleTaskSelect = async (id: string) => {
   taskStore.clearChanges()
   taskStore.setStepPolicy(null)
 
-  // 获取详情
   try {
-    const task = await taskApi.getTaskById(id)
-    currentTask.value = task
+    if (!injectedTask) {
+      const task = await taskApi.getTaskById(id)
+      localTask.value = task
+    } else {
+      localTask.value = null
+    }
     await fetchStudentWorkflow()
     const reRun = (window.history.state as any)?.reRunInputs
     if (reRun && typeof reRun === 'object') {
@@ -609,6 +643,9 @@ const saveWorkflow = async () => {
     // 保存到 DB：聊天工作流统一为 sys 格式（Start id=sys，引用 {{#sys.query#}}/{{#sys.files#}}）
     let graphDiff = generateDiff()
     if (isChatWorkflow.value) graphDiff = normalizeStartNodeIdToSys(graphDiff)
+    if (!validateDifyDSLGraph(graphDiff)) {
+      ElMessage.warning('图结构校验未完全通过，请检查节点 id、类型与位置后重试')
+    }
     // 构造符合 Dify 格式的完整对象
     let baseData: any = {}
     try {
@@ -638,14 +675,16 @@ const saveWorkflow = async () => {
         // Dify 导出文件格式
         finalData.workflow.graph = {
             ...finalData.workflow.graph,
-            ...graphDiff // 覆盖 nodes, edges
+            ...graphDiff, // 覆盖 nodes, edges
+            ...(graphDiff.viewport && { viewport: graphDiff.viewport })
         }
     } else {
         // 标准格式或者空
         if (!finalData.graph) finalData.graph = {}
         finalData.graph = {
-            ...finalData.graph, // 保留 viewport 等
-            ...graphDiff // 覆盖 nodes, edges
+            ...finalData.graph,
+            ...graphDiff, // 覆盖 nodes, edges
+            ...(graphDiff.viewport && { viewport: graphDiff.viewport })
         }
         
         // 补全 features (如果缺失)

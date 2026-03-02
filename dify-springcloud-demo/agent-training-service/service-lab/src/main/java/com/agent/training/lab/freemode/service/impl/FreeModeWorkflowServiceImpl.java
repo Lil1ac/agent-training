@@ -94,7 +94,7 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
                 .doOnComplete(() -> {
                     var trace = WorkflowStreamTraceBuilder.buildTrace(
                             ctx, userId, taskId, runDTO.getInputs(),
-                            "EXPERIMENT", null, finalWorkflow.getId(), objectMapper, null);
+                            "EXPERIMENT", finalWorkflow.getId(), objectMapper, null);
                     Mono.fromRunnable(() -> {
                         try {
                             executionClient.saveTrace(trace);

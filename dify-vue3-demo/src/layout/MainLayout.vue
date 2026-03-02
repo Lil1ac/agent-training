@@ -57,7 +57,6 @@ const currentRouteName = computed(() => {
     'training-experiment': '自由实验工作台',
     'execution-trace': '我的执行记录',
     'statistics': '执行统计',
-    'workflow-execution': '工作流执行',
     'task-manage': '任务配置'
   }
   return nameMap[route.name as string] || route.name

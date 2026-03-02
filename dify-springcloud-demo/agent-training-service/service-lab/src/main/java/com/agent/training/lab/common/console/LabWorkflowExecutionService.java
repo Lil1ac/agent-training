@@ -135,7 +135,7 @@ public class LabWorkflowExecutionService {
     private void persistTraceAndLastRunId(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId, Object inputsForTrace) {
         String conversationId = (ctx.getConversationId() != null && ctx.getConversationId().get() != null) ? ctx.getConversationId().get() : null;
         ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
-                ctx, userId, taskId, inputsForTrace, "EXPERIMENT", null, progressId, objectMapper, conversationId);
+                ctx, userId, taskId, inputsForTrace, "EXPERIMENT", progressId, objectMapper, conversationId);
         Mono.fromRunnable(() -> {
             try {
                 executionClient.saveTrace(trace);

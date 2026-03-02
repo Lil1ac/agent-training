@@ -176,12 +176,32 @@
         @update:model-value="updateField('data.loop_count', $event)"
       />
     </div>
+
+    <div class="section">
+      <h4>错误处理</h4>
+      <el-select
+        :model-value="formData.error_handle_mode ?? 'terminated'"
+        size="small"
+        style="width: 100%"
+        :disabled="!canEdit('data.error_handle_mode')"
+        @update:model-value="updateField('data.error_handle_mode', $event)"
+      >
+        <el-option label="终止循环" value="terminated" />
+        <el-option label="继续下一轮" value="continue" />
+      </el-select>
+      <p class="form-tip">循环内节点执行失败时的行为（与 Dify 一致）</p>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LoopVariableItem, LoopBreakCondition } from './meta'
+import {
+  createDefaultLoopVariable,
+  createDefaultBreakCondition,
+  type DifyLoopVariable,
+  type DifyLoopBreakCondition
+} from './loopTypes'
 
 const props = withDefaults(
   defineProps<{
@@ -189,7 +209,7 @@ const props = withDefaults(
     updateField: (path: string, value: any) => void
     canEdit: (path: string) => boolean
     sourceNodes?: any[]
-    /** 当前节点 id（循环节点），用于 break_conditions 的 variable_selector[0] */
+    /** 当前节点 id（循环节点），break_conditions 的 variable_selector[0] 与之对齐 Dify */
     nodeId?: string
   }>(),
   { nodeId: '' }
@@ -203,15 +223,11 @@ const breakConditions = computed(() =>
   Array.isArray(props.formData.break_conditions) ? props.formData.break_conditions : []
 )
 
+const loopNodeId = computed(() => props.nodeId || '')
+
 function addLoopVariable() {
-  const list = [...loopVariables.value]
-  list.push({
-    id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-    label: 'var',
-    value: '',
-    value_type: 'constant',
-    var_type: 'string'
-  })
+  const list: DifyLoopVariable[] = [...loopVariables.value]
+  list.push(createDefaultLoopVariable())
   props.updateField('data.loop_variables', list)
 }
 
@@ -225,21 +241,15 @@ function emitLoopVariables() {
 }
 
 function addBreakCondition() {
-  const list = [...breakConditions.value]
+  const list: DifyLoopBreakCondition[] = [...breakConditions.value]
   const firstVar = loopVariables.value[0]?.label ?? ''
-  list.push({
-    id: `cond-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-    comparison_operator: '=',
-    value: '',
-    varType: 'number',
-    variable_selector: [props.nodeId || '', firstVar]
-  })
+  list.push(createDefaultBreakCondition(loopNodeId.value, firstVar))
   props.updateField('data.break_conditions', list)
 }
 
 function setCondVariable(idx: number, label: string) {
   const list = breakConditions.value.map((c, i) =>
-    i === idx ? { ...c, variable_selector: [props.nodeId || '', label] as [string, string] } : c
+    i === idx ? { ...c, variable_selector: [loopNodeId.value, label] as [string, string] } : c
   )
   props.updateField('data.break_conditions', list)
 }
@@ -302,4 +312,9 @@ function emitBreakConditions() {
 .cond-var { width: 100px; }
 .cond-op { width: 120px; }
 .cond-value { flex: 1; min-width: 60px; }
+.form-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin: 6px 0 0 0;
+}
 </style>

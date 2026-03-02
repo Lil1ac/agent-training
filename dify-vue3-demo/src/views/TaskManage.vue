@@ -148,12 +148,14 @@
                           <el-button size="small" :disabled="!task" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
                           <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
-                          <NodeSidebar class="template-node-library" />
                         </div>
-                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。拖拽节点库中的节点到画布添加。</p>
+                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。拖拽左侧节点库中的节点到画布添加。</p>
                       </div>
 
                       <div class="template-canvas-layout">
+                        <aside class="template-node-library-wrap">
+                          <NodeSidebar class="template-node-library" />
+                        </aside>
                         <div class="template-canvas">
                           <WorkflowCanvas :key="task?.id" :read-only="false" @node-select="handleNodeSelect" />
                         </div>
@@ -1488,8 +1490,20 @@ const publishTask = async () => {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 
-.template-toolbar .template-node-library {
-  margin-left: 8px;
+.template-node-library-wrap {
+  width: 220px;
+  flex-shrink: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--card-border);
+  background: var(--card-bg);
+}
+
+.template-node-library-wrap .template-node-library {
+  height: 100%;
+  min-height: 0;
 }
 
 .template-canvas {
@@ -1498,7 +1512,6 @@ const publishTask = async () => {
   min-height: 0;
   position: relative;
   background: #f1f5f9;
-  border-left: 1px solid var(--card-border);
   border-right: 1px solid var(--card-border);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.02) inset;
 }

@@ -30,6 +30,7 @@ export interface DifyEdge {
     isInIteration?: boolean
     isInLoop?: boolean
     loop_id?: string
+    iteration_id?: string
     [key: string]: any
   }
 }

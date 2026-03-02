@@ -28,7 +28,7 @@
     <el-form-item label="工具列表" required>
       <div class="agent-tools-section">
         <div class="section-header">
-          <span>选择工具后添加，可添加多个</span>
+          <span class="section-hint">选择工具后添加，可添加多个</span>
           <el-select
             v-model="agentToolSelectValue"
             placeholder="选择要添加的工具"
@@ -44,7 +44,7 @@
         <div v-if="agentToolsList.length === 0" class="empty-tip">暂无工具，请从上方下拉选择并添加</div>
         <div v-for="(tool, idx) in agentToolsList" :key="idx" class="agent-tool-card">
           <div class="agent-tool-item">
-            <span class="agent-tool-name">{{ tool.tool_label || tool.tool_name || `工具 ${Number(idx) + 1}` }}</span>
+            <span class="agent-tool-name">{{ getAgentToolDisplayName(tool, Number(idx)) }}</span>
             <el-button type="danger" link size="small" :disabled="!canEdit('data.agent_parameters.tools')" @click="removeAgentTool(Number(idx))">
               <el-icon><Delete /></el-icon>
             </el-button>
@@ -147,7 +147,7 @@ import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
 import { MODEL_META } from '../shared/constants'
 import { getDefaultAgentModelValue, DEFAULT_LLM_MODEL_NAME } from '@/config/defaultModel'
-import { getWorkflowToolsList, getWorkflowToolById, toAgentToolItem, TIMEZONE_OPTIONS } from '../../tools'
+import { getWorkflowToolsList, getWorkflowToolById, toAgentToolItem, getToolDisplayLabel, TIMEZONE_OPTIONS } from '../../tools'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
 const props = defineProps<{
@@ -302,6 +302,16 @@ function addAgentToolByType(toolId: string) {
   props.updateField('data.agent_parameters.tools', data.agent_parameters.tools)
 }
 
+function getAgentToolDisplayName(tool: any, idx?: number): string {
+  if (!tool) return ''
+  const name =
+    tool.tool_label ||
+    getToolDisplayLabel(tool.provider_name ?? '', tool.tool_name ?? '') ||
+    tool.tool_name ||
+    ''
+  return name || `工具 ${Number(idx ?? 0) + 1}` 
+}
+
 function isTimeTool(tool: any) {
   return tool?.provider_name === 'time' && tool?.tool_name === 'current_time'
 }
@@ -393,56 +403,61 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
 
 <style scoped>
 .model-select-and-config {
-  margin-bottom: 8px;
+  margin-bottom: var(--config-gap-md);
 }
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--config-gap-md);
+}
+.section-hint {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
 }
 .agent-tools-section {
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 10px 12px;
-  background: #f8fafc;
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
+  padding: var(--config-section-padding);
+  background: var(--config-section-bg);
 }
 .agent-tool-card {
-  margin-top: 8px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  margin-top: var(--config-gap-sm);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
   overflow: hidden;
-  background: #fff;
+  background: var(--config-panel-bg);
 }
 .agent-tool-card .agent-tool-item {
   margin-top: 0;
   border: none;
   border-radius: 0;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--config-section-border);
 }
 .agent-tool-card .agent-tool-settings {
-  padding: 8px 12px;
-  background: #f8fafc;
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: var(--config-section-bg);
 }
 .agent-tool-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px;
-  background: #fff;
+  padding: var(--config-gap-sm) var(--config-gap-sm);
+  background: var(--config-panel-bg);
 }
 .agent-tool-name {
-  font-size: 13px;
+  font-size: var(--config-title-size);
+  color: var(--config-title-color);
 }
 .empty-tip {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-  padding: 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  padding: var(--config-gap-sm) 0;
 }
 .textarea-with-insert {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--config-gap-xs);
   width: 100%;
   min-width: 0;
 }
@@ -450,11 +465,15 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
   align-self: flex-start;
 }
 .btn-insert-var--icon-only {
-  padding: 4px;
+  padding: var(--config-gap-xs);
   min-width: auto;
 }
 .btn-insert-var--icon-only .el-icon {
   margin-right: 0;
+}
+.agent-node-config :deep(.el-form-item__label) {
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
 }
 .agent-node-config :deep(.el-form-item__content) {
   width: 100%;

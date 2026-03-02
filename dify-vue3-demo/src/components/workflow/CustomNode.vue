@@ -8,8 +8,7 @@
       'execution-running': isExecutionRunning,
       'execution-success': isExecutionSuccess,
       'execution-failed': isExecutionFailed,
-      'has-multi-handles': showMultiSourceHandles,
-      'is-loop-node': isLoopNode
+      'has-multi-handles': showMultiSourceHandles
     }"
     @mouseleave="onMouseLeave"
   >
@@ -50,6 +49,18 @@
           <div v-for="(name, i) in questionClassifierSummary" :key="i" class="branch-line">{{ name }}</div>
         </div>
       </template>
+      <!-- 变量赋值/assigner：在循环内时展示 ∞循环/变量 摘要（与 Dify 一致） -->
+      <template v-else-if="normalizedType === 'assigner' && assignerInLoopSummary.length">
+        <div class="node-desc assigner-loop-summary">
+          <div v-for="(line, i) in assignerInLoopSummary" :key="i" class="assigner-loop-line">{{ line }}</div>
+        </div>
+      </template>
+      <!-- 各节点类型画布 card 摘要（start/end/llm/agent/code/http 等） -->
+      <template v-else-if="nodeCardSummaryLines.length">
+        <div class="node-desc node-card-summary">
+          <div v-for="(line, i) in nodeCardSummaryLines" :key="i" class="branch-line">{{ line }}</div>
+        </div>
+      </template>
       <div v-else-if="data.desc" class="node-desc">{{ data.desc }}</div>
       <template v-if="data.executionStep">
         <el-popover
@@ -61,6 +72,10 @@
           <template #reference>
             <div class="node-exec-tag" :class="execTagClass">
               <span v-if="isExecutionRunning" class="exec-tag-spinner" />
+              <template v-else>
+                <el-icon v-if="isExecutionFailed" class="exec-tag-icon exec-tag-icon--fail"><CircleClose /></el-icon>
+                <el-icon v-else class="exec-tag-icon exec-tag-icon--ok"><CircleCheck /></el-icon>
+              </template>
               <span class="exec-tag-text">{{ execTagLabel }}</span>
             </div>
           </template>
@@ -110,8 +125,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
- import { Lock, MoreFilled, Plus, Delete } from '@element-plus/icons-vue'
+ import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import { getIcon, getNodeTypeLabel } from './nodes'
+import { getToolDisplayLabel } from './tools'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
@@ -130,7 +146,6 @@ const props = withDefaults(
 
 const showMenu = ref(false)
 const { removeNodes } = useVueFlow()
-const isLoopNode = computed(() => (props.data?.type || props.data?.originalType || '') === 'loop')
 const { canDeleteNode } = useWorkflowPermission()
 const taskStore = useTaskStore()
 
@@ -249,6 +264,24 @@ const questionClassifierSummary = computed(() => {
   return classes.map((c: { name?: string }) => (c.name || '').trim() || '—')
 })
 
+/** 变量赋值节点在循环内时的画布摘要：∞循环/变量 操作 值（与 Dify 前端一致） */
+const assignerInLoopSummary = computed(() => {
+  const type = normalizedType.value
+  if (type !== 'assigner') return []
+  if (!props.data?.loop_id) return []
+  const items = props.data?.items ?? props.data?.variables ?? []
+  if (!Array.isArray(items) || items.length === 0) return []
+  const prefix = '∞循环'
+  return items.slice(0, 6).map((item: any) => {
+    const varName = Array.isArray(item.variable_selector) && item.variable_selector[1] != null
+      ? String(item.variable_selector[1]).trim()
+      : (item.variable ?? '—')
+    const op = item.operation === 'add' ? '+=' : (item.write_mode === 'over-write' ? '覆盖' : (item.operation || '='))
+    const val = (item.value ?? '').toString().trim()
+    return `${prefix}/${varName} ${op}${val ? ` ${val}` : ''}`
+  })
+})
+
 /** if-else 节点在画布上的分支摘要 */
 const ifElseBranchSummary = computed(() => {
   if (normalizedType.value !== 'if-else') return []
@@ -272,6 +305,111 @@ const ifElseBranchSummary = computed(() => {
   })
   lines.push('ELSE')
   return lines
+})
+
+/** 各节点类型画布 card 摘要（返回一行或多行，无摘要时为空数组） */
+const nodeCardSummaryLines = computed((): string[] => {
+  const type = normalizedType.value
+  const d = props.data || {}
+  switch (type) {
+    case 'start': {
+      const vars = d.variables
+      if (Array.isArray(vars) && vars.length > 0) {
+        const names = vars.map((v: any) => (v.variable || v.label || '').trim()).filter(Boolean)
+        return names.length ? [names.join(', ')] : ['用户输入']
+      }
+      return ['用户输入']
+    }
+    case 'end': {
+      const outs = d.outputs
+      if (Array.isArray(outs) && outs.length > 0) {
+        const names = outs.map((o: any) => (o.variable ?? o.value_variable ?? o).toString?.() ?? String(o)).filter(Boolean)
+        return names.length ? [names.join(', ')] : []
+      }
+      return []
+    }
+    case 'llm': {
+      const model = d.model
+        return typeof model === 'string' && model ? [model] : []
+    }
+    case 'agent': {
+      const ap = d.agent_parameters || {}
+      const toolsVal = ap.tools?.value ?? d.tools ?? []
+      const toolsList = Array.isArray(toolsVal) ? toolsVal : []
+      const lines: string[] = []
+      toolsList.forEach((tool: any, idx: number) => {
+        const name =
+          tool?.tool_label ||
+          getToolDisplayLabel(tool?.provider_name ?? '', tool?.tool_name ?? '') ||
+          tool?.tool_name ||
+          ''
+        lines.push(name ? name : `工具 ${idx + 1}`)
+      })
+      return lines
+    }
+    case 'knowledge-retrieval': {
+      const mode = d.retrieval_mode || 'multiple'
+      const ids = d.dataset_ids ?? []
+      const n = Array.isArray(ids) ? ids.length : 0
+      const modeLabel = mode === 'multiple' ? '多路召回' : '单路'
+      return [`${modeLabel}${n > 0 ? ` · ${n} 个知识库` : ''}`.trim()]
+    }
+    case 'code': {
+      const lang = d.code_language || 'python3'
+      const out = d.outputs
+      const keys = out && typeof out === 'object' && !Array.isArray(out) ? Object.keys(out) : []
+      const keyStr = keys.length ? keys.join(', ') : ''
+      return keyStr ? [`${lang} · ${keyStr}`] : [lang]
+    }
+    case 'http-request': {
+      const method = (d.method || 'GET').toUpperCase()
+      const url = (d.url || '').toString().trim()
+      const short = url.length > 30 ? url.slice(0, 30) + '…' : url
+      return short ? [`${method} ${short}`] : [method]
+    }
+    case 'template-transform':
+      return ['模板转换']
+    case 'tool': {
+      const label = d.tool_label ?? getToolDisplayLabel(d.provider_name ?? '', d.tool_name ?? '') ?? d.tool_name ?? d.name ?? d.provider ?? ''
+      return typeof label === 'string' && label ? [label] : []
+    }
+    case 'variable-aggregator': {
+      const outType = d.output_type || 'string'
+      const vars = d.variables ?? []
+      const n = Array.isArray(vars) ? vars.length : 0
+      return [`${outType} · ${n} 项`]
+    }
+    case 'parameter-extractor': {
+      const params = d.parameters ?? []
+      if (!Array.isArray(params) || params.length === 0) return []
+      const names = params.map((p: any) => (p.name ?? '').toString().trim()).filter(Boolean)
+      return names.length ? [names.join(', ')] : []
+    }
+    case 'document-extractor':
+      return ['文档解析']
+    case 'list-operator': {
+      const op = d.operation || 'get'
+      return [String(op)]
+    }
+    case 'loop': {
+      const vars = d.loop_variables ?? []
+      if (!Array.isArray(vars) || vars.length === 0) return []
+      const labels = vars.map((v: any) => (v.label ?? '').toString().trim()).filter(Boolean)
+      return labels.length ? [labels.join(', ')] : []
+    }
+    case 'iteration':
+      return ['迭代']
+    case 'answer': {
+      const vars = d.variables ?? []
+      if (Array.isArray(vars) && vars.length > 0) {
+        const names = vars.map((v: any) => (v.variable ?? v.label ?? '').toString().trim()).filter(Boolean)
+        return names.length ? ['直接回复 · ' + names.join(', ')] : ['直接回复']
+      }
+      return ['直接回复']
+    }
+    default:
+      return []
+  }
 })
 
 const headerTypeClass = computed(() => `type-${normalizedType.value}`)
@@ -304,13 +442,13 @@ const execTagClass = computed(() => {
 
 const execTagLabel = computed(() => {
   if (isExecutionRunning.value) return '处理中...'
-  if (isExecutionFailed.value) return '✗ 失败'
+  if (isExecutionFailed.value) return '失败'
   const type = (step.value?.node_type || props.data?.originalType || '').toLowerCase()
   if (type === 'start') return '已输入'
   if (type === 'end') return '已完成'
   const elapsed = step.value?.elapsed_time
-  if (elapsed != null) return `✓ ${formatDurationSeconds(Number(elapsed))}`
-  return '✓ 完成'
+  if (elapsed != null) return formatDurationSeconds(Number(elapsed))
+  return '完成'
 })
 
 // Popover 稍详：标题行
@@ -370,13 +508,6 @@ const executionPopoverMeta = computed(() => {
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
-}
-
-/* 循环节点：扁平画布下仅作视觉区分 */
-.custom-node.is-loop-node {
-  min-width: 220px;
-  background: #f8fafc;
-  border-color: #bae6fd;
 }
 
 .custom-node:hover {
@@ -606,6 +737,16 @@ const executionPopoverMeta = computed(() => {
   to { transform: rotate(360deg); }
 }
 
+.exec-tag-icon {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.exec-tag-icon--ok {
+  color: #047857;
+}
+.exec-tag-icon--fail {
+  color: #dc2626;
+}
 .exec-tag-text {
   letter-spacing: 0.01em;
 }
@@ -668,7 +809,8 @@ const executionPopoverMeta = computed(() => {
   white-space: nowrap;
   line-height: 1.6;
 }
-.if-else-branches {
+.if-else-branches,
+.node-card-summary {
   margin-top: 6px;
 }
 .branch-line {
@@ -680,6 +822,19 @@ const executionPopoverMeta = computed(() => {
 .branch-line:first-child {
   font-weight: 600;
   color: #334155;
+}
+
+.assigner-loop-summary {
+  margin-top: 4px;
+}
+.assigner-loop-line {
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.6;
+  font-family: ui-monospace, monospace;
+}
+.assigner-loop-line:not(:last-child) {
+  margin-bottom: 2px;
 }
 
 .custom-target-handle {

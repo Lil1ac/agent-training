@@ -24,8 +24,9 @@
             <span class="edp-start-var-value">{{ formatValue((step.inputs as Record<string, unknown>)[key]) }}</span>
           </div>
         </div>
-        <div v-if="!queryText && !filesSummary && !otherKeys.length" class="edp-generic-box">
-          <pre class="edp-pre">{{ formatJson(step.inputs) }}</pre>
+        <!-- 无用户输入时只显示友好空状态，不展示含 sys.* 等内部字段的原始 JSON -->
+        <div v-if="!queryText && !filesSummary && !otherKeys.length" class="edp-start-empty">
+          （无用户输入）
         </div>
       </div>
     </div>
@@ -34,7 +35,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatJson } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'
 
@@ -202,6 +202,12 @@ function formatValue(v: unknown): string {
   word-break: break-word;
   font-family: ui-monospace, monospace;
   color: #334155;
+}
+
+.edp-start-empty {
+  color: var(--panel-muted);
+  font-size: 13px;
+  padding: 8px 0;
 }
 
 .edp-generic-box {

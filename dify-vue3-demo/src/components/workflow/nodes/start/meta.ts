@@ -38,7 +38,7 @@ export function outputVariables(
 ): { name: string; type: string }[] {
   const fromVars = (data?.variables && Array.isArray(data.variables))
     ? data.variables
-        .map((v: any) => ({ name: (v.variable || v.label || '—').trim() || '—', type: v.type === 'file' || v.type === 'file[]' ? 'Array[File]' : 'String' }))
+        .map((v: any) => ({ name: (v.variable || v.label || '—').trim() || '—', type: (v.type === 'file' || v.type === 'file-list' || v.type === 'file[]') ? 'Array[File]' : 'String' }))
         .filter((x: { name: string }) => x.name !== '')
     : []
   const chatOnly = new Set(['query', 'files'])

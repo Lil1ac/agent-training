@@ -98,11 +98,63 @@ body {
   --placeholder-font-size: 13px;
   --empty-state-bg: transparent;
 
+  /* 节点属性配置面板 - 瑞士水疗风：克制、留白、高端 */
+  --config-panel-bg: #ffffff;
+  --config-panel-border: #e8ecf0;
+  --config-panel-radius: 10px;
+  --config-gap-xs: 4px;
+  --config-gap-sm: 8px;
+  --config-gap-md: 14px;
+  --config-gap-lg: 20px;
+  --config-gap-xl: 24px;
+  --config-section-bg: #fafbfc;
+  --config-section-border: #eef1f4;
+  --config-section-radius: 8px;
+  --config-section-padding: 14px 16px;
+  --config-label-color: #475569;
+  --config-label-size: 12px;
+  --config-title-color: #0f172a;
+  --config-title-size: 13px;
+  --config-title-weight: 600;
+  --config-tip-color: #64748b;
+  --config-tip-size: 12px;
+  --config-empty-bg: #f8fafc;
+  --config-empty-border: #e2e8f0;
+
   /* Markdown/代码块 */
   --markdown-code-bg: #f1f5f9;
   --markdown-code-radius: 4px;
   --code-bg-dark: #1e293b;
   --code-text-dark: #e2e8f0;
+}
+
+/* 节点属性配置通用区块（各 Config 内使用变量保持统一） */
+.node-config-section {
+  margin-bottom: var(--config-gap-lg);
+}
+.node-config-section:last-child {
+  margin-bottom: 0;
+}
+.node-config-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--config-gap-sm);
+}
+.node-config-section-header h4 {
+  margin: 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--config-gap-sm);
+}
+.node-config-tip {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
 }
 
 /* Scrollbar */

@@ -18,8 +18,11 @@
    - `provider_id`、`provider_type`、`provider_name`、`tool_name`、`tool_label`：与 Dify 一致
    - `settings`：该工具的「设置」项（对应 Dify `tool_configurations`），每项包含 `key`、`label`、`valueType`（`constant`/`variable`/`mixed`）、`default`、可选 `options`（下拉）、`description`
    - 若有参数：`parameters` 数组，结构同 `settings`
+   - **执行流卡片**（可选）：增加 `card: { inputFields, outputFields }`，用于执行详情/实验分析中该工具步骤的输入输出展示；不填则使用通用展示（工具名 + result）。
+     - `inputFields`: `{ key: string, label: string }[]`，对应 `step.inputs` 的键与展示标签（如 `{ key: 'format', label: '格式' }`）。
+     - `outputFields`: `{ key: string, label: string }[]`，对应 `step.outputs` 的键与展示标签（如 `{ key: 'result', label: '结果' }`）。
 3. 在 `index.ts` 中 import 并加入 `registry` 数组。
-4. 保存后，属性面板「选择工具」下拉中会出现新工具，选中后即展示其配置表单。
+4. 保存后，属性面板「选择工具」下拉中会出现新工具，选中后即展示其配置表单；若配置了 `card`，执行流中该工具步骤会按配置展示输入输出。
 
 ## 参考
 

@@ -99,19 +99,6 @@
         <span class="nav-label">执行统计</span>
       </div>
       
-      <!-- 教师端：工作流执行（可选） -->
-      <div 
-        v-if="isTeacher"
-        class="nav-item" 
-        :class="{ active: currentRouteName === 'workflow-execution' }"
-        @click="navigateTo('/workflow-execution')"
-      >
-        <div class="nav-icon-wrapper">
-          <el-icon><VideoPlay /></el-icon>
-        </div>
-        <span class="nav-label">工作流执行</span>
-      </div>
-
       <!-- 教师端：任务配置 -->
       <div 
         v-if="isTeacher"
@@ -146,7 +133,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { 
-  List, Monitor, DataLine, VideoPlay, DataAnalysis,
+  List, Monitor, DataLine, DataAnalysis,
   ArrowDown, Loading, SwitchButton, EditPen 
 } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'

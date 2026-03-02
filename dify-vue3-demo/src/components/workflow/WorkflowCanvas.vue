@@ -34,14 +34,25 @@
         @node-drag-stop="onNodeDragStop"
         @connect="onConnect"
         @nodes-change="onNodesChange"
+        @move-end="syncViewportToStore"
+        @zoom-end="syncViewportToStore"
       >
-        <template #zoom-pane>
-          <LoopGroupLayer />
-        </template>
         <Background pattern-color="#aaa" :gap="16" :size="1" />
         <Controls />
         <template #node-custom="nodeProps">
           <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
+        </template>
+        <template #node-custom-loop="nodeProps">
+          <LoopContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" />
+        </template>
+        <template #node-custom-loop-start="nodeProps">
+          <LoopStartNode v-bind="nodeProps" />
+        </template>
+        <template #node-custom-iteration="nodeProps">
+          <IterationContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" />
+        </template>
+        <template #node-custom-iteration-start="nodeProps">
+          <IterationStartNode v-bind="nodeProps" />
         </template>
       </VueFlow>
     </div>
@@ -49,17 +60,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { WarningFilled } from '@element-plus/icons-vue'
 import CustomNode from './CustomNode.vue'
-import LoopGroupLayer from './LoopGroupLayer.vue'
+import LoopContainerNode from './nodes/loop/LoopContainerNode.vue'
+import LoopStartNode from './nodes/loop-start/LoopStartNode.vue'
+import IterationContainerNode from './nodes/iteration/IterationContainerNode.vue'
+import IterationStartNode from './nodes/iteration-start/IterationStartNode.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { difyToVueFlow } from '@/utils/workflowTransformer'
 import { getDefaultDataForType } from './nodes'
+import { getStartNodeIdForNewLoop, getStartNodeIdForNewIteration, getChildNodeIdsForLoop, getChildNodeIdsForIteration } from '@/composables/useWorkflowLoop'
 import { ElMessage } from 'element-plus'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
@@ -71,22 +86,15 @@ const emit = defineEmits<{
 const props = withDefaults(defineProps<{
   readOnly?: boolean
   stepPolicy?: any
-  /** STANDARD 当前步骤（用于按 ID 的 targetNodeId、连线校验） */
   currentStep?: any
-  /** 外部图数据（答案图/实时进度等），传入后不连 Store，仅展示并可选高亮/警告 */
   graph?: { nodes: any[]; edges: any[] }
   highlightNodeIds?: string[]
   highlightEdgeIds?: string[]
   warnings?: string[]
-  /** 外部图模式下节点是否可拖动（如实时进度图） */
   draggable?: boolean
-  /** 当前运行/选中 trace 的节点执行数据 node_id -> step，用于节点内展示 */
   nodeExecutionByNodeId?: Record<string, any>
-  /** 聚焦到指定节点（从日志条点击传入），自动居中+高亮 */
   focusNodeId?: string | null
-  /** 断点节点 ID 列表，用于调试运行时在节点上显示红点 */
   breakpointNodeIds?: string[]
-  /** Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
   difyAppMode?: string
 }>(), {
   readOnly: false,
@@ -105,12 +113,21 @@ const props = withDefaults(defineProps<{
 
 const taskStore = useTaskStore()
 const { canAddNode } = useWorkflowPermission()
-const { project, fitView } = useVueFlow()
+const { project, fitView, getViewport } = useVueFlow()
+
+function syncViewportToStore() {
+  try {
+    const vp = getViewport?.()
+    if (vp && typeof vp.x === 'number' && typeof vp.y === 'number' && typeof vp.zoom === 'number') {
+      taskStore.setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom })
+    }
+  } catch (_) {}
+}
+onMounted(() => nextTick(syncViewportToStore))
 
 const nodes = ref<any[]>([])
 const edges = ref<any[]>([])
 const canvasEl = ref<HTMLElement | null>(null)
-/** 用于删除时判断被删节点类型（Vue Flow 删除后 nodes 已更新，需用上一帧的节点列表） */
 const prevNodesRef = ref<any[]>([])
 watch(nodes, (cur, prev) => {
   prevNodesRef.value = prev ?? cur
@@ -158,13 +175,11 @@ const canConnectNodes = computed(() => {
   return true
 })
 
-// 监听边变化并同步到 Store（仅编辑模式）
 watch(edges, (newEdges) => {
   if (isExternalGraph.value) return
   taskStore.syncEdges(newEdges)
 }, { deep: true })
 
-// 外部图模式：从 graph 同步 nodes/edges 并应用高亮
 const isNodeHighlighted = (id: string) =>
   (props.highlightNodeIds || []).some((hid) => String(hid) === String(id))
 watch(
@@ -191,13 +206,11 @@ watch(
   { immediate: true, deep: true }
 )
 
-// 连线处理（STANDARD 仅允许 stepAllowedConnect，与 EDGE_EXISTS 验证策略对应）
 const onConnect = (params: any) => {
   if (isExternalGraph.value || props.readOnly) return
   if (taskStore.stepPolicy) {
     const src = String(params.source ?? '')
     const tgt = String(params.target ?? '')
-    console.log(`[WorkflowCanvas] 连线 source=${src}, target=${tgt}`)
     const allowed = taskStore.stepAllowedConnect.some(
       r => String(r?.sourceNodeId ?? '') === src && String(r?.targetNodeId ?? '') === tgt
     )
@@ -209,36 +222,42 @@ const onConnect = (params: any) => {
     ElMessage.warning('当前任务不允许修改连线')
     return
   }
-  // 边 id 使用数字（与历史格式一致），便于阅读与兼容
-  const sourceHandleId = params.sourceHandle ?? 'source'
-  const targetHandleId = params.targetHandle ?? 'target'
   const edgeId = params.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
   const sourceNode = nodes.value.find((n: any) => n.id === params.source)
   const targetNode = nodes.value.find((n: any) => n.id === params.target)
   const sourceType = sourceNode?.data?.originalType || sourceNode?.data?.type || 'custom'
   const targetType = targetNode?.data?.originalType || targetNode?.data?.type || 'custom'
-  const edgeData = {
+
+  const sourceLoopId = sourceNode?.parentNode || sourceNode?.data?.loop_id || ''
+  const targetLoopId = targetNode?.parentNode || targetNode?.data?.loop_id || ''
+  const isInLoop = !!(sourceLoopId && sourceLoopId === targetLoopId)
+  const sourceParent = sourceNode?.parentNode ? nodes.value.find((n: any) => n.id === sourceNode.parentNode) : null
+  const targetParent = targetNode?.parentNode ? nodes.value.find((n: any) => n.id === targetNode.parentNode) : null
+  const sourceIterationId = (sourceParent?.data?.type === 'iteration' || sourceParent?.data?.originalType === 'iteration') ? sourceNode?.parentNode : (sourceNode?.data?.iteration_id || '')
+  const targetIterationId = (targetParent?.data?.type === 'iteration' || targetParent?.data?.originalType === 'iteration') ? targetNode?.parentNode : (targetNode?.data?.iteration_id || '')
+  const isInIteration = !!(sourceIterationId && sourceIterationId === targetIterationId)
+
+  const edgeData: Record<string, unknown> = {
     sourceType,
     targetType,
-    isInIteration: false,
-    isInLoop: false
+    isInIteration,
+    isInLoop,
+    ...(isInLoop ? { loop_id: sourceLoopId } : {}),
+    ...(isInIteration ? { iteration_id: sourceIterationId } : {})
   }
   edges.value.push({
     ...params,
     id: edgeId,
     type: 'default',
     class: 'edge-data-packet',
-    data: edgeData
+    data: edgeData,
+    zIndex: isInLoop || isInIteration ? 1002 : 0
   })
 }
 
-// 节点拖拽结束处理 (更可靠的位置更新方式)
 const onNodeDragStop = (event: any) => {
   if (isExternalGraph.value || props.readOnly) return
-  // event 结构通常包含 node (被拖拽的节点) 或 nodes (如果是多选拖拽)
-  // 这里优先处理单节点，兼容多节点
   const targetNodes = event.nodes || [event.node]
-  
   targetNodes.forEach((node: any) => {
     if (node && node.id && node.position) {
       const lockedByStep = taskStore.stepAllowEditNodeIds?.length && !taskStore.stepAllowEditNodeIds.includes(node.id)
@@ -246,13 +265,11 @@ const onNodeDragStop = (event: any) => {
         ElMessage.warning('该节点位置已锁定')
         return
       }
-      console.log(`[WorkflowCanvas] 节点拖拽结束 id=${node.id}, x=${node.position.x}, y=${node.position.y}`)
       taskStore.recordChange(node.id, 'position', { x: node.position.x, y: node.position.y })
     }
   })
 }
 
-// 删除处理
 const onNodesChange = (changes: any[]) => {
   if (isExternalGraph.value || props.readOnly) return
   changes.forEach((change) => {
@@ -264,28 +281,23 @@ const onNodesChange = (changes: any[]) => {
       const removedNode = prevNodesRef.value.find((n: any) => n.id === change.id)
       const nodeType = removedNode?.data?.type || removedNode?.data?.originalType || ''
 
-      // 禁止删除循环开始节点（循环内自带，不可单独删）
+      // 单独删除 loop-start 时禁止；若父循环已被删（整体删循环），则允许
       if (nodeType === 'loop-start') {
-        ElMessage.warning('循环开始节点不可删除')
-        const loopId = (change.id as string).replace(/start$/, '')
-        const loopNode = nodes.value.find((n: any) => n.id === loopId)
-        if (loopNode) {
-          const loopPos = loopNode.position ?? { x: 0, y: 0 }
-          const reAdd = {
-            id: change.id,
-            type: 'custom',
-            position: { x: loopPos.x + 24, y: loopPos.y + 68 },
-            data: {
-              type: 'loop-start',
-              originalType: 'loop-start',
-              title: '',
-              isInLoop: true,
-              loop_id: loopId
-            }
-          }
-          nodes.value.push(reAdd)
+        const loopId = removedNode?.parentNode || (removedNode?.id?.endsWith?.('start') ? removedNode.id.slice(0, -5) : '')
+        const loopStillExists = (nodes.value || []).some((n: any) => n.id === loopId)
+        if (loopStillExists) {
+          ElMessage.warning('循环开始节点不可删除')
+          return
         }
-        return
+      }
+      // 单独删除 iteration-start 时禁止
+      if (nodeType === 'iteration-start') {
+        const iterId = removedNode?.parentNode || removedNode?.parentId || (removedNode?.id?.endsWith?.('start') ? removedNode.id.slice(0, -5) : '')
+        const iterStillExists = (nodes.value || []).some((n: any) => n.id === iterId)
+        if (iterStillExists) {
+          ElMessage.warning('迭代开始节点不可删除')
+          return
+        }
       }
 
       const node = nodes.value.find((n: any) => n.id === change.id)
@@ -294,12 +306,10 @@ const onNodesChange = (changes: any[]) => {
         return
       }
 
-      // 删除循环节点时级联删除所有 data.loop_id 为该循环的节点及相关边
+      // 删除循环容器时级联删除所有子节点和相关边（使用公共 loop 逻辑）
       if (nodeType === 'loop') {
         const loopId = change.id
-        const childIds = (nodes.value || [])
-          .filter((n: any) => n.data?.loop_id === loopId)
-          .map((n: any) => n.id)
+        const childIds = getChildNodeIdsForLoop(loopId, nodes.value || [])
         childIds.forEach((id: string) => {
           nodes.value = nodes.value.filter((n: any) => n.id !== id)
           taskStore.removeNode(id)
@@ -308,16 +318,25 @@ const onNodesChange = (changes: any[]) => {
           (e: any) => e.source !== loopId && e.target !== loopId && !childIds.includes(e.source) && !childIds.includes(e.target)
         )
       }
+      // 删除迭代容器时级联删除所有子节点和相关边
+      if (nodeType === 'iteration') {
+        const iterationId = change.id
+        const childIds = getChildNodeIdsForIteration(iterationId, nodes.value || [])
+        childIds.forEach((id: string) => {
+          nodes.value = nodes.value.filter((n: any) => n.id !== id)
+          taskStore.removeNode(id)
+        })
+        edges.value = edges.value.filter(
+          (e: any) => e.source !== iterationId && e.target !== iterationId && !childIds.includes(e.source) && !childIds.includes(e.target)
+        )
+      }
 
       taskStore.removeNode(change.id)
     }
   })
 }
 
-// ID 生成器
 const generateId = () => {
-  // 生成 Dify 风格的 13 位时间戳 ID (例如 1770012992453)
-  // 为了防止快速操作时的冲突，检查是否重复
   let id = Date.now().toString()
   while (nodes.value.some(n => n.id === id)) {
     id = (parseInt(id) + 1).toString()
@@ -325,7 +344,6 @@ const generateId = () => {
   return id
 }
 
-// 拖拽处理
 const onDragOver = (event: DragEvent) => {
   if (isExternalGraph.value || props.readOnly) return
   event.preventDefault()
@@ -334,7 +352,6 @@ const onDragOver = (event: DragEvent) => {
   }
 }
 
-// 本步 STANDARD 时：从 NODE_EXISTS 中取与 type 匹配且画布上尚未存在的 nodeId，用于与答案图对齐
 function resolveNodeIdForStep(nodeType: string): string | null {
   const step = props.currentStep
   if (!step?.validators?.length) return null
@@ -347,15 +364,34 @@ function resolveNodeIdForStep(nodeType: string): string | null {
   return null
 }
 
-/** 扁平画布：按 data.loop_id 判断所属循环（或自身是 loop 节点） */
-function getLoopContainerForNode(node: any): any | null {
-  if (!node) return null
-  const t = node.data?.type || node.data?.originalType || ''
-  if (t === 'loop') return node
-  const loopId = node.data?.loop_id
-  if (!loopId) return null
-  const loop = nodes.value.find((n: any) => n.id === loopId)
-  return loop && (loop.data?.type === 'loop' || loop.data?.originalType === 'loop') ? loop : null
+/** 在画布坐标中查找包含该位置的循环容器节点 */
+function findLoopContainerAtPosition(pos: { x: number; y: number }): any | null {
+  const loopNodes = (nodes.value || []).filter((n: any) => n.type === 'custom-loop')
+  for (const loop of loopNodes) {
+    const lx = loop.position?.x ?? 0
+    const ly = loop.position?.y ?? 0
+    const lw = parseFloat(loop.style?.width) || loop.width || 800
+    const lh = parseFloat(loop.style?.height) || loop.height || 300
+    if (pos.x >= lx && pos.x <= lx + lw && pos.y >= ly && pos.y <= ly + lh) {
+      return loop
+    }
+  }
+  return null
+}
+
+/** 在画布坐标中查找包含该位置的迭代容器节点 */
+function findIterationContainerAtPosition(pos: { x: number; y: number }): any | null {
+  const iterNodes = (nodes.value || []).filter((n: any) => n.type === 'custom-iteration')
+  for (const iter of iterNodes) {
+    const lx = iter.position?.x ?? 0
+    const ly = iter.position?.y ?? 0
+    const lw = parseFloat(iter.style?.width) || iter.width || 386
+    const lh = parseFloat(iter.style?.height) || iter.height || 175
+    if (pos.x >= lx && pos.x <= lx + lw && pos.y >= ly && pos.y <= ly + lh) {
+      return iter
+    }
+  }
+  return null
 }
 
 const onDrop = (event: DragEvent) => {
@@ -375,27 +411,31 @@ const onDrop = (event: DragEvent) => {
   const { left, top } = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const position = project({ x: event.clientX - left, y: event.clientY - top })
 
-  // 拖入「循环」：扁平画布，循环节点 + 循环开始节点都同一层级，用 data.loop_id 关联
+  // 拖入循环节点：创建循环容器 + loop-start 子节点
   if (nodeTypeInfo.type === 'loop') {
     const loopId = resolveNodeIdForStep('loop') ?? generateId()
-    const loopStartId = `${loopId}start`
+    const loopStartId = getStartNodeIdForNewLoop(loopId)
     const loopData = getDefaultDataForType('loop') as Record<string, any>
     loopData.start_node_id = loopStartId
+
     const loopNode = {
       id: loopId,
-      type: 'custom',
+      type: 'custom-loop',
       position,
       data: {
         ...loopData,
         originalType: 'loop',
         title: '循环',
         isNew: true
-      }
+      },
+      style: { width: '800px', height: '300px' },
+      zIndex: 1
     }
     const loopStartNode = {
       id: loopStartId,
-      type: 'custom',
-      position: { x: position.x + 24, y: position.y + 68 },
+      type: 'custom-loop-start',
+      position: { x: 24, y: 68 },
+      parentNode: loopId,
       data: {
         type: 'loop-start',
         originalType: 'loop-start',
@@ -403,7 +443,10 @@ const onDrop = (event: DragEvent) => {
         isInLoop: true,
         loop_id: loopId,
         isNew: true
-      }
+      },
+      draggable: false,
+      selectable: false,
+      zIndex: 1002
     }
     nodes.value.push(loopNode, loopStartNode)
     taskStore.addNode(loopNode)
@@ -411,64 +454,90 @@ const onDrop = (event: DragEvent) => {
     return
   }
 
-  // 拖入「退出循环」：选中节点为循环或循环内节点时，新节点带 data.loop_id，扁平放置
-  if (nodeTypeInfo.type === 'loop-end') {
-    const selectedNodes = (nodes.value || []).filter((n: any) => n.selected)
-    if (selectedNodes.length !== 1) {
-      ElMessage.warning('请先选中一个循环节点或循环内的节点，再添加退出循环')
-      return
-    }
-    const loopContainer = getLoopContainerForNode(selectedNodes[0])
-    if (!loopContainer) {
-      ElMessage.warning('请先选中一个循环节点或循环内的节点，再添加退出循环')
-      return
-    }
-    const loopEndId = generateId()
-    const loopEndNode = {
-      id: loopEndId,
-      type: 'custom',
+  // 拖入迭代节点：创建迭代容器 + iteration-start 子节点
+  if (nodeTypeInfo.type === 'iteration') {
+    const iterationId = resolveNodeIdForStep('iteration') ?? generateId()
+    const iterStartId = getStartNodeIdForNewIteration(iterationId)
+    const iterData = getDefaultDataForType('iteration') as Record<string, any>
+    iterData.start_node_id = iterStartId
+
+    const iterNode = {
+      id: iterationId,
+      type: 'custom-iteration',
       position,
       data: {
-        ...(nodeTypeInfo.defaultData || {}),
-        originalType: 'loop-end',
-        type: 'loop-end',
-        isInLoop: true,
-        loop_id: loopContainer.id,
+        ...iterData,
+        originalType: 'iteration',
+        title: '迭代',
         isNew: true
-      }
+      },
+      style: { width: '386px', height: '175px' },
+      zIndex: 1
     }
-    nodes.value.push(loopEndNode)
-    taskStore.addNode(loopEndNode)
+    const iterStartNode = {
+      id: iterStartId,
+      type: 'custom-iteration-start',
+      position: { x: 24, y: 68 },
+      parentNode: iterationId,
+      data: {
+        type: 'iteration-start',
+        originalType: 'iteration-start',
+        title: '',
+        isInIteration: true,
+        iteration_id: iterationId,
+        isNew: true
+      },
+      draggable: false,
+      selectable: false,
+      zIndex: 1002
+    }
+    nodes.value.push(iterNode, iterStartNode)
+    taskStore.addNode(iterNode)
+    taskStore.addNode(iterStartNode)
     return
   }
 
-  // 其他节点：若选中了循环或循环内节点，则新节点挂在同一循环（data.loop_id），便于导出 Dify DSL
-  const selectedNodes = (nodes.value || []).filter((n: any) => n.selected)
-  const loopContainer = selectedNodes.length === 1 ? getLoopContainerForNode(selectedNodes[0]) : null
-  const loopIdForNew = loopContainer?.id
+  // 其他节点：检测是否落入循环或迭代容器内
+  const loopContainer = findLoopContainerAtPosition(position)
+  const iterationContainer = findIterationContainerAtPosition(position)
 
-  // 其他节点：扁平放置；若当前选中在循环内则带 loop_id 以便导出 Dify
   const preferredId = resolveNodeIdForStep(nodeTypeInfo.type)
   const data: Record<string, any> = {
     ...nodeTypeInfo.defaultData,
     originalType: nodeTypeInfo.type,
     isNew: true
   }
-  if (loopIdForNew) {
-    data.loop_id = loopIdForNew
-    data.isInLoop = true
-  }
-  const newNode = {
+
+  const newNode: Record<string, any> = {
     id: preferredId ?? generateId(),
     type: 'custom',
-    position,
     data
   }
+
+  if (iterationContainer) {
+    // 落入迭代容器：设为子节点，位置相对于迭代容器
+    const iterPos = iterationContainer.position || { x: 0, y: 0 }
+    newNode.position = { x: position.x - iterPos.x, y: position.y - iterPos.y }
+    newNode.parentNode = iterationContainer.id
+    newNode.zIndex = 1002
+    data.isInIteration = true
+    data.iteration_id = iterationContainer.id
+  } else if (loopContainer) {
+    // 落入循环容器：设为子节点，位置相对于循环容器
+    const loopPos = loopContainer.position || { x: 0, y: 0 }
+    newNode.position = { x: position.x - loopPos.x, y: position.y - loopPos.y }
+    newNode.parentNode = loopContainer.id
+    newNode.zIndex = 1002
+    data.isInLoop = true
+    data.loop_id = loopContainer.id
+  } else {
+    newNode.position = position
+  }
+
   nodes.value.push(newNode)
   taskStore.addNode(newNode)
 }
 
-// 从 Store 同步（仅编辑模式），并合并节点执行数据用于节点内展示
 function mergeExecutionIntoNodes(nodeList: any[], execMap?: Record<string, any>): any[] {
   const map = execMap ?? props.nodeExecutionByNodeId ?? {}
   return nodeList.map((n: any) => ({
@@ -480,7 +549,6 @@ function mergeExecutionIntoNodes(nodeList: any[], execMap?: Record<string, any>)
   }))
 }
 
-// 同步图结构（从 Store），并合并当前执行数据
 watch(
   () => taskStore.originalGraph,
   () => {
@@ -498,7 +566,6 @@ watch(
   { immediate: true, deep: true }
 )
 
-// 仅监听执行数据变化：运行中实时把 nodeExecutionByNodeId 合并进当前节点，保证画布实时更新
 watch(
   () => props.nodeExecutionByNodeId,
   (newExecMap) => {
@@ -555,6 +622,10 @@ watch(
 )
 
 const onNodeClick = (event: any) => {
+  if (taskStore.skipNextNodeSelect) {
+    taskStore.setSkipNextNodeSelect(false)
+    return
+  }
   const node = event?.node
   emit('node-select', node)
   if (node?.id) emit('node-click', node)
@@ -573,14 +644,12 @@ const onKeyDown = (event: KeyboardEvent) => {
   if (isExternalGraph.value || props.readOnly) return
   if (event.key !== 'Backspace' && event.key !== 'Delete') return
 
-  // 1) 步骤策略禁止删除：直接拦截（避免出现“视觉删了但数据不同步”的问题）
   if (!canDeleteNodes.value) {
     event.preventDefault()
     ElMessage.warning('本步骤不允许删除节点')
     return
   }
 
-  // 2) 仅在学生步骤策略下保护 Start/End；模板配置时允许删除
   if (props.stepPolicy) {
     const selected = nodes.value.filter(n => n?.selected)
     if (selected.some(isProtectedNode)) {
@@ -653,7 +722,6 @@ const onKeyDown = (event: KeyboardEvent) => {
   }
 }
 
-/* 运行中：连线变为醒目的流动虚线 */
 .workflow-canvas-wrap.is-running :deep(.edge-data-packet path) {
   stroke-dasharray: 8 5;
   stroke: #3b82f6;
@@ -670,7 +738,12 @@ const onKeyDown = (event: KeyboardEvent) => {
   }
 }
 
-.workflow-canvas-wrap :deep(.node-focus) {
+/* 焦点环应用在内部实际节点根元素上，与节点视觉大小一致（避免 Vue Flow 包装器尺寸与内容不一致） */
+.workflow-canvas-wrap :deep(.node-focus .custom-node),
+.workflow-canvas-wrap :deep(.node-focus .loop-container-node),
+.workflow-canvas-wrap :deep(.node-focus .loop-start-node),
+.workflow-canvas-wrap :deep(.node-focus .iteration-container-node),
+.workflow-canvas-wrap :deep(.node-focus .iteration-start-node) {
   outline: 2.5px solid #3b82f6;
   outline-offset: 4px;
   border-radius: 14px;

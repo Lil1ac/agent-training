@@ -54,5 +54,15 @@ export const currentTimeDefinition: WorkflowToolDefinition = {
       placeholder: 'UTC'
     }
   ],
-  parameters: []
+  parameters: [],
+  /** 执行流卡片：展示格式、时区与输出（Dify 实际返回 text/files/json，以 text 为主） */
+  card: {
+    inputFields: [
+      { key: 'format', label: '格式' },
+      { key: 'timezone', label: '时区' }
+    ],
+    outputFields: [
+      { key: 'text', label: '当前时间' }
+    ]
+  }
 }
