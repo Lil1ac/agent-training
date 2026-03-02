@@ -2,18 +2,26 @@
   <div class="run-input-result-panel">
     <!-- 沉浸式输入盒：背景加深，与回答区拉开层次 -->
     <div class="panel-input-box">
-      <h4 class="input-box-title">实验输入</h4>
+      <div class="input-box-header">
+        <h4 class="input-box-title">实验输入</h4>
+        <el-button v-if="editableParams" link type="primary" size="small" @click="$emit('addParam')">
+          <el-icon><Plus /></el-icon> 添加参数
+        </el-button>
+      </div>
       <div class="input-inner">
         <div class="params-container">
           <div v-for="(param, index) in inputList" :key="index" class="param-row">
-            <el-input v-model="param.key" placeholder="Key" class="param-key" disabled />
+            <el-input v-model="param.key" placeholder="Key" class="param-key" :disabled="!editableParams" />
             <span class="separator">:</span>
             <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
               <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
             </el-select>
             <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
+            <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove" @click="$emit('removeParam', index)">
+              <el-icon><Delete /></el-icon>
+            </el-button>
           </div>
-          <div v-if="inputList.length === 0" class="empty-params">无需参数</div>
+          <div v-if="inputList.length === 0" class="empty-params">{{ editableParams ? '暂无参数，请点击添加' : '无需参数' }}</div>
         </div>
         <div v-if="hasFileUpload" class="file-upload-section">
           <span class="input-label">文件上传</span>
@@ -24,9 +32,9 @@
 
     <div class="panel-actions">
       <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
-      <el-button type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
-      <el-button v-if="lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
-      <el-button link type="primary" size="small" class="prompt-btn" @click="$emit('show-prompt')">查看本次运行 Prompt</el-button>
+      <el-button v-if="showStop" type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
+      <el-button v-if="showViewResult && lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
+      <el-button v-if="showPrompt" link type="primary" size="small" class="prompt-btn" @click="$emit('show-prompt')">查看本次运行 Prompt</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
@@ -60,6 +68,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Plus, Delete } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
 import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
@@ -81,14 +90,17 @@ const props = withDefaults(
     runLoading: boolean
     stopLoading?: boolean
     canRun?: boolean
+    /** 自由模式：可编辑 Key、添加/删除参数 */
+    editableParams?: boolean
+    /** 是否显示停止、查看结果、Prompt 按钮（标准模式 true，自由模式可精简） */
+    showStop?: boolean
+    showViewResult?: boolean
+    showPrompt?: boolean
     hasFileUpload?: boolean
     uploadedFileName?: string
     lastWorkflowRunId?: string | null
-    /** 运行刚结束，用于触发回答区飞入高亮动效 */
     runJustFinished?: boolean
-    /** 当前运行对应的用户输入摘要（与 legend「用户输入」对应，有则展示） */
     userInputSummary?: string
-    /** 当前运行对应的检索知识/上下文（与 legend「检索到的知识」对应，有则展示） */
     retrievalContext?: string
   }>(),
   {
@@ -97,6 +109,10 @@ const props = withDefaults(
     runLoading: false,
     stopLoading: false,
     canRun: true,
+    editableParams: false,
+    showStop: true,
+    showViewResult: true,
+    showPrompt: true,
     hasFileUpload: false,
     uploadedFileName: '',
     lastWorkflowRunId: null,
@@ -111,6 +127,8 @@ defineEmits<{
   (e: 'stop'): void
   (e: 'show-run-result', runId: string): void
   (e: 'show-prompt'): void
+  (e: 'addParam'): void
+  (e: 'removeParam', index: number): void
 }>()
 
 const displayableResultText = computed(() => getDisplayableResultText(props.lastRunResultText))
@@ -166,13 +184,24 @@ const lastRunThinkParts = computed(() => {
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
+.input-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
 .input-box-title {
   font-size: 11px;
   font-weight: 700;
   color: #475569;
-  margin: 0 0 10px;
+  margin: 0;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.param-remove {
+  flex-shrink: 0;
 }
 
 .input-inner {
@@ -249,9 +278,9 @@ const lastRunThinkParts = computed(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  background: var(--result-section-bg);
+  border: 1px solid var(--result-section-border);
+  border-radius: var(--result-section-radius);
   padding: 14px 16px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   transition: box-shadow 0.5s ease, border-color 0.5s ease;
@@ -272,18 +301,18 @@ const lastRunThinkParts = computed(() => {
   }
   100% {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-    border-color: #e2e8f0;
+    border-color: var(--result-section-border);
     transform: translateY(0);
   }
 }
 
 .result-section .section-title {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--section-title-font-size);
   font-weight: 700;
-  color: #1e293b;
+  color: var(--section-title-color);
   padding-bottom: 8px;
-  border-bottom: 2px solid #e8ecf4;
+  border-bottom: 2px solid var(--section-title-border);
   letter-spacing: -0.01em;
 }
 
@@ -332,13 +361,13 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-context-block--user {
-  background: #ecfdf5;
-  border-left-color: #10b981;
+  background: var(--context-user-bg);
+  border-left-color: var(--context-user-border);
 }
 
 .result-context-block--knowledge {
-  background: #eff6ff;
-  border-left-color: #0ea5e9;
+  background: var(--context-knowledge-bg);
+  border-left-color: var(--context-knowledge-border);
 }
 
 .result-context-block__label {
@@ -361,11 +390,11 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-context-block__dot--user {
-  background: #10b981;
+  background: var(--context-user-border);
 }
 
 .result-context-block__dot--knowledge {
-  background: #0ea5e9;
+  background: var(--context-knowledge-border);
 }
 
 .result-context-block__content {
@@ -530,25 +559,25 @@ const lastRunThinkParts = computed(() => {
 
 .result-body :deep(pre) {
   padding: 12px 14px;
-  background: #f5f5f4;
-  border-radius: 8px;
+  background: var(--markdown-code-bg);
+  border-radius: var(--markdown-code-radius);
   overflow-x: auto;
   font-size: 13px;
-  border-left: 3px solid #10b981;
+  border-left: 3px solid var(--context-user-border);
   max-width: 100%;
   box-sizing: border-box;
 }
 
 .result-body :deep(code) {
   font-size: 13px;
-  background: #f1f5f9;
+  background: var(--markdown-code-bg);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--markdown-code-radius);
 }
 
 .result-placeholder {
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--result-placeholder-color);
+  font-size: var(--placeholder-font-size);
   padding: 12px 0;
 }
 </style>

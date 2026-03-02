@@ -74,7 +74,7 @@ public class StandardTrainingController {
         if (request == null || request.getUserId() == null || request.getTaskId() == null) {
             return Flux.error(new IllegalArgumentException("userId/taskId 不能为空"));
         }
-        return standardTrainingService.runStream(request.getUserId(), request.getTaskId(), request.getInputs());
+        return standardTrainingService.runStream(request);
     }
 
     /**

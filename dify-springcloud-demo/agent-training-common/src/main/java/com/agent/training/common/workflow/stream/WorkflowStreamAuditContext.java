@@ -13,6 +13,7 @@ public class WorkflowStreamAuditContext {
 
     private final AtomicReference<StringBuilder> fullText = new AtomicReference<>(new StringBuilder());
     private final AtomicReference<String> runId = new AtomicReference<>(null);
+    private final AtomicReference<String> conversationId = new AtomicReference<>(null);
     private final AtomicReference<String> status = new AtomicReference<>("FAILED");
     private final AtomicReference<Map<String, Object>> outputs = new AtomicReference<>(null);
     private final long startTimeMs = System.currentTimeMillis();
@@ -38,6 +39,10 @@ public class WorkflowStreamAuditContext {
 
     public AtomicReference<String> getRunId() {
         return runId;
+    }
+
+    public AtomicReference<String> getConversationId() {
+        return conversationId;
     }
 
     public AtomicReference<String> getStatus() {

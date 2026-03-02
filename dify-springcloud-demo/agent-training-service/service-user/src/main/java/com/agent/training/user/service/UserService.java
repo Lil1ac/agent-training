@@ -8,11 +8,11 @@ public interface UserService extends IService<User> {
     User login(String username, String password);
 
     /**
-     * 确保学生已绑定专属 Dify App。
-     * 若未绑定则自动创建并写回到 users.dify_app_id。
+     * 按指定模式创建 Dify App（如用于 App 池初始化）。
      *
-     * @param userId 学生ID
-     * @return 更新后的用户实体
+     * @param userId 用户ID（用于生成应用名称）
+     * @param mode   Dify 应用模式，如 "workflow"、"advanced-chat"
+     * @return 新创建的 Dify App ID
      */
-    User ensureDifyApp(java.util.UUID userId);
+    String createDifyAppWithMode(java.util.UUID userId, String mode);
 }

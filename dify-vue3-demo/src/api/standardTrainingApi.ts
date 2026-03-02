@@ -17,6 +17,12 @@ export interface RunStandardRequest {
   userId: string
   taskId: string
   inputs: Record<string, any>
+  /** 聊天工作流：用户输入消息 */
+  query?: string
+  /** 聊天工作流：会话 ID */
+  conversation_id?: string
+  /** 聊天工作流：父消息 ID */
+  parent_message_id?: string
 }
 
 export interface StopRunRequest {

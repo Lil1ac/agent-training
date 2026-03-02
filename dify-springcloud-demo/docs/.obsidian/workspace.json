@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "任务列表.md",
+                "file": "DIFY_API_ANALYSIS.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "任务列表"
+              "title": "DIFY_API_ANALYSIS"
             }
           }
         ]
@@ -200,11 +200,13 @@
   },
   "active": "db2126845592283e",
   "lastOpenFiles": [
+    "DIFY-app-api/java-dify-app-sdk.md",
+    "DIFY-app-api/PUBLISHED_API_DESIGN.md",
+    "任务列表.md",
     "DIFY-app-api/DIFY聊天工作流API.md",
     "DIFY-app-api/DIFY知识库API.md",
     "README.md",
     "MIGRATION_CHECKLIST.md",
-    "任务列表.md",
     "API_DOCS.md",
     "DIFY-app-api/DIFY工作流API.md",
     "DIFY-app-api/DIFY工作流API.MD",

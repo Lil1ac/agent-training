@@ -8,6 +8,13 @@ export interface DifyNode {
   selected?: boolean
   sourcePosition?: string
   targetPosition?: string
+  /** 父节点 id（如循环容器），与 Dify 导出一致 */
+  parentId?: string
+  /** 画布绝对坐标，用于布局与 hit-test */
+  positionAbsolute?: { x: number; y: number }
+  draggable?: boolean
+  selectable?: boolean
+  zIndex?: number
 }
 
 export interface DifyEdge {
@@ -17,7 +24,14 @@ export interface DifyEdge {
   sourceHandle?: string
   targetHandle?: string
   type?: string
-  data?: Record<string, any>
+  data?: {
+    sourceType?: string
+    targetType?: string
+    isInIteration?: boolean
+    isInLoop?: boolean
+    loop_id?: string
+    [key: string]: any
+  }
 }
 
 export interface DifyViewport {

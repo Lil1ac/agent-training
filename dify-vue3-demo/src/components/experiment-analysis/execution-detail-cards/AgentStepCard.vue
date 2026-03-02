@@ -171,10 +171,10 @@ const usage = computed(() => {
 
 <style scoped>
 .edp-card {
-  border: 1px solid var(--edp-border, #e2e8f0);
+  border: 1px solid var(--panel-border);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--edp-card, #fff);
+  background: var(--panel-surface);
 }
 
 .edp-card-head {
@@ -184,7 +184,7 @@ const usage = computed(() => {
   flex-wrap: wrap;
   padding: 10px 14px;
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  border-bottom: 1px solid var(--edp-border, #e2e8f0);
+  border-bottom: 1px solid var(--panel-border);
   font-size: 13px;
 }
 
@@ -200,13 +200,13 @@ const usage = computed(() => {
 
 .edp-card-title {
   font-weight: 600;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .edp-card-duration {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 
@@ -222,7 +222,7 @@ const usage = computed(() => {
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;
@@ -242,7 +242,7 @@ const usage = computed(() => {
   display: block;
   font-size: 10px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   margin-bottom: 4px;
 }
 
@@ -263,7 +263,7 @@ const usage = computed(() => {
 
 .edp-agent-meta-line {
   font-size: 12px;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   margin-bottom: 8px;
 }
 
@@ -296,8 +296,8 @@ const usage = computed(() => {
 }
 
 .edp-agent-round-item.edp-agent-round--thought {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: var(--think-bg);
+  border-color: var(--think-border);
 }
 
 .edp-agent-round-item.edp-agent-round--call {
@@ -340,7 +340,7 @@ const usage = computed(() => {
   flex-wrap: wrap;
   gap: 12px;
   font-size: 12px;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
 }
 
 .edp-meta-item {
@@ -348,13 +348,13 @@ const usage = computed(() => {
 }
 
 .edp-muted {
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 13px;
 }
 
 .markdown-body :deep(pre),
 .markdown-body :deep(code) {
-  background: #f1f5f9;
-  border-radius: 4px;
+  background: var(--markdown-code-bg);
+  border-radius: var(--markdown-code-radius);
 }
 </style>

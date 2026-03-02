@@ -18,6 +18,8 @@ import java.util.Set;
 public class TaskConfigValidator {
 
     private static final Set<String> IMPLICIT_ALLOWED_NODE_TYPES = Set.of("start", "end");
+    private static final String NODE_TYPE_ANSWER = "answer";
+    private static final String APP_MODE_CHATFLOW = "advanced-chat";
 
     public void validate(TaskDTO task, Map<String, Object> studentGraphWrapper) {
         if (task == null) {
@@ -25,9 +27,21 @@ public class TaskConfigValidator {
         }
         Map<String, Object> studentGraph = extractGraph(studentGraphWrapper);
         Map<String, Object> templateGraph = extractGraph(task.getTemplateGraph());
+        validateAnswerNodeOnlyForChatflow(task, studentGraph);
         validateAllowedNodes(null, studentGraph);
         validateGlobalConfig(null, studentGraph, templateGraph);
         validateNodeRules(null, studentGraph, templateGraph);
+    }
+
+    /** 直接回复（answer）节点仅允许在聊天工作流（advanced-chat）中使用 */
+    private void validateAnswerNodeOnlyForChatflow(TaskDTO task, Map<String, Object> studentGraph) {
+        boolean isChatflow = APP_MODE_CHATFLOW.equals(task.getDifyAppMode());
+        for (Map<String, Object> node : getNodes(studentGraph)) {
+            String nodeType = getNodeType(node);
+            if (NODE_TYPE_ANSWER.equals(nodeType) && !isChatflow) {
+                throw new BusinessException("task_config_violation", "直接回复（answer）节点仅适用于聊天工作流（advanced-chat）");
+            }
+        }
     }
 
     private void validateAllowedNodes(List<String> allowedNodes, Map<String, Object> studentGraph) {

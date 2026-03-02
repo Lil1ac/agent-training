@@ -16,6 +16,10 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/api/student-workflow/**
+        - id: free-mode
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/api/free-mode/**
         - id: training-standard
           uri: lb://agent-service-lab
           predicates:

@@ -35,6 +35,9 @@
         @connect="onConnect"
         @nodes-change="onNodesChange"
       >
+        <template #zoom-pane>
+          <LoopGroupLayer />
+        </template>
         <Background pattern-color="#aaa" :gap="16" :size="1" />
         <Controls />
         <template #node-custom="nodeProps">
@@ -52,9 +55,11 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { WarningFilled } from '@element-plus/icons-vue'
 import CustomNode from './CustomNode.vue'
+import LoopGroupLayer from './LoopGroupLayer.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { difyToVueFlow } from '@/utils/workflowTransformer'
+import { getDefaultDataForType } from './nodes'
 import { ElMessage } from 'element-plus'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
@@ -81,10 +86,13 @@ const props = withDefaults(defineProps<{
   focusNodeId?: string | null
   /** 断点节点 ID 列表，用于调试运行时在节点上显示红点 */
   breakpointNodeIds?: string[]
+  /** Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
+  difyAppMode?: string
 }>(), {
   readOnly: false,
   stepPolicy: undefined,
   currentStep: undefined,
+  difyAppMode: undefined,
   graph: undefined,
   highlightNodeIds: () => [],
   highlightEdgeIds: () => [],
@@ -102,6 +110,11 @@ const { project, fitView } = useVueFlow()
 const nodes = ref<any[]>([])
 const edges = ref<any[]>([])
 const canvasEl = ref<HTMLElement | null>(null)
+/** 用于删除时判断被删节点类型（Vue Flow 删除后 nodes 已更新，需用上一帧的节点列表） */
+const prevNodesRef = ref<any[]>([])
+watch(nodes, (cur, prev) => {
+  prevNodesRef.value = prev ?? cur
+}, { flush: 'pre' })
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
 
@@ -196,7 +209,27 @@ const onConnect = (params: any) => {
     ElMessage.warning('当前任务不允许修改连线')
     return
   }
-  edges.value.push({ ...params, id: `e-${params.source}-${params.target}`, type: 'default', class: 'edge-data-packet' })
+  // 边 id 使用数字（与历史格式一致），便于阅读与兼容
+  const sourceHandleId = params.sourceHandle ?? 'source'
+  const targetHandleId = params.targetHandle ?? 'target'
+  const edgeId = params.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+  const sourceNode = nodes.value.find((n: any) => n.id === params.source)
+  const targetNode = nodes.value.find((n: any) => n.id === params.target)
+  const sourceType = sourceNode?.data?.originalType || sourceNode?.data?.type || 'custom'
+  const targetType = targetNode?.data?.originalType || targetNode?.data?.type || 'custom'
+  const edgeData = {
+    sourceType,
+    targetType,
+    isInIteration: false,
+    isInLoop: false
+  }
+  edges.value.push({
+    ...params,
+    id: edgeId,
+    type: 'default',
+    class: 'edge-data-packet',
+    data: edgeData
+  })
 }
 
 // 节点拖拽结束处理 (更可靠的位置更新方式)
@@ -228,14 +261,56 @@ const onNodesChange = (changes: any[]) => {
         ElMessage.warning('本步骤不允许删除节点')
         return
       }
+      const removedNode = prevNodesRef.value.find((n: any) => n.id === change.id)
+      const nodeType = removedNode?.data?.type || removedNode?.data?.originalType || ''
+
+      // 禁止删除循环开始节点（循环内自带，不可单独删）
+      if (nodeType === 'loop-start') {
+        ElMessage.warning('循环开始节点不可删除')
+        const loopId = (change.id as string).replace(/start$/, '')
+        const loopNode = nodes.value.find((n: any) => n.id === loopId)
+        if (loopNode) {
+          const loopPos = loopNode.position ?? { x: 0, y: 0 }
+          const reAdd = {
+            id: change.id,
+            type: 'custom',
+            position: { x: loopPos.x + 24, y: loopPos.y + 68 },
+            data: {
+              type: 'loop-start',
+              originalType: 'loop-start',
+              title: '',
+              isInLoop: true,
+              loop_id: loopId
+            }
+          }
+          nodes.value.push(reAdd)
+        }
+        return
+      }
+
       const node = nodes.value.find((n: any) => n.id === change.id)
       if (node && props.stepPolicy && isProtectedNode(node)) {
         ElMessage.warning('模板节点不允许删除')
         return
       }
+
+      // 删除循环节点时级联删除所有 data.loop_id 为该循环的节点及相关边
+      if (nodeType === 'loop') {
+        const loopId = change.id
+        const childIds = (nodes.value || [])
+          .filter((n: any) => n.data?.loop_id === loopId)
+          .map((n: any) => n.id)
+        childIds.forEach((id: string) => {
+          nodes.value = nodes.value.filter((n: any) => n.id !== id)
+          taskStore.removeNode(id)
+        })
+        edges.value = edges.value.filter(
+          (e: any) => e.source !== loopId && e.target !== loopId && !childIds.includes(e.source) && !childIds.includes(e.target)
+        )
+      }
+
       taskStore.removeNode(change.id)
     }
-    // 注意：位置更新已移至 onNodeDragStop 处理，此处不再重复处理
   })
 }
 
@@ -272,6 +347,17 @@ function resolveNodeIdForStep(nodeType: string): string | null {
   return null
 }
 
+/** 扁平画布：按 data.loop_id 判断所属循环（或自身是 loop 节点） */
+function getLoopContainerForNode(node: any): any | null {
+  if (!node) return null
+  const t = node.data?.type || node.data?.originalType || ''
+  if (t === 'loop') return node
+  const loopId = node.data?.loop_id
+  if (!loopId) return null
+  const loop = nodes.value.find((n: any) => n.id === loopId)
+  return loop && (loop.data?.type === 'loop' || loop.data?.originalType === 'loop') ? loop : null
+}
+
 const onDrop = (event: DragEvent) => {
   if (isExternalGraph.value || props.readOnly) return
   event.preventDefault()
@@ -288,16 +374,95 @@ const onDrop = (event: DragEvent) => {
 
   const { left, top } = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const position = project({ x: event.clientX - left, y: event.clientY - top })
+
+  // 拖入「循环」：扁平画布，循环节点 + 循环开始节点都同一层级，用 data.loop_id 关联
+  if (nodeTypeInfo.type === 'loop') {
+    const loopId = resolveNodeIdForStep('loop') ?? generateId()
+    const loopStartId = `${loopId}start`
+    const loopData = getDefaultDataForType('loop') as Record<string, any>
+    loopData.start_node_id = loopStartId
+    const loopNode = {
+      id: loopId,
+      type: 'custom',
+      position,
+      data: {
+        ...loopData,
+        originalType: 'loop',
+        title: '循环',
+        isNew: true
+      }
+    }
+    const loopStartNode = {
+      id: loopStartId,
+      type: 'custom',
+      position: { x: position.x + 24, y: position.y + 68 },
+      data: {
+        type: 'loop-start',
+        originalType: 'loop-start',
+        title: '',
+        isInLoop: true,
+        loop_id: loopId,
+        isNew: true
+      }
+    }
+    nodes.value.push(loopNode, loopStartNode)
+    taskStore.addNode(loopNode)
+    taskStore.addNode(loopStartNode)
+    return
+  }
+
+  // 拖入「退出循环」：选中节点为循环或循环内节点时，新节点带 data.loop_id，扁平放置
+  if (nodeTypeInfo.type === 'loop-end') {
+    const selectedNodes = (nodes.value || []).filter((n: any) => n.selected)
+    if (selectedNodes.length !== 1) {
+      ElMessage.warning('请先选中一个循环节点或循环内的节点，再添加退出循环')
+      return
+    }
+    const loopContainer = getLoopContainerForNode(selectedNodes[0])
+    if (!loopContainer) {
+      ElMessage.warning('请先选中一个循环节点或循环内的节点，再添加退出循环')
+      return
+    }
+    const loopEndId = generateId()
+    const loopEndNode = {
+      id: loopEndId,
+      type: 'custom',
+      position,
+      data: {
+        ...(nodeTypeInfo.defaultData || {}),
+        originalType: 'loop-end',
+        type: 'loop-end',
+        isInLoop: true,
+        loop_id: loopContainer.id,
+        isNew: true
+      }
+    }
+    nodes.value.push(loopEndNode)
+    taskStore.addNode(loopEndNode)
+    return
+  }
+
+  // 其他节点：若选中了循环或循环内节点，则新节点挂在同一循环（data.loop_id），便于导出 Dify DSL
+  const selectedNodes = (nodes.value || []).filter((n: any) => n.selected)
+  const loopContainer = selectedNodes.length === 1 ? getLoopContainerForNode(selectedNodes[0]) : null
+  const loopIdForNew = loopContainer?.id
+
+  // 其他节点：扁平放置；若当前选中在循环内则带 loop_id 以便导出 Dify
   const preferredId = resolveNodeIdForStep(nodeTypeInfo.type)
+  const data: Record<string, any> = {
+    ...nodeTypeInfo.defaultData,
+    originalType: nodeTypeInfo.type,
+    isNew: true
+  }
+  if (loopIdForNew) {
+    data.loop_id = loopIdForNew
+    data.isInLoop = true
+  }
   const newNode = {
     id: preferredId ?? generateId(),
     type: 'custom',
     position,
-    data: {
-      ...nodeTypeInfo.defaultData,
-      originalType: nodeTypeInfo.type,
-      isNew: true
-    }
+    data
   }
   nodes.value.push(newNode)
   taskStore.addNode(newNode)

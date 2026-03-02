@@ -91,6 +91,8 @@ export interface StandardTrainingView {
   state: StudentStandardState
   parameters?: any
   taskGraphData?: any
+  /** Dify 应用模式：workflow / advanced-chat，用于区分聊天工作流与普通工作流 */
+  difyAppMode?: string
   /** 建议测试用例（编排后测试用） */
   testCases?: TaskTestCase[]
 }

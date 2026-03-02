@@ -46,137 +46,46 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import {
-  User, VideoPlay, ChatDotRound,
-  Document, Connection, Odometer,
-  Lock, Setting, List
-} from '@element-plus/icons-vue'
+import { ref, computed } from 'vue'
+import { Lock, List } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
-import { getDefaultLlmModel, getDefaultAgentModelValue } from '@/config/defaultModel'
+import { NODE_TYPES, getDefaultDataForType } from './nodes'
 
 const props = withDefaults(defineProps<{
   stepAllowedNodeTypes?: string[]
+  /** 是否为聊天工作流；仅 advanced-chat 时允许添加 answer（直接回复）节点 */
+  allowAnswerNode?: boolean
+  /** 当前选中的节点（用于 Dify 逻辑：仅当选中循环或循环内节点时显示「退出循环」） */
+  selectedNode?: any
 }>(), {
-  stepAllowedNodeTypes: undefined
+  stepAllowedNodeTypes: undefined,
+  allowAnswerNode: false,
+  selectedNode: undefined
 })
 
 const popoverVisible = ref(false)
 const { canAddNode } = useWorkflowPermission()
 
-const NODE_TYPES = [
-  {
-    type: 'start',
-    label: '开始',
-    icon: User,
-    defaultData: {
-      type: 'start',
-      title: '用户输入',
-      variables: [
-        {
-          variable: 'text',
-          label: 'text',
-          type: 'text-input',
-          max_length: 48,
-          required: true,
-          options: [],
-          placeholder: '',
-          default: '',
-          hint: ''
-        }
-      ]
-    }
-  },
-  {
-    type: 'end',
-    label: '结束',
-    icon: VideoPlay,
-    defaultData: {
-      type: 'end',
-      title: '输出',
-      outputs: []
-    }
-  },
-  {
-    type: 'llm',
-    label: '大模型',
-    icon: ChatDotRound,
-    defaultData: {
-      type: 'llm',
-      title: 'LLM',
-      model: getDefaultLlmModel(),
-      prompt_template: [
-        { role: 'system', text: '', id: crypto.randomUUID() }
-      ],
-      context: { enabled: false, variable_selector: [] },
-      vision: { enabled: false }
-    }
-  },
-  {
-    type: 'knowledge-retrieval',
-    label: '知识检索',
-    icon: Document,
-    defaultData: {
-      title: '知识检索',
-      type: 'knowledge-retrieval',
-      query_variable_selector: [],
-      query_attachment_selector: [],
-      dataset_ids: [],
-      retrieval_mode: 'multiple',
-      multiple_retrieval_config: {
-        top_k: 4,
-        reranking_mode: 'reranking_model',
-        reranking_model: {
-          provider: 'langgenius/tongyi/tongyi',
-          model: 'gte-rerank'
-        },
-        reranking_enable: true
-      }
-    }
-  },
-  { type: 'if-else', label: '逻辑判断', icon: Connection, defaultData: { title: '逻辑判断', type: 'if-else' } },
-  { type: 'code', label: '代码执行', icon: Odometer, defaultData: { title: '代码执行', type: 'code' } },
-  { type: 'http-request', label: 'HTTP 请求', icon: Setting, defaultData: { title: 'HTTP 请求', type: 'http-request' } },
-  {
-    type: 'template-transform',
-    label: '模板转换',
-    icon: Document,
-    defaultData: {
-      title: '模板转换',
-      type: 'template-transform',
-      template: '',
-      variables: []
-    }
-  },
-  {
-    type: 'agent',
-    label: 'Agent',
-    icon: ChatDotRound,
-    defaultData: {
-      type: 'agent',
-      title: 'Agent',
-      agent_strategy_provider_name: 'langgenius/agent/agent',
-      agent_strategy_name: 'function_calling',
-      agent_strategy_label: 'FunctionCalling',
-      tool_node_version: '2',
-      output_schema: {},
-      agent_parameters: {
-        instruction: { type: 'constant', value: '' },
-        query: { type: 'constant', value: '' },
-        model: {
-          type: 'constant',
-          value: getDefaultAgentModelValue()
-        },
-        tools: { type: 'constant', value: [] },
-        max_iterations: { type: 'constant', value: 3 }
-      }
-    }
-  }
-]
+/** 扁平画布：选中的节点是否在循环内（自身是 loop 或带 data.loop_id） */
+const inLoopContext = computed(() => {
+  const n = props.selectedNode
+  if (!n) return false
+  const t = n.data?.type || n.data?.originalType || ''
+  if (t === 'loop') return true
+  return !!n.data?.loop_id
+})
 
-const availableNodes = NODE_TYPES
+const availableNodes = computed(() => {
+  return NODE_TYPES.filter((item) => {
+    if (item.type === 'loop-start') return false
+    if (item.type === 'loop-end') return inLoopContext.value
+    return true
+  })
+})
 
 const isAllowed = (type: string) => {
+  if (type === 'answer' && !props.allowAnswerNode) return false
+  if (type === 'loop-end' && !inLoopContext.value) return false
   if (!canAddNode(type)) return false
   if (props.stepAllowedNodeTypes !== undefined) {
     return props.stepAllowedNodeTypes.includes(type)
@@ -186,7 +95,13 @@ const isAllowed = (type: string) => {
 
 const onDragStart = (event: DragEvent, node: any) => {
   if (event.dataTransfer) {
-    event.dataTransfer.setData('application/vueflow', JSON.stringify(node))
+    const payload = {
+      type: node.type,
+      label: node.label,
+      icon: node.icon,
+      defaultData: getDefaultDataForType(node.type)
+    }
+    event.dataTransfer.setData('application/vueflow', JSON.stringify(payload))
     event.dataTransfer.effectAllowed = 'move'
   }
   popoverVisible.value = false
@@ -302,6 +217,18 @@ const onDragStart = (event: DragEvent, node: any) => {
 .node-icon.code { background: #4f46e5; }
 .node-icon.http-request { background: #475569; }
 .node-icon.agent { background: #0d9488; }
+.node-icon.template-transform { background: #b45309; }
+.node-icon.question-classifier { background: #7c3aed; }
+.node-icon.tool { background: #15803d; }
+.node-icon.variable-aggregator { background: #0369a1; }
+.node-icon.variable-assigner { background: #64748b; }
+.node-icon.assigner { background: #64748b; }
+.node-icon.parameter-extractor { background: #0d9488; }
+.node-icon.document-extractor { background: #059669; }
+.node-icon.list-operator { background: #4f46e5; }
+.node-icon.human-input { background: #2563eb; }
+.node-icon.loop { background: #0369a1; }
+.node-icon.loop-end { background: #0369a1; }
 
 .node-info {
   flex: 1;

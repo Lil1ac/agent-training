@@ -3,8 +3,7 @@ import MainLayout from '@/layout/MainLayout.vue'
 import WorkflowExecution from '@/views/WorkflowExecution.vue'
 import TrainingDashboard from '@/views/TrainingDashboard.vue'
 import TrainingMode from '@/views/TrainingMode.vue'
-import StandardTraining from '@/views/StandardTraining.vue'
-import ExperimentWorkflow from '@/views/StudentWorkflow.vue'
+import WorkflowWorkbench from '@/views/WorkflowWorkbench.vue'
 import ExecutionTrace from '@/views/ExecutionTrace.vue'
 import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
@@ -35,12 +34,12 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'training/:taskId/standard',
         name: 'training-standard',
-        component: StandardTraining
+        component: WorkflowWorkbench
       },
       {
         path: 'training/:taskId/experiment',
         name: 'training-experiment',
-        component: ExperimentWorkflow
+        component: WorkflowWorkbench
       },
       {
         path: 'student-workflow',
@@ -100,9 +99,10 @@ history.replaceState = function (state: any, title: string, url?: string | URL |
   return originalReplaceState.apply(history, [state, title, url])
 }
 const STORAGE_KEY_USER = 'custom_user'
+const STORAGE_KEY_TOKEN = 'custom_auth_token'
 
 router.beforeEach((to, _from, next) => {
-  const token = localStorage.getItem('token')
+  const token = localStorage.getItem(STORAGE_KEY_TOKEN)
   if (to.matched.some(record => record.meta.requiresAuth) && !token) {
     next('/login')
     return

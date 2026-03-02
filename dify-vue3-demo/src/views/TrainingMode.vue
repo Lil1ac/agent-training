@@ -304,9 +304,9 @@ function goExperiment() {
 
 .mode-section-title {
   margin: 14px 0 10px;
-  font-size: 15px;
+  font-size: var(--section-title-font-size);
   font-weight: 700;
-  color: #0f172a;
+  color: var(--section-title-color);
   position: relative;
   z-index: 1;
 }

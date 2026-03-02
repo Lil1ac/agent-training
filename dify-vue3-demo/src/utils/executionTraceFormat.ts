@@ -64,30 +64,66 @@ export function formatDateTime(dateStr?: string | null): string {
 
 const DEFAULT_PREVIEW_LEN = 15
 
-/** 列表用短预览（截断） */
-export function traceInputPreview(trace: ExecutionTrace, maxLen = DEFAULT_PREVIEW_LEN): string {
-  const inp = trace.inputs
-  if (!inp || typeof inp !== 'object') return '—'
-  const parts: string[] = []
-  for (const [k, v] of Object.entries(inp)) {
-    if (k === 'system_prompt') continue
-    const str = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')
-    parts.push(str)
-  }
-  const joined = parts.join(' ')
-  const t = joined.replace(/\s+/g, ' ').trim()
-  return t.length <= maxLen ? t || '—' : t.slice(0, maxLen) + '…'
+/** 从 trace.outputs 中取首段文本（聊天工作流助手回复等） */
+function getOutputTextPreview(outputs: unknown, maxLen: number): string {
+  if (!outputs || typeof outputs !== 'object') return ''
+  const o = outputs as Record<string, unknown>
+  const text = o.text ?? o.result ?? o.answer ?? o.response
+  if (typeof text === 'string' && text.trim()) return text.trim().slice(0, maxLen) + (text.length > maxLen ? '…' : '')
+  if (Array.isArray(text) && text[0] && typeof text[0] === 'string') return String(text[0]).slice(0, maxLen) + '…'
+  return ''
 }
 
-/** 详情/对比用完整预览（每项 key: value，单值超长截断） */
-export function traceInputPreviewFull(trace: ExecutionTrace): string {
+export interface TraceInputPreviewOptions {
+  /** 聊天工作流：inputs 为空时用 outputs 或「对话」作为预览 */
+  isChatWorkflow?: boolean
+}
+
+/** 列表用短预览（截断）。聊天工作流无 inputs 时显示 outputs 首句或「对话」 */
+export function traceInputPreview(
+  trace: ExecutionTrace,
+  maxLen = DEFAULT_PREVIEW_LEN,
+  options?: TraceInputPreviewOptions
+): string {
   const inp = trace.inputs
-  if (!inp || typeof inp !== 'object') return '(无)'
   const parts: string[] = []
-  for (const [k, v] of Object.entries(inp)) {
-    if (k === 'system_prompt') continue
-    const str = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')
-    parts.push(str.length > 80 ? `${k}: ${str.slice(0, 80)}…` : `${k}: ${str}`)
+  if (inp && typeof inp === 'object') {
+    for (const [k, v] of Object.entries(inp)) {
+      if (k === 'system_prompt') continue
+      const str = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')
+      if (str.trim()) parts.push(str)
+    }
   }
-  return parts.length ? parts.join('\n') : '(无)'
+  const joined = parts.join(' ').replace(/\s+/g, ' ').trim()
+  if (joined) return joined.length <= maxLen ? joined : joined.slice(0, maxLen) + '…'
+
+  if (options?.isChatWorkflow) {
+    const outPreview = getOutputTextPreview(trace.outputs, maxLen)
+    if (outPreview) return outPreview
+    return '对话'
+  }
+
+  return '—'
+}
+
+/** 详情/对比用完整预览（每项 key: value，单值超长截断）。聊天工作流无 inputs 时可传 isChatWorkflow 显示 outputs */
+export function traceInputPreviewFull(
+  trace: ExecutionTrace,
+  options?: { isChatWorkflow?: boolean }
+): string {
+  const inp = trace.inputs
+  const parts: string[] = []
+  if (inp && typeof inp === 'object') {
+    for (const [k, v] of Object.entries(inp)) {
+      if (k === 'system_prompt') continue
+      const str = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')
+      parts.push(str.length > 80 ? `${k}: ${str.slice(0, 80)}…` : `${k}: ${str}`)
+    }
+  }
+  if (parts.length) return parts.join('\n')
+  if (options?.isChatWorkflow && trace.outputs) {
+    const text = (trace.outputs as Record<string, unknown>)?.text ?? (trace.outputs as Record<string, unknown>)?.result
+    if (typeof text === 'string' && text.trim()) return `回复: ${text.length > 80 ? text.slice(0, 80) + '…' : text}`
+  }
+  return '(无)'
 }

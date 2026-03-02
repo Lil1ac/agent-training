@@ -5,9 +5,20 @@
 - **dify-springcloud-demo**：主后端，Maven 多模块 + Spring Cloud 微服务。
   - 顶层模块：`agent-training-common`、`agent-training-infrastructure`、`agent-training-api`、`agent-training-service`。
   - 基础设施：`agent-training-dify-console-sdk`（Console API）、`agent-training-dify-published-sdk`（发布态 Service API）。
-  - 微服务：gateway(8080)、task(8081)、execution(8083)、workflow(8084)、user(8086)、standard-training(8087)。
-- **dify-vue3-demo**：前端，Vue3 + 与后端 Gateway 对接。
+  - 微服务：gateway(8080)、task(8081)、execution(8083)、workflow(8084)、user(8086)、standard-training(8087)、service-lab 等。
+- **dify-vue3-demo**：前端，Vue3 + Vite + Element Plus + Pinia + Vue Router；含实验分析、执行追踪、标准演练、工作流画布等。
 - **dify**：Dify 上游或参考，非本仓库业务代码。
+- **文档**：后端文档在 `dify-springcloud-demo/docs/`（DEVELOPER_GUIDE、架构、API、历史等）。
+
+## 前端样式统一（dify-vue3-demo）
+
+- **变量唯一来源**：所有与思考链、节点卡片、区块标题、结果区、上下文块、面板、状态、占位、代码块相关的样式必须引用 `dify-vue3-demo/src/style.css` 的 `:root` 变量，禁止在组件内写死颜色/圆角。
+- **思考链**：使用 `--think-bg`、`--think-border`、`--think-title-bg`、`--think-title-color`、`--think-icon-color`；标题文案统一为「思考链」。涉及组件：ResultWithThinkSection、TraceDetailWaterfall、TraceComparePanels、LlmStepCard、AgentStepCard、TraceDetailFallback。
+- **节点卡片**：`--node-card-radius/border/bg`、`--node-card-head-bg`、`--node-type-start/end/llm/agent/rag/generic`；StepCardFrame、ExecutionLogStrip 等统一使用。
+- **区块标题**：`--section-title-font-size/color/bg/border`；结果区与占位：`--result-section-*`、`--result-placeholder-color`、`--placeholder-*`。
+- **上下文块**：`--context-user-bg/border`、`--context-knowledge-bg/border`、`--context-system-bg/border`。
+- **面板与状态**：`--panel-bg/border/muted/text/radius/accent/surface/hover`；`--status-success-*`、`--status-fail-*`、`--status-running-*`、`--status-default-*`。
+- **Markdown/代码块**：`--markdown-code-bg`、`--markdown-code-radius`；深色块用 `--code-bg-dark`、`--code-text-dark`。新增或改样式时优先用现有变量，新语义在 `:root` 增加变量后再在组件中引用。
 
 ## 架构约束
 
@@ -16,6 +27,8 @@
   - 发布态：`DifyAppWorkflowClient`、`DifyAppInfoClient`、`DifyAppFilesClient`（包 `com.dify.infra.app`）。
 - **分层**：Controller 只做参数校验与 DTO 转换并调用 Service；Service 返回 DTO，不向 Controller 暴露 Entity；跨服务用 agent-training-api 的 Feign Client 与 DTO。
 - **分页**：统一使用 `com.agent.training.common.model.PageResult<T>`（items、total、page、pageSize）。
+- **工作流保存**：全量透传；前端为工作流 JSON 单一数据源，后端直接存 graph_data（jsonb），不合并/解析。执行前即时同步（取 Draft Hash → 注入 → update-draft → run）。
+- **双模式**：EXPERIMENT 一学生一 App、Draft+Run、运行互斥；STANDARD 只调发布态 API、不 sync 学生草稿，执行关联 standard_state_id，步骤与协议由 Step Protocol 与后端校验。
 
 ## 配置与环境
 

@@ -1,7 +1,7 @@
 <template>
   <StepCardFrame
     :step="step"
-    type-label="LLM 推理"
+    :type-label="llmTypeLabel"
     :title="step.title || 'LLM'"
     card-class="edp-card--llm"
   >
@@ -13,11 +13,51 @@
           </div>
         </div>
       </div>
-      <!-- Prompt：本次实际发给模型的 prompt（来自 process_data.prompts） -->
+      <!-- Prompt：聊天工作流区分 系统 / 历史记录 / 当前输入；普通工作流保持原有平铺 -->
       <div class="edp-llm-section">
         <span class="edp-llm-section__label">Prompt</span>
-        <div class="edp-prompt-three-colors">
-          <template v-if="processDataPrompts.length > 0">
+        <template v-if="processDataPrompts.length > 0">
+          <!-- 聊天工作流或推断有多轮时：系统 → 历史记录（若有）→ 当前输入 -->
+          <template v-if="usePartitionView">
+            <div class="edp-prompt-three-colors">
+              <div
+                v-for="(p, i) in systemBlocks"
+                :key="'sys-' + i"
+                class="edp-prompt-block edp-prompt-system"
+              >
+                <span class="edp-prompt-block-label">系统 (System)</span>
+                <div class="edp-prompt-content" v-html="highlightPrompt(p.text ?? '')"></div>
+              </div>
+            </div>
+            <div v-if="historyBlocks.length > 0" class="edp-history-wrap">
+              <span class="edp-llm-section__label edp-history-label">历史记录 (Conversation History)</span>
+              <div class="edp-prompt-three-colors edp-history-blocks">
+                <div
+                  v-for="(p, i) in historyBlocks"
+                  :key="'hist-' + i"
+                  class="edp-prompt-block edp-prompt-history"
+                  :class="promptBlockClass(p.role ?? '')"
+                >
+                  <span class="edp-prompt-block-label">{{ promptRoleLabel(p.role ?? '') }}</span>
+                  <div class="edp-prompt-content" v-html="highlightPrompt(p.text ?? '')"></div>
+                </div>
+              </div>
+            </div>
+            <div v-if="currentBlock" class="edp-current-wrap">
+              <span class="edp-llm-section__label edp-current-label">当前输入 (Current Input)</span>
+              <div class="edp-prompt-three-colors">
+                <div
+                  class="edp-prompt-block edp-prompt-current"
+                  :class="promptBlockClass(currentBlock.role ?? '')"
+                >
+                  <span class="edp-prompt-block-label">{{ promptRoleLabel(currentBlock.role ?? '') }}</span>
+                  <div class="edp-prompt-content" v-html="highlightPrompt(currentBlock.text ?? '')"></div>
+                </div>
+              </div>
+            </div>
+          </template>
+          <!-- 无历史时（普通工作流）：按原样平铺 系统 / 用户 -->
+          <div v-else class="edp-prompt-three-colors">
             <div
               v-for="(p, i) in processDataPrompts"
               :key="i"
@@ -27,15 +67,17 @@
               <span class="edp-prompt-block-label">{{ promptRoleLabel(p.role ?? '') }}</span>
               <div class="edp-prompt-content" v-html="highlightPrompt(p.text ?? '')"></div>
             </div>
-          </template>
-          <div v-else class="edp-prompt-block">
+          </div>
+        </template>
+        <div v-else class="edp-prompt-three-colors">
+          <div class="edp-prompt-block">
             <div class="edp-prompt-content edp-prompt-fallback" v-html="highlightPrompt(fallbackPromptText)"></div>
           </div>
         </div>
       </div>
       <!-- 推理链 -->
       <div class="edp-llm-section">
-        <span class="edp-llm-section__label">推理链 (Thought)</span>
+        <span class="edp-llm-section__label">思考链</span>
         <div class="edp-thought-bubble markdown-body" v-html="thoughtHtml"></div>
       </div>
       <!-- 输出与计费 -->
@@ -54,16 +96,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
-import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
+import { getOutputText, getOutputTextWithoutThink, extractThinkBlock, stripThinkFromText } from '@/utils/traceOutput'
 import { formatDurationSeconds } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'
 import type { ExecutionTrace } from './shared'
 
-const props = defineProps<{
-  step: ParsedStep
-  trace: ExecutionTrace
-}>()
+const props = withDefaults(
+  defineProps<{
+    step: ParsedStep
+    trace: ExecutionTrace
+    /** Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流，决定分区展示与「LLM 推理 (对话)」 */
+    difyAppMode?: string
+  }>(),
+  { difyAppMode: undefined }
+)
 
 const inputContext = computed(() => {
   const inp = props.step.inputs as Record<string, string> | undefined
@@ -84,6 +131,39 @@ const processDataPrompts = computed((): PromptItem[] => {
       text: typeof p.text === 'string' ? p.text : String(p.text ?? '')
     }))
 })
+
+/** 是否有多轮历史（根据 prompt 数据推断，仅在未传 isChatWorkflow 时使用） */
+const inferredHasHistory = computed(() => {
+  const list = processDataPrompts.value
+  if (list.length <= 1) return false
+  const nonSystemBeforeLast = list.slice(0, -1).filter((p) => (p.role || '').toLowerCase() !== 'system')
+  return nonSystemBeforeLast.length >= 1
+})
+
+/** 是否使用分区展示（系统/历史记录/当前输入）：仅用 difyAppMode 判定聊天工作流时用分区，否则按数据推断 */
+const usePartitionView = computed(() => {
+  if ((props.difyAppMode ?? '').toString().toLowerCase() === 'advanced-chat') return true
+  return inferredHasHistory.value
+})
+
+const systemBlocks = computed((): PromptItem[] => {
+  return processDataPrompts.value.filter((p) => (p.role || '').toLowerCase() === 'system')
+})
+
+const currentBlock = computed((): PromptItem | null => {
+  const list = processDataPrompts.value
+  return list.length > 0 ? list[list.length - 1]! : null
+})
+
+/** 历史记录：除系统消息外、且不是最后一条的所有消息 */
+const historyBlocks = computed((): PromptItem[] => {
+  const list = processDataPrompts.value
+  if (list.length <= 1) return []
+  return list.slice(0, -1).filter((p) => (p.role || '').toLowerCase() !== 'system')
+})
+
+/** 聊天工作流时展示「LLM 推理 (对话)」，普通工作流「LLM 推理」 */
+const llmTypeLabel = computed(() => (usePartitionView.value ? 'LLM 推理 (对话)' : 'LLM 推理'))
 
 function promptRoleLabel(role: string): string {
   const r = role.toLowerCase()
@@ -132,7 +212,9 @@ const thoughtHtml = computed(() => {
 const outputHtml = computed(() => {
   const out = props.step.outputs
   if (out && typeof (out as Record<string, unknown>).text === 'string') {
-    return renderMarkdown((out as Record<string, string>).text)
+    const raw = (out as Record<string, string>).text
+    const withoutThink = stripThinkFromText(raw)
+    return withoutThink ? renderMarkdown(withoutThink) : '<p class="edp-muted">(无输出)</p>'
   }
   const text = getOutputTextWithoutThink(props.trace)
   return text ? renderMarkdown(text) : '<p class="edp-muted">(无输出)</p>'
@@ -150,10 +232,10 @@ const meta = computed(() => {
 
 <style scoped>
 .edp-card {
-  border: 1px solid var(--edp-border, #e2e8f0);
-  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius-sm);
   overflow: hidden;
-  background: var(--edp-card, #fff);
+  background: var(--panel-surface);
 }
 
 .edp-card-head {
@@ -162,15 +244,15 @@ const meta = computed(() => {
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid var(--edp-border, #e2e8f0);
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--panel-border);
   font-size: 13px;
 }
 
 .edp-card-type {
   font-size: 11px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   padding: 2px 6px;
   background: #e2e8f0;
@@ -179,13 +261,13 @@ const meta = computed(() => {
 
 .edp-card-title {
   font-weight: 600;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .edp-card-duration {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 
@@ -199,7 +281,7 @@ const meta = computed(() => {
 
 .edp-llm-section {
   padding-bottom: 16px;
-  border-bottom: 1px dashed var(--edp-border, #e2e8f0);
+  border-bottom: 1px dashed var(--panel-border);
 }
 
 .edp-llm-section:last-child {
@@ -211,7 +293,7 @@ const meta = computed(() => {
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 10px;
@@ -225,31 +307,66 @@ const meta = computed(() => {
 
 .edp-prompt-block {
   padding: 10px 12px;
-  background: #f1f5f9;
+  background: var(--panel-hover);
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--panel-border);
 }
 
 .edp-prompt-system {
-  background: #f5f3ff;
-  border-color: #ddd6fe;
+  background: var(--context-system-bg);
+  border-color: var(--context-system-border);
 }
 
 .edp-prompt-context {
-  background: #eff6ff;
-  border-color: #bfdbfe;
+  background: var(--context-knowledge-bg);
+  border-color: var(--context-knowledge-border);
 }
 
 .edp-prompt-user {
-  background: #f0fdf4;
-  border-color: #bbf7d0;
+  background: var(--context-user-bg);
+  border-color: var(--context-user-border);
+}
+
+.edp-history-wrap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--panel-border);
+}
+
+.edp-history-label {
+  color: var(--panel-muted);
+  font-size: 11px;
+}
+
+.edp-history-blocks {
+  margin-top: 8px;
+}
+
+.edp-prompt-history .edp-prompt-content {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.edp-current-wrap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.edp-current-label {
+  color: var(--panel-text);
+  font-weight: 700;
+}
+
+.edp-prompt-current {
+  border-left: 3px solid #0ea5e9;
 }
 
 .edp-prompt-block-label {
   display: block;
   font-size: 10px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 6px;
@@ -272,36 +389,35 @@ const meta = computed(() => {
 }
 
 .edp-prompt-fallback {
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-style: italic;
 }
 
 .edp-thought-bubble {
   padding: 12px 14px;
-  background: #eff6ff;
-  border-radius: 8px;
-  border-left: 4px solid #0ea5e9;
+  background: var(--think-bg);
+  border-radius: var(--node-card-radius);
+  border-left: 4px solid var(--think-border);
   min-height: 48px;
   max-height: 260px;
   overflow-y: auto;
 }
 
 .edp-output-content {
-  padding: 10px 12px;
+  padding: 8px 10px;
   background: #f8fafc;
   border-radius: 6px;
-  min-height: 60px;
   max-height: 280px;
   overflow-y: auto;
 }
 
 .edp-meta {
-  margin-top: 10px;
+  margin-top: 6px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   font-size: 12px;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
 }
 
 .edp-meta-item {
@@ -309,13 +425,13 @@ const meta = computed(() => {
 }
 
 .edp-muted {
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 13px;
 }
 
 .markdown-body :deep(pre),
 .markdown-body :deep(code) {
-  background: #f1f5f9;
-  border-radius: 4px;
+  background: var(--markdown-code-bg);
+  border-radius: var(--markdown-code-radius);
 }
 </style>

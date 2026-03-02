@@ -134,7 +134,7 @@ const isMultiLineOutput = computed(() => {
 <style scoped>
 .edp-tt-section {
   padding-bottom: 16px;
-  border-bottom: 1px dashed var(--edp-border, #e2e8f0);
+  border-bottom: 1px dashed var(--panel-border);
 }
 
 .edp-tt-section:last-child {
@@ -146,7 +146,7 @@ const isMultiLineOutput = computed(() => {
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 10px;
@@ -234,7 +234,7 @@ const isMultiLineOutput = computed(() => {
 .edp-tt-output {
   border-radius: 8px;
   background: #f8fafc;
-  border: 1px solid var(--edp-border, #e2e8f0);
+  border: 1px solid var(--panel-border);
   padding: 10px 12px;
   font-size: 12px;
   color: #0f172a;

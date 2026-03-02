@@ -18,7 +18,7 @@ public interface StandardTrainingService {
 
     StudentStandardStateDTO completeCurrentStep(StepActionRequest request);
 
-    Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Object inputs);
+    Flux<ServerSentEvent<String>> runStream(RunStandardRequest request);
 
     /**
      * 调试模式运行：支持断点，命中断点时暂停并发送 debug_paused，客户端可调用 resume 继续。

@@ -1,4 +1,4 @@
-import { ref, computed, type Ref } from 'vue'
+import { ref, computed, toValue, type Ref, type MaybeRefOrGetter } from 'vue'
 import executionTraceApi from '@/api/executionTraceApi'
 import { parseTraceToLogEntries } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
@@ -6,9 +6,10 @@ import type { ExecutionTrace } from '@/api/types'
 export type LogEntryStep = { type: 'step'; step: Record<string, unknown> }
 
 /**
- * 标准演练页「运行记录」与「选中历史 trace」逻辑：列表、详情、从 trace 推导的 logEntries 与节点执行数据。
+ * 标准演练/自由实验「运行记录」与「选中历史 trace」逻辑：列表、详情、从 trace 推导的 logEntries。
+ * taskId 可为 string 或 Ref/Computed，便于自由模式传入 currentTaskId。
  */
-export function useStandardTrainingTraceHistory(taskId: string, currentUserId: Ref<string>) {
+export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>, currentUserId: Ref<string>) {
   const traceList = ref<ExecutionTrace[]>([])
   const traceListLoading = ref(false)
   const traceTotal = ref(0)
@@ -40,12 +41,13 @@ export function useStandardTrainingTraceHistory(taskId: string, currentUserId: R
   )
 
   const loadTraceList = async () => {
-    if (!currentUserId.value) return
+    const tid = toValue(taskId)
+    if (!currentUserId.value || !tid) return
     try {
       traceListLoading.value = true
       const res = await executionTraceApi.getExecutionTraceList({
         userId: currentUserId.value,
-        taskId,
+        taskId: tid,
         page: tracePage.value,
         size: tracePageSize.value
       })
@@ -65,13 +67,14 @@ export function useStandardTrainingTraceHistory(taskId: string, currentUserId: R
   }
 
   const openRunDetail = (trace: ExecutionTrace) => {
+    const tid = toValue(taskId)
     selectedTraceForDetail.value = trace
     runDetailData.value = null
     detailTrace.value = null
     runDetailLoading.value = true
     Promise.all([
       executionTraceApi.getExecutionTraceById(trace.id),
-      trace?.runId && taskId ? executionTraceApi.getRunDetail(taskId, trace.runId) : Promise.resolve(null)
+      trace?.runId && tid ? executionTraceApi.getRunDetail(tid, trace.runId) : Promise.resolve(null)
     ])
       .then(([fullTrace, runDetail]) => {
         detailTrace.value = fullTrace ?? null

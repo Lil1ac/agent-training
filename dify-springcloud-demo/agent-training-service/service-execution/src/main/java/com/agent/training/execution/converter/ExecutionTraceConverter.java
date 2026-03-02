@@ -24,6 +24,7 @@ public class ExecutionTraceConverter {
         dto.setParsedLogs(entity.getParsedLogs());
         dto.setCreatedAt(entity.getCreatedAt());
         dto.setComparisonGroupId(entity.getComparisonGroupId());
+        dto.setConversationId(entity.getConversationId());
         return dto;
     }
 
@@ -43,6 +44,7 @@ public class ExecutionTraceConverter {
         trace.setOutputs(dto.getOutputs());
         trace.setParsedLogs(dto.getParsedLogs());
         trace.setComparisonGroupId(dto.getComparisonGroupId());
+        trace.setConversationId(dto.getConversationId());
         return trace;
     }
 }

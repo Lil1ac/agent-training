@@ -13,10 +13,6 @@ public class UserDTO implements Serializable {
     private String email;
     private String avatar;
     private String role;
-    /**
-     * 学生专属 Dify App ID（自由实验模式使用）。
-     */
-    private String difyAppId;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 }

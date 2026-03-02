@@ -6,25 +6,29 @@
     card-class="edp-card--start"
   >
     <div class="edp-start-section">
-        <span class="edp-start-section__label">入参</span>
-        <div class="edp-start-box">
-          <template v-if="queryText">
-            <div class="edp-start-query">
-              <span class="edp-start-query-label">query</span>
-              <div class="edp-start-query-value">{{ queryText }}</div>
-            </div>
-          </template>
-          <div v-if="otherKeys.length" class="edp-start-vars">
-            <div v-for="key in otherKeys" :key="key" class="edp-start-var">
-              <span class="edp-start-var-key">{{ key }}</span>
-              <span class="edp-start-var-value">{{ formatValue((step.inputs as Record<string, unknown>)[key]) }}</span>
-            </div>
+      <span class="edp-start-section__label">入参</span>
+      <div class="edp-start-box">
+        <template v-if="queryText">
+          <div class="edp-start-query">
+            <span class="edp-start-query-label">query</span>
+            <div class="edp-start-query-value">{{ queryText }}</div>
           </div>
-          <div v-if="!queryText && !otherKeys.length" class="edp-generic-box">
-            <pre class="edp-pre">{{ formatJson(step.inputs) }}</pre>
+        </template>
+        <div v-if="filesSummary" class="edp-start-files">
+          <span class="edp-start-files-label">附件</span>
+          <span class="edp-start-files-value">{{ filesSummary }}</span>
+        </div>
+        <div v-if="otherKeys.length" class="edp-start-vars">
+          <div v-for="key in otherKeys" :key="key" class="edp-start-var">
+            <span class="edp-start-var-key">{{ key }}</span>
+            <span class="edp-start-var-value">{{ formatValue((step.inputs as Record<string, unknown>)[key]) }}</span>
           </div>
         </div>
+        <div v-if="!queryText && !filesSummary && !otherKeys.length" class="edp-generic-box">
+          <pre class="edp-pre">{{ formatJson(step.inputs) }}</pre>
+        </div>
       </div>
+    </div>
   </StepCardFrame>
 </template>
 
@@ -38,17 +42,33 @@ const props = defineProps<{
   step: ParsedStep
 }>()
 
+/** 聊天工作流入参可能为 sys.query；普通工作流为 query / query_text 等 */
 const queryText = computed(() => {
   const inp = props.step.inputs as Record<string, unknown> | undefined
   if (!inp) return ''
-  const q = inp.query ?? inp.query_text ?? inp.input ?? inp.message
+  const q =
+    inp.query ??
+    inp['sys.query'] ??
+    inp.query_text ??
+    inp.input ??
+    inp.message
   return typeof q === 'string' ? q : ''
 })
 
+/** 聊天工作流 sys.files：仅展示数量，不展示原始 JSON；无附件时不显示此行 */
+const filesSummary = computed(() => {
+  const inp = props.step.inputs as Record<string, unknown> | undefined
+  if (!inp) return ''
+  const files = inp['sys.files'] ?? inp.files
+  if (!Array.isArray(files) || files.length === 0) return ''
+  return `已上传 ${files.length} 个文件`
+})
+
+/** 非 sys 且非 query 的键，用于普通工作流自定义变量 */
 const otherKeys = computed(() => {
   const inp = props.step.inputs as Record<string, unknown> | undefined
   if (!inp) return []
-  const skip = new Set(['query', 'query_text', 'input', 'message'])
+  const skip = new Set(['query', 'query_text', 'input', 'message', 'files', 'sys.query', 'sys.files'])
   return Object.keys(inp).filter((k) => !skip.has(k) && !k.startsWith('sys.') && k !== 'sys')
 })
 
@@ -62,10 +82,10 @@ function formatValue(v: unknown): string {
 
 <style scoped>
 .edp-card {
-  border: 1px solid var(--edp-border, #e2e8f0);
+  border: 1px solid var(--panel-border);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--edp-card, #fff);
+  background: var(--panel-surface);
 }
 
 .edp-card-head {
@@ -75,7 +95,7 @@ function formatValue(v: unknown): string {
   flex-wrap: wrap;
   padding: 10px 14px;
   background: #f0fdf4;
-  border-bottom: 1px solid var(--edp-border, #e2e8f0);
+  border-bottom: 1px solid var(--panel-border);
   font-size: 13px;
 }
 
@@ -91,13 +111,13 @@ function formatValue(v: unknown): string {
 
 .edp-card-title {
   font-weight: 600;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .edp-card-duration {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 
@@ -110,7 +130,7 @@ function formatValue(v: unknown): string {
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;
@@ -133,7 +153,7 @@ function formatValue(v: unknown): string {
   display: block;
   font-size: 10px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   margin-bottom: 6px;
 }
 
@@ -142,6 +162,21 @@ function formatValue(v: unknown): string {
   word-break: break-word;
   font-size: 13px;
   color: #0f172a;
+}
+
+.edp-start-files {
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.edp-start-files-label {
+  font-weight: 600;
+  color: var(--panel-muted);
+  margin-right: 8px;
+}
+.edp-start-files-value {
+  color: #475569;
 }
 
 .edp-start-vars {
@@ -160,7 +195,7 @@ function formatValue(v: unknown): string {
 .edp-start-var-key {
   flex-shrink: 0;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
 }
 
 .edp-start-var-value {
@@ -172,7 +207,7 @@ function formatValue(v: unknown): string {
 .edp-generic-box {
   border-radius: 8px;
   background: #f8fafc;
-  border: 1px solid var(--edp-border, #e2e8f0);
+  border: 1px solid var(--panel-border);
   overflow: hidden;
 }
 

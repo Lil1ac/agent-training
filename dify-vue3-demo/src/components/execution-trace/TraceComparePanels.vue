@@ -226,19 +226,19 @@ watch(
 
 <style scoped>
 .compare-panels-embed {
-  --cp-bg: #fafbfc;
-  --cp-surface: #ffffff;
-  --cp-border: rgba(0, 0, 0, 0.08);
+  --cp-bg: var(--panel-bg);
+  --cp-surface: var(--panel-surface);
+  --cp-border: var(--panel-border);
   --cp-border-strong: rgba(0, 0, 0, 0.12);
-  --cp-muted: #64748b;
-  --cp-text: #1e293b;
-  --cp-accent: #0d9488;
-  --cp-accent-soft: rgba(13, 148, 136, 0.12);
+  --cp-muted: var(--panel-muted);
+  --cp-text: var(--panel-text);
+  --cp-accent: var(--think-icon-color);
+  --cp-accent-soft: var(--think-bg);
   --cp-diff-bg: #fef9c3;
   --cp-diff-border: #eab308;
-  --cp-think-bg: rgba(13, 148, 136, 0.08);
-  --cp-think-border: rgba(13, 148, 136, 0.2);
-  --cp-radius: 10px;
+  --cp-think-bg: var(--think-bg);
+  --cp-think-border: var(--think-border);
+  --cp-radius: var(--panel-radius);
   --cp-radius-sm: 6px;
   --cp-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   --cp-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
@@ -274,9 +274,9 @@ watch(
 
 .compare-section-title {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: var(--cp-muted);
+  color: var(--section-title-color);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -405,23 +405,23 @@ watch(
 }
 
 .compare-status--success {
-  background: rgba(34, 197, 94, 0.14);
-  color: #15803d;
+  background: var(--status-success-bg);
+  color: var(--status-success-color);
 }
 
 .compare-status--danger {
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
+  background: var(--status-fail-bg);
+  color: var(--status-fail-color);
 }
 
 .compare-status--primary {
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e;
+  background: var(--think-bg);
+  color: var(--think-title-color);
 }
 
 .compare-status--info {
-  background: rgba(100, 116, 139, 0.14);
-  color: var(--cp-muted);
+  background: var(--status-default-bg);
+  color: var(--status-default-color);
 }
 
 .compare-column-body {
@@ -440,9 +440,9 @@ watch(
 
 .compare-block-title {
   margin: 0 0 8px;
-  font-size: 11px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: var(--cp-muted);
+  color: var(--section-title-color);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }

@@ -52,4 +52,10 @@ public class DifyWorkflowRunRequest {
      */
     @JsonProperty("conversation_id")
     private String conversationId;
+
+    /**
+     * 父消息ID，多轮对话时用于关联上一轮助手消息
+     */
+    @JsonProperty("parent_message_id")
+    private String parentMessageId;
 }

@@ -27,6 +27,7 @@ public final class WorkflowStreamTraceBuilder {
      * @param standardStateId 标准演练时传，否则 null
      * @param workflowId     自由实验时传，否则 null
      * @param objectMapper   用于序列化 inputs/outputs/parsedLogs
+     * @param conversationId 聊天工作流会话 ID（可选，用于运行记录按会话合并）
      * @return 已填充 id、基础字段与 parsedLogs 的 DTO
      */
     public static ExecutionTraceDTO buildTrace(
@@ -37,7 +38,8 @@ public final class WorkflowStreamTraceBuilder {
             String executionMode,
             UUID standardStateId,
             UUID workflowId,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            String conversationId) {
         long duration = System.currentTimeMillis() - ctx.getStartTimeMs();
         ExecutionTraceDTO trace = new ExecutionTraceDTO();
         trace.setId(UUID.randomUUID());
@@ -74,6 +76,7 @@ public final class WorkflowStreamTraceBuilder {
         } catch (Exception e) {
             // 序列化失败不抛，caller 可记录日志
         }
+        if (conversationId != null && !conversationId.isBlank()) trace.setConversationId(conversationId);
         return trace;
     }
 }

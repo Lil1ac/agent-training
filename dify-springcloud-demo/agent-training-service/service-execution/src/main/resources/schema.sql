@@ -28,6 +28,8 @@ ALTER TABLE execution_trace ADD COLUMN IF NOT EXISTS feedback VARCHAR(20);
 ALTER TABLE execution_trace ADD COLUMN IF NOT EXISTS comparison_group_id UUID;
 CREATE INDEX IF NOT EXISTS ix_execution_trace_comparison ON execution_trace (comparison_group_id);
 
+ALTER TABLE execution_trace ADD COLUMN IF NOT EXISTS conversation_id VARCHAR(255);
+
 CREATE TABLE IF NOT EXISTS execution_snapshot (
     id UUID PRIMARY KEY,
     execution_trace_id UUID NOT NULL,

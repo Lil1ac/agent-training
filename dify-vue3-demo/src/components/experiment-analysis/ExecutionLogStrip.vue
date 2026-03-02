@@ -44,7 +44,7 @@
               :class="nodeClasses(node)"
               @click="emitNodeClick(node)"
             >
-              <span class="exec-node__icon">{{ nodeIcon(node) }}</span>
+              <el-icon class="exec-node__icon"><component :is="nodeIconComponent(node)" /></el-icon>
               <span class="exec-node__name">{{ nodeName(node) }}</span>
               <span class="exec-node__indicator">
                 <span v-if="node.event === 'node_started'" class="indicator-pulse" />
@@ -52,7 +52,10 @@
                   <span class="indicator-badge indicator-badge--fail">失败</span>
                 </template>
                 <template v-else>
-                  <span class="indicator-badge indicator-badge--ok">{{ formatDurationSeconds(node.elapsed_time) || '✓' }}</span>
+                  <span class="indicator-badge indicator-badge--ok">
+                    <el-icon v-if="!formatDurationSeconds(node.elapsed_time)" class="indicator-check-icon"><Check /></el-icon>
+                    <template v-else>{{ formatDurationSeconds(node.elapsed_time) }}</template>
+                  </span>
                 </template>
               </span>
             </div>
@@ -74,6 +77,7 @@
                 v-else-if="isLlmNode(node)"
                 :step="nodeToStep(node)"
                 :trace="nodeTrace(node) as import('@/api/types').ExecutionTrace"
+                :dify-app-mode="props.difyAppMode"
               />
               <StartStepCard
                 v-else-if="(node.nodeType || '').toLowerCase() === 'start'"
@@ -146,6 +150,15 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue'
+import {
+  CaretRight,
+  SwitchButton,
+  Search,
+  ChatDotRound,
+  Document,
+  Check
+} from '@element-plus/icons-vue'
+import type { Component } from 'vue'
 import { formatDurationSeconds, traceStatusLabel } from '@/utils/executionTraceFormat'
 import type { MergedNode, ParsedStep } from '@/api/types'
 import { isRagStep } from '@/composables/useRagStep'
@@ -169,8 +182,10 @@ const props = withDefaults(
     pausedAtNodeId?: string | null
     /** 有值时显示「回溯到此」按钮（查看历史 trace 时传 execution trace id） */
     traceId?: string | null
+    /** Dify 应用模式（由工作台传入，如 advanced-chat） */
+    difyAppMode?: string
   }>(),
-  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null }
+  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null, difyAppMode: undefined }
 )
 
 const emit = defineEmits<{
@@ -247,13 +262,23 @@ function isMinor(node: MergedNode): boolean {
   return t.includes('start') || t.includes('end') || t === '开始' || t === '结束'
 }
 
-function nodeIcon(node: MergedNode): string {
+const NODE_ICON_MAP: Record<string, Component> = {
+  start: CaretRight,
+  end: SwitchButton,
+  knowledge: Search,
+  retrieval: Search,
+  llm: ChatDotRound,
+  agent: ChatDotRound,
+  default: Document
+}
+
+function nodeIconComponent(node: MergedNode): Component {
   const t = (node.nodeType || node.title || '').toLowerCase()
-  if (t.includes('start') || t === '开始') return '▶'
-  if (t.includes('end') || t === '结束') return '■'
-  if (t.includes('knowledge') || t.includes('retrieval')) return '🔍'
-  if (t.includes('llm') || t.includes('agent')) return '💬'
-  return '◇'
+  if (t.includes('start') || t === '开始') return NODE_ICON_MAP.start
+  if (t.includes('end') || t === '结束') return NODE_ICON_MAP.end
+  if (t.includes('knowledge') || t.includes('retrieval')) return NODE_ICON_MAP.knowledge
+  if (t.includes('llm') || t.includes('agent')) return NODE_ICON_MAP.llm
+  return NODE_ICON_MAP.default
 }
 
 function nodeName(node: MergedNode): string {
@@ -580,9 +605,9 @@ watch(
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  background: #fff;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 10px;
+  background: var(--node-card-bg);
+  border: 1.5px solid var(--node-card-border);
+  border-radius: var(--node-card-radius);
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   white-space: nowrap;
@@ -596,7 +621,7 @@ watch(
 }
 
 .exec-node:hover {
-  border-color: #94a3b8;
+  border-color: var(--node-type-generic);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
   transform: translateY(-1px);
 }
@@ -612,11 +637,11 @@ watch(
 }
 
 .exec-node--success {
-  border-color: #86efac;
+  border-color: var(--status-success-border);
 }
 
 .exec-node--fail {
-  border-color: #fca5a5;
+  border-color: var(--status-fail-border);
   border-left: 3px solid #ef4444;
 }
 
@@ -626,36 +651,40 @@ watch(
 }
 
 /* 按节点类型区分左边框颜色 */
-.exec-node--type-start { border-left: 3px solid #3b82f6; }
-.exec-node--type-end { border-left: 3px solid #e11d48; }
-.exec-node--type-llm { border-left: 3px solid #7c3aed; }
-.exec-node--type-agent { border-left: 3px solid #0891b2; }
-.exec-node--type-rag { border-left: 3px solid #059669; }
+.exec-node--type-start { border-left: 3px solid var(--node-type-start); }
+.exec-node--type-end { border-left: 3px solid var(--node-type-end); }
+.exec-node--type-llm { border-left: 3px solid var(--node-type-llm); }
+.exec-node--type-agent { border-left: 3px solid var(--node-type-agent); }
+.exec-node--type-rag { border-left: 3px solid var(--node-type-rag); }
 
-.exec-node--type-start .exec-node__icon { color: #3b82f6; }
-.exec-node--type-end .exec-node__icon { color: #e11d48; }
-.exec-node--type-llm .exec-node__icon { color: #7c3aed; }
-.exec-node--type-agent .exec-node__icon { color: #0891b2; }
-.exec-node--type-rag .exec-node__icon { color: #059669; }
+.exec-node--type-start .exec-node__icon { color: var(--node-type-start); }
+.exec-node--type-end .exec-node__icon { color: var(--node-type-end); }
+.exec-node--type-llm .exec-node__icon { color: var(--node-type-llm); }
+.exec-node--type-agent .exec-node__icon { color: var(--node-type-agent); }
+.exec-node--type-rag .exec-node__icon { color: var(--node-type-rag); }
 
 .exec-node__icon {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
+  color: inherit;
   flex-shrink: 0;
 }
-
 .exec-node--minor .exec-node__icon { font-size: 12px; }
+.indicator-badge--ok .indicator-check-icon {
+  font-size: 10px;
+  vertical-align: -0.1em;
+}
 
 .exec-node__name {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--panel-text);
 }
 
 .exec-node--minor .exec-node__name {
   font-size: 11px;
   font-weight: 500;
-  color: #64748b;
+  color: var(--panel-muted);
 }
 
 .exec-node__indicator {
@@ -889,5 +918,5 @@ watch(
 }
 .exec-detail-popover .markdown-body { font-size: 12px; line-height: 1.5; }
 .exec-detail-popover .markdown-body pre,
-.exec-detail-popover .markdown-body code { background: #f1f5f9; border-radius: 4px; }
+.exec-detail-popover .markdown-body code { background: var(--markdown-code-bg); border-radius: var(--markdown-code-radius); }
 </style>

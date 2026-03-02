@@ -40,26 +40,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public User ensureDifyApp(UUID userId) {
+    public String createDifyAppWithMode(UUID userId, String mode) {
         User user = this.getById(userId);
         if (user == null) {
             throw new BusinessException("user_not_found", "未找到用户 " + userId);
         }
-        if (user.getDifyAppId() != null && !user.getDifyAppId().isBlank()) {
-            return user;
-        }
-
         DifyApp appRequest = new DifyApp();
-        appRequest.setMode("workflow");
+        appRequest.setMode(mode != null && !mode.isBlank() ? mode : "workflow");
         appRequest.setName("学生实验专属 App - " + user.getUsername());
 
         DifyApp created = difyAppClient.createApp(appRequest);
         if (created == null || created.getId() == null) {
             throw new BusinessException("dify_app_create_failed", "创建 Dify App 失败：返回信息为空或缺少 id");
         }
-
-        user.setDifyAppId(created.getId());
-        this.updateById(user);
-        return user;
+        return created.getId();
     }
 }

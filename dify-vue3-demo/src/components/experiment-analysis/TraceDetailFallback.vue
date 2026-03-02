@@ -32,7 +32,7 @@
       <section v-if="detailThinkHtml" class="eaw-waterfall-block eaw-waterfall-think">
         <h4 class="eaw-waterfall-title">
           <span class="eaw-think-icon" title="模型推理">🧠</span>
-          推理链
+          思考链
         </h4>
         <div class="eaw-detail-think markdown-body" v-html="detailThinkHtml" />
       </section>
@@ -129,7 +129,7 @@ const detailCost = computed(() => {
   flex-wrap: wrap;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--eaw-border, #e2e8f0);
+  border-bottom: 1px solid var(--panel-border);
   margin-bottom: 12px;
 }
 
@@ -138,7 +138,7 @@ const detailCost = computed(() => {
   align-items: center;
   gap: 16px;
   font-size: 13px;
-  color: var(--eaw-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .eaw-detail-stat {
@@ -161,16 +161,16 @@ const detailCost = computed(() => {
 
 .eaw-waterfall-block {
   padding: 12px 14px;
-  background: var(--eaw-card-solid, #f1f5f9);
-  border: 1px solid var(--eaw-border, #e2e8f0);
-  border-radius: var(--eaw-radius-sm, 8px);
+  background: var(--panel-hover);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius-sm);
 }
 
 .eaw-waterfall-title {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: var(--eaw-muted, #64748b);
+  color: var(--section-title-color);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -179,8 +179,9 @@ const detailCost = computed(() => {
   max-height: 200px;
   overflow-y: auto;
   padding: 12px 14px;
-  background: rgba(14, 165, 233, 0.08);
+  background: var(--think-bg);
   border-radius: 6px;
+  border-left: 4px solid var(--think-border);
 }
 
 .eaw-detail-var {
@@ -191,14 +192,14 @@ const detailCost = computed(() => {
 .eaw-detail-var-key {
   display: block;
   font-weight: 600;
-  color: var(--eaw-muted, #64748b);
+  color: var(--panel-muted);
   margin-bottom: 4px;
 }
 
 .eaw-detail-var-val {
   word-break: break-word;
   white-space: pre-wrap;
-  color: var(--eaw-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .eaw-detail-var--block .eaw-detail-var-val {
@@ -208,7 +209,7 @@ const detailCost = computed(() => {
 }
 
 .eaw-detail-empty {
-  color: var(--eaw-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 
@@ -224,15 +225,15 @@ const detailCost = computed(() => {
 }
 
 .eaw-dot--succeeded {
-  background: #4ade80;
+  background: var(--status-success-color);
 }
 
 .eaw-dot--failed,
 .eaw-dot--stopped {
-  background: #f87171;
+  background: #ef4444;
 }
 
 .eaw-dot--running {
-  background: #60a5fa;
+  background: var(--status-running-color);
 }
 </style>

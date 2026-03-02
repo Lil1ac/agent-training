@@ -1,4 +1,6 @@
 import { computed, ref, type Ref } from 'vue'
+import { getOutputVariables } from '../nodes'
+import { CHAT_SYSTEM_VARIABLES, isChatWorkflow } from '@/utils/workflowChatUtils'
 
 export interface VariableOption {
   label: string
@@ -19,14 +21,31 @@ const PROMPT_SYSTEM_VARS: VariableOption[] = [
   { label: 'sys.timestamp', value: 'timestamp', type: 'Number' }
 ]
 
+/** 聊天工作流下插入变量用的系统变量（sys.query、sys.files），value 为引用时的 varKey */
+const CHAT_INSERT_SYS_VARS: VariableOption[] = CHAT_SYSTEM_VARIABLES.map(sv => ({
+  label: sv.id,
+  value: sv.id.replace('sys.', ''),
+  type: sv.type
+}))
+
+function normalizedType(t: string) {
+  return (t || '').toLowerCase().replace(/_/g, '-')
+}
+
 /**
- * 基于 sourceNodes 生成插入变量用的分组（按节点 + 系统变量），供 LLM/Agent 插入变量使用。
+ * 基于 sourceNodes 生成插入变量用的分组（按节点 + 系统变量），供 LLM/Agent 插入变量使用；由注册表统一提供节点输出变量。
+ * difyAppMode 用于 Start 节点：仅 advanced-chat 时在变量选择中展示 query、files。
  */
-export function usePromptVariableGroups(sourceNodes: Ref<any[]>) {
+export function usePromptVariableGroups(
+  sourceNodes: Ref<any[]>,
+  difyAppModeRef?: Ref<string | undefined>
+) {
   const promptVariableGroups = computed<VariableGroup[]>(() => {
     const groups: VariableGroup[] = []
+    const difyAppMode = difyAppModeRef?.value
     sourceNodes.value.forEach((node: any) => {
       const nodeType = node.data?.type || node.data?.originalType
+      const typeNorm = normalizedType(nodeType)
       let options: VariableOption[] = []
       if (node.data?.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
         options = node.data.outputs.map((v: any) => ({
@@ -34,35 +53,9 @@ export function usePromptVariableGroups(sourceNodes: Ref<any[]>) {
           value: v.variable || v.name || 'unknown',
           type: (v.type as string) || 'String'
         }))
-      } else if (nodeType === 'start') {
-        options = (node.data?.variables || []).map((v: any) => ({
-          label: v.label || v.variable,
-          value: v.variable,
-          type: (v.type as string) || 'String'
-        }))
-      } else if (nodeType === 'llm') {
-        options = [
-          { label: 'text', value: 'text', type: 'String' },
-          { label: 'usage', value: 'usage', type: 'Object' }
-        ]
-      } else if (nodeType === 'agent') {
-        options = [
-          { label: 'text', value: 'text', type: 'String' },
-          { label: 'usage', value: 'usage', type: 'Object' }
-        ]
-      } else if (nodeType === 'knowledge-retrieval') {
-        options = [{ label: 'result', value: 'result', type: 'Array[Object]' }]
-      } else if (nodeType === 'template-transform') {
-        options = [{ label: 'output', value: 'output', type: 'String' }]
-      } else if (nodeType === 'code') {
-        options = [{ label: 'result', value: 'result', type: 'Any' }]
-      } else if (nodeType === 'http-request') {
-        options = [
-          { label: 'body', value: 'body', type: 'String' },
-          { label: 'status_code', value: 'status_code', type: 'Number' },
-          { label: 'headers', value: 'headers', type: 'Object' },
-          { label: 'files', value: 'files', type: 'Array[File]' }
-        ]
+      } else {
+        const outVars = getOutputVariables(typeNorm, node.data || {}, { difyAppMode })
+        options = outVars.map(v => ({ label: v.name, value: v.name, type: v.type }))
       }
       if (options.length > 0) {
         groups.push({
@@ -72,10 +65,14 @@ export function usePromptVariableGroups(sourceNodes: Ref<any[]>) {
         })
       }
     })
+    const isChat = isChatWorkflow(difyAppMode)
+    const sysOptions = isChat
+      ? [...CHAT_INSERT_SYS_VARS, ...PROMPT_SYSTEM_VARS]
+      : PROMPT_SYSTEM_VARS
     groups.push({
       id: 'sys',
-      label: 'SYSTEM',
-      options: PROMPT_SYSTEM_VARS.map(v => ({ ...v, value: v.value }))
+      label: '系统变量',
+      options: sysOptions
     })
     return groups
   })

@@ -76,6 +76,9 @@ public class DifyWorkflowManager {
         }
     }
 
+    /** advanced-chat 时使用 /advanced-chat/workflows/draft/run，否则 /workflows/draft/run */
+    private static final String APP_MODE_ADVANCED_CHAT = "advanced-chat";
+
     /**
      * 执行工作流草稿（Flux 流式）
      * @param appId 应用ID
@@ -83,15 +86,25 @@ public class DifyWorkflowManager {
      * @return Flux<ServerSentEvent<String>> SSE流
      */
     public Flux<ServerSentEvent<String>> runWorkflowDraftFlux(String appId, DifyWorkflowRunRequest request) {
-        log.info("执行工作流草稿(Flux) - App ID: {}, Request: {}", appId, request);
-        
-        // 强制使用 streaming 模式
+        return runWorkflowDraftFlux(appId, request, null);
+    }
+
+    /**
+     * 执行工作流草稿（Flux 流式），按 appMode 选择 Dify 路径
+     * @param appId 应用ID
+     * @param request 请求参数
+     * @param appMode Dify 应用模式：advanced-chat 使用 /advanced-chat/workflows/draft/run，否则 /workflows/draft/run
+     * @return Flux<ServerSentEvent<String>> SSE流
+     */
+    public Flux<ServerSentEvent<String>> runWorkflowDraftFlux(String appId, DifyWorkflowRunRequest request, String appMode) {
+        log.info("执行工作流草稿(Flux) - App ID: {}, appMode: {}, Request: {}", appId, appMode, request);
         request.setResponseMode("streaming");
-        
-        String url = "/console/api/apps/" + appId + "/workflows/draft/run";
-        
+        boolean advancedChat = APP_MODE_ADVANCED_CHAT.equals(appMode);
+        String path = advancedChat
+                ? "/console/api/apps/" + appId + "/advanced-chat/workflows/draft/run"
+                : "/console/api/apps/" + appId + "/workflows/draft/run";
         return webClient.post()
-                .uri(url)
+                .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()

@@ -1,263 +1,144 @@
 <template>
-  <div class="workflow-container">
-    <!-- 主工作台 -->
-    <div class="center-content">
-      <div class="workbench-header-bar" v-if="currentTaskId">
-        <h2 class="current-task-title">{{ currentTask?.name || '请选择实验' }}</h2>
-        <div class="header-right">
-          <el-steps :active="activeStep" finish-status="success" simple class="custom-steps">
-            <el-step title="需求" />
-            <el-step title="编排" />
-            <el-step title="调试" />
-            <el-step title="发布" />
-          </el-steps>
-        </div>
-      </div>
-
-      <div class="workbench-main" v-if="currentTaskId">
-        <!-- 步骤 0: 需求 -->
-        <div v-if="activeStep === 0" class="step-content glass-panel">
-          <div class="panel-header">
-            <h3>任务指导书</h3>
-          </div>
-          <div class="panel-body scrollable">
-             <div class="markdown-body">
-               <h4>任务背景</h4>
-               <p>{{ currentTask?.description }}</p>
-               
-               <h4>详细步骤</h4>
-               <div v-if="taskSteps.length > 0">
-                  <div v-for="(step, index) in taskSteps" :key="index" class="step-item">
-                    <strong class="step-title">步骤 {{ index + 1 }}: {{ step.title }}</strong>
-                    <p class="step-desc">{{ step.guide }}</p>
-                  </div>
-               </div>
-             </div>
-             <div class="step-actions">
-               <el-button type="primary" @click="activeStep = 1">开始编排 <el-icon><ArrowRight /></el-icon></el-button>
-             </div>
-          </div>
-        </div>
-
-        <!-- 步骤 1: 编排 -->
-        <div v-if="activeStep === 1" class="step-content immersive-canvas-container">
-          <!-- Canvas 画布 -->
-          <div class="canvas-wrapper">
-             <WorkflowCanvas :read-only="false" @node-select="handleNodeSelect" />
-          </div>
-          <!-- 左侧节点库 -->
-          <div class="node-library-anchor">
-            <NodeSidebar />
-          </div>
-
-          <!-- 右上角更多菜单 -->
-          <div class="canvas-more-anchor">
-            <el-dropdown trigger="click" @command="(cmd: string) => cmd === 'resetToTemplate' && handleResetToTemplate()">
-              <el-button size="default" :disabled="loading">
-                更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="resetToTemplate" :disabled="resetToTemplateLoading">
-                    重置为模板
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
-
-          <!-- 任务指引 -->
-          <TaskGuidePanel 
-            v-model:show="showGuide"
-            :steps="taskSteps"
-            @complete="handleStepComplete"
-            @reset="handleStepsReset"
-          />
-
-          <!-- 属性配置 -->
-          <transition name="slide-fade">
-            <div v-if="selectedNode" class="floating-drawer">
-               <div class="drawer-header">
-                  <span>属性配置</span>
-                  <el-icon class="close-btn" @click="selectedNode = null"><Close /></el-icon>
-               </div>
-               <div class="drawer-content">
-                  <PropertyPanel :node="selectedNode" :task-id="currentTaskId" />
-               </div>
-            </div>
-          </transition>
-          
-           <!-- 底部设置 -->
-          <div class="floating-actions">
-             <el-button-group>
-               <el-button @click="activeStep = 0" :icon="ArrowLeft">上一步</el-button>
-               <el-button @click="handleRestoreSaved" :icon="Refresh" :loading="restoreLoading" :disabled="loading">恢复保存</el-button>
-               <el-button type="primary" @click="saveWorkflow" :loading="saveLoading" :disabled="loading" :icon="Check">保存</el-button>
-               <el-button type="success" @click="activeStep = 2" :disabled="!studentWorkflow?.id">下一步 <el-icon class="el-icon--right"><ArrowRight /></el-icon></el-button>
-             </el-button-group>
-          </div>
-        </div>
-
-        <!-- 步骤 2: 调试与测试 -->
-        <div v-if="activeStep === 2" class="step-content glass-panel">
-          <div class="panel-header">
-            <h3>接口调试</h3>
-          </div>
-          <div class="panel-body flex-col">
-            <div class="experiment-layout-student">
-              <div class="experiment-input-section">
-                <TaskTestCasesPanel
-                  :test-cases="testCases"
-                  @fill="fillTestQuestion"
-                />
-                <div class="debug-section-header">
-                  <h4><el-icon><Operation /></el-icon> 实验输入</h4>
-                  <el-button link type="primary" @click="addInputParam" size="small">
-                    <el-icon><Plus /></el-icon> 添加参数
-                  </el-button>
-                </div>
-                <div class="params-container scrollable">
-                  <div v-for="(param, index) in inputList" :key="index" class="param-row">
-                    <el-input v-model="param.key" placeholder="Key" class="param-key" :disabled="param.fixedKey" />
-                    <span class="separator">:</span>
-                    <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
-                      <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
-                    </el-select>
-                    <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
-                    <el-button v-if="!param.fixedKey" type="danger" link @click="removeInputParam(index)" class="delete-btn">
-                      <el-icon><Delete /></el-icon>
-                    </el-button>
-                  </div>
-                  <div v-if="inputList.length === 0" class="empty-params">
-                    暂无参数，请点击右上角添加
-                  </div>
-                </div>
-                <div class="run-action">
-                  <el-button
-                    type="primary"
-                    class="run-btn glow-effect"
-                    @click="runWorkflow"
-                    :loading="loading"
-                    :disabled="loading"
-                  >
-                    <el-icon class="mr-1"><VideoPlay /></el-icon>
-                    开始执行（自由实验）
-                  </el-button>
-                </div>
-              </div>
-              <div class="execution-section-student">
-                <h4 class="section-title">执行解析</h4>
-                <div v-if="stepProgressStepsStudent.length > 0" class="step-progress-wrap">
-                  <div class="step-progress-bar">
-                    <template v-for="(step, idx) in stepProgressStepsStudent" :key="idx">
-                      <div class="step-node" :class="{ active: step.active, done: step.done }">
-                        <span class="step-node-label">{{ step.label }}</span>
-                      </div>
-                      <div v-if="idx < stepProgressStepsStudent.length - 1" class="step-arrow">→</div>
-                    </template>
-                  </div>
-                </div>
-                <div class="console-box compact" ref="consoleScroll">
-                  <div v-for="(log, index) in logs" :key="index" class="log-line">
-                    <span class="log-time">[{{ log.time }}]</span>
-                    <span :class="['log-text', log.type]">{{ log.message }}</span>
-                  </div>
-                  <div v-if="logs.length === 0" class="log-empty">等待执行...</div>
-                </div>
-                <ResultWithThinkSection
-                  :result-html="lastRunResultHtmlStudent"
-                  :think-parts="lastRunThinkPartsStudent"
-                  :loading="!!(lastRunResultTextStudent && loading)"
-                  loading-label="推理中…"
-                  think-hint="点击展开"
-                  empty-message="执行完成后将在此展示结果"
-                />
-              </div>
-            </div>
-            <div class="step-actions">
-              <el-button @click="activeStep = 1">上一步</el-button>
-              <el-button type="primary" @click="activeStep = 3">完成调试</el-button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 步骤 3: 发布与同步 -->
-        <div v-if="activeStep === 3" class="step-content glass-panel">
-          <div class="panel-header">
-            <h3>发布与同步</h3>
-          </div>
-          <div class="panel-body centered-content">
-            <div class="success-icon">
-              <el-icon><CircleCheckFilled /></el-icon>
-            </div>
-            <h2>准备就绪</h2>
-            <p>工作流已保存并通过基本测试，现在可以同步到 Dify 平台。</p>
-            
-            <div class="sync-status" v-if="studentWorkflow">
-               <div class="status-item">
-                 <span>当前状态:</span>
-                 <el-tag>{{ studentWorkflow.status || 'draft' }}</el-tag>
-               </div>
-               <div class="status-item">
-                 <span>上次同步:</span>
-                 <span>{{ studentWorkflow.updatedAt || '从未' }}</span>
-               </div>
-            </div>
-
-            <div class="mt-4">
-               <el-button text @click="activeStep = 2">返回调试</el-button>
-            </div>
-          </div>
-        </div>
-      </div>
-      
-      <div v-else class="empty-selection">
-        <div class="empty-content">
-          <el-icon class="empty-icon"><Files /></el-icon>
-          <h3>请从左侧侧边栏选择一个实验任务</h3>
-          <p>选择任务后，您将看到详细的指导书和操作工作台。</p>
-        </div>
-      </div>
-    </div>
-  </div>
+  <WorkflowWorkbenchLayout ref="layoutRef" :workbench="workbenchContext">
+    <template #header-actions>
+      <el-button type="primary" plain :disabled="!studentWorkflow?.id" @click="layoutRef?.runPanelRef?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })">运行</el-button>
+      <el-button type="default" plain :disabled="!currentTaskId" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+    </template>
+    <template #toolbar>
+      <el-button-group>
+        <el-button @click="handleRestoreSaved" :icon="Refresh" :loading="restoreLoading" :disabled="experimentRunLoading">恢复保存</el-button>
+        <el-button type="primary" @click="saveWorkflow" :loading="saveLoading" :disabled="experimentRunLoading" :icon="Check">保存</el-button>
+        <el-dropdown trigger="click" @command="(cmd: string) => cmd === 'resetToTemplate' && handleResetToTemplate()">
+          <el-button :disabled="experimentRunLoading || resetToTemplateLoading">
+            更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="resetToTemplate" :disabled="resetToTemplateLoading">重置为模板</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </el-button-group>
+    </template>
+    <template #property-panel="{ node, difyAppMode }">
+      <PropertyPanel
+        :node="node"
+        :task-id="currentTaskId"
+        :dify-app-mode="difyAppMode"
+        :conversation-variables="conversationVariablesList"
+      />
+    </template>
+    <template #right-panel>
+      <TaskTestCasesPanel :test-cases="testCases" @fill="fillTestQuestion" />
+      <!-- 聊天工作流：仅对话区，全局变量通过工具栏「全局变量」打开抽屉管理 -->
+      <WorkflowChatPanel
+        v-if="isChatWorkflow"
+        v-model="chatInput"
+        :messages="chatMessages"
+        :loading="experimentRunLoading"
+        @send="runChatWorkflow"
+        @stop="stopChatGeneration"
+      />
+      <!-- 非聊天工作流：输入 + 运行 + 结果 -->
+      <RunInputAndResultPanel
+        v-else
+        :input-list="inputList"
+        :last-run-result-text="lastRunResultTextStudent"
+        :run-loading="experimentRunLoading"
+        :can-run="!!studentWorkflow?.id && !!studentWorkflow?.graphData"
+        editable-params
+        :show-stop="false"
+        :show-view-result="false"
+        :show-prompt="false"
+        @run="runWorkflow"
+        @add-param="addInputParam"
+        @remove-param="removeInputParam"
+      />
+    </template>
+    <template #run-history-drawer>
+      <ChatRunHistoryContent
+        v-if="isChatWorkflow"
+        :trace-list="traceList"
+        :trace-list-loading="traceListLoading"
+        :trace-total="traceTotal"
+        :trace-page="tracePage"
+        :trace-page-size="tracePageSize"
+        :detail-trace="detailTrace"
+        :feedback-loading="feedbackLoading"
+        :dify-app-mode="currentTask?.difyAppMode"
+        :workflow-nodes="workflowNodesForRunHistory"
+        @trace-page-change="onTracePageChange"
+        @open-run-detail="openRunDetail"
+        @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
+        @set-feedback="onSetFeedback"
+      />
+      <RunHistoryDrawerContent
+        v-else
+        :trace-list="traceList"
+        :trace-list-loading="traceListLoading"
+        :trace-total="traceTotal"
+        :trace-page="tracePage"
+        :trace-page-size="tracePageSize"
+        :selected-trace-ids-for-compare="selectedTraceIdsForCompare"
+        :compare-traces="compareTraces"
+        :compare-traces-loading="compareTracesLoading"
+        :run-detail-data="runDetailData"
+        :detail-trace="detailTrace"
+        :feedback-loading="feedbackLoading"
+        :dify-app-mode="currentTask?.difyAppMode"
+        :workflow-nodes="workflowNodesForRunHistory"
+        @trace-page-change="onTracePageChange"
+        @toggle-compare="toggleTraceForCompare"
+        @open-run-detail="openRunDetail"
+        @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
+        @set-feedback="onSetFeedback"
+      />
+    </template>
+  </WorkflowWorkbenchLayout>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, nextTick, watch } from 'vue'
+import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { 
-  VideoPlay, Refresh, ArrowRight, CircleCheckFilled,
-  Files, ArrowLeft, Close, Check, Delete,
-  Operation, Plus, ArrowDown
-} from '@element-plus/icons-vue'
+import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
-import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, StandardStep, StandardStepProtocol } from '@/api/types'
+import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, ExecuteChatWorkflowRequest, StandardStepProtocol } from '@/api/types'
 import useAuth from '@/composables/useAuth'
-import { renderMarkdown } from '@/utils/markdown'
-import { extractThinkBlock, getDisplayableResultText } from '@/utils/traceOutput'
 
-import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
+import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
+import type { WorkbenchLayoutContext } from '@/components/workflow/WorkflowWorkbenchLayout.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
-import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
-import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
 import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
-import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
+import { useConversationVariables } from '@/composables/useConversationVariables'
+import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
+import WorkflowChatPanel from '@/components/experiment-analysis/WorkflowChatPanel.vue'
+import ChatRunHistoryContent from '@/components/experiment-analysis/ChatRunHistoryContent.vue'
+import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
+import executionTraceApi from '@/api/executionTraceApi'
+import type { ExecutionTrace } from '@/api/types'
+import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff } from '@/utils/workflowSerializer'
+import { isChatWorkflow as isChatWorkflowUtil, normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
+import { useWorkflowStream } from '@/composables/useWorkflowStream'
+import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
+import { processDifySSEEvent } from '@/utils/difySSE'
 
+const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
 const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id || '')
 const taskStore = useTaskStore()
 
+/** 支持由 WorkflowWorkbench 传入 taskId，否则用路由参数 */
+const effectiveTaskId = computed(() => (props.taskId || route.params.taskId || '') as string)
 const currentTaskId = ref<string>('')
 const currentTask = ref<Task | null>(null)
+const layoutRef = ref<InstanceType<typeof WorkflowWorkbenchLayout> | null>(null)
 
-const activeStep = ref(0)
-const loading = ref(false)
 const saveLoading = ref(false)
 const restoreLoading = ref(false)
 const resetToTemplateLoading = ref(false)
@@ -275,83 +156,105 @@ interface InputParam {
   controlType?: 'text-input' | 'paragraph' | 'select'
   options?: string[]
 }
-const inputList = ref<InputParam[]>([
-  { key: 'query', value: '你好' }
-])
+// 普通工作流仅显示 Start 节点变量（不含 query/files）；聊天工作流用对话区输入，不在此展示
+const inputList = ref<InputParam[]>([])
+
+// 聊天工作流：对话预览状态（多轮）
+const chatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
+const conversationId = ref<string | null>(null)
+const parentMessageId = ref<string | null>(null)
+const chatInput = ref('')
+/** 聊天流式请求的 AbortController，用于「停止生成」 */
+const chatAbortController = ref<AbortController | null>(null)
 
 const testCases = computed(() => (currentTask.value as any)?.testCases ?? [])
 
+/** 是否为聊天工作流（仅根据任务 difyAppMode === 'advanced-chat'） */
+const isChatWorkflow = computed(() => isChatWorkflowUtil(currentTask.value?.difyAppMode))
+
+/** 全局变量（两模式共用 composable，布局内渲染按钮与抽屉） */
+const {
+  conversationVariablesList,
+  globalVarsDrawerVisible,
+  syncConversationVariablesFromGraph,
+  addConversationVariable,
+  removeConversationVariable,
+  touchConversationVariables,
+  openDrawer: openGlobalVarsDrawer,
+  setDrawerVisible: setGlobalVarsDrawerVisible
+} = useConversationVariables({
+  getGraphData: () => studentWorkflow.value?.graphData,
+  isChatWorkflow,
+  getFallbackGraphData: () => currentTask.value?.templateGraph
+})
+
+/** 从 Dify/保存格式中取出 graph（nodes+edges） */
+function processGraphData(data: any) {
+  if (!data) return null
+  const o = typeof data === 'string' ? JSON.parse(data) : data
+  if (o?.workflow?.graph) return o.workflow.graph
+  if (o?.graph) return o.graph
+  return o
+}
+
+/** 工作流图节点列表，传给运行记录详情以按 data.memory 区分聊天工作流 LLM 与普通 LLM */
+const workflowNodesForRunHistory = computed(() => {
+  const raw = studentWorkflow.value?.graphData ?? currentTask.value?.templateGraph
+  const graph = processGraphData(raw)
+  return Array.isArray(graph?.nodes) ? graph.nodes : []
+})
+
+/** 深拷贝图数据；加载时保持 DB 中的 Dify 格式（数字 id、完整节点） */
+function toStoreGraph(g: any) {
+  if (!g) return g
+  return typeof g === 'object' ? JSON.parse(JSON.stringify(g)) : g
+}
+
+/** 仅用于保存到 DB：聊天工作流持久化时 Start 节点 variables 置空；运行聊天时用 normalizeStartNodeIdToSys 保证 id=sys 且含 query/files（对应 Dify sys.query/sys.files） */
+function ensureChatWorkflowStartVariablesEmpty(graph: { nodes?: any[] }): any {
+  if (!graph?.nodes?.length) return graph
+  const copy = JSON.parse(JSON.stringify(graph))
+  const start = copy.nodes.find((n: any) => n.data?.type === 'start')
+  if (start?.data) {
+    start.data.variables = []
+  }
+  return copy
+}
+
 function fillTestQuestion(question: string) {
+  if (isChatWorkflow.value) {
+    chatInput.value = question
+    return
+  }
   const list = inputList.value
   const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
   const target = queryKey ?? list[0]
   if (target) target.value = question
 }
 
-const lastRunResultHtmlStudent = computed(() => {
-  const text = getDisplayableResultText(lastRunResultTextStudent.value)
-  return text ? renderMarkdown(text) : ''
-})
-const lastRunThinkTextStudent = computed(() => extractThinkBlock(lastRunResultTextStudent.value))
-const lastRunThinkHtmlStudent = computed(() =>
-  lastRunThinkTextStudent.value ? renderMarkdown(lastRunThinkTextStudent.value) : ''
-)
-const lastRunThinkPartsStudent = computed(() =>
-  lastRunThinkHtmlStudent.value ? [lastRunThinkHtmlStudent.value] : []
-)
-const stepProgressStepsStudent = computed(() => {
-  const list: { label: string; active: boolean; done: boolean }[] = [
-    { label: '接收输入', active: false, done: false },
-    { label: '逻辑推理', active: false, done: false },
-    { label: '格式化输出', active: false, done: false }
-  ]
-  let hasStart = false
-  let hasNode = false
-  let hasEnd = false
-  for (const log of logs.value) {
-    const msg = (log.message || '').toLowerCase()
-    if (msg.includes('开始执行') || msg.includes('工作流启动')) hasStart = true
-    if (msg.includes('节点') || msg.includes('执行节点')) hasNode = true
-    if (msg.includes('工作流结束') || msg.includes('执行完成')) hasEnd = true
-  }
-  list[0].done = hasStart
-  list[0].active = hasStart && !hasNode && !hasEnd
-  list[1].done = hasNode
-  list[1].active = hasNode && !hasEnd
-  list[2].done = hasEnd
-  list[2].active = hasEnd
-  return list
-})
-
-// 监听步骤变化，进入调试步骤时自动加载 Start 节点参数
-watch(activeStep, (newStep) => {
-  if (newStep === 2) {
-    syncInputParams()
-  }
-})
 
 const syncInputParams = () => {
   try {
     const graphData = generateDiff()
     const startNode = graphData.nodes?.find((n: any) => n.data?.type === 'start')
-    
+
     if (startNode?.data?.variables) {
-      const variables = startNode.data.variables
-      // 策略：重构参数列表，但保留用户已填写的同名参数值
-      const currentMap = new Map(inputList.value.map(i => [i.key, i.value]))
-      
+      let variables = startNode.data.variables
+      // 仅聊天工作流自带 query/files/input；普通工作流不展示这些项
+      if (!isChatWorkflow.value) {
+        const chatOnly = new Set(['query', 'files', 'input'])
+        variables = variables.filter(
+          (v: any) => !chatOnly.has((v?.variable || '').toLowerCase().trim())
+        )
+      }
+      const currentMap = new Map(inputList.value.map((i) => [i.key, i.value]))
+
       const newInputs = variables.map((v: any) => ({
         key: v.variable,
-        value: currentMap.get(v.variable) || '' 
+        value: currentMap.get(v.variable) || ''
       }))
-      
-      // 仅当 Start 节点确实定义了变量时才覆盖，避免误清空
-      if (newInputs.length > 0) {
-        inputList.value = newInputs
-      } else if (variables.length === 0) {
-        // 如果 Start 节点显式定义了空变量列表，则清空
-        inputList.value = []
-      }
+
+      inputList.value = newInputs.length > 0 ? newInputs : []
     }
   } catch (e) {
     console.error('自动同步 Start 节点参数失败', e)
@@ -370,35 +273,192 @@ const workflowConfig = reactive({
   json: '{}'
 })
 
-interface Log {
-  time: string
-  message: string
-  type: 'info' | 'success' | 'error' | 'warning'
-  isStream?: boolean
-}
-const logs = ref<Log[]>([])
-const consoleScroll = ref<HTMLElement | null>(null)
+/** 与标准模式一致：执行日志条目，供 ExecutionLogStrip 与文本流展示 */
+export type LogEntry =
+  | { type: 'log'; time: string; message: string; logType: 'info' | 'success' | 'error' | 'warning'; isStream?: boolean }
+  | { type: 'step'; step: Record<string, unknown> }
+const logEntries = ref<LogEntry[]>([])
 const lastRunResultTextStudent = ref('')
 
+// 运行记录（与标准模式复用 composable + Drawer）
+const runHistoryDrawerVisible = ref(false)
+const {
+  traceList,
+  traceListLoading,
+  traceTotal,
+  tracePage,
+  tracePageSize,
+  detailTrace,
+  runDetailData,
+  logEntriesFromTrace,
+  loadTraceList,
+  onTracePageChange,
+  openRunDetail,
+  fillInputsFromTrace
+} = useStandardTrainingTraceHistory(computed(() => currentTaskId.value || ''), currentUserId)
+const selectedTraceIdsForCompare = ref<Set<string>>(new Set())
+const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
+const compareTracesLoading = ref(false)
+const feedbackLoading = ref(false)
+
+/** 运行动画：从 logEntries 推导节点执行状态，与标准模式一致 */
+const {
+  liveNodeExecutionByNodeId,
+  activeNodeId,
+  focusNodeId,
+  onStripNodeClick,
+  clearActiveOnFinish
+} = useWorkflowRunAnimation(logEntries)
+
+/** 底部执行流数据源：运行中=实时 logEntries；打开历史详情=从 trace 推导的条目 */
+const effectiveLogEntries = computed<LogEntry[]>(() => {
+  if (experimentRunLoading.value) return logEntries.value
+  if (detailTrace.value && logEntriesFromTrace.value.length > 0) return logEntriesFromTrace.value
+  return logEntries.value
+})
+
+/** 画布用节点执行数据：自由模式无历史 trace 的 nodeExecutionByNodeId，仅用实时流 */
+const nodeExecutionByNodeId = computed<Record<string, any>>(() => liveNodeExecutionByNodeId.value)
+
+/** 供 WorkflowWorkbenchLayout 复用的统一上下文（与标准模式共用同一布局） */
+const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
+  hasContent: !!currentTaskId.value,
+  isStandardMode: false,
+  headerTitle: currentTask.value?.name || '请选择实验',
+  headerTagLabel: '自由实验',
+  headerTagType: 'info',
+  canvasReadOnly: false,
+  canvasStepPolicy: undefined,
+  canvasCurrentStep: undefined,
+  nodeExecutionByNodeId: nodeExecutionByNodeId.value,
+  focusNodeId: focusNodeId.value,
+  breakpointNodeIds: undefined,
+  highlightNodeIds: [],
+  difyAppMode: currentTask.value?.difyAppMode ?? undefined,
+  stepAllowedNodeTypes: undefined,
+  guideSteps: taskSteps.value,
+  guideShowReset: true,
+  showGuide,
+  selectedNode: selectedNode.value,
+  effectiveLogEntries: effectiveLogEntries.value,
+  activeNodeId: activeNodeId.value,
+  pausedAtNodeId: null,
+  detailTraceId: detailTrace.value?.id ?? null,
+  compareMode: false,
+  logEntriesA: undefined,
+  logEntriesB: undefined,
+  debugPaused: false,
+  debugPausedObservation: undefined,
+  runHistoryDrawerVisible,
+  onNodeSelect: handleNodeSelect,
+  clearSelectedNode: () => { selectedNode.value = null },
+  onStripNodeClick: (id: string) => onStripNodeClick(id),
+  onRollbackToNode: undefined,
+  onGuideComplete: handleStepComplete,
+  onGuideReset: handleStepsReset,
+  onResumeDebug: undefined,
+  onRunHistoryDrawerOpen,
+  conversationVariables: isChatWorkflow.value
+    ? {
+        list: conversationVariablesList,
+        drawerVisible: globalVarsDrawerVisible,
+        add: addConversationVariable,
+        remove: removeConversationVariable,
+        touch: touchConversationVariables,
+        openDrawer: openGlobalVarsDrawer,
+        setDrawerVisible: setGlobalVarsDrawerVisible
+      }
+    : undefined
+}))
+
+function onRunHistoryDrawerOpen() {
+  if (currentUserId.value && currentTaskId.value) loadTraceList()
+}
+
+function toggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
+  const set = new Set(selectedTraceIdsForCompare.value)
+  if (selected) {
+    if (set.size >= 2) return
+    set.add(trace.id)
+  } else {
+    set.delete(trace.id)
+  }
+  selectedTraceIdsForCompare.value = set
+  if (set.size === 2) openCompareFromHistory()
+}
+
+async function openCompareFromHistory() {
+  const set = selectedTraceIdsForCompare.value
+  if (set.size !== 2) return
+  const [id1, id2] = Array.from(set)
+  const t1 = traceList.value.find((t) => t.id === id1)
+  const t2 = traceList.value.find((t) => t.id === id2)
+  if (!t1 || !t2) return
+  compareTraces.value = null
+  compareTracesLoading.value = true
+  try {
+    const [full1, full2] = await Promise.all([
+      executionTraceApi.getExecutionTraceById(t1.id),
+      executionTraceApi.getExecutionTraceById(t2.id)
+    ])
+    compareTraces.value = [full1, full2]
+  } catch {
+    compareTraces.value = [t1, t2]
+  } finally {
+    compareTracesLoading.value = false
+  }
+}
+
+async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
+  feedbackLoading.value = true
+  try {
+    const next = detailTrace.value?.id === traceId && detailTrace.value?.feedback === feedback ? null : feedback
+    await executionTraceApi.updateFeedback(traceId, next)
+    if (detailTrace.value?.id === traceId) {
+      detailTrace.value = { ...detailTrace.value, feedback: next ?? undefined }
+    }
+  } finally {
+    feedbackLoading.value = false
+  }
+}
+
+function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
+  fillInputsFromTrace(trace, inputList)
+  runHistoryDrawerVisible.value = false
+}
+
+const { loading: experimentRunLoading, runStream } = useWorkflowStream()
+
 onMounted(async () => {
-  if (route.params.taskId) {
-    handleTaskSelect(route.params.taskId as string)
+  if (effectiveTaskId.value) {
+    handleTaskSelect(effectiveTaskId.value)
   }
 })
+
+watch(effectiveTaskId, (id) => {
+  if (id && id !== currentTaskId.value) {
+    handleTaskSelect(id)
+  }
+}, { immediate: false })
 
 // 处理任务选择
 const handleTaskSelect = async (id: string) => {
   currentTaskId.value = id
-  
-  // 重置状态
-  activeStep.value = 0
-  logs.value = []
+
+  logEntries.value = []
   workflowConfig.json = '{}'
-  inputList.value = [{ key: 'query', value: '你好' }]
+  inputList.value = []
   studentWorkflow.value = null
   selectedNode.value = null
-  taskStore.clearChanges() 
-  
+  conversationVariablesList.value = []
+  setGlobalVarsDrawerVisible(false)
+  chatMessages.value = []
+  conversationId.value = null
+  parentMessageId.value = null
+  chatInput.value = ''
+  taskStore.clearChanges()
+  taskStore.setStepPolicy(null)
+
   // 获取详情
   try {
     const task = await taskApi.getTaskById(id)
@@ -420,64 +480,32 @@ const handleTaskSelect = async (id: string) => {
 }
 
 
-// 监听路由参数变化，自动切换任务
+// 监听路由参数变化（当未从 WorkflowWorkbench 传入 taskId 时），自动切换任务
 watch(() => route.params.taskId, (newId) => {
-  if (newId && newId !== currentTaskId.value) {
+  if (!props.taskId && newId && newId !== currentTaskId.value) {
     handleTaskSelect(newId as string)
   }
 }, { immediate: true })
 
 const fetchStudentWorkflow = async () => {
   if (!currentTaskId.value) return
-
-  // 辅助函数：处理图数据结构（兼容 Dify 嵌套结构）
-  const processGraphData = (data: any) => {
-    let graphObj = typeof data === 'string' ? JSON.parse(data) : data || {}
-    // 1. 处理 Dify 导出数据格式: { workflow: { graph: { nodes: [], edges: [] } } }
-    if (graphObj.workflow?.graph) {
-      return graphObj.workflow.graph
-    }
-    // 2. 处理标准 Dify 格式: { graph: { nodes: [], edges: [] } }
-    if (graphObj.graph) {
-      return graphObj.graph
-    }
-    // 3. 处理纯图数据: { nodes: [], edges: [] }
-    return graphObj
-  }
-
   try {
     const res = await studentWorkflowApi.getOrCreateStudentWorkflow(currentUserId.value, currentTaskId.value)
-    if (res) {
-      studentWorkflow.value = res
-      const graphData = studentWorkflow.value.graphData || currentTask.value?.templateGraph
-      const graphObj = processGraphData(graphData)
-      // 深拷贝一份，确保 store 收到新引用，画布 watch 会触发重绘
-      const graphCopy = graphObj && typeof graphObj === 'object'
-        ? JSON.parse(JSON.stringify(graphObj))
-        : graphObj
-      taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
-      syncInputParams()
-    } else {
-      // 如果获取失败，回退到任务模板
-      if (currentTask.value) {
-        const graphObj = processGraphData(currentTask.value.templateGraph)
-        const graphCopy = graphObj && typeof graphObj === 'object'
-          ? JSON.parse(JSON.stringify(graphObj))
-          : graphObj
-        taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
-        syncInputParams()
-      }
-    }
+    if (res) studentWorkflow.value = res
+    const graphData = studentWorkflow.value?.graphData || currentTask.value?.templateGraph
+    const graphObj = graphData ? processGraphData(graphData) : null
+    taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
+    taskStore.setStepPolicy(null)
+    syncInputParams()
+    syncConversationVariablesFromGraph()
   } catch (error) {
     console.error('获取学员工作流失败', error)
-    // 回退到任务模板
     if (currentTask.value) {
       const graphObj = processGraphData(currentTask.value.templateGraph)
-      const graphCopy = graphObj && typeof graphObj === 'object'
-        ? JSON.parse(JSON.stringify(graphObj))
-        : graphObj
-      taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
+      taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
+      taskStore.setStepPolicy(null)
       syncInputParams()
+      syncConversationVariablesFromGraph()
     }
   }
 }
@@ -533,18 +561,10 @@ const handleResetToTemplate = async () => {
   }
   resetToTemplateLoading.value = true
   try {
-    const processGraphData = (data: any) => {
-      let graphObj = typeof data === 'string' ? JSON.parse(data) : data || {}
-      if (graphObj.workflow?.graph) return graphObj.workflow.graph
-      if (graphObj.graph) return graphObj.graph
-      return graphObj
-    }
     const templateGraph = currentTask.value!.templateGraph
     const graphObj = processGraphData(templateGraph)
-    const graphCopy = graphObj && typeof graphObj === 'object'
-      ? JSON.parse(JSON.stringify(graphObj))
-      : graphObj
-    taskStore.setTaskData(graphCopy ?? { nodes: [], edges: [] }, undefined, [])
+    taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
+    taskStore.setStepPolicy(null)
     syncInputParams()
 
     // 持久化：把模板写回服务端，这样「恢复保存」后也是模板
@@ -563,6 +583,7 @@ const handleResetToTemplate = async () => {
         graphData
       })
       if (res) studentWorkflow.value = res
+      syncConversationVariablesFromGraph()
     }
 
     ElMessage.success('已重置为任务初始模板')
@@ -576,6 +597,7 @@ const handleResetToTemplate = async () => {
 
 const handleNodeSelect = (node: any) => {
   selectedNode.value = node
+  activeNodeId.value = node?.id ?? null
 }
 
 // 保存学员工作流
@@ -584,7 +606,9 @@ const saveWorkflow = async () => {
   
   saveLoading.value = true
   try {
-    const graphDiff = generateDiff()
+    // 保存到 DB：聊天工作流统一为 sys 格式（Start id=sys，引用 {{#sys.query#}}/{{#sys.files#}}）
+    let graphDiff = generateDiff()
+    if (isChatWorkflow.value) graphDiff = normalizeStartNodeIdToSys(graphDiff)
     // 构造符合 Dify 格式的完整对象
     let baseData: any = {}
     try {
@@ -635,6 +659,19 @@ const saveWorkflow = async () => {
         }
     }
 
+    // 聊天工作流时使用当前编辑的全局变量列表
+    if (isChatWorkflow.value) {
+      finalData.conversation_variables = conversationVariablesList.value.length > 0
+        ? conversationVariablesList.value.map((v) => ({
+            id: v.id || crypto.randomUUID(),
+            name: v.name || '',
+            value_type: v.value_type || 'string',
+            value: v.value ?? '',
+            description: v.description ?? ''
+          }))
+        : []
+    }
+
     console.log('保存工作流图 (完整 Dify DSL):', finalData)
     
     // 更新本地状态中的 graphData，确保后续操作使用的是最新数据
@@ -643,24 +680,10 @@ const saveWorkflow = async () => {
     const res = await studentWorkflowApi.saveStudentWorkflow(studentWorkflow.value)
     if (res) {
       studentWorkflow.value = res
-      
-      // 辅助函数：处理图数据结构
-      const processGraphData = (data: any) => {
-        let graphObj = typeof data === 'string' ? JSON.parse(data) : data || {}
-        if (graphObj.workflow?.graph) {
-          return graphObj.workflow.graph
-        }
-        if (graphObj.graph) {
-          return graphObj.graph
-        }
-        return graphObj
-      }
-
       // 保存成功后，更新原始数据为当前保存的数据，并清空变更记录
-      // 注意：这里需要重新处理一下 graphData 结构（虽然 save 返回的应该是扁平的，但为了保险）
       const graphObj = processGraphData(res.graphData)
-      taskStore.setTaskData(graphObj, undefined, [])
-      // 同步参数
+      taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
+      taskStore.setStepPolicy(null)
       syncInputParams()
       
       ElMessage.success('保存成功')
@@ -674,6 +697,34 @@ const saveWorkflow = async () => {
 }
 
 const runWorkflow = async () => {
+  if (!studentWorkflow.value?.id || !studentWorkflow.value?.graphData) {
+    ElMessage.warning(studentWorkflow.value?.id ? '请先保存配置' : '工作流未初始化')
+    return
+  }
+  logEntries.value = []
+  lastRunResultTextStudent.value = ''
+  clearActiveOnFinish()
+  appendLog('开始执行（自由实验）...', 'info')
+  const inputs: Record<string, any> = {}
+  inputList.value.forEach(param => { if (param.key) inputs[param.key] = param.value })
+  const req: ExecuteStudentWorkflowRequest = {
+    workflowId: studentWorkflow.value.id,
+    inputs,
+    userId: currentUserId.value,
+    taskId: currentTaskId.value,
+    graph: generateDiff()
+  }
+  try {
+    await runStream(studentWorkflowApi.studentWorkflowStreamUrl, req, (eventData) => handleSSEEvent(eventData))
+    appendLog('执行完成', 'success')
+  } catch (error: any) {
+    appendLog(`执行失败: ${error?.message || '未知错误'}`, 'error')
+  }
+}
+
+/** 聊天工作流多轮对话：发送一条消息并流式接收回复，复用同一套 SSE 解析 */
+const runChatWorkflow = async () => {
+  if (experimentRunLoading.value) return
   if (!studentWorkflow.value?.id) {
     ElMessage.warning('工作流未初始化')
     return
@@ -682,160 +733,100 @@ const runWorkflow = async () => {
     ElMessage.warning('请先保存配置')
     return
   }
+  const query = chatInput.value?.trim() || ''
+  if (!query) {
+    ElMessage.warning('请输入消息')
+    return
+  }
 
+  chatMessages.value.push({ role: 'user', content: query })
+  chatMessages.value.push({ role: 'assistant', content: '' })
+  chatInput.value = ''
+  logEntries.value = []
+  lastRunResultTextStudent.value = ''
+  clearActiveOnFinish()
+  appendLog('开始对话...', 'info')
+  // 聊天工作流自带输入 = Dify DSL 的 sys.query、sys.files；用 normalizeStartNodeIdToSys 保证图里 Start id=sys 且含 query/files，请求顶层 query/files 会映射过去
+  const graphDiff = normalizeStartNodeIdToSys(generateDiff())
+  const graphPayload: Record<string, unknown> = { ...graphDiff }
+  if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
+    graphPayload.conversation_variables = conversationVariablesList.value.map((v) => ({
+      id: v.id || crypto.randomUUID(),
+      name: v.name || '',
+      value_type: v.value_type || 'string',
+      value: v.value ?? '',
+      description: v.description ?? ''
+    }))
+  }
+  const req: ExecuteChatWorkflowRequest = {
+    workflowId: studentWorkflow.value.id,
+    userId: currentUserId.value,
+    taskId: currentTaskId.value,
+    graph: graphPayload,
+    query,
+    inputs: {},
+    files: [],
+    conversation_id: conversationId.value ?? undefined,
+    parent_message_id: parentMessageId.value ?? undefined
+  }
+  chatAbortController.value = new AbortController()
   try {
-    loading.value = true
-    logs.value = []
-    lastRunResultTextStudent.value = ''
-    appendLog('开始执行（自由实验）...', 'info')
-
-    const inputs: Record<string, any> = {}
-    inputList.value.forEach(param => {
-      if (param.key) {
-        inputs[param.key] = param.value
-      }
+    await runStream(studentWorkflowApi.studentWorkflowChatStreamUrl, req, handleSSEEvent, {
+      signal: chatAbortController.value.signal
     })
-
-    const diff = generateDiff()
-    const req: ExecuteStudentWorkflowRequest = {
-      workflowId: studentWorkflow.value.id,
-      inputs: inputs,
-      userId: currentUserId.value,
-      taskId: currentTaskId.value,
-      graph: diff 
-    }
-
-    // 流式调用
-    const endpoint = '/api/student-workflow/execute/stream'
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(req)
-    })
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-
-    const reader = response.body?.getReader()
-    const decoder = new TextDecoder()
-    
-    let buffer = ''
-    while (true) {
-      const { done, value } = await reader?.read() || { done: true, value: undefined }
-      if (done) break
-      
-      const chunk = decoder.decode(value, { stream: true })
-      buffer += chunk
-      
-      const lines = buffer.split('\n')
-      // 保留最后一行（可能不完整），等待下一次拼接
-      buffer = lines.pop() || ''
-      
-      for (const line of lines) {
-        const trimmedLine = line.trim()
-        if (!trimmedLine) continue
-        
-        let jsonStr = ''
-        if (trimmedLine.startsWith('data:')) {
-            jsonStr = trimmedLine.slice(5).trim()
-        } else if (trimmedLine.startsWith('{')) {
-            // 兼容可能丢失 data: 前缀的情况
-            jsonStr = trimmedLine
-        }
-
-        if (!jsonStr) continue
-
-        try {
-            // 尝试处理可能粘连的 JSON (简单的错误恢复)
-            // 如果 jsonStr 包含 "}{"，说明是多个 JSON 粘连
-            const parts = jsonStr.split('}{')
-            if (parts.length > 1) {
-                for (let i = 0; i < parts.length; i++) {
-                    let part = parts[i]
-                    if (i > 0) part = '{' + part
-                    if (i < parts.length - 1) part = part + '}'
-                    safeHandleEvent(part)
-                }
-            } else {
-                safeHandleEvent(jsonStr)
-            }
-        } catch (e) {
-            console.warn('解析 SSE 数据失败', e)
-        }
+    await nextTick()
+    const lastMsg = chatMessages.value[chatMessages.value.length - 1]
+    if (lastMsg && lastMsg.role === 'assistant') {
+      if (!lastMsg.content.trim()) {
+        const replyText = lastRunResultTextStudent.value?.trim() || ''
+        lastMsg.content = replyText || '(无回复内容)'
       }
     }
-    
-    appendLog('执行完成', 'success')
+    appendLog('对话完成', 'success')
   } catch (error: any) {
-    appendLog(`执行失败: ${error.message || '未知错误'}`, 'error')
+    if ((error?.name === 'AbortError') || (error?.message?.includes?.('abort'))) {
+      appendLog('已停止生成', 'info')
+    } else {
+      appendLog(`执行失败: ${error?.message || '未知错误'}`, 'error')
+      const lastMsg = chatMessages.value[chatMessages.value.length - 1]
+      if (lastMsg && lastMsg.role === 'assistant') lastMsg.content = `错误: ${error?.message || '未知错误'}`
+    }
   } finally {
-    loading.value = false
+    chatAbortController.value = null
   }
 }
 
-const safeHandleEvent = (jsonStr: string) => {
-    try {
-        const eventData = JSON.parse(jsonStr)
-        handleSSEEvent(eventData)
-    } catch (e) {
-        console.warn('JSON 解析错误', e)
-    }
+function stopChatGeneration() {
+  if (chatAbortController.value) {
+    chatAbortController.value.abort()
+  }
+}
+
+const appendLog = (message: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') => {
+  logEntries.value.push({
+    type: 'log',
+    time: new Date().toLocaleTimeString(),
+    message,
+    logType: type
+  })
 }
 
 const handleSSEEvent = (eventData: any) => {
-    const { event, data } = eventData
-    
-    if (event === 'workflow_started') {
-        appendLog('工作流启动', 'info')
-    } else if (event === 'node_started') {
-        appendLog(`执行节点: ${data.title || data.node_type}`, 'info')
-    } else if (event === 'text_chunk') {
-        const text = data.text || ''
-        lastRunResultTextStudent.value += text
-        const lastLog = logs.value[logs.value.length - 1]
-        
-        // 如果最后一条是流式日志，则追加；否则创建新日志
-        if (lastLog && lastLog.isStream) {
-            lastLog.message += text
-            scrollToBottom()
-        } else {
-            logs.value.push({
-                time: new Date().toLocaleTimeString(),
-                message: text,
-                type: 'info',
-                isStream: true
-            })
-            scrollToBottom()
-        }
-    } else if (event === 'node_finished') {
-        // 节点完成
-    } else if (event === 'workflow_finished') {
-        appendLog('工作流结束', 'success')
-    } else if (event === 'error') {
-        appendLog(`执行出错: ${JSON.stringify(data)}`, 'error')
-    }
-}
-
-const scrollToBottom = () => {
-    nextTick(() => {
-        if (consoleScroll.value) {
-            consoleScroll.value.scrollTop = consoleScroll.value.scrollHeight
-        }
-    })
-}
-
-const appendLog = (message: string, type: Log['type'] = 'info') => {
-  logs.value.push({
-    time: new Date().toLocaleTimeString(),
-    message,
-    type
-  })
-  nextTick(() => {
-    if (consoleScroll.value) {
-      consoleScroll.value.scrollTop = consoleScroll.value.scrollHeight
+  processDifySSEEvent(eventData, {
+    pushEntry: (entry) => logEntries.value.push(entry),
+    appendLog,
+    addChunkText: (text) => { lastRunResultTextStudent.value += text },
+    appendStreamChunk: (text) => {
+      lastRunResultTextStudent.value += text
+      const lastMsg = chatMessages.value[chatMessages.value.length - 1]
+      if (lastMsg && lastMsg.role === 'assistant') lastMsg.content += text
+    },
+    onWorkflowFinished: clearActiveOnFinish,
+    setConversationId: (id) => { conversationId.value = id },
+    setParentMessageId: (id) => { parentMessageId.value = id },
+    appendAssistantChunk: (text) => {
+      const lastMsg = chatMessages.value[chatMessages.value.length - 1]
+      if (lastMsg && lastMsg.role === 'assistant') lastMsg.content += text
     }
   })
 }
@@ -868,13 +859,6 @@ const taskProtocol = computed<StandardStepProtocol | null>(() => {
   return normalizeProtocol((currentTask.value as any)?.standardStepProtocol)
 })
 
-const stepById = computed(() => {
-  const map = new Map<string, StandardStep>()
-  const steps = taskProtocol.value?.steps || []
-  for (const s of steps) map.set(s.stepId, s)
-  return map
-})
-
 const taskSteps = computed<GuideStep[]>(() => {
   const steps = taskProtocol.value?.steps || []
   if (steps.length === 0) return []
@@ -890,40 +874,34 @@ const taskSteps = computed<GuideStep[]>(() => {
   })
 })
 
-const handleStepComplete = async (step: GuideStep, index: number) => {
-  if (step.status === 'done') return
-  
-  const protocolStep = stepById.value.get(step.id)
-  const order = protocolStep?.index || (index + 1)
-  const currentCompleted = studentWorkflow.value?.completedSteps || []
-  if (!currentCompleted.includes(order)) {
-     // 乐观更新
-     if (studentWorkflow.value) {
-       studentWorkflow.value.completedSteps = [...currentCompleted, order]
-     }
-     appendLog(`步骤 ${order} [${step.title}] 已标记为完成`, 'success')
-     
-     // 保存到后端
-     await saveWorkflow()
-  }
-}
+/** 自由模式无「完成本步」，仅满足 TaskGuidePanel 接口 */
+const handleStepComplete = async () => {}
 
-const handleStepsReset = async () => {
-  if (studentWorkflow.value) {
-    studentWorkflow.value.completedSteps = []
-    appendLog('重置所有步骤状态', 'info')
-    await saveWorkflow()
-  }
-}
+/** 自由模式无步骤协议，仅满足 TaskGuidePanel 接口 */
+const handleStepsReset = async () => {}
 </script>
 
 <style scoped>
+/* 自由实验设计变量：实训风格、清晰层级 */
+.workflow-container {
+  --free-bg: #f1f5f9;
+  --free-surface: #ffffff;
+  --free-border: #e2e8f0;
+  --free-text: #0f172a;
+  --free-text-muted: #64748b;
+  --free-accent: var(--el-color-primary);
+  --free-radius: 12px;
+  --free-radius-sm: 8px;
+  --free-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  --free-shadow-md: 0 4px 12px rgba(0,0,0,0.06);
+}
+
 .workflow-container {
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #f8fafc;
+  background: var(--free-bg);
   padding: 0;
   box-sizing: border-box;
 }
@@ -938,20 +916,21 @@ const handleStepsReset = async () => {
 }
 
 .workbench-header-bar {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  padding: 12px 24px;
+  background: var(--free-surface);
+  backdrop-filter: blur(12px);
+  padding: 14px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid var(--free-border);
+  box-shadow: var(--free-shadow);
   z-index: 5;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .mode-toggle {
@@ -960,8 +939,10 @@ const handleStepsReset = async () => {
 
 .current-task-title {
   margin: 0;
-  font-size: 18px;
-  color: #1f2937;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--free-text);
+  letter-spacing: -0.01em;
 }
 
 .custom-steps {
@@ -972,10 +953,71 @@ const handleStepsReset = async () => {
 
 .workbench-main {
   flex: 1;
-  position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-height: 0;
+}
+
+.workbench-top {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.workbench-left {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.run-panel {
+  flex-shrink: 0;
+  width: 420px;
+  min-width: 320px;
+  background: var(--free-surface);
+  border-left: 1px solid var(--free-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: -4px 0 16px rgba(0,0,0,0.03);
+}
+
+.run-panel--right {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 16px;
+  gap: 16px;
+}
+
+.execution-log-strip-wrap {
+  flex-shrink: 0;
+  border-top: 1px solid var(--free-border);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100px;
+  max-height: 200px;
+  overflow: hidden;
+  background: var(--free-surface);
+}
+
+.execution-log-strip-wrap .section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.execution-log-strip-wrap .console-box {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .step-content {
@@ -986,15 +1028,11 @@ const handleStepsReset = async () => {
   overflow: hidden;
 }
 
-/* 沉浸式画布样式 */
 .immersive-canvas-container {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: #f8fafc;
-  z-index: 10;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: var(--free-bg);
   display: flex;
   flex-direction: column;
 }
@@ -1114,12 +1152,19 @@ const handleStepsReset = async () => {
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(8px);
-  padding: 6px;
-  border-radius: 12px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(255,255,255,0.5);
+  background: var(--free-surface);
+  backdrop-filter: blur(12px);
+  padding: 8px 10px;
+  border-radius: var(--free-radius);
+  box-shadow: var(--free-shadow-md);
+  border: 1px solid var(--free-border);
+}
+
+.floating-actions--top {
+  top: 16px;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .guide-panel {
@@ -1319,6 +1364,37 @@ const handleStepsReset = async () => {
   gap: 20px;
 }
 
+.chat-preview-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.experiment-layout-student--run-panel {
+  display: flex;
+  flex-direction: row;
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+}
+.experiment-layout-student--run-panel .experiment-left {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+.experiment-layout-student--run-panel .run-panel {
+  flex-shrink: 0;
+  width: 400px;
+  min-width: 320px;
+  background: #f8fafc;
+  border-left: 1px solid #e2e8f0;
+  overflow-y: auto;
+}
+
 .experiment-layout-student .experiment-input-section {
   display: flex;
   flex-direction: column;
@@ -1331,9 +1407,9 @@ const handleStepsReset = async () => {
 }
 
 .experiment-layout-student .section-title {
-  font-size: 13px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: #334155;
+  color: var(--section-title-color);
   margin: 0 0 8px;
 }
 
@@ -1421,9 +1497,9 @@ const handleStepsReset = async () => {
 .experiment-layout-student .result-placeholder {
   padding: 16px;
   text-align: center;
-  color: #94a3b8;
-  font-size: 13px;
-  background: #f8fafc;
+  color: var(--result-placeholder-color);
+  font-size: var(--placeholder-font-size);
+  background: var(--result-placeholder-bg);
   border-radius: 8px;
   border: 1px dashed var(--el-border-color);
 }

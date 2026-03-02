@@ -1,0 +1,316 @@
+/**
+ * Dify 工作流 SSE 事件解析与处理：将 event + data 转为日志条目与副作用回调。
+ * 与 Dify API 一致的事件：workflow_started / node_started / node_finished / text_chunk /
+ * workflow_finished / error / tts_message / tts_message_end / ping；
+ * 聊天工作流额外：message / agent_message / message_end。
+ * 供标准演练、自由实验、对比实验、聊天工作流共用。
+ */
+
+import type { LogEntry } from '@/composables/useWorkflowRunAnimation'
+
+export type LogType = 'info' | 'success' | 'error' | 'warning'
+
+/** 单条 SSE 载荷（后端可能带 event/data 或自定义 __ 字段） */
+export interface DifySSEEventPayload {
+  event?: string
+  data?: Record<string, any>
+  task_id?: string
+  workflow_run_id?: string
+  at?: number
+  /** 标准演练：调试会话 ID */
+  __debug_session?: boolean
+  sessionId?: string
+  /** 标准演练：影子对比结果 */
+  __shadow_result?: boolean
+  branchA?: any
+  branchB?: any
+  /** 标准演练：调试暂停 */
+  __debug_paused?: boolean
+  node_id?: string
+  observation?: string
+  /** 标准演练：Hook 质检警告 */
+  warnings?: string[]
+  /** 聊天工作流：会话 ID / 消息 ID，Dify 可能在事件根级别返回 */
+  conversation_id?: string
+  message_id?: string
+}
+
+/**
+ * 从 SSE 事件中取出流式正文（兼容 text_chunk / message / agent_message 及 workflow_finished 的 outputs）。
+ * Dify message 事件在根级别使用 answer 字段，data 可能为 eventData 本身。
+ */
+export function getChunkTextFromEvent(_event: string, data: any): string {
+  if (!data || typeof data !== 'object') return ''
+  const raw =
+    data.text ??
+    data.content ??
+    data.answer ??
+    data.message ??
+    (data.outputs && typeof data.outputs === 'object'
+      ? data.outputs.text ?? data.outputs.answer ?? data.outputs.content
+      : '')
+  const str = typeof raw === 'string' ? raw : ''
+  return str
+}
+
+/** 根据 event + data 生成 node_started / node_finished 的 step 对象（供 pushEntry 使用） */
+function stepFromNodeEvent(
+  event: 'node_started' | 'node_finished',
+  data: Record<string, any>,
+  at?: number
+): LogEntry {
+  const atVal = at ?? Date.now() / 1000
+  const base = {
+    event,
+    title: data?.title ?? data?.node_type ?? '',
+    node_id: data?.node_id,
+    node_type: data?.node_type ?? '',
+    inputs: data?.inputs ?? {},
+    at: atVal
+  }
+  if (event === 'node_finished') {
+    return {
+      type: 'step',
+      step: {
+        ...base,
+        process_data: data?.process_data ?? null,
+        outputs: data?.outputs ?? {},
+        status: data?.status,
+        elapsed_time: data?.elapsed_time,
+        execution_metadata: data?.execution_metadata ?? null
+      }
+    }
+  }
+  return { type: 'step', step: base }
+}
+
+/** 处理 Dify SSE 时的回调（按需实现，未实现的回调不会被调用） */
+export interface DifySSEHandlers {
+  /** 追加一条或多条日志/步骤到执行流 */
+  pushEntry: (entry: LogEntry) => void
+  /** 追加一条纯文本日志 */
+  appendLog: (message: string, logType?: LogType) => void
+  /** 追加流式正文到“本次运行结果”文本（标准/自由非聊天） */
+  addChunkText?: (text: string) => void
+  /** 追加流式 chunk 到执行日志（可实现为：若上一条为 isStream 则合并，否则 push 新条目） */
+  appendStreamChunk?: (text: string) => void
+  /** 工作流结束时（可做 clearActiveOnFinish 等） */
+  onWorkflowFinished?: () => void
+  /** 标准演练：收到 task_id 时 */
+  setTaskId?: (id: string) => void
+  /** 标准演练：收到 workflow_run_id 时 */
+  setWorkflowRunId?: (id: string) => void
+  /** 标准演练：调试会话开始 */
+  onDebugSession?: (sessionId: string) => void
+  /** 标准演练：影子对比结果 */
+  onShadowResult?: (branchA: any, branchB: any) => void
+  /** 标准演练：调试暂停 */
+  onDebugPaused?: (nodeId: string | null, observation: string | null) => void
+  /** 标准演练：Hook 质检警告（可弹框） */
+  onHookWarning?: (warnings: string[]) => void
+  /** 聊天工作流：设置 conversation_id */
+  setConversationId?: (id: string) => void
+  /** 聊天工作流：设置 message_id */
+  setParentMessageId?: (id: string) => void
+  /** 聊天工作流：追加助手消息流式内容 */
+  appendAssistantChunk?: (text: string) => void
+}
+
+/**
+ * 统一处理一条 Dify SSE 事件：解析 event/data，生成 LogEntry 并调用 handlers。
+ * 支持标准演练扩展（debug_session、shadow_result、debug_paused、warnings）。
+ */
+export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: DifySSEHandlers): void {
+  const { pushEntry, appendLog } = handlers
+
+  if (eventData?.__debug_session === true) {
+    handlers.onDebugSession?.(eventData.sessionId ?? '')
+    return
+  }
+  if (eventData?.__shadow_result === true) {
+    handlers.onShadowResult?.(eventData.branchA, eventData.branchB)
+    appendLog('对比实验完成', 'success')
+    return
+  }
+  if (eventData?.__debug_paused === true) {
+    handlers.onDebugPaused?.(eventData.node_id ?? null, eventData.observation ?? null)
+    appendLog('已暂停，等待确认后继续', 'warning')
+    return
+  }
+  if (Array.isArray(eventData?.warnings) && eventData.warnings.length > 0) {
+    const text = eventData.warnings.join('\n')
+    appendLog('质检提示: ' + text, 'warning')
+    pushEntry({
+      type: 'log',
+      time: new Date().toLocaleTimeString(),
+      message: '[Hook 质检] ' + text,
+      logType: 'warning'
+    })
+    handlers.onHookWarning?.(eventData.warnings)
+    return
+  }
+
+  const event = eventData.event
+  const data: Record<string, any> = eventData.data ?? eventData
+
+  // 聊天工作流：conversation_id / message_id 可能在事件根或 data 中，任意事件都可能携带，需尽早更新以保持多轮对话
+  const cid = data?.conversation_id ?? eventData?.conversation_id
+  const mid = data?.message_id ?? eventData?.message_id
+  if (cid != null && cid !== '') handlers.setConversationId?.(String(cid))
+  if (mid != null && mid !== '') handlers.setParentMessageId?.(String(mid))
+
+  if (eventData.task_id) handlers.setTaskId?.(eventData.task_id)
+  const runId = data?.id ?? data?.workflow_run_id ?? eventData.workflow_run_id
+  if (runId && typeof runId === 'string') handlers.setWorkflowRunId?.(runId)
+
+  const at = eventData.at ?? Date.now() / 1000
+
+  if (event === 'workflow_started') {
+    appendLog('工作流启动', 'info')
+    return
+  }
+  if (event === 'node_started') {
+    appendLog(`执行节点: ${data?.title || data?.node_type || '未知'}`, 'info')
+    pushEntry(stepFromNodeEvent('node_started', data ?? {}, at))
+    return
+  }
+  if (event === 'text_chunk' || event === 'message' || event === 'agent_message') {
+    const text = getChunkTextFromEvent(event, data)
+    if (text) {
+      if (handlers.appendStreamChunk) {
+        handlers.appendStreamChunk(text)
+      } else {
+        handlers.addChunkText?.(text)
+        handlers.appendAssistantChunk?.(text)
+        pushEntry({
+          type: 'log',
+          time: new Date().toLocaleTimeString(),
+          message: text,
+          logType: 'info',
+          isStream: true
+        })
+      }
+    }
+    return
+  }
+  if (event === 'node_finished') {
+    pushEntry(stepFromNodeEvent('node_finished', data ?? {}, at))
+    return
+  }
+  if (event === 'workflow_finished') {
+    appendLog('工作流结束', 'success')
+    handlers.onWorkflowFinished?.()
+    if (!handlers.appendStreamChunk) {
+      const finalText = getChunkTextFromEvent(event, data)
+      if (finalText) handlers.addChunkText?.(finalText)
+    }
+    return
+  }
+  if (event === 'message_end') return
+  if (event === 'error') {
+    appendLog(`执行出错: ${JSON.stringify(data ?? eventData)}`, 'error')
+    return
+  }
+  if (event === 'tts_message') {
+    pushEntry({
+      type: 'log',
+      time: new Date().toLocaleTimeString(),
+      message: '[TTS 音频]',
+      logType: 'info'
+    })
+    return
+  }
+  if (event === 'tts_message_end') return
+  if (event === 'ping') return
+}
+
+/**
+ * 对比实验分支：仅将 SSE 转为 LogEntry 并追加到指定 entries 数组（不处理 debug/shadow/hook 等）。
+ * 用于双列实时展示分支 A/B。
+ */
+export function processDifySSEEventForBranch(
+  eventData: DifySSEEventPayload,
+  entriesRef: { value: LogEntry[] }
+): void {
+  const event = eventData?.event
+  const data: Record<string, any> = eventData?.data ?? eventData
+  const at = eventData?.at ?? Date.now() / 1000
+
+  const pushLog = (message: string, logType: LogType = 'info') => {
+    entriesRef.value.push({
+      type: 'log',
+      time: new Date().toLocaleTimeString(),
+      message,
+      logType
+    })
+  }
+  const pushEntry = (entry: LogEntry) => {
+    entriesRef.value.push(entry)
+  }
+
+  if (event === 'workflow_started') {
+    pushLog('工作流启动', 'info')
+    return
+  }
+  if (event === 'node_started') {
+    pushLog(`执行节点: ${data?.title || data?.node_type || ''}`, 'info')
+    pushEntry(stepFromNodeEvent('node_started', data ?? {}, at))
+    return
+  }
+  if (event === 'node_finished') {
+    pushEntry(stepFromNodeEvent('node_finished', data ?? {}, at))
+    return
+  }
+  if (event === 'text_chunk') {
+    const text = (data?.text ?? '') as string
+    const last = entriesRef.value[entriesRef.value.length - 1]
+    if (last?.type === 'log' && (last as { isStream?: boolean }).isStream) {
+      ;(last as { message: string }).message += text
+    } else {
+      pushEntry({
+        type: 'log',
+        time: new Date().toLocaleTimeString(),
+        message: text,
+        logType: 'info',
+        isStream: true
+      })
+    }
+    return
+  }
+  if (event === 'workflow_finished') {
+    pushLog('工作流结束', 'success')
+    return
+  }
+  if (event === 'message' || event === 'agent_message') {
+    const text = getChunkTextFromEvent(event, data)
+    if (text) {
+      const last = entriesRef.value[entriesRef.value.length - 1]
+      if (last?.type === 'log' && (last as { isStream?: boolean }).isStream) {
+        ;(last as { message: string }).message += text
+      } else {
+        pushEntry({
+          type: 'log',
+          time: new Date().toLocaleTimeString(),
+          message: text,
+          logType: 'info',
+          isStream: true
+        })
+      }
+    }
+    return
+  }
+  if (event === 'message_end' || event === 'ping') return
+  if (event === 'tts_message') {
+    pushEntry({
+      type: 'log',
+      time: new Date().toLocaleTimeString(),
+      message: '[TTS 音频]',
+      logType: 'info'
+    })
+    return
+  }
+  if (event === 'tts_message_end') return
+  if (event === 'error') {
+    pushLog(`执行出错: ${JSON.stringify(data)}`, 'error')
+  }
+}

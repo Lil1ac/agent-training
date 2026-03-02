@@ -28,10 +28,10 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
 
 <style scoped>
 .edp-card {
-  border: 1px solid var(--edp-border, #e2e8f0);
-  border-radius: 8px;
+  border: 1px solid var(--node-card-border);
+  border-radius: var(--node-card-radius);
   overflow: hidden;
-  background: var(--edp-card, #fff);
+  background: var(--node-card-bg);
 }
 
 .edp-card-head {
@@ -40,8 +40,8 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid var(--edp-border, #e2e8f0);
+  background: var(--node-card-head-bg);
+  border-bottom: 1px solid var(--node-card-border);
   font-size: 13px;
 }
 
@@ -51,38 +51,38 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
   color: #fff;
   text-transform: uppercase;
   padding: 2px 6px;
-  background: #94a3b8;
+  background: var(--node-type-generic);
   border-radius: 4px;
 }
 
 /* 按节点类型区分卡片头部颜色 */
 .edp-card.edp-card--start .edp-card-head { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); }
-.edp-card.edp-card--start .edp-card-type { background: #3b82f6; }
+.edp-card.edp-card--start .edp-card-type { background: var(--node-type-start); }
 
 .edp-card.edp-card--end .edp-card-head { background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); }
-.edp-card.edp-card--end .edp-card-type { background: #e11d48; }
+.edp-card.edp-card--end .edp-card-type { background: var(--node-type-end); }
 
 .edp-card.edp-card--llm .edp-card-head { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); }
-.edp-card.edp-card--llm .edp-card-type { background: #7c3aed; }
+.edp-card.edp-card--llm .edp-card-type { background: var(--node-type-llm); }
 
 .edp-card.edp-card--agent .edp-card-head { background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%); }
-.edp-card.edp-card--agent .edp-card-type { background: #0891b2; }
+.edp-card.edp-card--agent .edp-card-type { background: var(--node-type-agent); }
 
 .edp-card.edp-card--rag .edp-card-head { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); }
-.edp-card.edp-card--rag .edp-card-type { background: #059669; }
+.edp-card.edp-card--rag .edp-card-type { background: var(--node-type-rag); }
 
-.edp-card.edp-card--generic .edp-card-head { background: #f8fafc; }
-.edp-card.edp-card--generic .edp-card-type { background: #94a3b8; }
+.edp-card.edp-card--generic .edp-card-head { background: var(--node-card-head-bg); }
+.edp-card.edp-card--generic .edp-card-type { background: var(--node-type-generic); }
 
 .edp-card-title {
   font-weight: 600;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .edp-card-duration {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 

@@ -166,7 +166,7 @@
                               </el-icon>
                             </div>
                             <div class="drawer-content">
-                              <PropertyPanel :node="selectedNode" :task-id="task?.id" />
+                              <PropertyPanel :node="selectedNode" :task-id="task?.id" :dify-app-mode="selectedApp?.mode" />
                             </div>
                           </div>
                         </aside>
@@ -725,10 +725,14 @@ const initTemplateFromAnswer = async (opts?: { silent?: boolean }) => {
   const graphPayloadClone = deepClone(graphPayload)
   const baseData = task.value.templateGraph || {}
   const normalized = typeof baseData === 'string' ? parseJson(baseData, {}) : baseData
-  const nextData = {
+  const difyGraph = task.value.difyGraph
+  const nextData: Record<string, any> = {
     ...normalized,
     graph: graphPayloadClone,
-    features: task.value.difyGraph?.features ?? normalized?.features
+    features: difyGraph?.features ?? normalized?.features
+  }
+  if (Array.isArray(difyGraph?.conversation_variables) && difyGraph.conversation_variables.length > 0) {
+    nextData.conversation_variables = difyGraph.conversation_variables
   }
   task.value.templateGraph = nextData
   loadTemplateToCanvas()

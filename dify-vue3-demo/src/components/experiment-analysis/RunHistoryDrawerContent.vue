@@ -35,7 +35,7 @@
             />
             <span class="eaw-trace-index">#{{ (tracePage - 1) * tracePageSize + idx + 1 }}</span>
             <span class="eaw-trace-dot" :class="`eaw-dot--${(t.status || '').toLowerCase()}`" :title="traceStatusLabel(t.status)"></span>
-            <span class="eaw-trace-preview" :title="traceInputPreviewFull(t)">{{ traceInputPreview(t) }}</span>
+            <span class="eaw-trace-preview" :title="tracePreviewFull(t)">{{ tracePreview(t) }}</span>
             <span class="eaw-trace-duration">{{ t.durationMs ?? 0 }} ms</span>
           </div>
         </div>
@@ -70,6 +70,7 @@
             v-if="hasNodeSteps(detailTrace)"
             :trace="detailTrace"
             :feedback-loading="feedbackLoading"
+            :dify-app-mode="difyAppMode"
             @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
             @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
           />
@@ -95,6 +96,7 @@ import { computed } from 'vue'
 import { traceStatusLabel, traceInputPreview, traceInputPreviewFull } from '@/utils/executionTraceFormat'
 import { hasNodeSteps } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
+import { isChatWorkflow } from '@/utils/workflowChatUtils'
 import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
 import ExecutionDetailPanel from './ExecutionDetailPanel.vue'
 import TraceDetailFallback from './TraceDetailFallback.vue'
@@ -111,7 +113,19 @@ const props = defineProps<{
   runDetailData: any
   detailTrace: ExecutionTrace | null
   feedbackLoading?: boolean
+  /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），用于判定聊天工作流 */
+  difyAppMode?: string
 }>()
+
+const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.difyAppMode) }))
+
+function tracePreview(trace: ExecutionTrace) {
+  return traceInputPreview(trace, 15, chatPreviewOptions.value)
+}
+
+function tracePreviewFull(trace: ExecutionTrace) {
+  return traceInputPreviewFull(trace, chatPreviewOptions.value)
+}
 
 defineEmits<{
   (e: 'tracePageChange', page: number): void
@@ -126,16 +140,16 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 
 <style scoped>
 .run-history-drawer-content {
-  --eaw-bg: #f8fafc;
-  --eaw-card: #fff;
-  --eaw-card-solid: #f1f5f9;
-  --eaw-border: #e2e8f0;
-  --eaw-text: #0f172a;
-  --eaw-muted: #64748b;
-  --eaw-accent: #0ea5e9;
-  --eaw-accent-light: rgba(14, 165, 233, 0.12);
-  --eaw-radius: 12px;
-  --eaw-radius-sm: 8px;
+  --eaw-bg: var(--panel-bg);
+  --eaw-card: var(--panel-surface);
+  --eaw-card-solid: var(--panel-hover);
+  --eaw-border: var(--panel-border);
+  --eaw-text: var(--panel-text);
+  --eaw-muted: var(--panel-muted);
+  --eaw-accent: var(--panel-accent);
+  --eaw-accent-light: var(--panel-accent-light);
+  --eaw-radius: var(--panel-radius);
+  --eaw-radius-sm: var(--panel-radius-sm);
   height: 100%;
   min-height: 0;
   display: flex;
@@ -233,16 +247,16 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 }
 
 .eaw-dot--succeeded {
-  background: #4ade80;
+  background: var(--status-success-color);
 }
 
 .eaw-dot--failed,
 .eaw-dot--stopped {
-  background: #f87171;
+  background: #ef4444;
 }
 
 .eaw-dot--running {
-  background: #60a5fa;
+  background: var(--status-running-color);
 }
 
 .eaw-trace-preview {
@@ -276,7 +290,7 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
   width: 48px;
   height: 48px;
   margin-bottom: 10px;
-  color: var(--eaw-muted);
+  color: var(--placeholder-color);
   opacity: 0.7;
 }
 
@@ -295,7 +309,7 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 .eaw-empty-desc {
   margin: 0;
   font-size: 12px;
-  color: var(--eaw-muted);
+  color: var(--placeholder-color);
 }
 
 .eaw-history-footer {
@@ -383,9 +397,9 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 
 .eaw-waterfall-title {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: var(--eaw-muted);
+  color: var(--section-title-color);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -409,8 +423,8 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
   align-items: center;
   justify-content: center;
   padding: 24px;
-  color: var(--eaw-muted);
-  font-size: 13px;
+  color: var(--placeholder-color);
+  font-size: var(--placeholder-font-size);
 }
 
 .eaw-compare-panels-wrap {
@@ -500,7 +514,7 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 }
 
 .eaw-detail-empty {
-  color: var(--eaw-muted);
+  color: var(--placeholder-color);
   font-size: 12px;
 }
 

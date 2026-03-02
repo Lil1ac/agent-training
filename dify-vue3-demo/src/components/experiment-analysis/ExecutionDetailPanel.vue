@@ -60,6 +60,7 @@
               v-else-if="isLlmStep(step)"
               :step="step"
               :trace="trace"
+              :dify-app-mode="difyAppMode"
             />
             <TemplateTransformStepCard
               v-else-if="(step.node_type || '').toLowerCase() === 'template-transform'"
@@ -104,8 +105,10 @@ const props = withDefaults(
   defineProps<{
     trace: ExecutionTrace
     feedbackLoading?: boolean
+    /** Dify 应用模式（如 advanced-chat），用于判定聊天工作流及 LLM 节点卡片展示分区/平铺 */
+    difyAppMode?: string
   }>(),
-  { feedbackLoading: false }
+  { feedbackLoading: false, difyAppMode: undefined }
 )
 
 defineEmits<{
@@ -171,7 +174,7 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--edp-bg, #f8fafc);
+  background: var(--panel-bg);
 }
 
 .edp-header {
@@ -181,8 +184,8 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
   flex-wrap: wrap;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--edp-border, #e2e8f0);
-  background: var(--edp-card, #fff);
+  border-bottom: 1px solid var(--panel-border);
+  background: var(--panel-surface);
 }
 
 .edp-stats {
@@ -201,14 +204,14 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
 .edp-stat-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
 }
 
 .edp-stat-value {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
 }
 
 .code-font {
@@ -236,8 +239,8 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
 .edp-timeline {
   padding: 12px 8px;
   overflow-y: auto;
-  border-right: 1px solid var(--edp-border, #e2e8f0);
-  background: var(--edp-card, #fff);
+  border-right: 1px solid var(--panel-border);
+  background: var(--panel-surface);
 }
 
 .edp-timeline-item {
@@ -252,11 +255,11 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
 }
 
 .edp-timeline-item:hover {
-  background: var(--edp-hover, #f1f5f9);
+  background: var(--panel-hover);
 }
 
 .edp-timeline-item.active {
-  background: var(--edp-accent-light, rgba(14, 165, 233, 0.12));
+  background: var(--panel-accent-light);
 }
 
 .edp-timeline-dot {
@@ -267,7 +270,7 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
 }
 
 .edp-dot--success {
-  background: #22c55e;
+  background: var(--status-success-color);
 }
 
 .edp-dot--failed {
@@ -275,11 +278,11 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
 }
 
 .edp-dot--default {
-  background: #94a3b8;
+  background: var(--status-default-color);
 }
 
 .edp-timeline-title {
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

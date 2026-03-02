@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.agent.training.lab.pool.mapper.WorkflowAppPoolMapper">
+
+    <select id="selectOneIdleForUpdateSkipLocked" resultType="com.agent.training.lab.pool.entity.WorkflowAppPool">
+        SELECT id, app_id, app_mode, status, locked_at, locked_by_user_id, created_at, updated_at, deleted
+        FROM workflow_app_pool
+        WHERE status = 'idle' AND deleted = 0 AND app_mode = #{appMode}
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="reclaimStaleBusySlots">
+        UPDATE workflow_app_pool
+        SET status = 'idle', locked_at = NULL, locked_by_user_id = NULL, updated_at = NOW()
+        WHERE deleted = 0 AND app_mode = #{appMode}
+          AND status = 'busy'
+          AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
+    </update>
+</mapper>

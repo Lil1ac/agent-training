@@ -1,0 +1,213 @@
+<template>
+  <div class="question-classifier-node-config">
+    <p class="form-tip">对输入进行 LLM 分类，每个分类对应一个出口；边的 sourceHandle 为分类 id。</p>
+
+    <div class="section">
+      <h4>待分类变量</h4>
+      <VariableSelector
+        :model-value="queryVariableSelector"
+        :source-nodes="sourceNodes"
+        @update:model-value="onQueryVariableChange"
+      />
+    </div>
+
+    <div class="section">
+      <ModelSelectAndConfig
+        :model-id="formData.model?.name || ''"
+        :temperature="formData.model?.completion_params?.temperature ?? 0.7"
+        :model-meta="MODEL_META"
+        :open-keys="modelOpenKeys"
+        :disabled="!canEdit('data.model')"
+        @update:model-id="onModelIdChange"
+        @update:temperature="onTemperatureChange"
+        @update:open-keys="modelOpenKeys = $event"
+      />
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <h4>分类项</h4>
+        <el-button
+          type="primary"
+          link
+          size="small"
+          :disabled="!canEdit('data.classes')"
+          @click="addClass"
+        >
+          <el-icon><Plus /></el-icon> 添加分类
+        </el-button>
+      </div>
+      <p class="form-tip">每个分类对应画布上一个出口，分类 id 即边的 sourceHandle。</p>
+      <div v-if="classesList.length === 0" class="empty-tip">暂无分类，点击「添加分类」</div>
+      <div v-else class="classes-list">
+        <div v-for="(c, idx) in classesList" :key="c.id" class="class-row">
+          <el-input
+            v-model="c.name"
+            placeholder="分类名称"
+            size="small"
+            :disabled="!canEdit('data.classes')"
+            class="class-name-input"
+            @change="emitClasses"
+          />
+          <el-button
+            type="danger"
+            link
+            size="small"
+            :disabled="!canEdit('data.classes')"
+            @click="removeClass(idx)"
+          >
+            删除
+          </el-button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h4>分类说明（可选）</h4>
+      <el-input
+        v-model="localInstruction"
+        type="textarea"
+        :rows="3"
+        placeholder="补充说明，帮助模型更准确分类"
+        :disabled="!canEdit('data.instruction')"
+        @change="emitInstruction"
+      />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, watch, computed } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
+import VariableSelector from '../../VariableSelector.vue'
+import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
+import { MODEL_META } from '../shared/constants'
+
+const props = defineProps<{
+  formData: Record<string, any>
+  updateField: (path: string, value: any) => void
+  canEdit: (path: string) => boolean
+  sourceNodes: any[]
+}>()
+
+function genId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+const modelOpenKeys = ref<string[]>([])
+
+const formData = computed(() => props.formData ?? {})
+
+const queryVariableSelector = computed(() => {
+  const sel = formData.value.query_variable_selector
+  if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])]
+  return ['', '']
+})
+
+const localInstruction = ref('')
+
+const classesList = ref<{ id: string; name: string }[]>([])
+
+watch(
+  formData,
+  (fd) => {
+    localInstruction.value = fd.instruction ?? ''
+    const classes = fd.classes
+    if (!Array.isArray(classes) || classes.length === 0) {
+      classesList.value = [{ id: genId(), name: '分类 A' }]
+      return
+    }
+    classesList.value = classes.map((c: any) => ({
+      id: c.id || genId(),
+      name: c.name ?? ''
+    }))
+  },
+  { immediate: true, deep: true }
+)
+
+function onQueryVariableChange(val: [string, string]) {
+  const arr = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : []
+  props.updateField('data.query_variable_selector', arr)
+}
+
+function onModelIdChange(id: string) {
+  const m = { ...(formData.value.model || {}), name: id }
+  if (!m.provider) m.provider = formData.value.model?.provider || ''
+  if (!m.mode) m.mode = 'chat'
+  if (!m.completion_params) m.completion_params = { temperature: 0.7 }
+  props.updateField('data.model', m)
+}
+
+function onTemperatureChange(t: number) {
+  const m = { ...(formData.value.model || {}) }
+  if (!m.completion_params) m.completion_params = {}
+  m.completion_params = { ...m.completion_params, temperature: t }
+  props.updateField('data.model', m)
+}
+
+function emitClasses() {
+  const payload = classesList.value.map((c) => ({ id: c.id, name: c.name }))
+  props.updateField('data.classes', payload)
+}
+
+function addClass() {
+  if (!props.canEdit('data.classes')) return
+  classesList.value.push({ id: genId(), name: `分类 ${classesList.value.length + 1}` })
+  emitClasses()
+}
+
+function removeClass(idx: number) {
+  if (!props.canEdit('data.classes') || idx < 0 || idx >= classesList.value.length) return
+  classesList.value.splice(idx, 1)
+  emitClasses()
+}
+
+function emitInstruction() {
+  props.updateField('data.instruction', localInstruction.value)
+}
+</script>
+
+<style scoped>
+.question-classifier-node-config {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.section {
+  margin-bottom: 0;
+}
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.section-header h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.form-tip {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+  margin-bottom: 8px;
+}
+.empty-tip {
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 8px 0;
+}
+.classes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.class-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.class-name-input {
+  flex: 1;
+}
+</style>

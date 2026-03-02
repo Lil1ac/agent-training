@@ -16,6 +16,8 @@ export interface ExecutionTrace {
   executionMode?: string
   /** 结果评价：satisfied | unsatisfied */
   feedback?: string | null
+  /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id，用于运行记录按会话合并 */
+  conversationId?: string | null
 }
 
 /** 从 trace.parsedLogs 解析出的单步（node_started / node_finished），与 Dify workflow 事件对齐 */

@@ -1,0 +1,44 @@
+package com.agent.training.lab.common.progress.service;
+
+import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
+import com.agent.training.task.dto.TaskDTO;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 统一学生任务进度服务（标准演练与实验台共用）。
+ * 负责进度 CRUD，与任务类型无关。
+ */
+public interface StudentTaskProgressService {
+
+    /**
+     * 获取或创建进度。无则创建：若 task 有 template_graph 则作为初始 graph_data；
+     * 若 task 有 standard_step_protocol 则初始化 current_step_index=0、protocol_version。
+     */
+    StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task);
+
+    StudentTaskProgress get(UUID userId, UUID taskId);
+
+    StudentTaskProgress getById(UUID id);
+
+    List<StudentTaskProgress> list(UUID userId, UUID taskId);
+
+    void saveGraph(UUID progressId, String graphData);
+
+    void saveGraph(StudentTaskProgress progress, String graphData);
+
+    void updateProgress(StudentTaskProgress progress);
+
+    void updateCompletedSteps(UUID progressId, String completedSteps);
+
+    void updateStepIndex(UUID progressId, int stepIndex, String protocolVersion);
+
+    void updateLastRunId(UUID progressId, String lastRunId);
+
+    void resetForStandard(UUID userId, UUID taskId, TaskDTO task);
+
+    boolean removeById(UUID progressId);
+
+    boolean isGraphEmpty(String graphData);
+}

@@ -1,0 +1,349 @@
+<template>
+  <div
+    ref="editRef"
+    class="variable-chip-input"
+    :class="{ 'is-disabled': disabled }"
+    :contenteditable="!disabled"
+    :data-placeholder="placeholder"
+    :style="boxStyle"
+    @input="onInput"
+    @keydown="onKeydown"
+    @paste="onPaste"
+    @mousedown="onMousedown"
+  />
+</template>
+
+<script setup lang="ts">
+import { ref, watch, nextTick, onMounted, onUnmounted, computed } from 'vue'
+import type { VariableGroup } from '../../composables/usePromptVariableGroups'
+
+const VAR_REG = /\{\{#([^#]+)#\}\}/g
+
+function parseSegments(value: string): Array<{ type: 'text'; content: string } | { type: 'var'; raw: string; nodeId: string; varKey: string }> {
+  if (!value) return []
+  const segments: Array<{ type: 'text'; content: string } | { type: 'var'; raw: string; nodeId: string; varKey: string }> = []
+  let lastEnd = 0
+  let m: RegExpExecArray | null
+  VAR_REG.lastIndex = 0
+  while ((m = VAR_REG.exec(value)) !== null) {
+    if (m.index > lastEnd) {
+      segments.push({ type: 'text', content: value.slice(lastEnd, m.index) })
+    }
+    const inner = m[1].trim()
+    const dot = inner.indexOf('.')
+    const nodeId = dot >= 0 ? inner.slice(0, dot).trim() : inner
+    const varKey = dot >= 0 ? inner.slice(dot + 1).trim() : ''
+    segments.push({ type: 'var', raw: m[0], nodeId, varKey })
+    lastEnd = m.index + m[0].length
+  }
+  if (lastEnd < value.length) {
+    segments.push({ type: 'text', content: value.slice(lastEnd) })
+  }
+  return segments
+}
+
+function escapeForHtml(text: string): string {
+  const div = document.createElement('div')
+  div.textContent = text
+  return div.innerHTML
+}
+
+const VAR_CHIP_ICON_SYS = '<span class="var-chip-icon var-chip-icon--sys" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v1.5M8 10.5V12M5.5 8H4M12 8h-1.5M10.6 5.4l-1.06 1.06M6.46 9.54l-1.06 1.06M10.6 10.6l-1.06-1.06M6.46 6.46L5.4 5.4M14 8a6 6 0 11-12 0 6 6 0 0112 0z"/></svg></span>'
+const VAR_CHIP_ICON_START = '<span class="var-chip-icon var-chip-icon--start" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 3l8 5-8 5V3z"/></svg></span>'
+const VAR_CHIP_ICON_DEFAULT = '<span class="var-chip-icon var-chip-icon--default" aria-hidden="true"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M6 4l4 4-4 4V4z"/></svg></span>'
+
+function getVarLabelHtml(groups: VariableGroup[], nodeId: string, varKey: string): string {
+  const g = groups.find(gr => gr.id === nodeId)
+  const icon = nodeId === 'sys' ? VAR_CHIP_ICON_SYS : nodeId === 'start' ? VAR_CHIP_ICON_START : VAR_CHIP_ICON_DEFAULT
+  if (!g) return `${icon} ${escapeForHtml(nodeId + '.' + varKey)}`
+  const opt = g.options.find(o => o.value === varKey)
+  const varLabel = opt ? opt.label : varKey
+  return `${icon} ${escapeForHtml(g.label)} / ${escapeForHtml(varLabel)}`
+}
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    variableGroups: VariableGroup[]
+    placeholder?: string
+    disabled?: boolean
+    rows?: number
+  }>(),
+  { placeholder: '', disabled: false, rows: 4 }
+)
+
+const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>()
+
+const editRef = ref<HTMLDivElement | null>(null)
+const lastEmitted = ref('')
+const lineHeight = 22
+const padding = 10
+
+function buildContent() {
+  const el = editRef.value
+  if (!el) return
+  const segs = parseSegments(props.modelValue)
+  el.textContent = ''
+  segs.forEach(seg => {
+    if (seg.type === 'text') {
+      el.appendChild(document.createTextNode(seg.content))
+    } else {
+      const span = document.createElement('span')
+      span.className = 'var-chip'
+      span.contentEditable = 'false'
+      span.dataset.var = seg.raw
+      span.innerHTML = getVarLabelHtml(props.variableGroups, seg.nodeId, seg.varKey)
+      el.appendChild(span)
+    }
+  })
+  lastEmitted.value = props.modelValue
+}
+
+function serialize(el: HTMLDivElement): string {
+  let s = ''
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      s += node.textContent || ''
+      return
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const elem = node as HTMLElement
+      if (elem.classList.contains('var-chip') && elem.dataset.var) {
+        s += elem.dataset.var
+        return
+      }
+    }
+    node.childNodes.forEach(walk)
+  }
+  el.childNodes.forEach(walk)
+  return s
+}
+
+function onInput() {
+  const el = editRef.value
+  if (!el) return
+  const value = serialize(el)
+  lastEmitted.value = value
+  emit('update:modelValue', value)
+}
+
+function findChipBeforeCursor(sel: Selection): HTMLElement | null {
+  const node = sel.anchorNode
+  if (!node) return null
+  if (node === editRef.value) {
+    const idx = sel.anchorOffset
+    if (idx <= 0) return null
+    const prev = node.childNodes[idx - 1] as HTMLElement
+    return prev?.classList?.contains('var-chip') ? prev : null
+  }
+  const prev = node.previousSibling as HTMLElement
+  if (prev?.classList?.contains('var-chip')) return prev
+  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === 0 && node.previousSibling) {
+    const p = node.previousSibling as HTMLElement
+    return p.classList?.contains('var-chip') ? p : null
+  }
+  return null
+}
+
+function findChipAfterCursor(sel: Selection): HTMLElement | null {
+  const node = sel.anchorNode
+  if (!node) return null
+  if (node === editRef.value) {
+    const idx = sel.anchorOffset
+    if (idx >= node.childNodes.length) return null
+    const next = node.childNodes[idx] as HTMLElement
+    return next?.classList?.contains('var-chip') ? next : null
+  }
+  const next = node.nextSibling as HTMLElement
+  if (next?.classList?.contains('var-chip')) return next
+  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === (node.textContent?.length ?? 0) && node.nextSibling) {
+    const n = node.nextSibling as HTMLElement
+    return n.classList?.contains('var-chip') ? n : null
+  }
+  return null
+}
+
+function onKeydown(e: KeyboardEvent) {
+  const el = editRef.value
+  if (!el) return
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return
+
+  if (e.key === 'Backspace' || e.key === 'Delete') {
+    const range = sel.getRangeAt(0)
+    const hasSelection = !sel.isCollapsed
+
+    if (hasSelection && el.contains(range.commonAncestorContainer)) {
+      e.preventDefault()
+      const chip = getSelectedChip()
+      if (chip) {
+        chip.remove()
+      } else {
+        range.deleteContents()
+      }
+      onInput()
+      nextTick(() => el.focus())
+      return
+    }
+
+    if (sel.isCollapsed && e.key === 'Backspace') {
+      const chip = findChipBeforeCursor(sel)
+      if (chip) {
+        e.preventDefault()
+        chip.remove()
+        onInput()
+        nextTick(() => el.focus())
+      }
+    } else if (sel.isCollapsed && e.key === 'Delete') {
+      const chip = findChipAfterCursor(sel)
+      if (chip) {
+        e.preventDefault()
+        chip.remove()
+        onInput()
+        nextTick(() => el.focus())
+      }
+    }
+  }
+}
+
+function getSelectedChip(): HTMLElement | null {
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0 || !editRef.value) return null
+  const range = sel.getRangeAt(0)
+  const container = range.commonAncestorContainer
+  const chip =
+    container.nodeType === Node.ELEMENT_NODE && (container as HTMLElement).classList?.contains('var-chip')
+      ? (container as HTMLElement)
+      : (container as HTMLElement).closest?.('.var-chip') ?? null
+  if (chip && editRef.value.contains(chip)) return chip as HTMLElement
+  return null
+}
+
+function updateSelectedChipStyle() {
+  const el = editRef.value
+  if (!el) return
+  const chip = getSelectedChip()
+  el.querySelectorAll('.var-chip.is-selected').forEach(n => (n as HTMLElement).classList.remove('is-selected'))
+  if (chip) chip.classList.add('is-selected')
+}
+
+function onMousedown(e: MouseEvent) {
+  const target = (e.target as HTMLElement).closest?.('.var-chip') as HTMLElement | null
+  if (target && editRef.value?.contains(target)) {
+    e.preventDefault()
+    const sel = window.getSelection()
+    if (sel) {
+      const range = document.createRange()
+      range.selectNodeContents(target)
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+    editRef.value?.focus()
+    nextTick(updateSelectedChipStyle)
+  }
+}
+
+function onPaste(e: ClipboardEvent) {
+  e.preventDefault()
+  const text = e.clipboardData?.getData('text/plain') ?? ''
+  document.execCommand('insertText', false, text)
+}
+
+function syncFromValue() {
+  if (props.modelValue === lastEmitted.value) return
+  buildContent()
+}
+
+const boxStyle = computed(() => {
+  const h = props.rows * lineHeight + padding * 2
+  return { minHeight: `${h}px`, maxHeight: `${h}px` }
+})
+
+function onSelectionChange() {
+  if (!editRef.value) return
+  updateSelectedChipStyle()
+}
+
+onMounted(() => {
+  buildContent()
+  document.addEventListener('selectionchange', onSelectionChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('selectionchange', onSelectionChange)
+})
+
+watch(() => props.modelValue, syncFromValue)
+watch(() => props.variableGroups, () => nextTick(syncFromValue), { deep: true })
+</script>
+
+<style scoped>
+.variable-chip-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-blank);
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--el-text-color-primary);
+  outline: none;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.variable-chip-input:empty::before,
+.variable-chip-input[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--el-text-color-placeholder);
+}
+.variable-chip-input.is-disabled {
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-placeholder);
+  cursor: not-allowed;
+}
+.variable-chip-input:focus {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary);
+}
+
+/* 变量芯片内图标：与文字对齐 */
+.variable-chip-input :deep(.var-chip .var-chip-icon) {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+}
+.variable-chip-input :deep(.var-chip .var-chip-icon svg) {
+  width: 100%;
+  height: 100%;
+}
+
+/* Dify 风格变量芯片：圆角、灰底、无 x */
+.variable-chip-input :deep(.var-chip) {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+  vertical-align: baseline;
+  outline: none;
+  transition: box-shadow 0.15s ease;
+}
+/* 变量芯片选中态：选中框 */
+.variable-chip-input :deep(.var-chip.is-selected) {
+  box-shadow: 0 0 0 2px var(--el-color-primary);
+}
+</style>

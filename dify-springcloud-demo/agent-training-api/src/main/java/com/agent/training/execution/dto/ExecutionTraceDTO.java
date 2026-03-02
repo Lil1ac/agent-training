@@ -24,4 +24,6 @@ public class ExecutionTraceDTO {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
     private UUID comparisonGroupId;
+    /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id */
+    private String conversationId;
 }

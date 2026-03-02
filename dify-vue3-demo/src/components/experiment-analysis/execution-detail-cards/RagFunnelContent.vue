@@ -59,7 +59,7 @@ withDefaults(
 
 .rag-funnel__layer {
   padding: 12px 0;
-  border-bottom: 1px dashed var(--edp-border, #e2e8f0);
+  border-bottom: 1px dashed var(--panel-border);
 }
 
 .rag-funnel__layer:last-child {
@@ -74,7 +74,7 @@ withDefaults(
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;
@@ -103,7 +103,7 @@ withDefaults(
 
 .rag-funnel__hint {
   font-size: 11px;
-  color: var(--edp-muted, #64748b);
+  color: var(--panel-muted);
   margin: 8px 0 0;
   line-height: 1.4;
 }
@@ -173,7 +173,7 @@ withDefaults(
 .rag-funnel__chunk-content {
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--edp-text, #0f172a);
+  color: var(--panel-text);
   font-size: 12px;
   line-height: 1.45;
   max-height: 120px;

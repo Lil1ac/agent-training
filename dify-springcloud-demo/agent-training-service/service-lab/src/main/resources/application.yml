@@ -4,6 +4,8 @@ server:
 dify:
   api:
     base-url: http://localhost:80
+  training:
+    base-url: http://localhost:5001
 
 spring:
   datasource:
@@ -17,9 +19,20 @@ spring:
       port: 16379
       password:
 
+# 工作流 App 池：租约超时与僵死回收，避免占用后未 release 导致池耗尽
+workflow:
+  pool:
+    # 单次占用最大时长，超时视为僵死并回收（支持 30m、1h、2h 等）
+    max-lease-duration: 1m
+    # 定时回收任务间隔（每 N 执行一次僵死回收）
+    reclaim-interval: 1m
+    # 分配时若无空闲是否先尝试回收僵死再重试
+    reclaim-on-allocate: true
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+  mapper-locations: classpath*:/mapper/**/*.xml
   type-handlers-package: com.agent.training.common.handler
   global-config:
     db-config:

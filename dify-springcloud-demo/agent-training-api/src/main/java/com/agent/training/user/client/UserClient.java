@@ -17,12 +17,5 @@ public interface UserClient {
 
     @GetMapping("/{id}")
     UserDTO getUser(@PathVariable("id") UUID id);
-
-    /**
-     * 确保学生已绑定专属 Dify App（用于自由实验模式）。
-     * 若不存在则自动创建并写回 users.dify_app_id。
-     */
-    @PostMapping("/{id}/ensure-dify-app")
-    UserDTO ensureDifyApp(@PathVariable("id") UUID id);
 }
 

@@ -28,6 +28,81 @@ body {
   --font-display: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
+
+  /* 思考链统一（青绿系） */
+  --think-bg: rgba(13, 148, 136, 0.08);
+  --think-border: rgba(13, 148, 136, 0.22);
+  --think-title-bg: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+  --think-title-color: #0f766e;
+  --think-icon-color: #0d9488;
+
+  /* 节点卡片统一 */
+  --node-card-radius: 8px;
+  --node-card-border: #e2e8f0;
+  --node-card-bg: #fff;
+  --node-card-head-bg: #f8fafc;
+  --node-type-start: #3b82f6;
+  --node-type-end: #e11d48;
+  --node-type-llm: #7c3aed;
+  --node-type-agent: #0891b2;
+  --node-type-rag: #059669;
+  --node-type-generic: #94a3b8;
+
+  /* 区块标题 */
+  --section-title-font-size: 12px;
+  --section-title-color: #64748b;
+  --section-title-bg: #f8fafc;
+  --section-title-border: #e2e8f0;
+
+  /* 结果区/回答区 */
+  --result-section-bg: #fff;
+  --result-section-border: #e2e8f0;
+  --result-section-radius: 12px;
+  --result-placeholder-color: #94a3b8;
+  --result-placeholder-bg: #f8fafc;
+
+  /* 用户输入/知识块 */
+  --context-user-bg: #ecfdf5;
+  --context-user-border: #10b981;
+  --context-knowledge-bg: #eff6ff;
+  --context-knowledge-border: #0ea5e9;
+  --context-system-bg: #f5f3ff;
+  --context-system-border: #ddd6fe;
+
+  /* 执行/详情面板通用 */
+  --panel-bg: #f8fafc;
+  --panel-border: #e2e8f0;
+  --panel-muted: #64748b;
+  --panel-text: #0f172a;
+  --panel-radius: 10px;
+  --panel-radius-sm: 8px;
+  --panel-accent: #0ea5e9;
+  --panel-accent-light: rgba(14, 165, 233, 0.12);
+  --panel-surface: #fff;
+  --panel-hover: #f1f5f9;
+
+  /* 状态点/状态色 */
+  --status-success-bg: rgba(34, 197, 94, 0.14);
+  --status-success-color: #15803d;
+  --status-success-border: #86efac;
+  --status-fail-bg: rgba(239, 68, 68, 0.12);
+  --status-fail-color: #b91c1c;
+  --status-fail-border: #fca5a5;
+  --status-running-bg: rgba(59, 130, 246, 0.12);
+  --status-running-color: #2563eb;
+  --status-default-bg: rgba(100, 116, 139, 0.14);
+  --status-default-color: #64748b;
+
+  /* 空状态/占位 */
+  --placeholder-color: #94a3b8;
+  --placeholder-font-size: 13px;
+  --empty-state-bg: transparent;
+
+  /* Markdown/代码块 */
+  --markdown-code-bg: #f1f5f9;
+  --markdown-code-radius: 4px;
+  --code-bg-dark: #1e293b;
+  --code-text-dark: #e2e8f0;
 }
 
 /* Scrollbar */

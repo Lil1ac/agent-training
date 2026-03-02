@@ -29,7 +29,7 @@
     <section v-if="thinkingText" class="waterfall-section">
       <div class="section-title thought-title">
         <el-icon class="thought-icon"><Reading /></el-icon>
-        Thought（思考）
+        思考链
       </div>
       <el-collapse>
         <el-collapse-item name="think">
@@ -217,28 +217,31 @@ const stepsForAction = computed((): ParsedStep[] => {
 }
 
 .waterfall-section {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border: 1px solid var(--section-title-border);
+  border-radius: var(--node-card-radius);
   overflow: hidden;
 }
 
 .section-title {
-  font-size: 12px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: #64748b;
+  color: var(--section-title-color);
   padding: 8px 12px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
+  background: var(--section-title-bg);
+  border-bottom: 1px solid var(--section-title-border);
 }
 
 .section-title.thought-title {
   display: flex;
   align-items: center;
   gap: 6px;
+  background: var(--think-title-bg);
+  border-bottom-color: var(--think-border);
+  color: var(--think-title-color);
 }
 
 .thought-icon {
-  color: #3b82f6;
+  color: var(--think-icon-color);
   font-size: 14px;
 }
 
@@ -274,6 +277,10 @@ const stepsForAction = computed((): ParsedStep[] => {
 .var-key {
   color: #475569;
   margin-right: 8px;
+}
+
+.section-content.thought-content {
+  background: var(--think-bg);
 }
 
 .thought-content {
@@ -353,7 +360,7 @@ const stepsForAction = computed((): ParsedStep[] => {
 
 .output-large :deep(h1) { font-size: 1.25rem; }
 .output-large :deep(h2) { font-size: 1.1rem; }
-.output-large :deep(pre), .output-large :deep(code) { background: #f1f5f9; border-radius: 4px; }
+.output-large :deep(pre), .output-large :deep(code) { background: var(--markdown-code-bg); border-radius: var(--markdown-code-radius); }
 
 .error-section .error-content {
   color: #dc2626;

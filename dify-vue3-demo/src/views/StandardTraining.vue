@@ -1,92 +1,48 @@
 <template>
-  <div class="workflow-container" v-if="taskId">
-    <div class="center-content">
-      <div class="workbench-header-bar">
-        <h2 class="current-task-title">{{ viewData?.taskName || '标准演练' }}</h2>
-        <div class="header-right">
-          <el-tag type="primary" effect="plain">STANDARD</el-tag>
-          <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
-          <el-button type="warning" plain :disabled="!viewData || !canRun" @click="debugDialogVisible = true">调试运行</el-button>
-          <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+  <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
+    <template #header-actions>
+      <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
+      <el-button type="warning" plain :disabled="!viewData || !canRun" @click="debugDialogVisible = true">调试运行</el-button>
+      <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+    </template>
+    <template #toolbar>
+      <el-button-group>
+        <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
+        <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
+        <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
+        <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
+      </el-button-group>
+    </template>
+    <template #property-panel="{ node, difyAppMode }">
+      <PropertyPanel
+        :node="node"
+        :task-id="taskId"
+        :dify-app-mode="difyAppMode"
+        :conversation-variables="conversationVariablesList"
+        :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
+        :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
+      />
+    </template>
+    <template #right-panel>
+      <TaskTestCasesPanel
+        :test-cases="viewData?.testCases ?? []"
+        @fill="fillTestQuestion"
+      />
+      <!-- 聊天工作流：使用公共聊天区组件 -->
+      <WorkflowChatPanel
+        v-if="isChatWorkflow"
+        v-model="chatInput"
+        :messages="chatMessages"
+        :loading="runLoading"
+        @send="runStandardChat"
+        @stop="stopChatGeneration"
+      />
+      <template v-else>
+        <div class="run-panel-compare-bar">
+          <span>对比实验</span>
+          <el-switch v-model="compareMode" @change="onCompareModeChange" />
         </div>
-      </div>
-
-      <div class="workbench-main" v-if="viewData">
-        <div class="workbench-top">
-          <div class="workbench-left">
-            <div class="step-content immersive-canvas-container">
-              <div class="floating-actions floating-actions--top">
-                <el-button-group>
-                  <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
-                  <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
-                  <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
-                  <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
-                </el-button-group>
-              </div>
-              <div class="canvas-wrapper">
-                <WorkflowCanvas
-                  :read-only="isAllStepsCompleted"
-                  :step-policy="effectiveStepPolicy"
-                  :current-step="currentStep"
-                  :node-execution-by-node-id="nodeExecutionByNodeId"
-                  :focus-node-id="focusNodeId"
-                  :breakpoint-node-ids="breakpoints"
-                  :highlight-node-ids="rollbackDialogVisible && rollbackNodeId ? [rollbackNodeId] : []"
-                  @node-select="handleNodeSelect"
-                />
-              </div>
-              <div class="node-library-anchor">
-                <NodeSidebar :step-allowed-node-types="isAllStepsCompleted ? [] : stepAllowedNodeTypesForSidebar" />
-              </div>
-              <TaskGuidePanel
-                v-model:show="showGuide"
-                :steps="guidedSteps"
-                :show-reset="false"
-                @complete="handleStepComplete"
-              />
-              <transition name="slide-fade">
-                <div v-if="selectedNode" class="floating-drawer">
-                  <div class="drawer-header">
-                    <span>属性配置</span>
-                    <el-icon class="close-btn" @click="selectedNode = null"><Close /></el-icon>
-                  </div>
-                  <div class="drawer-content">
-                    <PropertyPanel
-                      :node="selectedNode"
-                      :task-id="taskId"
-                      :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
-                      :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
-                    />
-                  </div>
-                </div>
-              </transition>
-            </div>
-            <div v-if="debugPaused" class="debug-paused-bar">
-              <span class="debug-paused-label">等待确认</span>
-              <span v-if="debugPausedObservation" class="debug-paused-hint">可查看上方 Observation 后点击继续</span>
-              <el-button type="primary" size="small" @click="onResumeDebug">继续执行</el-button>
-            </div>
-            <div class="execution-log-strip-wrap">
-              <ExecutionLogStrip
-                :log-entries="effectiveLogEntries"
-                :active-node-id="activeNodeId"
-                :paused-at-node-id="debugPaused ? debugPausedNodeId : null"
-                :trace-id="detailTrace?.id ?? null"
-                @node-click="onStripNodeClick"
-                @rollback-to-node="onRollbackToNode"
-              />
-            </div>
-          </div>
-          <aside ref="runPanelRef" class="run-panel run-panel--right">
-            <TaskTestCasesPanel
-              :test-cases="viewData?.testCases ?? []"
-              @fill="fillTestQuestion"
-            />
-            <div class="run-panel-compare-bar">
-              <span>对比实验</span>
-              <el-switch v-model="compareMode" @change="onCompareModeChange" />
-            </div>
-            <RunInputAndResultPanel
+        <RunInputAndResultPanel
               v-if="!compareMode"
               :input-list="inputList"
               :last-run-result-text="lastRunResultText"
@@ -102,17 +58,17 @@
               @stop="stopRunClick"
               @show-run-result="showRunResultByRunId"
               @show-prompt="showPromptDialog = true"
-            >
-              <template #file-upload>
-                <div class="file-upload-row">
-                  <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
-                  <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
-                  <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
-                  <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
-                </div>
-              </template>
-            </RunInputAndResultPanel>
-            <div v-else class="compare-run-box">
+      >
+        <template #file-upload>
+          <div class="file-upload-row">
+            <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
+            <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
+            <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
+            <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
+          </div>
+        </template>
+      </RunInputAndResultPanel>
+      <div v-else class="compare-run-box">
               <div class="compare-inputs">
                 <div class="compare-input-col">
                   <h4 class="compare-input-title">输入 A</h4>
@@ -134,59 +90,88 @@
               <div class="compare-actions">
                 <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="runShadow">运行对比</el-button>
               </div>
-              <div v-if="shadowResult" class="compare-result">
-                <h4 class="compare-result-title">对比结果</h4>
+              <div v-if="compareMode && (runLoading || shadowResult)" class="compare-result panel-section result-section">
+                <h4 class="section-title">回答</h4>
                 <div class="compare-result-cols">
                   <div class="compare-result-col">
                     <div class="compare-result-label">分支 A</div>
-                    <div class="compare-result-body markdown-body">{{ shadowOutputText(shadowResult.branchA) }}</div>
+                    <div v-if="shadowResult && (shadowHasDisplayableA || shadowThinkPartsA.length)" class="result-content markdown-body">
+                      <ResultWithThinkSection
+                        :result-html="shadowResultHtmlA"
+                        :think-parts="shadowThinkPartsA"
+                        :loading="false"
+                        think-hint="点击展开 · 理解模型推理逻辑"
+                      >
+                        <template #before-result>
+                          <div v-if="shadowDisplayUserInputA || shadowRetrievalContextA" class="result-context-blocks">
+                            <div v-if="shadowDisplayUserInputA" class="result-context-block result-context-block--user">
+                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
+                              <div class="result-context-block__content">{{ shadowDisplayUserInputA }}</div>
+                            </div>
+                            <div v-if="shadowRetrievalContextA" class="result-context-block result-context-block--knowledge">
+                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
+                              <div class="result-context-block__content">{{ shadowRetrievalContextA }}</div>
+                            </div>
+                          </div>
+                        </template>
+                      </ResultWithThinkSection>
+                    </div>
+                    <div v-else-if="shadowResult" class="result-content markdown-body">{{ shadowOutputText(shadowResult.branchA) }}</div>
+                    <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
                   </div>
                   <div class="compare-result-col">
                     <div class="compare-result-label">分支 B</div>
-                    <div class="compare-result-body markdown-body">{{ shadowOutputText(shadowResult.branchB) }}</div>
+                    <div v-if="shadowResult && (shadowHasDisplayableB || shadowThinkPartsB.length)" class="result-content markdown-body">
+                      <ResultWithThinkSection
+                        :result-html="shadowResultHtmlB"
+                        :think-parts="shadowThinkPartsB"
+                        :loading="false"
+                        think-hint="点击展开 · 理解模型推理逻辑"
+                      >
+                        <template #before-result>
+                          <div v-if="shadowDisplayUserInputB || shadowRetrievalContextB" class="result-context-blocks">
+                            <div v-if="shadowDisplayUserInputB" class="result-context-block result-context-block--user">
+                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
+                              <div class="result-context-block__content">{{ shadowDisplayUserInputB }}</div>
+                            </div>
+                            <div v-if="shadowRetrievalContextB" class="result-context-block result-context-block--knowledge">
+                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
+                              <div class="result-context-block__content">{{ shadowRetrievalContextB }}</div>
+                            </div>
+                          </div>
+                        </template>
+                      </ResultWithThinkSection>
+                    </div>
+                    <div v-else-if="shadowResult" class="result-content markdown-body">{{ shadowOutputText(shadowResult.branchB) }}</div>
+                    <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
                   </div>
                 </div>
               </div>
             </div>
-          </aside>
-        </div>
-      </div>
-
-      <div v-else class="empty-selection">
-        <div class="empty-content">
-          <h3>加载中...</h3>
-        </div>
-      </div>
-
-      <el-drawer
-        v-model="runHistoryDrawerVisible"
-        title="运行记录"
-        direction="rtl"
-        size="65%"
-        class="run-history-drawer"
-        destroy-on-close
-        @open="onRunHistoryDrawerOpen"
-      >
-        <RunHistoryDrawerContent
-          :trace-list="traceList"
-          :trace-list-loading="traceListLoading"
-          :trace-total="traceTotal"
-          :trace-page="tracePage"
-          :trace-page-size="tracePageSize"
-          :selected-trace-ids-for-compare="selectedTraceIdsForCompare"
-          :compare-traces="compareTraces"
-          :compare-traces-loading="compareTracesLoading"
-          :run-detail-data="runDetailData"
-          :detail-trace="detailTrace"
-          :feedback-loading="feedbackLoading"
-          @trace-page-change="onTracePageChange"
-          @toggle-compare="toggleTraceForCompare"
-          @open-run-detail="openRunDetail"
-          @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
-          @set-feedback="onSetFeedback"
-        />
-      </el-drawer>
-
+      </template>
+    </template>
+    <template #run-history-drawer>
+      <RunHistoryDrawerContent
+        :trace-list="traceList"
+        :trace-list-loading="traceListLoading"
+        :trace-total="traceTotal"
+        :trace-page="tracePage"
+        :trace-page-size="tracePageSize"
+        :selected-trace-ids-for-compare="selectedTraceIdsForCompare"
+        :compare-traces="compareTraces"
+        :compare-traces-loading="compareTracesLoading"
+        :run-detail-data="runDetailData"
+        :detail-trace="detailTrace"
+        :feedback-loading="feedbackLoading"
+        :dify-app-mode="viewData?.difyAppMode"
+        @trace-page-change="onTracePageChange"
+        @toggle-compare="toggleTraceForCompare"
+        @open-run-detail="openRunDetail"
+        @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
+        @set-feedback="onSetFeedback"
+      />
+    </template>
+    <template #dialogs>
       <el-dialog v-model="rollbackDialogVisible" title="回溯到此节点并重新执行" width="520px" append-to-body>
         <div v-if="rollbackSnapshot" class="rollback-panel">
           <p class="rollback-hint">将使用该节点完成时的快照数据作为输入，可修改后重新执行工作流。</p>
@@ -241,14 +226,13 @@
           </div>
         </div>
       </el-dialog>
-    </div>
-  </div>
+    </template>
+  </WorkflowWorkbenchLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
 import standardTrainingApi from '@/api/standardTrainingApi'
@@ -260,26 +244,52 @@ import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff } from '@/utils/workflowSerializer'
 import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 
-import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
+import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
+import type { WorkbenchLayoutContext } from '@/components/workflow/WorkflowWorkbenchLayout.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
-import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
-import TaskGuidePanel from '@/components/workflow/TaskGuidePanel.vue'
 import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
+import WorkflowChatPanel from '@/components/experiment-analysis/WorkflowChatPanel.vue'
 import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
-import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
+import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
 import { isRagStep, getRagChunks } from '@/composables/useRagStep'
+import { useConversationVariables } from '@/composables/useConversationVariables'
 import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
+import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
+import { renderMarkdown } from '@/utils/markdown'
+import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
+import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
 
+const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
 const { user } = useAuth()
 const taskStore = useTaskStore()
 
-const taskId = route.params.taskId as string
+/** 支持由 WorkflowWorkbench 传入 taskId，否则用路由参数 */
+const taskId = computed(() => (props.taskId || route.params.taskId || '') as string)
 const currentUserId = computed(() => user.value?.id || '')
 
 const viewData = ref<StandardTrainingView | null>(null)
 const selectedNode = ref<any | null>(null)
 const showGuide = ref(true)
+
+/** 是否为聊天工作流（仅根据 difyAppMode === 'advanced-chat'） */
+const isChatWorkflow = computed(() => isChatWorkflowUtil(viewData.value?.difyAppMode))
+
+/** 全局变量（两模式共用 composable，布局内渲染按钮与抽屉） */
+const {
+  conversationVariablesList,
+  globalVarsDrawerVisible,
+  syncConversationVariablesFromGraph,
+  addConversationVariable,
+  removeConversationVariable,
+  touchConversationVariables,
+  openDrawer: openGlobalVarsDrawer,
+  setDrawerVisible: setGlobalVarsDrawerVisible
+} = useConversationVariables({
+  getGraphData: () => viewData.value?.state?.graphData ?? viewData.value?.taskGraphData,
+  isChatWorkflow,
+  getFallbackGraphData: () => viewData.value?.taskGraphData
+})
 
 // 同屏实验台：右侧 Insight Panel 常驻，不再使用弹窗/抽屉显隐
 
@@ -293,7 +303,7 @@ const lastWorkflowRunId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
 const runHistoryDrawerVisible = ref(false)
-const runPanelRef = ref<HTMLElement | null>(null)
+const layoutRef = ref<InstanceType<typeof WorkflowWorkbenchLayout> | null>(null)
 /** 运行刚结束，用于右侧回答区飞入高亮动效 */
 const runJustFinished = ref(false)
 const activeNodeId = ref<string | null>(null)
@@ -342,8 +352,17 @@ export type LogEntry =
   | { type: 'log'; time: string; message: string; logType: Log['type']; isStream?: boolean }
   | { type: 'step'; step: Record<string, unknown> }
 const logEntries = ref<LogEntry[]>([])
+/** 对比实验：分支 A / 分支 B 的实时执行流条目，用于双列实时展示 */
+const logEntriesA = ref<LogEntry[]>([])
+const logEntriesB = ref<LogEntry[]>([])
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
+
+/** 聊天工作流：对话消息列表、输入框、会话 ID（与自由实验共用同一公共组件） */
+const chatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
+const chatInput = ref('')
+const conversationId = ref<string | null>(null)
+const parentMessageId = ref<string | null>(null)
 
 /** 本次运行中最后一次知识检索节点的输出，供右侧回答区「检索到的知识」展示（与卡片一致：展示段落内容，非 JSON） */
 const lastRunRetrievalContext = computed(() => {
@@ -360,9 +379,68 @@ const lastRunRetrievalContext = computed(() => {
   return ''
 })
 
+/** 从 logEntries 取最后一次 RAG 节点输出，用于对比实验分支的「检索到的知识」 */
+function getRetrievalContextFromEntries(entries: LogEntry[]): string {
+  const stepEntries = entries.filter((e) => e.type === 'step') as { type: 'step'; step: Record<string, unknown> }[]
+  for (let i = stepEntries.length - 1; i >= 0; i--) {
+    const step = stepEntries[i].step
+    if (isRagStep(step)) {
+      const chunks = getRagChunks(step)
+      if (chunks.length === 0) return ''
+      const parts = chunks.map((c) => (c.content ?? c.text ?? '').trim()).filter(Boolean)
+      return parts.length ? parts.join('\n\n---\n\n') : ''
+    }
+  }
+  return ''
+}
+
+/** 从参数列表取用户输入摘要（与正常执行 displayUserInput 逻辑一致） */
+function getDisplayUserInputFromParams(params: InputParam[]): string {
+  const queryKeys = ['query', 'expression', 'message', 'input', 'user_message', 'text']
+  for (const key of queryKeys) {
+    const p = params.find((x) => (x.key || '').toLowerCase() === key.toLowerCase())
+    if (p?.value?.trim()) return p.value.trim()
+  }
+  return params.length > 0 && params[0].value?.trim() ? params[0].value.trim() : ''
+}
+
+/** 对比实验分支 A：用户输入、检索知识、正文 HTML、思考过程块（与正常执行回答区结构一致） */
+const shadowDisplayUserInputA = computed(() => getDisplayUserInputFromParams(inputList.value))
+const shadowDisplayUserInputB = computed(() => getDisplayUserInputFromParams(inputListB.value))
+const shadowRetrievalContextA = computed(() => getRetrievalContextFromEntries(logEntriesA.value))
+const shadowRetrievalContextB = computed(() => getRetrievalContextFromEntries(logEntriesB.value))
+
+const shadowRawTextA = computed(() =>
+  shadowResult.value ? shadowOutputText(shadowResult.value.branchA) : ''
+)
+const shadowRawTextB = computed(() =>
+  shadowResult.value ? shadowOutputText(shadowResult.value.branchB) : ''
+)
+
+const shadowResultHtmlA = computed(() => {
+  const text = getDisplayableResultText(shadowRawTextA.value)
+  return text ? renderMarkdown(text) : ''
+})
+const shadowResultHtmlB = computed(() => {
+  const text = getDisplayableResultText(shadowRawTextB.value)
+  return text ? renderMarkdown(text) : ''
+})
+
+const shadowThinkPartsA = computed(() => {
+  const blocks = extractAllThinkBlocks(shadowRawTextA.value)
+  return blocks.map((t) => renderMarkdown(t))
+})
+const shadowThinkPartsB = computed(() => {
+  const blocks = extractAllThinkBlocks(shadowRawTextB.value)
+  return blocks.map((t) => renderMarkdown(t))
+})
+
+const shadowHasDisplayableA = computed(() => getDisplayableResultText(shadowRawTextA.value).length > 0)
+const shadowHasDisplayableB = computed(() => getDisplayableResultText(shadowRawTextB.value).length > 0)
+
 // 运行记录 Drawer 打开时加载列表
 function onRunHistoryDrawerOpen() {
-  if (currentUserId.value && taskId) loadTraceList()
+  if (currentUserId.value && taskId.value) loadTraceList()
 }
 
 // 从实训首页「上次实验」跳转：打开运行记录 Drawer 并选中指定 trace
@@ -370,7 +448,7 @@ const pendingTraceIdFromQuery = ref<string | null>(null)
 watch(
   () => route.query.traceId as string | undefined,
   (traceId) => {
-    if (!traceId || route.params.taskId !== taskId) return
+    if (!traceId || route.params.taskId !== taskId.value) return
     pendingTraceIdFromQuery.value = traceId
     runHistoryDrawerVisible.value = true
   },
@@ -389,14 +467,14 @@ watch(
       return
     }
     executionTraceApi.getExecutionTraceById(traceId).then((full) => {
-      if (full && full.taskId === taskId) {
+      if (full && full.taskId === taskId.value) {
         selectedTraceForDetail.value = full
         detailTrace.value = full
         runDetailData.value = null
         runDetailLoading.value = true
         const runId = full.runId ?? (full as unknown as { executionId?: string }).executionId
         if (runId) {
-          executionTraceApi.getRunDetail(taskId, runId).then((runDetail) => {
+          executionTraceApi.getRunDetail(taskId.value, runId).then((runDetail) => {
             runDetailData.value = runDetail
           }).catch(() => { runDetailData.value = null }).finally(() => { runDetailLoading.value = false })
         } else {
@@ -470,6 +548,57 @@ const effectiveLogEntries = computed<LogEntry[]>(() => {
   return logEntries.value
 })
 
+/** 供 WorkflowWorkbenchLayout 复用的统一上下文（与自由模式共用同一布局） */
+const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
+  hasContent: !!viewData.value,
+  isStandardMode: true,
+  headerTitle: viewData.value?.taskName || '标准演练',
+  headerTagLabel: 'STANDARD',
+  headerTagType: 'primary',
+  canvasReadOnly: isAllStepsCompleted.value,
+  canvasStepPolicy: effectiveStepPolicy.value,
+  canvasCurrentStep: currentStep.value,
+  nodeExecutionByNodeId: nodeExecutionByNodeId.value,
+  focusNodeId: focusNodeId.value,
+  breakpointNodeIds: breakpoints.value,
+  highlightNodeIds: rollbackDialogVisible.value && rollbackNodeId.value ? [rollbackNodeId.value] : [],
+  difyAppMode: viewData.value?.difyAppMode ?? undefined,
+  stepAllowedNodeTypes: isAllStepsCompleted.value ? [] : stepAllowedNodeTypesForSidebar.value,
+  guideSteps: guidedSteps.value,
+  guideShowReset: false,
+  showGuide,
+  selectedNode: selectedNode.value,
+  effectiveLogEntries: effectiveLogEntries.value,
+  activeNodeId: activeNodeId.value,
+  pausedAtNodeId: debugPaused.value ? debugPausedNodeId.value : null,
+  detailTraceId: detailTrace.value?.id ?? null,
+  compareMode: compareMode.value,
+  logEntriesA: logEntriesA.value,
+  logEntriesB: logEntriesB.value,
+  debugPaused: debugPaused.value,
+  debugPausedObservation: debugPausedObservation.value ?? undefined,
+  runHistoryDrawerVisible,
+  onNodeSelect: handleNodeSelect,
+  clearSelectedNode: () => { selectedNode.value = null },
+  onStripNodeClick: onStripNodeClick,
+  onRollbackToNode: onRollbackToNode,
+  onGuideComplete: handleStepComplete,
+  onGuideReset: undefined,
+  onResumeDebug: onResumeDebug,
+  onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
+  conversationVariables: isChatWorkflow.value
+    ? {
+        list: conversationVariablesList,
+        drawerVisible: globalVarsDrawerVisible,
+        add: addConversationVariable,
+        remove: removeConversationVariable,
+        touch: touchConversationVariables,
+        openDrawer: openGlobalVarsDrawer,
+        setDrawerVisible: setGlobalVarsDrawerVisible
+      }
+    : undefined
+}))
+
 const hasFileUpload = computed(() => {
   const fu = viewData.value?.parameters?.file_upload
   if (!fu || typeof fu !== 'object') return false
@@ -492,7 +621,7 @@ const doUploadFile = async () => {
   if (!file || !currentUserId.value) return
   try {
     fileUploadLoading.value = true
-    const res = await standardTrainingApi.uploadFile(currentUserId.value, taskId, file)
+    const res = await standardTrainingApi.uploadFile(currentUserId.value, taskId.value, file)
     uploadedFileId.value = res?.id ?? null
     uploadedFileName.value = file.name
     selectedFile.value = null
@@ -512,7 +641,7 @@ const clearUploadedFile = () => {
 }
 
 const showRunResultByRunId = async (workflowRunId: string) => {
-  if (!taskId || !workflowRunId) return
+  if (!taskId.value || !workflowRunId) return
   runHistoryDrawerVisible.value = true
   selectedTraceForDetail.value = null
   detailTrace.value = null
@@ -549,6 +678,10 @@ function fillInputsFromTraceAndCloseDrawer(trace: ExecutionTrace) {
 }
 
 function fillTestQuestion(question: string) {
+  if (isChatWorkflow.value) {
+    chatInput.value = question
+    return
+  }
   const list = inputList.value
   const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
   const target = queryKey ?? list[0]
@@ -695,7 +828,7 @@ const handleReset = async () => {
     })
     
     resetLoading.value = true
-    await standardTrainingApi.resetState(currentUserId.value, taskId)
+    await standardTrainingApi.resetState(currentUserId.value, taskId.value)
     ElMessage.success('重置成功')
     
     // 清空日志
@@ -738,101 +871,40 @@ const inputListB = ref<InputParam[]>([])
 const shadowResult = ref<{ branchA: any; branchB: any } | null>(null)
 
 const handleSSEEvent = (eventData: any) => {
-  // 调试会话 ID（后端第一条 SSE：debug_session）
-  if (eventData?.__debug_session === true) {
-    debugSessionId.value = eventData.sessionId
-    return
-  }
-  // 影子执行结果：后端发送 shadow_result
-  if (eventData?.__shadow_result === true) {
-    shadowResult.value = { branchA: eventData.branchA, branchB: eventData.branchB }
-    appendLog('对比实验完成', 'success')
-    return
-  }
-  // 调试暂停：后端发送 debug_paused，data 含 __debug_paused 标识
-  if (eventData?.__debug_paused === true) {
-    debugPaused.value = true
-    debugPausedNodeId.value = eventData.node_id ?? null
-    debugPausedObservation.value = eventData.observation ?? null
-    appendLog('已暂停，等待确认后继续', 'warning')
-    return
-  }
-  // 实训 Hook 质检警告：后端在流末尾追加的 hook_warning 事件（仅含 warnings 数组）
-  if (Array.isArray(eventData?.warnings) && eventData.warnings.length > 0) {
-    const text = eventData.warnings.join('\n')
-    appendLog('质检提示: ' + text, 'warning')
-    logEntries.value.push({
-      type: 'log',
-      time: new Date().toLocaleTimeString(),
-      message: '[Hook 质检] ' + text,
-      logType: 'warning'
-    })
-    ElMessageBox.alert(text, '实验质检提示', {
-      type: 'warning',
-      confirmButtonText: '知道了'
-    }).catch(() => {})
-    return
-  }
-  const { event, data } = eventData
-  if (eventData.task_id && !currentDifyTaskId.value) {
-    currentDifyTaskId.value = eventData.task_id
-  }
-  const runId = data?.id ?? data?.workflow_run_id ?? eventData.workflow_run_id
-  if (runId && typeof runId === 'string') {
-    lastWorkflowRunId.value = runId
-  }
-  if (event === 'workflow_started') {
-    appendLog('工作流启动', 'info')
-  } else if (event === 'node_started') {
-    appendLog(`执行节点: ${data?.title || data?.node_type || ''}`, 'info')
-    logEntries.value.push({
-      type: 'step',
-      step: {
-        event: 'node_started',
-        title: data?.title ?? data?.node_type ?? '',
-        node_id: data?.node_id,
-        node_type: data?.node_type ?? '',
-        inputs: data?.inputs ?? {},
-        at: eventData.at ?? Date.now() / 1000
+  processDifySSEEvent(eventData, {
+    pushEntry: (entry) => logEntries.value.push(entry),
+    appendLog,
+    addChunkText: (text) => { lastRunResultText.value += text },
+    appendStreamChunk: (text) => {
+      lastRunResultText.value += text
+      if (isChatWorkflow.value) {
+        const last = chatMessages.value[chatMessages.value.length - 1]
+        if (last && last.role === 'assistant') last.content += text
       }
-    })
-  } else if (event === 'node_finished') {
-    logEntries.value.push({
-      type: 'step',
-      step: {
-        event: 'node_finished',
-        title: data?.title ?? data?.node_type ?? '',
-        node_id: data?.node_id,
-        node_type: data?.node_type ?? '',
-        inputs: data?.inputs ?? {},
-        process_data: data?.process_data ?? null,
-        outputs: data?.outputs ?? {},
-        status: data?.status,
-        elapsed_time: data?.elapsed_time,
-        execution_metadata: data?.execution_metadata ?? null,
-        at: eventData.at ?? Date.now() / 1000
-      }
-    })
-  } else if (event === 'text_chunk') {
-    const text = data?.text || ''
-    lastRunResultText.value += text
-    const lastEntry = logEntries.value[logEntries.value.length - 1]
-    if (lastEntry?.type === 'log' && lastEntry.isStream) {
-      lastEntry.message += text
-    } else {
-      logEntries.value.push({
-        type: 'log',
-        time: new Date().toLocaleTimeString(),
-        message: text,
-        logType: 'info',
-        isStream: true
-      })
+    },
+    setTaskId: (id) => { if (!currentDifyTaskId.value) currentDifyTaskId.value = id },
+    setWorkflowRunId: (id) => { lastWorkflowRunId.value = id },
+    setConversationId: (id) => { conversationId.value = id },
+    setParentMessageId: (id) => { parentMessageId.value = id },
+    onDebugSession: (sessionId) => { debugSessionId.value = sessionId },
+    onShadowResult: (branchA, branchB) => { shadowResult.value = { branchA, branchB } },
+    onDebugPaused: (nodeId, observation) => {
+      debugPaused.value = true
+      debugPausedNodeId.value = nodeId
+      debugPausedObservation.value = observation
+    },
+    onHookWarning: (warnings) => {
+      ElMessageBox.alert(warnings.join('\n'), '实验质检提示', {
+        type: 'warning',
+        confirmButtonText: '知道了'
+      }).catch(() => {})
     }
-  } else if (event === 'workflow_finished') {
-    appendLog('工作流结束', 'success')
-  } else if (event === 'error') {
-    appendLog(`执行出错: ${JSON.stringify(data)}`, 'error')
-  }
+  })
+}
+
+/** 对比实验：将带 branch 的 SSE 事件追加到指定分支的 logEntries，用于双列实时展示 */
+function handleSSEEventForBranch(eventData: any, entriesRef: { value: LogEntry[] }) {
+  processDifySSEEventForBranch(eventData, entriesRef)
 }
 
 const safeHandleEvent = (jsonStr: string) => {
@@ -867,6 +939,10 @@ const syncInputParamsFromDifyParameters = (parameters: any) => {
       if (!config) continue
       const variable = config.variable
       if (!variable) continue
+      if (!isChatWorkflow.value) {
+        const v = (variable || '').toString().toLowerCase().trim()
+        if (v === 'query' || v === 'files' || v === 'input') continue
+      }
       const defaultValue = config.default ?? ''
       newInputs.push({
         key: variable,
@@ -887,7 +963,7 @@ const syncInputParamsFromDifyParameters = (parameters: any) => {
 
 const loadView = async () => {
   if (!currentUserId.value) return
-  viewData.value = await standardTrainingApi.getView(currentUserId.value, taskId)
+  viewData.value = await standardTrainingApi.getView(currentUserId.value, taskId.value)
 
   if (viewData.value?.parameters) {
     syncInputParamsFromDifyParameters(viewData.value.parameters)
@@ -897,6 +973,7 @@ const loadView = async () => {
   const graphObj = processGraphData(baseGraph)
   taskStore.setTaskData(graphObj, undefined, [])
   taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
+  syncConversationVariablesFromGraph()
 }
 
 onMounted(async () => {
@@ -929,10 +1006,25 @@ const saveGraph = async () => {
   if (!currentUserId.value) return
   try {
     saveLoading.value = true
-    const graphData = generateDiff()
+    const graphDiff = generateDiff()
+    const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
+    const baseObj = typeof base === 'string' ? (base ? JSON.parse(base) : {}) : { ...base }
+    const graphData: Record<string, unknown> = {
+      ...baseObj,
+      graph: { ...(baseObj.graph as object), ...graphDiff }
+    }
+    if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
+      graphData.conversation_variables = conversationVariablesList.value.map((v) => ({
+        id: v.id ?? crypto.randomUUID(),
+        name: v.name || '',
+        value_type: v.value_type || 'string',
+        value: v.value ?? '',
+        description: v.description ?? ''
+      }))
+    }
     const state = await standardTrainingApi.saveGraph({
       userId: currentUserId.value,
-      taskId,
+      taskId: taskId.value,
       graphData
     })
     if (viewData.value) viewData.value.state = state as any
@@ -953,7 +1045,7 @@ const validateStep = async () => {
     const graphData = generateDiff()
     const res: StepValidationResult = await standardTrainingApi.validateCurrentStep({
       userId: currentUserId.value,
-      taskId,
+      taskId: taskId.value,
       graphData
     })
     if (res.passed) {
@@ -975,7 +1067,7 @@ const completeStep = async () => {
     const graphData = generateDiff()
     const state = await standardTrainingApi.completeCurrentStep({
       userId: currentUserId.value,
-      taskId,
+      taskId: taskId.value,
       graphData
     })
     if (viewData.value) viewData.value.state = state as any
@@ -998,7 +1090,7 @@ function onRunExperimentClick() {
     ElMessage.warning('请先完成所有步骤')
     return
   }
-  runPanelRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  layoutRef.value?.runPanelRef?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
 }
 
 const runStandard = async () => {
@@ -1033,7 +1125,7 @@ const runStandard = async () => {
   }
 
   const controller = standardTrainingApi.runStandardStream(
-    { userId: currentUserId.value, taskId, inputs },
+    { userId: currentUserId.value, taskId: taskId.value, inputs },
     (msg: string) => {
       if (!msg) return
       const parts = msg.split('}{')
@@ -1068,13 +1160,78 @@ const runStandard = async () => {
   runAbortController.value = controller ?? null
 }
 
+/** 聊天工作流：发送消息并流式接收回复（复用 runStandardStream，传 query/conversation_id/parent_message_id） */
+const runStandardChat = async () => {
+  if (!currentUserId.value || !canRun.value) return
+  const query = chatInput.value?.trim() || ''
+  if (!query) return
+  chatMessages.value.push({ role: 'user', content: query })
+  chatMessages.value.push({ role: 'assistant', content: '' })
+  chatInput.value = ''
+  runLoading.value = true
+  currentDifyTaskId.value = null
+  lastWorkflowRunId.value = null
+  runAbortController.value = null
+  logEntries.value = []
+  lastRunResultText.value = ''
+  appendLog('开始对话...', 'info')
+  const payload: import('@/api/standardTrainingApi').RunStandardRequest = {
+    userId: currentUserId.value,
+    taskId: taskId.value,
+    inputs: {},
+    query,
+    conversation_id: conversationId.value ?? undefined,
+    parent_message_id: parentMessageId.value ?? undefined
+  }
+  const controller = standardTrainingApi.runStandardStream(
+    payload,
+    (msg: string) => {
+      if (!msg) return
+      const parts = msg.split('}{')
+      if (parts.length > 1) {
+        for (let i = 0; i < parts.length; i++) {
+          let part = parts[i]
+          if (i > 0) part = '{' + part
+          if (i < parts.length - 1) part = part + '}'
+          safeHandleEvent(part)
+        }
+      } else {
+        safeHandleEvent(msg)
+      }
+    },
+    (err: any) => {
+      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
+      runLoading.value = false
+      currentDifyTaskId.value = null
+      runAbortController.value = null
+      const last = chatMessages.value[chatMessages.value.length - 1]
+      if (last && last.role === 'assistant') last.content = last.content || `错误: ${err?.message || '未知错误'}`
+    },
+    () => {
+      appendLog('对话完成', 'success')
+      runLoading.value = false
+      currentDifyTaskId.value = null
+      runAbortController.value = null
+      const last = chatMessages.value[chatMessages.value.length - 1]
+      if (last && last.role === 'assistant' && !last.content.trim()) {
+        last.content = lastRunResultText.value?.trim() || '(无回复内容)'
+      }
+    }
+  )
+  runAbortController.value = controller ?? null
+}
+
+function stopChatGeneration() {
+  runAbortController.value?.abort()
+}
+
 const stopRunClick = async () => {
   if (!currentUserId.value || !currentDifyTaskId.value) return
   try {
     stopLoading.value = true
     await standardTrainingApi.stopRun({
       userId: currentUserId.value,
-      taskId,
+      taskId: taskId.value,
       difyTaskId: currentDifyTaskId.value
     })
     ElMessage.success('已发送停止请求')
@@ -1117,7 +1274,7 @@ function startDebugRun() {
   }
 
   const controller = standardTrainingApi.runDebugStream(
-    { userId: currentUserId.value, taskId, inputs, breakpoints: [...breakpoints.value] },
+    { userId: currentUserId.value, taskId: taskId.value, inputs, breakpoints: [...breakpoints.value] },
     (msg: string) => {
       if (!msg) return
       const parts = msg.split('}{')
@@ -1170,7 +1327,7 @@ async function onResumeDebug() {
 
 async function onRollbackToNode(nodeId: string) {
   const traceId = detailTrace.value?.id
-  if (!traceId || !currentUserId.value || !taskId) return
+  if (!traceId || !currentUserId.value || !taskId.value) return
   rollbackTraceId.value = traceId
   rollbackNodeId.value = nodeId
   rollbackSnapshot.value = null
@@ -1207,23 +1364,32 @@ function shadowOutputText(branch: any): string {
 }
 
 function runShadow() {
-  if (!currentUserId.value || !taskId || !canRun.value) return
+  if (!currentUserId.value || !taskId.value || !canRun.value) return
   const inputsA: Record<string, any> = {}
   inputList.value.forEach((p) => { if (p.key) inputsA[p.key] = p.value })
   const inputsB: Record<string, any> = {}
   inputListB.value.forEach((p) => { if (p.key) inputsB[p.key] = p.value })
   shadowResult.value = null
+  logEntriesA.value = []
+  logEntriesB.value = []
   runLoading.value = true
   appendLog('开始对比实验...', 'info')
   const controller = standardTrainingApi.runShadowStream(
-    { userId: currentUserId.value, taskId, variantInputs: [inputsA, inputsB] },
+    { userId: currentUserId.value, taskId: taskId.value, variantInputs: [inputsA, inputsB] },
     (msg: string) => {
       if (!msg) return
       try {
         const data = JSON.parse(msg)
-        if (data?.branchA != null && data?.branchB != null) {
+        if (data?.__shadow_result === true && data?.branchA != null && data?.branchB != null) {
           shadowResult.value = { branchA: data.branchA, branchB: data.branchB }
           appendLog('对比实验完成', 'success')
+          return
+        }
+        const branch = data?.branch
+        if (branch === 'A') {
+          handleSSEEventForBranch(data, logEntriesA)
+        } else if (branch === 'B') {
+          handleSSEEventForBranch(data, logEntriesB)
         }
       } catch (_) {}
     },
@@ -1237,7 +1403,7 @@ function runShadow() {
 }
 
 function confirmRollback() {
-  if (!currentUserId.value || !taskId || !rollbackTraceId.value || !rollbackNodeId.value) return
+  if (!currentUserId.value || !taskId.value || !rollbackTraceId.value || !rollbackNodeId.value) return
   rollbackDialogVisible.value = false
   runLoading.value = true
   currentDifyTaskId.value = null
@@ -1254,7 +1420,7 @@ function confirmRollback() {
 
   const payload: import('@/api/standardTrainingApi').RollbackRequest = {
     userId: currentUserId.value,
-    taskId,
+    taskId: taskId.value,
     traceId: rollbackTraceId.value,
     nodeId: rollbackNodeId.value,
     modifiedInputs: Object.keys(rollbackInputs.value).length ? rollbackInputs.value : undefined
@@ -1384,18 +1550,18 @@ function confirmRollback() {
 .compare-input-col .param-value { flex: 1; }
 .compare-input-col .separator { color: #94a3b8; }
 .compare-actions { margin-top: 4px; }
-.compare-result {
+/* 对比结果区：样式参考正常执行的回答区 */
+.compare-result.panel-section.result-section {
   margin-top: 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  overflow: hidden;
 }
-.compare-result-title {
-  margin: 0;
-  padding: 8px 12px;
-  font-size: 12px;
-  background: #f1f5f9;
-  color: #475569;
+.compare-result .section-title {
+  margin: 0 0 12px;
+  font-size: var(--section-title-font-size);
+  font-weight: 700;
+  color: var(--section-title-color);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--section-title-border);
+  letter-spacing: -0.01em;
 }
 .compare-result-cols {
   display: grid;
@@ -1415,10 +1581,96 @@ function confirmRollback() {
   color: #64748b;
   margin-bottom: 8px;
 }
-.compare-result-body {
+.compare-result .result-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-size: 14.5px;
+  line-height: 1.72;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+.compare-result .result-placeholder {
+  color: var(--result-placeholder-color);
+  font-size: var(--placeholder-font-size);
+  padding: 12px 0;
+}
+
+/* 对比结果区：用户输入 / 检索到的知识（与正常执行 result-context-block 一致） */
+.compare-result .result-context-blocks {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.compare-result .result-context-block {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 4px solid transparent;
+}
+.compare-result .result-context-block--user {
+  background: var(--context-user-bg);
+  border-left-color: var(--context-user-border);
+}
+.compare-result .result-context-block--knowledge {
+  background: var(--context-knowledge-bg);
+  border-left-color: var(--context-knowledge-border);
+}
+.compare-result .result-context-block__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.compare-result .result-context-block__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.compare-result .result-context-block__dot--user {
+  background: var(--context-user-border);
+}
+.compare-result .result-context-block__dot--knowledge {
+  background: var(--context-knowledge-border);
+}
+.compare-result .result-context-block__content {
   font-size: 13px;
+  line-height: 1.5;
+  color: #1e293b;
   white-space: pre-wrap;
   word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.compare-result .result-context-legend-desc {
+  font-size: 11px;
+  color: #64748b;
+  margin: 4px 0 0;
+}
+
+/* 底部双栏执行流：对比模式下两路同时展示 */
+.execution-log-strip-dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+.execution-log-strip-half {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.execution-log-strip-half-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 6px;
 }
 
 .workflow-container {

@@ -276,6 +276,7 @@ const leave = (el: Element) => {
 .unified-sidebar {
   width: 240px;
   height: 100vh;
+  max-height: 100vh;
   background-color: #ffffff; /* White Background */
   display: flex;
   flex-direction: column;
@@ -284,10 +285,13 @@ const leave = (el: Element) => {
   flex-shrink: 0;
   transition: all 0.3s ease;
   z-index: 100;
+  overflow: hidden; /* 仅让中间 nav-menu 滚动，侧栏本身不出现双滚动条 */
 }
 
 .sidebar-header {
+  flex-shrink: 0;
   height: 64px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   padding: 0 20px;
@@ -318,11 +322,18 @@ const leave = (el: Element) => {
 
 .nav-menu {
   flex: 1;
+  min-height: 0; /* 允许在 flex 布局下收缩，从而出现滚动条而非压缩内容 */
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* 禁止子项被压缩，保持完整高度，由 nav-menu 整体滚动 */
+.nav-menu > * {
+  flex-shrink: 0;
 }
 
 /* Custom Scrollbar */
@@ -387,6 +398,7 @@ const leave = (el: Element) => {
 /* Sub Menu Animation */
 .sub-menu-container {
   transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0; /* 展开的任务列表不被压缩，保持完整显示 */
 }
 
 .sub-menu-content {
@@ -479,6 +491,7 @@ const leave = (el: Element) => {
 
 /* Footer */
 .sidebar-footer {
+  flex-shrink: 0;
   padding: 16px;
   border-top: 1px solid #eef0f5;
   background-color: #ffffff;

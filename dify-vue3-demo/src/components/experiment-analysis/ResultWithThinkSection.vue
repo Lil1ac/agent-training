@@ -12,7 +12,7 @@
             <template #title>
               <span class="result-with-think__think-title">
                 <span class="result-with-think__think-icon" aria-hidden="true">🧠</span>
-                思考过程 (Thinking)
+                思考链
                 
               </span>
               <span class="result-with-think__think-hint">{{ thinkHint }}</span>
@@ -91,8 +91,8 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 }
 
 .result-with-think__collapse :deep(.el-collapse-item__header) {
-  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  border: 1px solid #ddd6fe;
+  background: var(--think-title-bg);
+  border: 1px solid var(--think-border);
   border-radius: 10px;
   padding: 10px 14px;
   font-size: 13px;
@@ -101,10 +101,10 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 }
 
 .result-with-think__collapse :deep(.el-collapse-item__wrap) {
-  border: 1px solid #e9d5ff;
+  border: 1px solid var(--think-border);
   border-top: none;
   border-radius: 0 0 10px 10px;
-  background: #faf5ff;
+  background: var(--think-bg);
 }
 
 .result-with-think__collapse :deep(.el-collapse-item__content) {
@@ -115,7 +115,7 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 
 .result-with-think__think-title {
   font-weight: 700;
-  color: #5b21b6;
+  color: var(--think-title-color);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -123,12 +123,13 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 
 .result-with-think__think-icon {
   font-size: 16px;
+  color: var(--think-icon-color);
 }
 
 .result-with-think__think-hint {
   margin-left: 10px;
   font-size: 11px;
-  color: #7c3aed;
+  color: var(--think-icon-color);
   font-weight: 400;
 }
 
@@ -141,7 +142,7 @@ const hasThink = computed(() => props.thinkParts.length > 0)
   padding: 8px 12px;
   background: #fff;
   border-radius: 8px;
-  border: 1px solid #e9d5ff;
+  border: 1px solid var(--think-border);
   font-size: 11px;
   color: #6b7280;
 }
@@ -178,7 +179,7 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 .result-with-think__think-content + .result-with-think__think-content {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--think-border);
 }
 
 .result-with-think__body-wrap {
@@ -204,8 +205,8 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 
 .result-with-think__body :deep(pre) {
   padding: 12px 14px;
-  background: #f5f5f4;
-  border-radius: 8px;
+  background: var(--markdown-code-bg);
+  border-radius: var(--markdown-code-radius);
   overflow-x: auto;
   max-width: 100%;
   box-sizing: border-box;
@@ -213,14 +214,14 @@ const hasThink = computed(() => props.thinkParts.length > 0)
 
 .result-with-think__body :deep(code) {
   font-size: 13px;
-  background: #f1f5f9;
+  background: var(--markdown-code-bg);
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--markdown-code-radius);
 }
 
 .result-with-think__empty {
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--placeholder-color);
+  font-size: var(--placeholder-font-size);
   padding: 12px 0;
   margin: 0;
 }

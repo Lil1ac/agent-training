@@ -398,25 +398,25 @@ onMounted(() => {
 }
 
 .section-title {
-  font-size: 15px;
+  font-size: var(--section-title-font-size);
   font-weight: 600;
-  color: #444;
+  color: var(--section-title-color);
   margin-bottom: 12px;
 }
 
 .code-box {
-  background: #1e293b;
+  background: var(--code-bg-dark);
   border-radius: 8px;
   padding: 16px;
-  color: #e2e8f0;
+  color: var(--code-text-dark);
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   overflow-x: auto;
 }
 
 .logs {
-  background: #0f172a;
-  border: 1px solid #1e293b;
+  background: var(--code-bg-dark);
+  border: 1px solid var(--code-bg-dark);
 }
 
 .empty-state-result {

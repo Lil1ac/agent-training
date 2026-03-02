@@ -1,8 +1,16 @@
 <template>
   <div class="property-panel" v-if="node">
     <div class="panel-header">
-      <h3>属性配置</h3>
-      <el-tag size="small">{{ node.data.originalType || node.data.type }}</el-tag>
+      <div class="panel-header-row">
+        <h3>属性配置</h3>
+        <el-tag size="small">{{ node.data.originalType || node.data.type }}</el-tag>
+      </div>
+      <div v-if="difyAppMode" class="panel-header-mode">
+        <span class="panel-header-mode__label">应用模式</span>
+        <el-tag size="small" :type="isChatFromMode ? 'primary' : 'success'">
+          {{ isChatFromMode ? '聊天工作流' : '工作流' }}
+        </el-tag>
+      </div>
     </div>
 
     <div class="panel-content">
@@ -16,46 +24,18 @@
           />
         </el-form-item>
 
-        <LLMNodeConfig
-          v-if="isLLMNode"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
-          :variable-groups="llmVariableGroups"
-        />
-        <AgentNodeConfig
-          v-if="isAgentNode"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
-          :variable-groups="promptVariableGroups"
-        />
-        <StartNodeConfig
-          v-if="isStartNode"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
-        />
-        <EndNodeConfig
-          v-if="isEndNode"
+        <component
+          v-if="configComponent"
+          :is="configComponent"
           :form-data="formDataForConfig"
           :update-field="updateField"
           :can-edit="canEdit"
           :source-nodes="sourceNodes"
-        />
-        <KnowledgeRetrievalNodeConfig
-          v-if="isKnowledgeRetrievalNode"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
           :task-id="taskId"
-        />
-        <TemplateTransformNodeConfig
-          v-if="isTemplateTransformNode"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
-          :source-nodes="sourceNodes"
+          :node-id="node?.id"
+          :variable-groups="currentVariableGroups"
+          :is-chat-workflow="isChatFromMode"
+          :conversation-variables="conversationVariables"
         />
 
         <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
@@ -84,22 +64,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed } from 'vue'
+import { ref, reactive, watch, computed, toRef, provide } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
-import LLMNodeConfig from './configs/LLMNodeConfig.vue'
-import AgentNodeConfig from './configs/AgentNodeConfig.vue'
-import StartNodeConfig from './configs/StartNodeConfig.vue'
-import EndNodeConfig from './configs/EndNodeConfig.vue'
-import KnowledgeRetrievalNodeConfig from './configs/KnowledgeRetrievalNodeConfig.vue'
-import TemplateTransformNodeConfig from './configs/TemplateTransformNodeConfig.vue'
+import { getConfigComponent, getOutputVariables } from './nodes'
 import { getDefaultLlmModel, getDefaultAgentModelValue } from '@/config/defaultModel'
+import { isChatWorkflow } from '@/utils/workflowChatUtils'
 
 const props = defineProps<{
   node: any | null
   readonly?: boolean
   taskId?: string
+  /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
+  difyAppMode?: string
+  /** 聊天工作流时的全局变量列表，变量赋值节点只能引用此处变量 */
+  conversationVariables?: Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
@@ -108,33 +88,19 @@ const props = defineProps<{
 const taskStore = useTaskStore()
 const { canEditField } = useWorkflowPermission()
 
+/** 由 difyAppMode 推导是否为聊天工作流 */
+const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
+
 const formData = ref<any>({})
 /** 传给子配置组件的为同一 reactive 对象，子组件内对 tools 等数组的 push 才能触发视图更新 */
 const formDataForConfig = computed(() => formData.value)
 
-const isLLMNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'llm'
-})
-const isStartNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'start'
-})
-const isEndNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'end'
-})
-const isAgentNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'agent'
-})
-const isKnowledgeRetrievalNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'knowledge-retrieval'
-})
-const isTemplateTransformNode = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  return type === 'template-transform'
+const currentType = computed(() => (formData.value.type || formData.value.originalType || '').toLowerCase().replace(/_/g, '-'))
+const isLLMNode = computed(() => currentType.value === 'llm')
+const configComponent = computed(() => getConfigComponent(currentType.value))
+const currentVariableGroups = computed(() => {
+  if (isLLMNode.value) return llmVariableGroups.value
+  return promptVariableGroups.value
 })
 
 /** 根据边计算能到达 currentId 的所有前置节点 ID（反向 BFS） */
@@ -170,31 +136,25 @@ const sourceNodes = computed(() => {
   const currentId = props.node.id
   const edges = taskStore.currentEdges || taskStore.originalGraph?.edges || []
   const predecessorIds = getPredecessorNodeIds(currentId, edges)
-  return all.filter((n: any) => n.id !== currentId && predecessorIds.has(String(n.id)))
+  const filtered = all.filter((n: any) => n.id !== currentId && predecessorIds.has(String(n.id)))
+  // 合并 changedData，使插入变量列表能展示前置节点已新增/修改的变量
+  return filtered.map((n: any) => {
+    const changes = taskStore.changedData[n.id] || {}
+    if (Object.keys(changes).length === 0) return n
+    const data = JSON.parse(JSON.stringify(n.data))
+    applyChangedDataToData(data, changes)
+    return { ...n, data }
+  })
 })
 
-/** 非结束节点的输出变量（仅供参考、写死），结束节点在 EndNodeConfig 里可配置 */
-const outputVariablesRefList = computed(() => {
-  const type = formData.value.type || formData.value.originalType
-  if (type === 'end') return []
-  if (type === 'start') {
-    const vars = formData.value.variables
-    if (!Array.isArray(vars) || vars.length === 0) return [{ name: 'query', type: 'String' }]
-    return vars.map((v: any) => ({ name: v.variable || v.label || '—', type: v.type || 'String' }))
-  }
-  const refMap: Record<string, { name: string; type: string }[]> = {
-    llm: [{ name: 'text', type: 'String' }],
-    agent: [{ name: 'text', type: 'String' }],
-    'knowledge-retrieval': [{ name: 'result', type: 'Array' }],
-    'template-transform': [{ name: 'output', type: 'String' }],
-    'if-else': [{ name: 'branch', type: 'String' }],
-    code: [{ name: 'result', type: 'Any' }],
-    'http-request': [{ name: 'body', type: 'Any' }, { name: 'status_code', type: 'Number' }]
-  }
-  return refMap[type] || []
-})
+/** 非结束节点的输出变量（仅供参考），结束节点在 EndNodeConfig 里可配置；Start 节点按 difyAppMode 决定是否展示 query/files（不写入 DSL）。 */
+const outputVariablesRefList = computed(() =>
+  getOutputVariables(currentType.value, formData.value, { difyAppMode: props.difyAppMode })
+)
 
-const { promptVariableGroups } = usePromptVariableGroups(sourceNodes)
+const difyAppModeRef = toRef(() => props.difyAppMode)
+provide('difyAppMode', difyAppModeRef)
+const { promptVariableGroups } = usePromptVariableGroups(sourceNodes, difyAppModeRef)
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
 const llmVariableGroups = computed(() => {
@@ -220,19 +180,50 @@ function normalizePromptItem(item: any): { role: string; text: string; id: strin
   return { role: 'system', text: '', id: crypto.randomUUID() }
 }
 
+/** 将 changedData 中记录的路径值合并到 data 对象（path 形如 data.title、data.model.name） */
+function applyChangedDataToData(data: Record<string, any>, changedData: Record<string, any>) {
+  for (const [path, value] of Object.entries(changedData)) {
+    if (!path.startsWith('data.')) continue
+    const keys = path.slice(5).split('.') // 'data.model.name' -> ['model','name']
+    let current: any = data
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k = keys[i]
+      if (current[k] == null || typeof current[k] !== 'object') current[k] = {}
+      current = current[k]
+    }
+    current[keys[keys.length - 1]] = value
+  }
+}
+
 watch(
   () => props.node,
   newNode => {
     if (newNode) {
-      formData.value = reactive(JSON.parse(JSON.stringify(newNode.data)))
+      const raw = JSON.parse(JSON.stringify(newNode.data))
+      const changes = taskStore.changedData[newNode.id] || {}
+      applyChangedDataToData(raw, changes)
+      formData.value = reactive(raw)
 
       if (isLLMNode.value) {
         const defaultLlm = getDefaultLlmModel()
         if (!formData.value.model) formData.value.model = { ...defaultLlm }
         if (!formData.value.model.name) formData.value.model.name = defaultLlm.name
         if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
+        if (isChatFromMode.value && !formData.value.model.mode) formData.value.model.mode = 'chat'
         if (!formData.value.context) formData.value.context = { enabled: false, variable_selector: [] }
         if (!Array.isArray(formData.value.context.variable_selector)) formData.value.context.variable_selector = []
+        if (isChatFromMode.value) {
+          if (!formData.value.memory) {
+            formData.value.memory = {
+              window: { size: 50, enabled: false },
+              role_prefix: { user: '', assistant: '' },
+              query_prompt_template: '{{#sys.query#}}\n\n{{#sys.files#}}'
+            }
+          }
+          if (!formData.value.memory.window) formData.value.memory.window = { size: 50, enabled: false }
+          if (!formData.value.memory.role_prefix) formData.value.memory.role_prefix = { user: '', assistant: '' }
+          if (formData.value.memory.query_prompt_template === undefined) formData.value.memory.query_prompt_template = '{{#sys.query#}}\n\n{{#sys.files#}}'
+        }
         const pt = formData.value.prompt_template
         if (!Array.isArray(pt)) {
           formData.value.prompt_template =
@@ -242,7 +233,7 @@ watch(
         }
       }
 
-      if (isAgentNode.value) {
+      if (currentType.value === 'agent') {
         if (!formData.value.agent_parameters) formData.value.agent_parameters = {}
         if (!formData.value.agent_parameters.instruction) formData.value.agent_parameters.instruction = { type: 'constant', value: '' }
         if (!formData.value.agent_parameters.query) formData.value.agent_parameters.query = { type: 'constant', value: '' }
@@ -261,18 +252,18 @@ watch(
         if (!v.completion_params) v.completion_params = { temperature: 0.7 }
       }
 
-      if (isStartNode.value) {
+      if (currentType.value === 'start') {
         if (!formData.value.variables) formData.value.variables = []
       }
 
-      if (isEndNode.value) {
+      if (currentType.value === 'end') {
         if (!formData.value.outputs) formData.value.outputs = []
         formData.value.outputs.forEach((o: any) => {
           if (!o.value_selector) o.value_selector = ['', '']
         })
       }
 
-      if (isKnowledgeRetrievalNode.value) {
+      if (currentType.value === 'knowledge-retrieval') {
         if (!Array.isArray(formData.value.query_variable_selector)) formData.value.query_variable_selector = []
         if (!Array.isArray(formData.value.query_attachment_selector)) formData.value.query_attachment_selector = []
         if (!Array.isArray(formData.value.dataset_ids)) formData.value.dataset_ids = []
@@ -292,6 +283,70 @@ watch(
             score_threshold: 0.5
           }
         }
+      }
+
+      if (currentType.value === 'variable-assigner' || currentType.value === 'assigner') {
+        if (!Array.isArray(formData.value.items)) {
+          if (Array.isArray(formData.value.variables) && formData.value.variables.length > 0) {
+            formData.value.items = formData.value.variables.map((v: any) => ({
+              variable_selector: Array.isArray(v?.variable_selector) && v.variable_selector.length >= 2
+                ? [String(v.variable_selector[0]), String(v.variable_selector[1])]
+                : ['conversation', ''],
+              write_mode: v?.write_mode ?? 'over-write',
+              input_type: v?.input_type ?? 'constant',
+              value: v?.value ?? '',
+              operation: v?.operation ?? 'set'
+            }))
+          } else {
+            formData.value.items = [{
+              variable_selector: ['conversation', ''],
+              write_mode: 'over-write',
+              input_type: 'constant',
+              value: '',
+              operation: 'set'
+            }]
+          }
+        }
+        if (formData.value.version !== '2') formData.value.version = '2'
+      }
+
+      if (currentType.value === 'parameter-extractor') {
+        if (!formData.value.model) formData.value.model = getDefaultLlmModel()
+        if (!formData.value.model.name) formData.value.model.name = formData.value.model.name || getDefaultLlmModel().name
+        if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
+        if (!Array.isArray(formData.value.query)) formData.value.query = []
+        if (!Array.isArray(formData.value.parameters)) formData.value.parameters = []
+        if (formData.value.instruction == null) formData.value.instruction = ''
+        if (!formData.value.reasoning_mode) formData.value.reasoning_mode = 'function_call'
+      }
+
+      if (currentType.value === 'document-extractor') {
+        if (!formData.value.extract_mode) formData.value.extract_mode = 'text'
+        if (!formData.value.preview_mode) formData.value.preview_mode = 'auto'
+      }
+
+      if (currentType.value === 'list-operator') {
+        if (!Array.isArray(formData.value.list)) formData.value.list = []
+        if (!formData.value.operation) formData.value.operation = 'get'
+        if (formData.value.index == null) formData.value.index = 0
+      }
+
+      if (currentType.value === 'loop') {
+        if (!Array.isArray(formData.value.loop_variables)) formData.value.loop_variables = []
+        if (formData.value.loop_count == null) formData.value.loop_count = 10
+        if (!Array.isArray(formData.value.break_conditions)) formData.value.break_conditions = []
+        if (!formData.value.logical_operator) formData.value.logical_operator = 'and'
+        if (!formData.value.error_handle_mode) formData.value.error_handle_mode = 'terminated'
+        if (formData.value.start_node_id == null) formData.value.start_node_id = ''
+      }
+
+      if (currentType.value === 'iteration') {
+        if (!Array.isArray(formData.value.iterator_selector)) formData.value.iterator_selector = ['', '']
+        if (!Array.isArray(formData.value.output_selector)) formData.value.output_selector = ['', '']
+      }
+
+      if (currentType.value === 'answer') {
+        if (formData.value.answer == null) formData.value.answer = ''
       }
     } else {
       formData.value = {}
@@ -328,12 +383,30 @@ function canEdit(path: string) {
   return Array.isArray(allowed) && allowed.includes(path)
 }
 
+function setNested(obj: Record<string, any>, path: string, value: any) {
+  const keys = path.split('.')
+  let current: any = obj
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i]
+    if (current[k] == null || typeof current[k] !== 'object') current[k] = {}
+    current = current[k]
+  }
+  current[keys[keys.length - 1]] = value
+}
+
 function updateField(path: string, value: any) {
   if (props.readonly || !props.node) return
   taskStore.recordChange(props.node.id, path, value)
-  if (path === 'data.title') {
-    props.node.data.label = value
-    props.node.data.title = value
+  if (path.startsWith('data.')) {
+    const dataPath = path.slice(5)
+    setNested(props.node.data, dataPath, value)
+    // 同步更新 formData，使子组件（如变量聚合器）的 props 立即反映最新值，选择变量后能正确刷新
+    if (formData.value && typeof formData.value === 'object') {
+      setNested(formData.value, dataPath, value)
+    }
+    if (path === 'data.title') {
+      props.node.data.label = value
+    }
   }
 }
 </script>
@@ -348,9 +421,21 @@ function updateField(path: string, value: any) {
 .panel-header {
   padding: 16px;
   border-bottom: 1px solid #f1f5f9;
+}
+.panel-header-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.panel-header-mode {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel-header-mode__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .panel-content {
   flex: 1;

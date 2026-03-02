@@ -1,0 +1,27 @@
+# 工作流工具节点 - 适配工具
+
+本目录用于存放**已适配的工具定义**，与 Dify 工作流工具节点一致。在画布上选中「工具」节点后，在属性面板内**先选择工具**，再展示该工具的**设置**（如 获取当前时间 的格式、时区）。
+
+## 目录结构
+
+- `types.ts` - 类型定义：`WorkflowToolDefinition`、`ToolSettingDef` 等
+- `index.ts` - 注册表：`getWorkflowToolsList()`、`getWorkflowToolById()`，新工具在此注册
+- `currentTime.ts` - 示例：获取当前时间（time/current_time）
+- 新增工具：新建 `xxx.ts` 导出定义，并在 `index.ts` 的 `registry` 中 push
+
+## 如何新增一个适配工具
+
+1. 在本目录新建文件，如 `myTool.ts`。
+2. 定义并导出 `WorkflowToolDefinition`：
+   - `id`：唯一 id，如 `'time/current_time'`
+   - `label`：节点内下拉显示名称
+   - `provider_id`、`provider_type`、`provider_name`、`tool_name`、`tool_label`：与 Dify 一致
+   - `settings`：该工具的「设置」项（对应 Dify `tool_configurations`），每项包含 `key`、`label`、`valueType`（`constant`/`variable`/`mixed`）、`default`、可选 `options`（下拉）、`description`
+   - 若有参数：`parameters` 数组，结构同 `settings`
+3. 在 `index.ts` 中 import 并加入 `registry` 数组。
+4. 保存后，属性面板「选择工具」下拉中会出现新工具，选中后即展示其配置表单。
+
+## 参考
+
+- Dify 工具节点实体：`dify/api/core/workflow/nodes/tool/entities.py`
+- 当前示例：`currentTime.ts`（获取当前时间，格式 + 时区）

@@ -27,7 +27,11 @@ public class StudentWorkflow extends BaseEntity {
     @TableField(value = "completed_steps", typeHandler = StringToJsonbTypeHandler.class)
     private String completedSteps;
 
-    private String hash;
+    @TableField("current_step_index")
+    private Integer currentStepIndex;
+
+    @TableField("protocol_version")
+    private String protocolVersion;
 
     @TableField("last_run_id")
     private String lastRunId;

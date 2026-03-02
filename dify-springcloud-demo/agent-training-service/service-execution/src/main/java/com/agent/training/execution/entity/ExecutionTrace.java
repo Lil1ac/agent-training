@@ -41,4 +41,8 @@ public class ExecutionTrace extends BaseEntity {
     /** 对比实验组 ID，同组两条记录相同 */
     @TableField("comparison_group_id")
     private UUID comparisonGroupId;
+
+    /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id，用于运行记录按会话合并展示 */
+    @TableField("conversation_id")
+    private String conversationId;
 }

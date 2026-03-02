@@ -7,7 +7,9 @@
       'has-execution': !!data.executionStep,
       'execution-running': isExecutionRunning,
       'execution-success': isExecutionSuccess,
-      'execution-failed': isExecutionFailed
+      'execution-failed': isExecutionFailed,
+      'has-multi-handles': showMultiSourceHandles,
+      'is-loop-node': isLoopNode
     }"
     @mouseleave="onMouseLeave"
   >
@@ -35,8 +37,20 @@
     </div>
     
     <div class="node-body">
-      <div class="node-type">{{ data.originalType }}</div>
-      <div class="node-desc" v-if="data.desc">{{ data.desc }}</div>
+      <div class="node-type">{{ nodeTypeLabel }}</div>
+      <!-- if-else：画布上展示分支摘要 -->
+      <template v-if="normalizedType === 'if-else' && ifElseBranchSummary.length">
+        <div class="node-desc if-else-branches">
+          <div v-for="(line, i) in ifElseBranchSummary" :key="i" class="branch-line">{{ line }}</div>
+        </div>
+      </template>
+      <!-- question-classifier：画布上展示分类列表 -->
+      <template v-else-if="normalizedType === 'question-classifier' && questionClassifierSummary.length">
+        <div class="node-desc if-else-branches">
+          <div v-for="(name, i) in questionClassifierSummary" :key="i" class="branch-line">{{ name }}</div>
+        </div>
+      </template>
+      <div v-else-if="data.desc" class="node-desc">{{ data.desc }}</div>
       <template v-if="data.executionStep">
         <el-popover
           placement="top"
@@ -59,7 +73,35 @@
       </template>
     </div>
 
-    <Handle id="source" type="source" :position="Position.Right" class="custom-source-handle">
+    <!-- 多出口（if-else / question-classifier）：handle 直接带 top 内联样式 -->
+    <template v-if="showMultiSourceHandles">
+      <!-- 标签层：纯展示，不影响 handle 布局 -->
+      <div class="if-else-handle-labels" aria-hidden="true">
+        <div
+          v-for="(h, idx) in sourceHandles"
+          :key="`lbl-${h.id}`"
+          class="if-else-handle-label"
+          :style="{ top: handleTopPct(idx, sourceHandles.length) }"
+        >{{ h.label }}</div>
+      </div>
+      <!-- handle 层：top 直接写在 Handle 上，位置由 Vue Flow 保持 -->
+      <Handle
+        v-for="(h, idx) in sourceHandles"
+        :key="`hdl-${h.id}`"
+        :id="h.id"
+        type="source"
+        :position="Position.Right"
+        class="custom-source-handle if-else-handle"
+        :style="{ top: handleTopPct(idx, sourceHandles.length) }"
+      />
+    </template>
+    <Handle
+      v-else
+      id="source"
+      type="source"
+      :position="Position.Right"
+      class="custom-source-handle"
+    >
       <el-icon class="plus-icon"><Plus /></el-icon>
     </Handle>
   </div>
@@ -68,7 +110,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
- import { Lock, User, VideoPlay, Setting, ChatDotRound, MoreFilled, Plus, Delete, Search, Document } from '@element-plus/icons-vue'
+ import { Lock, MoreFilled, Plus, Delete } from '@element-plus/icons-vue'
+import { getIcon, getNodeTypeLabel } from './nodes'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
@@ -87,6 +130,7 @@ const props = withDefaults(
 
 const showMenu = ref(false)
 const { removeNodes } = useVueFlow()
+const isLoopNode = computed(() => (props.data?.type || props.data?.originalType || '') === 'loop')
 const { canDeleteNode } = useWorkflowPermission()
 const taskStore = useTaskStore()
 
@@ -151,20 +195,88 @@ const normalizedType = computed(() => {
   return t.replace(/_/g, '-')
 })
 
+/** 多出口垂直位置百分比字符串，直接用于 Handle 的 top 内联样式 */
+function handleTopPct(index: number, total: number): string {
+  if (total <= 0) return '50%'
+  const pct = ((index + 1) / (total + 1)) * 100
+  return `${pct.toFixed(1)}%`
+}
+
+/** 多分支节点出口：if-else 为 IF/ELIF/ELSE，question-classifier 为每个分类一个出口（id=class.id） */
+const sourceHandles = computed(() => {
+  if (normalizedType.value === 'question-classifier') {
+    const classes = props.data?.classes
+    if (!Array.isArray(classes) || classes.length === 0) return []
+    return classes.map((c: { id?: string; name?: string }) => ({
+      id: c.id || '',
+      label: (c.name || '').trim() || '—'
+    })).filter((h: { id: string }) => h.id)
+  }
+  if (normalizedType.value !== 'if-else') return []
+  const cases = props.data?.cases
+  if (!Array.isArray(cases) || cases.length === 0) {
+    return [{ id: 'true', label: 'IF' }, { id: 'false', label: 'ELSE' }]
+  }
+  const list: { id: string; label: string }[] = cases.map((c: { case_id?: string }, idx: number) => ({
+    id: idx === 0 ? 'true' : (c.case_id || 'true'),
+    label: idx === 0 ? 'IF' : `ELIF ${idx}`
+  }))
+  list.push({ id: 'false', label: 'ELSE' })
+  return list.sort((a, b) => {
+    if (a.id === 'true') return -1
+    if (b.id === 'true') return 1
+    if (a.id === 'false') return 1
+    if (b.id === 'false') return -1
+    return 0
+  })
+})
+
+/** 是否展示多出口（if-else 至少 2 个，question-classifier 至少 1 个分类） */
+const showMultiSourceHandles = computed(() => {
+  const n = sourceHandles.value.length
+  if (normalizedType.value === 'if-else') return n > 1
+  if (normalizedType.value === 'question-classifier') return n > 0
+  return false
+})
+
+const nodeTypeLabel = computed(() => (getNodeTypeLabel(normalizedType.value) || props.data?.originalType) ?? '')
+
+/** question-classifier 画布摘要：分类名称列表 */
+const questionClassifierSummary = computed(() => {
+  if (normalizedType.value !== 'question-classifier') return []
+  const classes = props.data?.classes
+  if (!Array.isArray(classes)) return []
+  return classes.map((c: { name?: string }) => (c.name || '').trim() || '—')
+})
+
+/** if-else 节点在画布上的分支摘要 */
+const ifElseBranchSummary = computed(() => {
+  if (normalizedType.value !== 'if-else') return []
+  const cases = props.data?.cases
+  if (!Array.isArray(cases) || cases.length === 0) return ['IF —', 'ELSE']
+  const lines: string[] = []
+  cases.forEach((c: { conditions?: Array<{ variable_selector?: string[]; comparison_operator?: string; value?: string }> }, idx: number) => {
+    const tag = idx === 0 ? 'IF' : `ELIF ${idx}`
+    const conds = c.conditions || []
+    const text = conds.length
+      ? conds.map((cond: { variable_selector?: string[]; comparison_operator?: string; value?: string }) => {
+          const varName = Array.isArray(cond.variable_selector) && cond.variable_selector.length >= 2
+            ? String(cond.variable_selector[1]).trim() || '?'
+            : '?'
+          const op = cond.comparison_operator || 'is'
+          const val = (cond.value ?? '').toString().trim()
+          return val ? `${varName} ${op} ${val}` : `${varName} ${op}`
+        }).join(', ')
+      : '—'
+    lines.push(`${tag} ${text}`.trim())
+  })
+  lines.push('ELSE')
+  return lines
+})
+
 const headerTypeClass = computed(() => `type-${normalizedType.value}`)
 const iconTypeClass = computed(() => `icon-${normalizedType.value}`)
 
-const getIcon = (type: string) => {
-  switch (type) {
-    case 'start': return User
-    case 'end': return VideoPlay
-    case 'llm': return ChatDotRound
-    case 'agent': return ChatDotRound
-    case 'knowledge-retrieval': return Search
-    case 'template-transform': return Document
-    default: return Setting
-  }
-}
 
 const step = computed(() => props.data?.executionStep)
 
@@ -260,6 +372,13 @@ const executionPopoverMeta = computed(() => {
   position: relative;
 }
 
+/* 循环节点：扁平画布下仅作视觉区分 */
+.custom-node.is-loop-node {
+  min-width: 220px;
+  background: #f8fafc;
+  border-color: #bae6fd;
+}
+
 .custom-node:hover {
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
   transform: translateY(-2px);
@@ -294,6 +413,30 @@ const executionPopoverMeta = computed(() => {
 .node-header.type-tool { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); color: #15803d; }
 .node-header.type-knowledge-retrieval { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
 .node-header.type-template-transform { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); color: #92400e; }
+.node-header.type-if-else { background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); color: #c2410c; }
+.node-header.type-code { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); color: #4338ca; }
+.node-header.type-http-request { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #475569; }
+.node-header.type-question-classifier { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); color: #6d28d9; }
+.node-header.type-variable-aggregator { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
+.node-header.type-variable-assigner { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #64748b; }
+.node-header.type-assigner { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #64748b; }
+.node-header.type-loop { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
+.node-header.type-loop-start { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
+.node-header.type-loop-end { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
+.node-header.type-iteration { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); color: #1d4ed8; }
+.node-header.type-iteration-start { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); color: #1d4ed8; }
+.node-header.type-parameter-extractor { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
+.node-header.type-document-extractor { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
+.node-header.type-list-operator { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); color: #4338ca; }
+.node-header.type-human-input { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); color: #1d4ed8; }
+/* 直接回复：青绿渐变，与 End 区分，突出「对话终点」 */
+.node-header.type-answer {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 50%, #a7f3d0 100%);
+  color: #047857;
+  border-bottom-color: rgba(16, 185, 129, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+}
+.custom-node .node-header.type-answer .node-title { color: #065f46; }
 
 .node-breakpoint-dot {
   width: 8px;
@@ -316,6 +459,24 @@ const executionPopoverMeta = computed(() => {
 .icon-agent { color: #0891b2; }
 .icon-knowledge-retrieval { color: #059669; }
 .icon-template-transform { color: #d97706; }
+.icon-if-else { color: #d97706; }
+.icon-code { color: #4f46e5; }
+.icon-http-request { color: #475569; }
+.icon-question-classifier { color: #7c3aed; }
+.icon-tool { color: #15803d; }
+.icon-variable-aggregator { color: #0369a1; }
+.icon-variable-assigner { color: #64748b; }
+.icon-assigner { color: #64748b; }
+.icon-loop { color: #0369a1; }
+.icon-loop-start { color: #0369a1; }
+.icon-loop-end { color: #0369a1; }
+.icon-iteration { color: #2563eb; }
+.icon-iteration-start { color: #2563eb; }
+.icon-parameter-extractor { color: #059669; }
+.icon-document-extractor { color: #059669; }
+.icon-list-operator { color: #4f46e5; }
+.icon-human-input { color: #2563eb; }
+.icon-answer { color: #059669; }
 
 /* 仅在节点运行时展示动效（execution-running） */
 .custom-node.execution-running .icon-llm {
@@ -464,6 +625,61 @@ const executionPopoverMeta = computed(() => {
   box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
   z-index: 10;
   opacity: 0; /* 默认隐藏 */
+}
+
+/* 多出口节点保证足够高度，出口不重叠 */
+.custom-node.has-multi-handles {
+  min-height: 140px;
+}
+.custom-node.has-multi-handles .node-body {
+  padding-right: 8px;
+}
+
+/* if-else handle：top 由内联样式直接指定，不受容器布局影响 */
+.if-else-handle {
+  transform: translateY(-50%);
+  right: -8px;
+  top: 50%; /* 被内联样式覆盖 */
+}
+.custom-node:hover .if-else-handle,
+.custom-node.is-selected .if-else-handle {
+  opacity: 1;
+}
+
+/* 标签层：绝对定位覆盖节点，pointer-events:none 不拦截交互 */
+.if-else-handle-labels {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+.if-else-handle-label {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 600;
+  color: #1e40af;
+  background: #dbeafe;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  line-height: 1.6;
+}
+.if-else-branches {
+  margin-top: 6px;
+}
+.branch-line {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+  padding: 1px 0;
+}
+.branch-line:first-child {
+  font-weight: 600;
+  color: #334155;
 }
 
 .custom-target-handle {

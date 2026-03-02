@@ -59,7 +59,25 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
     ...COMMON_FIELDS,
     { label: '模板内容', path: 'data.template' },
     { label: '变量映射', path: 'data.variables' }
-  ]
+  ],
+  'if-else': [...COMMON_FIELDS],
+  code: [...COMMON_FIELDS],
+  'http-request': [...COMMON_FIELDS],
+  'question-classifier': [...COMMON_FIELDS],
+  answer: [...COMMON_FIELDS],
+  tool: [...COMMON_FIELDS],
+  'variable-aggregator': [...COMMON_FIELDS],
+  'variable-assigner': [...COMMON_FIELDS],
+  assigner: [...COMMON_FIELDS],
+  loop: [...COMMON_FIELDS],
+  'loop-start': [...COMMON_FIELDS],
+  'loop-end': [...COMMON_FIELDS],
+  iteration: [...COMMON_FIELDS],
+  'iteration-start': [...COMMON_FIELDS],
+  'parameter-extractor': [...COMMON_FIELDS],
+  'document-extractor': [...COMMON_FIELDS],
+  'list-operator': [...COMMON_FIELDS],
+  'human-input': [...COMMON_FIELDS]
 }
 
 export type FieldOption = { label: string; value: string }

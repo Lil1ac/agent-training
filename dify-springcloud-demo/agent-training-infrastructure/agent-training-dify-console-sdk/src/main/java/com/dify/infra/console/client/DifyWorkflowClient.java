@@ -61,5 +61,16 @@ public class DifyWorkflowClient {
     public Flux<ServerSentEvent<String>> runWorkflowDraftFlux(String appId, DifyWorkflowRunRequest request) {
         return workflowManager.runWorkflowDraftFlux(appId, request);
     }
+
+    /**
+     * 执行工作流草稿 (Flux 流式)，按 appMode 选择 Dify API 路径（advanced-chat 使用 /advanced-chat/workflows/draft/run）
+     * @param appId 应用ID
+     * @param request 请求参数
+     * @param appMode Dify 应用模式，如 "advanced-chat"、"workflow"
+     * @return Flux<ServerSentEvent<String>> SSE流
+     */
+    public Flux<ServerSentEvent<String>> runWorkflowDraftFlux(String appId, DifyWorkflowRunRequest request, String appMode) {
+        return workflowManager.runWorkflowDraftFlux(appId, request, appMode);
+    }
 }
 

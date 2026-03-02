@@ -10,7 +10,8 @@ import java.util.Map;
 
 /**
  * 解析 Dify 工作流 SSE 事件，填充 {@link WorkflowStreamAuditContext}。
- * 支持 workflow_started / node_started / node_finished / text_chunk / workflow_finished / error。
+ * 支持：workflow_started / node_started / node_finished / text_chunk / workflow_finished / error /
+ * tts_message / tts_message_end / ping（与 DIFY 工作流 API 文档一致）。
  * 标准演练与自由实验共用。
  */
 public class WorkflowStreamEventParser {
@@ -31,7 +32,10 @@ public class WorkflowStreamEventParser {
      * @param ctx       审计上下文
      */
     public void parseEvent(String eventType, JsonNode data, WorkflowStreamAuditContext ctx) {
+        if ("ping".equals(eventType != null ? eventType : "")) return;
         if (data == null || !data.isObject()) return;
+        String cid = getText(data, "conversation_id");
+        if (cid != null && !cid.isBlank()) ctx.getConversationId().set(cid);
         long at = getLong(data, "created_at", System.currentTimeMillis() / 1000);
         try {
             switch (eventType != null ? eventType : "") {
@@ -41,6 +45,8 @@ public class WorkflowStreamEventParser {
                 case "text_chunk" -> onTextChunk(data, ctx);
                 case "workflow_finished" -> onWorkflowFinished(data, at, ctx);
                 case "error" -> onStreamError(data, at, ctx);
+                case "tts_message" -> onTtsMessage(data, at, ctx);
+                case "tts_message_end" -> onTtsMessageEnd(data, at, ctx);
                 default -> { }
             }
         } catch (Exception e) {
@@ -117,9 +123,32 @@ public class WorkflowStreamEventParser {
         Map<String, Object> step = new LinkedHashMap<>();
         step.put("event", "error");
         step.put("at", at);
-        if (data.has("message")) step.put("message", getText(data, "message"));
-        else if (data.has("code")) step.put("code", getText(data, "code"));
-        step.put("data", objectMapper.convertValue(data, Object.class));
+        if (data != null) {
+            if (data.has("message")) step.put("message", getText(data, "message"));
+            else if (data.has("code")) step.put("code", getText(data, "code"));
+            step.put("data", objectMapper.convertValue(data, Object.class));
+        }
+        ctx.getSteps().add(step);
+    }
+
+    /** TTS 音频块：记录为 step，payload 可能在 data 或根。 */
+    private void onTtsMessage(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "tts_message");
+        step.put("at", at);
+        if (data != null) {
+            putIfPresent(step, "message_id", getText(data, "message_id"));
+            if (data.has("audio")) step.put("audio_length", data.path("audio").asText("").length());
+        }
+        ctx.getSteps().add(step);
+    }
+
+    /** TTS 结束：记录为 step。 */
+    private void onTtsMessageEnd(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "tts_message_end");
+        step.put("at", at);
+        if (data != null) putIfPresent(step, "message_id", getText(data, "message_id"));
         ctx.getSteps().add(step);
     }
 

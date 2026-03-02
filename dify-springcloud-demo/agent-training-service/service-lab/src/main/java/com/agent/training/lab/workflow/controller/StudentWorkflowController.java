@@ -2,6 +2,7 @@ package com.agent.training.lab.workflow.controller;
 
 import com.agent.training.lab.workflow.entity.StudentWorkflow;
 import com.agent.training.lab.workflow.service.StudentWorkflowService;
+import com.agent.training.workflow.dto.StudentWorkflowChatRunDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
 import com.agent.training.workflow.dto.StudentWorkflowRunDTO;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +59,11 @@ public class StudentWorkflowController {
         return studentWorkflowService.executeStudentWorkflowStream(request);
     }
 
+    @PostMapping(value = "/execute/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> executeStudentWorkflowChatStream(@RequestBody StudentWorkflowChatRunDTO request) {
+        return studentWorkflowService.executeStudentWorkflowChatStream(request);
+    }
+
     @GetMapping("/{id}/execution-result")
     public StudentWorkflowRunDTO getExecutionResult(@PathVariable("id") UUID id) {
         return studentWorkflowService.getExecutionResult(id);
@@ -75,7 +81,6 @@ public class StudentWorkflowController {
         entity.setUserId(dto.getUserId());
         entity.setTaskId(dto.getTaskId());
         entity.setName(dto.getName());
-        entity.setHash(dto.getHash());
         entity.setLastRunId(dto.getLastRunId());
         entity.setStatus(dto.getStatus());
         try {

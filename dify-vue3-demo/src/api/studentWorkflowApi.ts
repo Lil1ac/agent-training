@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { StudentWorkflow, ExecuteStudentWorkflowRequest } from './types'
+import type { StudentWorkflow, ExecuteStudentWorkflowRequest, ExecuteChatWorkflowRequest } from './types'
 
 export interface StandardViewResponse {
   taskId: string
@@ -37,12 +37,24 @@ const studentWorkflowApi = {
     return request.post<any, StudentWorkflow>('/student-workflow/save', workflow)
   },
   
-  // 执行学生工作流
+  // 执行学生工作流（原 Console API 方式，保留）
   executeWorkflow: (requestBody: ExecuteStudentWorkflowRequest) => {
     console.log('[studentWorkflowApi] executeWorkflow 被调用', requestBody)
     return request.post<any, any>('/student-workflow/execute', requestBody)
   },
-  
+
+  /** 学生工作流流式执行 URL（原 Console API 方式），供 fetch/SSE 使用 */
+  studentWorkflowStreamUrl: '/api/student-workflow/execute/stream',
+
+  /** 聊天工作流多轮对话流式执行 URL，供 fetch/SSE 使用 */
+  studentWorkflowChatStreamUrl: '/api/student-workflow/execute/chat/stream',
+
+  /** 自由模式（代码保留未使用）：直接执行 / 流式 */
+  executeWorkflowFreeMode: (requestBody: ExecuteStudentWorkflowRequest) => {
+    return request.post<any, any>('/free-mode/execute', requestBody)
+  },
+  freeModeStreamUrl: '/api/free-mode/execute/stream',
+
   // 删除学生工作流
   deleteWorkflow: (id: string) => {
     console.log(`[studentWorkflowApi] deleteWorkflow 被调用 id=${id}`)

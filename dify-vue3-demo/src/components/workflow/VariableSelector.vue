@@ -56,13 +56,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, inject, type Ref } from 'vue'
 import { ArrowDown, Search, Operation, Document, User } from '@element-plus/icons-vue'
+import { getOutputVariables } from './nodes'
 
 const props = defineProps<{
   modelValue: [string, string] // [nodeId, variableKey]
   sourceNodes: any[]
 }>()
+
+/** 由 PropertyPanel provide，用于 Start 节点仅在聊天工作流时在变量选择中展示 query、files */
+const difyAppModeRef = inject<Ref<string | undefined>>('difyAppMode')
 
 const emit = defineEmits(['update:modelValue', 'change'])
 
@@ -77,88 +81,41 @@ const SYSTEM_VARIABLES = [
   { label: 'sys.user_id', value: 'sys.user_id', type: 'String' },
 ]
 
-// 构建分组数据
+function normalizedType(t: string) {
+  return (t || '').toLowerCase().replace(/_/g, '-')
+}
+
+// 构建分组数据：优先用节点显式 outputs，否则用注册表 getOutputVariables
 const variableGroups = computed(() => {
   const groups: any[] = []
 
-  // 1. 遍历源节点
   props.sourceNodes.forEach(node => {
-    const nodeType = node.data.type || node.data.originalType
+    const nodeType = node.data?.type || node.data?.originalType
+    const typeNorm = normalizedType(nodeType)
     let options: any[] = []
 
-    // 策略1：优先读取节点显式定义的输出变量 (outputs)
-    // 适用于 Code, HTTP, Tool, Template 等允许用户定义输出的节点
-    if (node.data.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
+    if (node.data?.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
       options = node.data.outputs.map((v: any) => ({
         label: v.variable || v.name || 'unknown',
         value: v.variable || v.name || 'unknown',
         type: v.type || 'String'
       }))
-    }
-    // 策略2：Start 节点读取输入定义 (variables)
-    else if (nodeType === 'start') {
-      options = (node.data.variables || []).map((v: any) => ({
-        label: v.variable,
-        value: v.variable,
-        type: v.type || 'String'
+    } else if (typeNorm === 'code' && node.data?.outputs && typeof node.data.outputs === 'object' && !Array.isArray(node.data.outputs)) {
+      options = Object.entries(node.data.outputs).map(([key, val]: [string, any]) => ({
+        label: key,
+        value: key,
+        type: val?.type || 'Any'
       }))
-    } 
-    // 策略3：对于固定结构的节点，提供标准输出
-    else if (nodeType === 'llm') {
-      options = [
-        { label: 'text', value: 'text', type: 'String' },
-        { label: 'usage', value: 'usage', type: 'Object' }
-      ]
-    }
-    else if (nodeType === 'agent') {
-      options = [
-        { label: 'text', value: 'text', type: 'String' },
-        { label: 'usage', value: 'usage', type: 'Object' }
-      ]
-    }
-    else if (nodeType === 'knowledge-retrieval') {
-      options = [
-        { label: 'result', value: 'result', type: 'Array[Object]' }
-      ]
-    }
-    else if (nodeType === 'code') {
-      options = [
-        { label: 'result', value: 'result', type: 'Any' }
-      ]
-    }
-    else if (nodeType === 'http-request') {
-      options = [
-        { label: 'body', value: 'body', type: 'String' },
-        { label: 'status_code', value: 'status_code', type: 'Number' },
-        { label: 'headers', value: 'headers', type: 'Object' },
-        { label: 'files', value: 'files', type: 'Array[File]' }
-      ]
-    }
-    else if (nodeType === 'tool') {
-      options = [
-        { label: 'text', value: 'text', type: 'String' },
-        { label: 'files', value: 'files', type: 'Array[File]' },
-        { label: 'json', value: 'json', type: 'Array[Object]' }
-      ]
-    }
-    else if (nodeType === 'template-transform') {
-      options = [
-        { label: 'output', value: 'output', type: 'String' }
-      ]
-    }
-    else if (nodeType === 'question-classifier') {
-      options = [
-         { label: 'class_name', value: 'class_name', type: 'String' }
-      ]
-    }
-    else if (nodeType === 'if-else') {
-      options = [{ label: 'branch', value: 'branch', type: 'String' }]
+      if (options.length === 0) options = [{ label: 'result', value: 'result', type: 'Any' }]
+    } else {
+      const outVars = getOutputVariables(typeNorm, node.data || {}, { difyAppMode: difyAppModeRef?.value })
+      options = outVars.map(v => ({ label: v.name, value: v.name, type: v.type }))
     }
 
     if (options.length > 0) {
       groups.push({
         id: node.id,
-        label: node.data.title || node.data.label || 'Unknown Node',
+        label: node.data?.title || node.data?.label || 'Unknown Node',
         type: nodeType,
         options
       })
