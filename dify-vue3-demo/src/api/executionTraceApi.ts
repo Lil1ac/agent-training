@@ -50,7 +50,12 @@ const executionTraceApi = {
 
   /** 按任务聚合执行统计 */
   getStats: (taskId: string) => {
-    return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number }>('/execution-trace/stats', { params: { taskId } })
+    return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number; satisfiedCount?: number }>('/execution-trace/stats', { params: { taskId } })
+  },
+
+  /** 按执行模式统计：standard / experiment。taskId、userId 可选 */
+  getStatsByMode: (params: { taskId?: string; userId?: string }) => {
+    return request.get<any, { standard: number; experiment: number }>('/execution-trace/stats/by-mode', { params })
   },
 
   /** 教师端：按日执行次数统计，taskId 可选，from/to 为 yyyy-MM-dd */

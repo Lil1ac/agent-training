@@ -5,6 +5,7 @@ import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
+import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.service.ExecutionService;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
@@ -72,6 +73,16 @@ public class ExecutionTraceController {
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
+    }
+
+    /**
+     * 按执行模式统计：标准演练 vs 自由实验。taskId、userId 可选。
+     */
+    @GetMapping("/stats/by-mode")
+    public StatsByModeResponse getStatsByMode(
+            @RequestParam(value = "taskId", required = false) UUID taskId,
+            @RequestParam(value = "userId", required = false) UUID userId) {
+        return executionService.getStatsByMode(taskId, userId);
     }
 
     /**

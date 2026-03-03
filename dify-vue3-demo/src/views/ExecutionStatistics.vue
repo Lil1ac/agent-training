@@ -6,7 +6,7 @@
   <div class="statistics-container">
     <div class="statistics-header glass-panel">
       <h2 class="page-title">执行统计</h2>
-      <p class="page-desc">各任务的执行次数与结果分布，便于掌握实训整体情况。</p>
+      <p class="page-desc">参与热力、调优效率与结果概览，便于掌握实训整体情况。</p>
       <div class="search-row">
         <el-input
           v-model="searchKeyword"
@@ -47,27 +47,60 @@
         <!-- 图表区：上排 -->
         <div class="charts-row">
           <div class="chart-card">
-            <h3 class="chart-title">各任务执行量</h3>
+            <h3 class="chart-title">调优效率 · 任务参与与耗时</h3>
             <div class="chart-wrapper">
-              <v-chart class="echart" :option="barOption" autoresize />
+              <v-chart v-if="scatterData.length" class="echart" :option="scatterOption" autoresize />
+              <el-empty v-else description="暂无任务数据" :image-size="60" class="chart-empty" />
             </div>
           </div>
           <div class="chart-card">
-            <h3 class="chart-title">全平台状态分布</h3>
+            <h3 class="chart-title">结果概览</h3>
             <div class="chart-wrapper">
               <v-chart class="echart" :option="pieOption" autoresize />
+            </div>
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">模式偏好</h3>
+            <div class="chart-wrapper">
+              <v-chart v-if="modePieData.length" class="echart" :option="modePieOption" autoresize />
+              <el-empty v-else description="暂无数据" :image-size="50" class="chart-empty" />
+            </div>
+          </div>
+        </div>
+        <div class="charts-row">
+          <div class="chart-card chart-card--wide" v-if="satisfiedRankList.length">
+            <h3 class="chart-title">满意率排行（质量认可）</h3>
+            <div class="chart-wrapper chart-wrapper--short">
+              <v-chart class="echart" :option="satisfiedRankOption" autoresize />
+            </div>
+          </div>
+        </div>
+        <div class="charts-row">
+          <div class="chart-card chart-card--wide">
+            <h3 class="chart-title">任务参与热力（近 14 天）</h3>
+            <div class="chart-wrapper chart-wrapper--tall">
+              <v-chart v-if="heatmapOption.xAxis?.data?.length" class="echart" :option="heatmapOption" autoresize />
+              <el-empty v-else description="加载中或暂无数据" :image-size="60" class="chart-empty" />
             </div>
           </div>
         </div>
         <!-- 图表区：下排 -->
         <div class="charts-row">
           <div class="chart-card">
+            <h3 class="chart-title">各任务执行量</h3>
+            <div class="chart-wrapper">
+              <v-chart class="echart" :option="barOption" autoresize />
+            </div>
+          </div>
+          <div class="chart-card">
             <h3 class="chart-title">各任务平均耗时</h3>
             <div class="chart-wrapper">
               <v-chart class="echart" :option="durationBarOption" autoresize />
             </div>
           </div>
-          <div class="chart-card">
+        </div>
+        <div class="charts-row">
+          <div class="chart-card chart-card--wide">
             <h3 class="chart-title">执行趋势（近 14 天）</h3>
             <div class="chart-wrapper">
               <v-chart class="echart" :option="lineOption" autoresize />
@@ -133,11 +166,11 @@ import type { Task } from '@/api/types'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { BarChart, LineChart, PieChart, ScatterChart, HeatmapChart } from 'echarts/charts'
 import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
 
-use([CanvasRenderer, BarChart, LineChart, PieChart, TooltipComponent, LegendComponent, GridComponent])
+use([CanvasRenderer, BarChart, LineChart, PieChart, ScatterChart, HeatmapChart, TooltipComponent, LegendComponent, GridComponent])
 
 interface TaskStats {
   total: number
@@ -145,6 +178,7 @@ interface TaskStats {
   failed: number
   stopped: number
   avgDurationMs?: number
+  satisfiedCount?: number
 }
 
 const loading = ref(false)
@@ -153,6 +187,8 @@ const statsMap = ref<Map<string, TaskStats>>(new Map())
 const searchKeyword = ref('')
 const filteredTasks = ref<Task[]>([])
 const dailyStats = ref<Array<{ date: string; count: number; succeeded: number; failed: number; stopped: number }>>([])
+const heatmapDailyByTask = ref<Map<string, Array<{ date: string; count: number }>>>(new Map())
+const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
 
 function difficultyLabel(d: string) {
   const s = (d || '').toString().toLowerCase()
@@ -215,6 +251,104 @@ function taskSuccessRateText(taskId: string) {
   if (finished === 0) return '—'
   return `${((s.succeeded / finished) * 100).toFixed(1)}%`
 }
+
+const scatterData = computed(() => {
+  return filteredTasks.value
+    .map(t => {
+      const s = statsMap.value.get(t.id)
+      if (!s || (s.avgDurationMs ?? 0) <= 0) return null
+      return {
+        name: (t.name || t.id).slice(0, 12),
+        value: [s.avgDurationMs! / 1000, s.total],
+        total: s.total
+      }
+    })
+    .filter((x): x is NonNullable<typeof x> => x != null)
+})
+
+const scatterOption = computed(() => {
+  const data = scatterData.value
+  const maxTotal = Math.max(...data.map(d => d.total), 1)
+  return {
+    tooltip: { trigger: 'item', formatter: (p: { data: { name: string; value: [number, number]; total: number } }) => `${p.data.name}<br/>耗时: ${p.data.value[0].toFixed(1)}s · 执行次数: ${p.data.value[1]}` },
+    grid: { left: '10%', right: '8%', bottom: '12%', top: '8%', containLabel: true },
+    xAxis: { type: 'value', name: '平均耗时(s)' },
+    yAxis: { type: 'value', name: '执行次数' },
+    series: [{
+      type: 'scatter',
+      symbolSize: (val: number[]) => 12 + Math.min(20, (val[1] / maxTotal) * 20),
+      data: data.map(d => ({ name: d.name, value: d.value })),
+      itemStyle: { color: '#00B578' },
+      label: { show: true, formatter: '{b}', fontSize: 10 }
+    }]
+  }
+})
+
+const heatmapOption = computed(() => {
+  const tasks = filteredTasks.value.slice(0, 15)
+  const byTask = heatmapDailyByTask.value
+  const dates = dailyStats.value.map(d => d.date)
+  if (dates.length === 0 || tasks.length === 0) return {}
+  const taskNames = tasks.map(t => (t.name || t.id).slice(0, 8))
+  const data: [number, number, number][] = []
+  tasks.forEach((t, i) => {
+    const rows = byTask.get(t.id) ?? []
+    const byDate = new Map(rows.map(r => [r.date, r.count]))
+    dates.forEach((d, j) => {
+      const v = byDate.get(d) ?? 0
+      data.push([j, i, v])
+    })
+  })
+  const maxVal = data.length ? Math.max(...data.map(d => d[2]), 1) : 1
+  return {
+    tooltip: { position: 'top', formatter: (p: { data: [number, number, number] }) => `${taskNames[p.data[1]]} · ${dates[p.data[0]]}: ${p.data[2]} 次` },
+    grid: { left: '15%', right: '4%', bottom: '15%', top: '4%', containLabel: true },
+    xAxis: { type: 'category', data: dates.map(d => d.slice(5)), splitArea: { show: false } },
+    yAxis: { type: 'category', data: taskNames, splitArea: { show: false } },
+    visualMap: { min: 0, max: maxVal, calculable: true, orient: 'horizontal', left: 'center', bottom: 0, inRange: { color: ['#f0fdf4', '#00B578'] } },
+    series: [{ type: 'heatmap', data, label: { show: false }, emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.2)' } } }]
+  }
+})
+
+const modePieData = computed(() => {
+  const s = statsByMode.value.standard
+  const e = statsByMode.value.experiment
+  if (s + e === 0) return []
+  return [
+    { value: s, name: '标准演练', itemStyle: { color: '#00B578' } },
+    { value: e, name: '自由实验', itemStyle: { color: '#0ea5e9' } }
+  ].filter(d => d.value > 0)
+})
+
+const modePieOption = computed(() => ({
+  tooltip: { trigger: 'item' },
+  series: [{ name: '模式', type: 'pie', radius: ['45%', '70%'], center: ['50%', '50%'], data: modePieData.value }]
+}))
+
+const satisfiedRankList = computed(() => {
+  return filteredTasks.value
+    .map(t => {
+      const s = statsMap.value.get(t.id)
+      if (!s || s.total === 0) return null
+      const satisfied = s.satisfiedCount ?? 0
+      return { name: (t.name || t.id).slice(0, 12), rate: (satisfied / s.total) * 100, total: s.total, satisfied }
+    })
+    .filter((x): x is NonNullable<typeof x> => x != null && x.satisfied > 0)
+    .sort((a, b) => b.rate - a.rate)
+    .slice(0, 10)
+})
+
+const satisfiedRankOption = computed(() => {
+  const list = satisfiedRankList.value
+  if (list.length === 0) return {}
+  return {
+    tooltip: { trigger: 'axis' },
+    grid: { left: '15%', right: '10%', bottom: '5%', top: '5%', containLabel: true },
+    xAxis: { type: 'value', name: '满意率(%)', min: 0, max: 100 },
+    yAxis: { type: 'category', data: list.map(x => x.name) },
+    series: [{ type: 'bar', data: list.map(x => ({ value: x.rate, name: x.name })), itemStyle: { color: '#00B578' } }]
+  }
+})
 
 const barOption = computed(() => {
   const list = filteredTasks.value
@@ -313,6 +447,26 @@ async function loadDailyStats() {
   }
 }
 
+async function loadHeatmapData() {
+  const to = new Date()
+  const from = new Date(to)
+  from.setDate(from.getDate() - 13)
+  const fromStr = from.toISOString().slice(0, 10)
+  const toStr = to.toISOString().slice(0, 10)
+  const map = new Map<string, Array<{ date: string; count: number }>>()
+  await Promise.all(
+    filteredTasks.value.slice(0, 15).map(async task => {
+      try {
+        const res = await executionTraceApi.getStatsDaily({ taskId: task.id, from: fromStr, to: toStr })
+        map.set(task.id, (res ?? []).map(d => ({ date: d.date, count: d.count })))
+      } catch {
+        map.set(task.id, [])
+      }
+    })
+  )
+  heatmapDailyByTask.value = map
+}
+
 async function loadTasksAndStats() {
   loading.value = true
   try {
@@ -337,6 +491,13 @@ async function loadTasksAndStats() {
     )
     statsMap.value = new Map(statsMap.value)
     await loadDailyStats()
+    await loadHeatmapData()
+    try {
+      const modeRes = await executionTraceApi.getStatsByMode({})
+      statsByMode.value = modeRes ?? { standard: 0, experiment: 0 }
+    } catch {
+      statsByMode.value = { standard: 0, experiment: 0 }
+    }
   } catch (e) {
     console.error('加载执行统计失败', e)
   } finally {
@@ -437,6 +598,10 @@ onMounted(() => loadTasksAndStats())
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
 }
 
+.chart-card--wide {
+  grid-column: 1 / -1;
+}
+
 .chart-title {
   margin: 0 0 12px;
   font-size: 14px;
@@ -446,6 +611,18 @@ onMounted(() => loadTasksAndStats())
 
 .chart-wrapper {
   height: 260px;
+}
+
+.chart-wrapper--tall {
+  height: 320px;
+}
+
+.chart-wrapper--short {
+  height: 220px;
+}
+
+.chart-empty {
+  padding: 20px 0;
 }
 
 .echart {

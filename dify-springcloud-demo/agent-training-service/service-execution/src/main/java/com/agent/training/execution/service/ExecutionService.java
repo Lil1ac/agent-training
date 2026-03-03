@@ -5,6 +5,7 @@ import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
+import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
@@ -55,4 +56,9 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 学生端：按用户近 N 天的每日执行次数统计。taskId 可选限定任务。
      */
     List<DailyStatItem> getDashboardStatsDaily(UUID userId, UUID taskId, int days);
+
+    /**
+     * 按执行模式统计：standard（标准演练）与 experiment（自由实验）。taskId、userId 可选。
+     */
+    StatsByModeResponse getStatsByMode(UUID taskId, UUID userId);
 }

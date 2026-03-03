@@ -6,6 +6,7 @@ import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
+import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.mapper.ExecutionTraceMapper;
@@ -167,12 +168,13 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         long succeeded = list.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
         long failed = list.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
         long stopped = list.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
+        long satisfiedCount = list.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
         Double avgDurationMs = list.isEmpty() ? null : list.stream()
                 .filter(t -> t.getDurationMs() != null)
                 .mapToLong(ExecutionTrace::getDurationMs)
                 .average()
                 .orElse(0);
-        return new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs);
+        return new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs, satisfiedCount);
     }
 
     @Override
@@ -255,5 +257,17 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                     item.getStopped() + ("STOPPED".equalsIgnoreCase(t.getStatus()) ? 1 : 0)));
         }
         return new ArrayList<>(byDate.values());
+    }
+
+    @Override
+    public StatsByModeResponse getStatsByMode(UUID taskId, UUID userId) {
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0);
+        if (taskId != null) q.eq("task_id", taskId);
+        if (userId != null) q.eq("user_id", userId);
+        List<ExecutionTrace> list = list(q);
+        long standard = list.stream().filter(t -> "STANDARD".equalsIgnoreCase(t.getExecutionMode())).count();
+        long experiment = list.stream().filter(t -> "EXPERIMENT".equalsIgnoreCase(t.getExecutionMode())).count();
+        return new StatsByModeResponse(standard, experiment);
     }
 }
