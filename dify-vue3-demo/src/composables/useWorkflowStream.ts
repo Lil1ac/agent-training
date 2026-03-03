@@ -7,6 +7,7 @@ export interface RunStreamOptions {
 /**
  * 工作流 SSE 流式请求：复用「请求 + 按行解析 + 回调」逻辑，供自由实验与聊天工作流共用。
  * 支持 signal 用于停止生成。
+ * 每条 SSE 事件处理后 await Promise.resolve()，让出事件循环，使 Vue 能及时刷新 UI，实现节点开始/结束的实时展示。
  */
 export function useWorkflowStream() {
   const loading = ref(false)
@@ -53,9 +54,11 @@ export function useWorkflowStream() {
                 if (i < parts.length - 1) part = part + '}'
                 const parsed = JSON.parse(part)
                 onEvent(parsed)
+                await Promise.resolve()
               }
             } else {
               onEvent(JSON.parse(jsonStr))
+              await Promise.resolve()
             }
           } catch {
             // 单条解析失败忽略

@@ -6,19 +6,33 @@
     card-class="edp-card--end"
   >
     <div class="edp-end-section">
-        <span class="edp-end-section__label">最终输出</span>
-        <div v-if="displayText" class="edp-end-content markdown-body" v-html="displayHtml"></div>
-        <pre v-else-if="hasOtherOutputs" class="edp-pre">{{ formatJson(displayOutputs) }}</pre>
-        <div v-else class="edp-end-empty">(无输出)</div>
+      <span class="edp-end-section__label">最终输出</span>
+      <div class="edp-end-box">
+        <div
+          v-for="key in outputKeys"
+          :key="key"
+          class="edp-end-var"
+        >
+          <span class="edp-end-var-key">{{ key }}</span>
+          <div
+            v-if="hasMarkdownContent(key)"
+            class="edp-end-var-value edp-end-var-value--md markdown-body"
+            v-html="outputHtml(key)"
+          />
+          <span
+            v-else
+            class="edp-end-var-value"
+          >{{ formatValue((step.outputs as Record<string, unknown>)[key]) }}</span>
+        </div>
+        <div v-if="!outputKeys.length" class="edp-end-empty">（无输出）</div>
       </div>
+    </div>
   </StepCardFrame>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
-import { stripThinkFromText } from '@/utils/traceOutput'
-import { formatJson } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'
 
@@ -26,31 +40,44 @@ const props = defineProps<{
   step: ParsedStep
 }>()
 
-/** 用于展示的 outputs：不包含 json（内部结构），仅展示用户关心的字段 */
-const displayOutputs = computed(() => {
+/** 用于展示的 output 键：不包含 json（内部结构），仅展示用户关心的字段 */
+const outputKeys = computed(() => {
   const out = props.step.outputs as Record<string, unknown> | undefined
-  if (!out || typeof out !== 'object') return {}
-  const rest: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(out)) {
-    if (k === 'json') continue
-    rest[k] = v
+  if (!out || typeof out !== 'object') return []
+  return Object.keys(out).filter((k) => k !== 'json')
+})
+
+/** 字符串或字符串数组时用 Markdown 渲染 */
+function hasMarkdownContent(key: string): boolean {
+  const v = (props.step.outputs as Record<string, unknown>)?.[key]
+  if (typeof v === 'string') return !!v.trim()
+  if (Array.isArray(v) && v.length > 0) return v.some((item) => typeof item === 'string' && item.trim())
+  return false
+}
+
+function outputHtml(key: string): string {
+  const v = (props.step.outputs as Record<string, unknown>)?.[key]
+  if (typeof v === 'string') {
+    if (!v.trim()) return ''
+    return renderMarkdown(v)
   }
-  return rest
-})
+  if (Array.isArray(v)) {
+    const parts = v
+      .filter((item): item is string => typeof item === 'string')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (!parts.length) return ''
+    return renderMarkdown(parts.join('\n\n'))
+  }
+  return ''
+}
 
-const displayText = computed(() => {
-  const out = props.step.outputs as Record<string, unknown> | undefined
-  const text = out?.text
-  if (typeof text !== 'string') return ''
-  return stripThinkFromText(text).trim()
-})
-
-const displayHtml = computed(() => (displayText.value ? renderMarkdown(displayText.value) : ''))
-
-const hasOtherOutputs = computed(() => {
-  const o = displayOutputs.value
-  return o && Object.keys(o).length > 0
-})
+function formatValue(v: unknown): string {
+  if (v == null) return '—'
+  if (typeof v === 'string') return v
+  if (typeof v === 'object') return JSON.stringify(v, null, 2)
+  return String(v)
+}
 </script>
 
 <style scoped>
@@ -109,35 +136,47 @@ const hasOtherOutputs = computed(() => {
   margin-bottom: 8px;
 }
 
-.edp-end-content {
-  font-size: 13px;
-  line-height: 1.6;
-  color: #334155;
-  max-height: 280px;
-  overflow-y: auto;
+.edp-end-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.edp-end-content :deep(pre),
-.edp-end-content :deep(code) {
-  background: #f1f5f9;
-  border-radius: 4px;
-}
-
-.edp-pre {
-  margin: 0;
-  padding: 10px 12px;
+.edp-end-var {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
   font-size: 12px;
-  line-height: 1.5;
-  overflow-x: auto;
-  max-height: 240px;
-  overflow-y: auto;
+}
+
+.edp-end-var-key {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--panel-muted);
+}
+
+.edp-end-var-value {
+  word-break: break-word;
+  white-space: pre-wrap;
   font-family: ui-monospace, monospace;
   color: #334155;
+}
+
+.edp-end-var-value--md {
+  font-family: inherit;
+  white-space: normal;
+  line-height: 1.6;
+}
+
+.edp-end-var-value--md :deep(pre),
+.edp-end-var-value--md :deep(code) {
+  background: var(--markdown-code-bg);
+  border-radius: var(--markdown-code-radius);
 }
 
 .edp-end-empty {
   color: var(--panel-muted);
   font-size: 13px;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 </style>

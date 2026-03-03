@@ -5,6 +5,7 @@ import TrainingMode from '@/views/TrainingMode.vue'
 import WorkflowWorkbench from '@/views/WorkflowWorkbench.vue'
 import ExecutionTrace from '@/views/ExecutionTrace.vue'
 import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
+import MyExecutionStatistics from '@/views/MyExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
 import Login from '@/views/Login.vue'
 
@@ -55,6 +56,11 @@ const routes: Array<RouteRecordRaw> = [
         path: 'execution-trace',
         name: 'execution-trace',
         component: ExecutionTrace
+      },
+      {
+        path: 'my-statistics',
+        name: 'my-statistics',
+        component: MyExecutionStatistics
       },
       {
         path: 'statistics',

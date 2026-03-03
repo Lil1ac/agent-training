@@ -9,7 +9,7 @@
       </div>
       <div class="exec-strip__head-right">
         <el-button
-          v-if="flowStateLabel === '完成' && mergedNodes.length > 0"
+          v-if="flowStateLabel === '完成' && displayItems.length > 0"
           type="primary"
           link
           size="small"
@@ -22,16 +22,18 @@
       </div>
     </div>
     <div ref="trackEl" class="exec-strip__track">
-      <template v-for="(node, idx) in mergedNodes" :key="node.nodeId">
-        <div v-if="idx > 0" class="exec-connector" :class="connectorClass(idx)">
+      <template v-for="(item, idx) in displayItems" :key="getStripItemKey(item)">
+        <div v-if="idx > 0" class="exec-connector" :class="connectorClassForItem(displayItems[idx - 1])">
           <span class="exec-connector__line" />
-          <span v-if="props.pausedAtNodeId && mergedNodes[idx - 1]?.nodeId === props.pausedAtNodeId" class="exec-connector__waiting-label">等待确认</span>
+          <span v-if="props.pausedAtNodeId && getStripItemNodeId(displayItems[idx - 1]) === props.pausedAtNodeId" class="exec-connector__waiting-label">等待确认</span>
           <svg class="exec-connector__arrow" viewBox="0 0 8 10" fill="currentColor">
             <path d="M0 0L8 5L0 10z" />
           </svg>
         </div>
 
+        <!-- 普通节点 -->
         <el-popover
+          v-if="item.type === 'node'"
           trigger="click"
           placement="top"
           :width="460"
@@ -41,68 +43,191 @@
           <template #reference>
             <div
               class="exec-node"
-              :class="nodeClasses(node)"
-              @click="emitNodeClick(node)"
+              :class="nodeClasses(item.node)"
+              @click="emitNodeClick(item.node)"
             >
-              <el-icon class="exec-node__icon"><component :is="nodeIconComponent(node)" /></el-icon>
-              <span class="exec-node__name">{{ nodeName(node) }}</span>
+              <el-icon class="exec-node__icon"><component :is="nodeIconComponent(item.node)" /></el-icon>
+              <span class="exec-node__name">{{ nodeName(item.node) }}</span>
               <span class="exec-node__indicator">
-                <span v-if="node.event === 'node_started'" class="indicator-pulse" />
-                <template v-else-if="isNodeFailed(node)">
+                <span v-if="item.node.event === 'node_started' || item.node.event === 'loop_started'" class="indicator-pulse" />
+                <template v-else-if="isNodeFailed(item.node)">
                   <span class="indicator-badge indicator-badge--fail">失败</span>
                 </template>
                 <template v-else>
                   <span class="indicator-badge indicator-badge--ok">
-                    <el-icon v-if="!formatDurationSeconds(node.elapsed_time)" class="indicator-check-icon"><Check /></el-icon>
-                    <template v-else>{{ formatDurationSeconds(node.elapsed_time) }}</template>
+                    <el-icon v-if="!formatDurationSeconds(item.node.elapsed_time)" class="indicator-check-icon"><Check /></el-icon>
+                    <template v-else>{{ formatDurationSeconds(item.node.elapsed_time) }}</template>
                   </span>
                 </template>
               </span>
             </div>
           </template>
-
           <div class="exec-detail exec-detail--card-popover">
             <div class="exec-detail__card-wrap">
               <RagStepCard
-                v-if="isRagNode(node)"
-                :step="nodeToStep(node)"
+                v-if="isRagNode(item.node)"
+                :step="nodeToStep(item.node)"
                 :step-index="0"
-                :all-steps="[nodeToStep(node)]"
+                :all-steps="[nodeToStep(item.node)]"
               />
-              <AgentStepCard
-                v-else-if="isAgentNode(node)"
-                :step="nodeToStep(node)"
-              />
+              <AgentStepCard v-else-if="isAgentNode(item.node)" :step="nodeToStep(item.node)" />
               <LlmStepCard
-                v-else-if="isLlmNode(node)"
-                :step="nodeToStep(node)"
-                :trace="nodeTrace(node) as import('@/api/types').ExecutionTrace"
+                v-else-if="isLlmNode(item.node)"
+                :step="nodeToStep(item.node)"
+                :trace="nodeTrace(item.node) as import('@/api/types').ExecutionTrace"
                 :dify-app-mode="props.difyAppMode"
               />
-              <StartStepCard
-                v-else-if="(node.nodeType || '').toLowerCase() === 'start'"
-                :step="nodeToStep(node)"
+              <StartStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'start'" :step="nodeToStep(item.node)" />
+              <EndStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'end'" :step="nodeToStep(item.node)" />
+              <LoopStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'loop'" :step="nodeToStep(item.node)" />
+              <CodeStepCard
+                v-else-if="isCodeStep(nodeToStep(item.node))"
+                :step="nodeToStep(item.node)"
+                :trace="trace"
+                :node-config="(nodeConfigByNodeId && item.node.nodeId) ? nodeConfigByNodeId[item.node.nodeId] : undefined"
               />
-              <EndStepCard
-                v-else-if="(node.nodeType || '').toLowerCase() === 'end'"
-                :step="nodeToStep(node)"
-              />
-              <GenericStepCard
-                v-else
-                :step="nodeToStep(node)"
-                :step-index="0"
-              />
+              <AssignerStepCard v-else-if="isAssignerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <VariableAggregatorStepCard v-else-if="isVariableAggregatorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <HttpRequestStepCard v-else-if="isHttpRequestStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <IfElseStepCard v-else-if="isIfElseStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <QuestionClassifierStepCard v-else-if="isQuestionClassifierStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <ToolStepCard v-else-if="isToolStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <ParameterExtractorStepCard v-else-if="isParameterExtractorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <DocumentExtractorStepCard v-else-if="isDocumentExtractorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <ListOperatorStepCard v-else-if="isListOperatorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <IterationStepCard v-else-if="isIterationStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <AnswerStepCard v-else-if="isAnswerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
+              <GenericStepCard v-else :step="nodeToStep(item.node)" :step-index="0" />
             </div>
-            <div v-if="props.traceId && isNodeDone(node)" class="exec-detail__rollback-row">
-              <el-button type="primary" size="small" link @click="emit('rollback-to-node', node.nodeId)">
-                回溯到此
-              </el-button>
+            <div v-if="props.traceId && isNodeDone(item.node)" class="exec-detail__rollback-row">
+              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.node.nodeId)">回溯到此</el-button>
+            </div>
+          </div>
+        </el-popover>
+
+        <!-- 循环合并项 -->
+        <el-popover
+          v-else-if="item.type === 'loop'"
+          trigger="click"
+          placement="top"
+          :width="460"
+          :offset="8"
+          popper-class="exec-detail-popover"
+        >
+          <template #reference>
+            <div
+              class="exec-node exec-node--loop"
+              :class="{
+                'exec-node--running': item.isRunning,
+                'exec-node--success': isStripItemDone(item),
+                'exec-node--fail': isStripItemFailed(item),
+                'exec-node--active': props.activeNodeId === item.loopId
+              }"
+              @click="emit('node-click', item.loopId)"
+            >
+              <el-icon class="exec-node__icon"><RefreshRight /></el-icon>
+              <span class="exec-node__name">{{ loopItemTitle(item) }}</span>
+              <span class="exec-node__indicator">
+                <span v-if="item.isRunning" class="indicator-pulse" />
+                <template v-else-if="isStripItemFailed(item)">
+                  <span class="indicator-badge indicator-badge--fail">失败</span>
+                </template>
+                <template v-else>
+                  <span class="indicator-badge indicator-badge--ok">
+                    <el-icon v-if="!item.loopStep?.elapsed_time" class="indicator-check-icon"><Check /></el-icon>
+                    <template v-else>{{ formatDurationSeconds(item.loopStep!.elapsed_time) }}</template>
+                  </span>
+                </template>
+              </span>
+            </div>
+          </template>
+          <div class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
+            <div class="exec-detail__card-wrap">
+              <LoopStepCard :step="stripItemLoopStepForCard(item)" />
+            </div>
+            <div v-if="item.rounds.length > 0" class="exec-detail__loop-inner">
+              <div class="exec-detail__loop-inner-title">循环内步骤</div>
+              <div class="exec-detail__loop-tabs">
+                <button
+                  v-for="(_, ri) in item.rounds"
+                  :key="ri"
+                  type="button"
+                  class="exec-detail__loop-tab"
+                  :class="{ 'exec-detail__loop-tab--active': getLoopSelectedRound(item.loopId) === ri }"
+                  @click="setLoopSelectedRound(item.loopId, ri)"
+                >
+                  第 {{ ri + 1 }} 轮
+                </button>
+              </div>
+              <div class="exec-detail__loop-round-content">
+                <template v-for="(innerNode, si) in (item.rounds[getLoopSelectedRound(item.loopId)] ?? [])" :key="si">
+                  <div class="exec-detail__round-card-wrap exec-detail__round-card-wrap--inner-step">
+                    <ExecutionDetailCard
+                      :step="nodeToStep(innerNode)"
+                      :step-index="si"
+                      :all-steps="(item.rounds[getLoopSelectedRound(item.loopId)] ?? []).map(nodeToStep)"
+                      :trace="nodeTrace(innerNode) as import('@/api/types').ExecutionTrace"
+                      :node-config-by-node-id="nodeConfigByNodeId"
+                      :dify-app-mode="props.difyAppMode"
+                    />
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div v-if="props.traceId && isStripItemDone(item)" class="exec-detail__rollback-row">
+              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.loopId)">回溯到此</el-button>
+            </div>
+          </div>
+        </el-popover>
+
+        <!-- 迭代合并项 -->
+        <el-popover
+          v-else-if="item.type === 'iteration'"
+          trigger="click"
+          placement="top"
+          :width="460"
+          :offset="8"
+          popper-class="exec-detail-popover"
+        >
+          <template #reference>
+            <div
+              class="exec-node exec-node--loop exec-node--iteration"
+              :class="{
+                'exec-node--running': item.isRunning,
+                'exec-node--success': isStripItemDone(item),
+                'exec-node--fail': isStripItemFailed(item),
+                'exec-node--active': props.activeNodeId === item.iterationId
+              }"
+              @click="emit('node-click', item.iterationId)"
+            >
+              <el-icon class="exec-node__icon"><RefreshRight /></el-icon>
+              <span class="exec-node__name">{{ iterationItemTitle(item) }}</span>
+              <span class="exec-node__indicator">
+                <span v-if="item.isRunning" class="indicator-pulse" />
+                <template v-else-if="isStripItemFailed(item)">
+                  <span class="indicator-badge indicator-badge--fail">失败</span>
+                </template>
+                <template v-else>
+                  <span class="indicator-badge indicator-badge--ok">
+                    <el-icon v-if="!item.iterationStep?.elapsed_time" class="indicator-check-icon"><Check /></el-icon>
+                    <template v-else>{{ formatDurationSeconds(item.iterationStep!.elapsed_time) }}</template>
+                  </span>
+                </template>
+              </span>
+            </div>
+          </template>
+          <div class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
+            <div class="exec-detail__card-wrap">
+              <IterationStepCard :step="stripItemIterationStepForCard(item)" />
+            </div>
+            <div v-if="props.traceId && isStripItemDone(item)" class="exec-detail__rollback-row">
+              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.iterationId)">回溯到此</el-button>
             </div>
           </div>
         </el-popover>
       </template>
 
-      <div v-if="mergedNodes.length === 0" class="exec-strip__empty">
+      <div v-if="displayItems.length === 0" class="exec-strip__empty">
         {{ hasWorkflowStarted ? '等待首个节点...' : '运行后查看执行流' }}
       </div>
     </div>
@@ -156,19 +281,48 @@ import {
   Search,
   ChatDotRound,
   Document,
-  Check
+  Check,
+  RefreshRight
 } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
-import { formatDurationSeconds, traceStatusLabel } from '@/utils/executionTraceFormat'
+import { formatDurationSeconds } from '@/utils/executionTraceFormat'
 import type { MergedNode, ParsedStep } from '@/api/types'
 import { isRagStep } from '@/composables/useRagStep'
-import { isLlmStep } from './execution-detail-cards/shared'
+import {
+  isLlmStep,
+  isCodeStep,
+  isAssignerStep,
+  isVariableAggregatorStep,
+  isHttpRequestStep,
+  isIfElseStep,
+  isQuestionClassifierStep,
+  isToolStep,
+  isParameterExtractorStep,
+  isDocumentExtractorStep,
+  isListOperatorStep,
+  isIterationStep,
+  isAnswerStep
+} from './execution-detail-cards/shared'
 import RagStepCard from './execution-detail-cards/RagStepCard.vue'
 import AgentStepCard from './execution-detail-cards/AgentStepCard.vue'
 import LlmStepCard from './execution-detail-cards/LlmStepCard.vue'
-import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
 import StartStepCard from './execution-detail-cards/StartStepCard.vue'
 import EndStepCard from './execution-detail-cards/EndStepCard.vue'
+import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
+import CodeStepCard from './execution-detail-cards/CodeStepCard.vue'
+import AssignerStepCard from './execution-detail-cards/AssignerStepCard.vue'
+import VariableAggregatorStepCard from './execution-detail-cards/VariableAggregatorStepCard.vue'
+import HttpRequestStepCard from './execution-detail-cards/HttpRequestStepCard.vue'
+import IfElseStepCard from './execution-detail-cards/IfElseStepCard.vue'
+import QuestionClassifierStepCard from './execution-detail-cards/QuestionClassifierStepCard.vue'
+import ToolStepCard from './execution-detail-cards/ToolStepCard.vue'
+import ParameterExtractorStepCard from './execution-detail-cards/ParameterExtractorStepCard.vue'
+import DocumentExtractorStepCard from './execution-detail-cards/DocumentExtractorStepCard.vue'
+import ListOperatorStepCard from './execution-detail-cards/ListOperatorStepCard.vue'
+import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
+import AnswerStepCard from './execution-detail-cards/AnswerStepCard.vue'
+import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
+import ExecutionDetailCard from './ExecutionDetailCard.vue'
 
 export type LogEntry =
   | { type: 'log'; time: string; message: string; logType: string; isStream?: boolean }
@@ -182,10 +336,14 @@ const props = withDefaults(
     pausedAtNodeId?: string | null
     /** 有值时显示「回溯到此」按钮（查看历史 trace 时传 execution trace id） */
     traceId?: string | null
+    /** 执行记录（含 inputs）：代码节点需从 trace.inputs 取代码，SSE 不返回 */
+    trace?: import('@/api/types').ExecutionTrace | null
+    /** 按 nodeId 的代码节点配置（画布节点 data），用于展示代码，SSE 不返回代码时从此取 */
+    nodeConfigByNodeId?: Record<string, { code?: string; code_language?: string }>
     /** Dify 应用模式（由工作台传入，如 advanced-chat） */
     difyAppMode?: string
   }>(),
-  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null, difyAppMode: undefined }
+  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null, trace: null, nodeConfigByNodeId: undefined, difyAppMode: undefined }
 )
 
 const emit = defineEmits<{
@@ -195,10 +353,42 @@ const emit = defineEmits<{
 
 const trackEl = ref<HTMLElement | null>(null)
 const reportModalVisible = ref(false)
+/** 每个循环在 popover 中选中的轮次（loopId -> roundIndex） */
+const loopSelectedRoundMap = ref<Record<string, number>>({})
+
+function getLoopSelectedRound(loopId: string): number {
+  return loopSelectedRoundMap.value[loopId] ?? 0
+}
+
+function setLoopSelectedRound(loopId: string, roundIndex: number) {
+  loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [loopId]: roundIndex }
+}
+
+/** 生成执行流条目的唯一 key：同节点在循环/迭代不同轮次为不同条目；循环内 node_started 用 r，node_finished 用具体轮次；迭代同理。可传入 overrideIterIndex 以支持缺失时自动分配轮次。 */
+function stepKey(step: Record<string, unknown>, overrideIterIndex?: number): string {
+  const nodeId = String(step.node_id ?? '')
+  const loopId = step.loop_id != null ? String(step.loop_id) : ''
+  const loopIndex = step.loop_index !== undefined ? step.loop_index : (step.execution_metadata as Record<string, unknown>)?.loop_index
+  if (loopId) {
+    const idx = loopIndex !== undefined ? String(loopIndex) : (step.event === 'node_started' || step.event === 'loop_started' ? 'r' : 'r')
+    return `${nodeId}_L_${loopId}_${idx}`
+  }
+  const iterId = step.iteration_id != null ? String(step.iteration_id) : (step.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((step.execution_metadata as Record<string, unknown>).iteration_id) : ''
+  const iterIndex = overrideIterIndex !== undefined ? overrideIterIndex : (step.iteration_index !== undefined ? step.iteration_index : (step.execution_metadata as Record<string, unknown>)?.iteration_index)
+  if (iterId) {
+    const idx = iterIndex !== undefined ? String(iterIndex) : (step.event === 'node_started' ? 'r' : 'r')
+    return `${nodeId}_I_${iterId}_${idx}`
+  }
+  return nodeId
+}
 
 const mergedNodes = computed<MergedNode[]>(() => {
   const map = new Map<string, MergedNode>()
   const order: string[] = []
+  /** 迭代步骤缺少 iteration_index 时，按 (nodeId, iterId) 出现顺序自动分配轮次，避免多轮被合并成一轮 */
+  const iterIndexAuto = new Map<string, number>()
+  /** 按事件顺序推断迭代 body：在 iteration_started 与迭代容器 node_finished 之间的步骤视为该迭代内部（与循环一致，避免运行完成后多出独立节点） */
+  let currentIterationId: string | null = null
 
   for (const entry of props.logEntries) {
     if (entry.type !== 'step') continue
@@ -206,14 +396,55 @@ const mergedNodes = computed<MergedNode[]>(() => {
     const nodeId = String(step.node_id ?? '')
     if (!nodeId) continue
 
-    if (!map.has(nodeId)) order.push(nodeId)
+    const loopId = step.loop_id != null ? String(step.loop_id) : undefined
+    const loopIndex = step.loop_index !== undefined ? Number(step.loop_index) : (step.execution_metadata as Record<string, unknown>)?.loop_index != null ? Number((step.execution_metadata as Record<string, unknown>).loop_index) : undefined
+    const loopRound = step.loop_round != null ? Number(step.loop_round) : (step.outputs as Record<string, unknown>)?.loop_round != null ? Number((step.outputs as Record<string, unknown>).loop_round) : undefined
+    const execMeta = step.execution_metadata as Record<string, unknown> | undefined
+    let iterId = step.iteration_id != null ? String(step.iteration_id) : (execMeta?.iteration_id != null ? String(execMeta.iteration_id) : undefined)
+    // 无 iteration_id 时：若当前处于某次迭代区间内且本步不是迭代容器本身，则推断为该迭代的 body
+    const stepNodeType = String(step.node_type ?? '').toLowerCase()
+    const isIterationStart = step.event === 'iteration_started' || (step.event === 'node_started' && stepNodeType === 'iteration' && !iterId)
+    const isIterationContainerFinish = step.event === 'node_finished' && stepNodeType === 'iteration' && nodeId === currentIterationId
+    if (isIterationStart) currentIterationId = nodeId
+    if (iterId == null && currentIterationId != null && (nodeId !== currentIterationId || stepNodeType !== 'iteration')) iterId = currentIterationId
 
-    const existing = map.get(nodeId)
+    let iterIndex = step.iteration_index !== undefined ? Number(step.iteration_index) : (execMeta?.iteration_index != null ? Number(execMeta.iteration_index) : undefined)
+    if (iterId != null && iterIndex === undefined && step.event === 'node_finished') {
+      const autoKey = `${nodeId}_${iterId}`
+      const next = iterIndexAuto.get(autoKey) ?? 0
+      iterIndex = next
+      iterIndexAuto.set(autoKey, next + 1)
+    }
+
+    let key = stepKey(step, iterIndex)
+    const isFinishedInLoop = step.event === 'node_finished' && loopId && loopIndex !== undefined
+    const runningKey = loopId ? `${nodeId}_L_${loopId}_r` : ''
+    const isFinishedInIteration = step.event === 'node_finished' && iterId != null && iterIndex !== undefined
+    const runningKeyIteration = iterId != null ? `${nodeId}_I_${iterId}_r` : ''
+
+    if (isFinishedInLoop && runningKey && map.has(runningKey)) {
+      const idxInOrder = order.indexOf(runningKey)
+      if (idxInOrder !== -1) {
+        order[idxInOrder] = key
+        map.delete(runningKey)
+      }
+    }
+    if (isFinishedInIteration && runningKeyIteration && map.has(runningKeyIteration)) {
+      const idxInOrder = order.indexOf(runningKeyIteration)
+      if (idxInOrder !== -1) {
+        order[idxInOrder] = key
+        map.delete(runningKeyIteration)
+      }
+    }
+
+    if (!map.has(key)) order.push(key)
+
+    const existing = map.get(key)
     const node: MergedNode = {
       nodeId,
       title: String(step.title ?? step.node_type ?? ''),
       nodeType: String(step.node_type ?? ''),
-      event: step.event as 'node_started' | 'node_finished',
+      event: (step.event === 'loop_started' ? 'loop_started' : step.event === 'iteration_started' ? 'node_started' : step.event) as MergedNode['event'],
       id: step.id != null ? String(step.id) : existing?.id,
       index: step.index != null ? Number(step.index) : existing?.index,
       predecessor_node_id: step.predecessor_node_id != null ? String(step.predecessor_node_id) : existing?.predecessor_node_id,
@@ -225,12 +456,232 @@ const mergedNodes = computed<MergedNode[]>(() => {
       process_data: (step.process_data as Record<string, unknown>) ?? existing?.process_data,
       outputs: (step.outputs as Record<string, unknown>) ?? existing?.outputs,
       execution_metadata: (step.execution_metadata as Record<string, unknown>) ?? existing?.execution_metadata,
+      loop_id: loopId ?? existing?.loop_id,
+      loop_index: loopIndex ?? existing?.loop_index,
+      loop_round: loopRound ?? existing?.loop_round,
+      iteration_id: iterId ?? existing?.iteration_id,
+      iteration_index: iterIndex ?? existing?.iteration_index
     }
-    map.set(nodeId, node)
+    map.set(key, node)
+    if (isIterationContainerFinish) currentIterationId = null
   }
 
   return order.map(id => map.get(id)!)
 })
+
+/** 执行流条目的稳定 key（用于 v-for 与循环/迭代多轮去重） */
+function getNodeKey(node: MergedNode): string {
+  if (node.loop_id) {
+    const idx = node.loop_index !== undefined ? String(node.loop_index) : 'r'
+    return `${node.nodeId}_L_${node.loop_id}_${idx}`
+  }
+  if (node.iteration_id) {
+    const idx = node.iteration_index !== undefined ? String(node.iteration_index) : 'r'
+    return `${node.nodeId}_I_${node.iteration_id}_${idx}`
+  }
+  return node.nodeId
+}
+
+/** 同一轮内按 nodeKey 去重，避免循环/迭代内节点重复显示 */
+function dedupeRoundNodes(roundNodes: MergedNode[]): MergedNode[] {
+  const seen = new Set<string>()
+  return roundNodes.filter((n) => {
+    const key = getNodeKey(n)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** 底部 strip 展示项：普通节点、合并后的循环、或合并后的迭代 */
+export type StripItem =
+  | { type: 'node'; node: MergedNode }
+  | { type: 'loop'; loopId: string; loopStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
+  | { type: 'iteration'; iterationId: string; iterationStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
+
+/** 将 mergedNodes 中同一 loop_id / iteration 的连续节点合并为一项，用于 strip 展示 */
+const displayItems = computed<StripItem[]>(() => {
+  const nodes = mergedNodes.value
+  if (nodes.length === 0) return []
+  const items: StripItem[] = []
+  let i = 0
+  while (i < nodes.length) {
+    const node = nodes[i]
+    const loopId = node.loop_id != null ? String(node.loop_id) : undefined
+    // 循环容器节点先出现时也合并为一项，避免 strip 出现两个循环节点（概括 + 内部）
+    const isLoopContainerFirst = (node.nodeType || '').toLowerCase() === 'loop' && (node.loop_id == null || node.loop_id === '') && (node.iteration_id == null || node.iteration_id === '')
+    if (isLoopContainerFirst && i + 1 < nodes.length && String(nodes[i + 1].loop_id ?? '') === node.nodeId) {
+      const firstLoopId = node.nodeId
+      const group: MergedNode[] = [node]
+      i++
+      while (i < nodes.length && (nodes[i].loop_id != null && String(nodes[i].loop_id) === firstLoopId || ((nodes[i].nodeType || '').toLowerCase() === 'loop' && nodes[i].nodeId === firstLoopId))) {
+        group.push(nodes[i])
+        i++
+      }
+      const loopStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === firstLoopId) ?? null
+      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === firstLoopId))
+      const roundsMap = new Map<number, MergedNode[]>()
+      for (const n of bodyNodes) {
+        const idx = n.loop_index ?? 0
+        const list = roundsMap.get(idx) ?? []
+        list.push(n)
+        roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
+      const isRunning = group.some((n) => n.event === 'node_started' || n.event === 'loop_started')
+      items.push({ type: 'loop', loopId: firstLoopId, loopStep, rounds, isRunning })
+      continue
+    }
+    if (loopId) {
+      const group: MergedNode[] = []
+      while (i < nodes.length && (nodes[i].loop_id != null && String(nodes[i].loop_id) === loopId || ((nodes[i].nodeType || '').toLowerCase() === 'loop' && nodes[i].nodeId === loopId))) {
+        group.push(nodes[i])
+        i++
+      }
+      const loopStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === loopId) ?? null
+      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === loopId))
+      const roundsMap = new Map<number, MergedNode[]>()
+      for (const n of bodyNodes) {
+        const idx = n.loop_index ?? 0
+        const list = roundsMap.get(idx) ?? []
+        list.push(n)
+        roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
+      const isRunning = group.some((n) => n.event === 'node_started' || n.event === 'loop_started')
+      items.push({ type: 'loop', loopId, loopStep, rounds, isRunning })
+      continue
+    }
+    const isIterationContainer = (node.nodeType || '').toLowerCase() === 'iteration' && (node.iteration_id == null || node.iteration_id === '')
+    const isIterationBody = node.iteration_id != null && String(node.iteration_id) !== ''
+    if (isIterationContainer) {
+      const iterationId = node.nodeId
+      const group: MergedNode[] = [node]
+      i++
+      while (i < nodes.length && String(nodes[i].iteration_id ?? '') === String(iterationId)) {
+        group.push(nodes[i])
+        i++
+      }
+      const iterationStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId) ?? null
+      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId))
+      const roundsMap = new Map<number, MergedNode[]>()
+      for (const n of bodyNodes) {
+        const idx = n.iteration_index ?? 0
+        const list = roundsMap.get(idx) ?? []
+        list.push(n)
+        roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
+      const isRunning = group.some((n) => n.event === 'node_started')
+      items.push({ type: 'iteration', iterationId, iterationStep, rounds, isRunning })
+      continue
+    }
+    // 仅有迭代内节点（无先出现的容器节点）时也合并为迭代项，避免运行完成后迭代卡片消失
+    if (isIterationBody) {
+      const iterationId = String(node.iteration_id)
+      const group: MergedNode[] = []
+      while (i < nodes.length) {
+        const n = nodes[i]
+        const inBody = String(n.iteration_id ?? '') === iterationId
+        const isContainer = (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId
+        if (inBody || isContainer) {
+          group.push(n)
+          i++
+        } else break
+      }
+      const iterationStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId) ?? null
+      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId))
+      const roundsMap = new Map<number, MergedNode[]>()
+      for (const n of bodyNodes) {
+        const idx = n.iteration_index ?? 0
+        const list = roundsMap.get(idx) ?? []
+        list.push(n)
+        roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
+      const isRunning = group.some((n) => n.event === 'node_started')
+      items.push({ type: 'iteration', iterationId, iterationStep, rounds, isRunning })
+      continue
+    }
+    items.push({ type: 'node', node })
+    i++
+  }
+  return items
+})
+
+function getStripItemKey(item: StripItem): string {
+  if (item.type === 'node') return getNodeKey(item.node)
+  if (item.type === 'loop') return `loop_${item.loopId}`
+  return `iteration_${item.iterationId}`
+}
+
+function isStripItemDone(item: StripItem): boolean {
+  if (item.type === 'node') return isNodeDone(item.node)
+  if (item.type === 'loop') return item.loopStep != null && isNodeDone(item.loopStep)
+  if (item.iterationStep != null && isNodeDone(item.iterationStep)) return true
+  // 仅有迭代内节点无容器 step 时：所有轮次都完成则视为完成
+  if (item.iterationStep == null && item.rounds.length > 0) {
+    return item.rounds.every((r) => r.every(isNodeDone))
+  }
+  return false
+}
+
+function isStripItemFailed(item: StripItem): boolean {
+  if (item.type === 'node') return isNodeFailed(item.node)
+  if (item.type === 'loop') {
+    if (item.loopStep != null && isNodeFailed(item.loopStep)) return true
+    return item.rounds.some((r) => r.some(isNodeFailed))
+  }
+  if (item.iterationStep != null && isNodeFailed(item.iterationStep)) return true
+  return item.rounds.some((r) => r.some(isNodeFailed))
+}
+
+function isStripItemRunning(item: StripItem): boolean {
+  if (item.type === 'node') return item.node.event === 'node_started' || item.node.event === 'loop_started'
+  return item.isRunning
+}
+
+function stripItemLoopStepForCard(item: StripItem & { type: 'loop' }): ParsedStep {
+  if (item.loopStep) return nodeToStep(item.loopStep)
+  const first = item.rounds[0]?.[0]
+  return nodeToStep(first ?? { nodeId: item.loopId, nodeType: 'loop', title: '循环', event: 'node_finished' })
+}
+
+function stripItemIterationStepForCard(item: StripItem & { type: 'iteration' }): ParsedStep {
+  if (item.iterationStep) return nodeToStep(item.iterationStep)
+  const first = item.rounds[0]?.[0]
+  // 无容器 step 时用「迭代」作为类型与标题，避免显示成内部节点类型（如 LLM 2）
+  const base = { nodeId: item.iterationId, nodeType: 'iteration', title: '迭代', event: 'node_finished' as const }
+  if (first) {
+    return nodeToStep({
+      ...first,
+      nodeId: item.iterationId,
+      nodeType: 'iteration',
+      title: '迭代'
+    })
+  }
+  return nodeToStep(base)
+}
+
+function loopItemTitle(item: StripItem & { type: 'loop' }): string {
+  const n = item.rounds.length
+  if (item.isRunning) {
+    const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started' || node.event === 'loop_started'))
+    if (runningRound >= 0) return `循环 (第 ${runningRound + 1} 轮)`
+    return `循环 (${n} 轮)`
+  }
+  return `循环 (${n} 轮)`
+}
+
+function iterationItemTitle(item: StripItem & { type: 'iteration' }): string {
+  const n = item.rounds.length
+  if (item.isRunning) {
+    const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started'))
+    if (runningRound >= 0) return `迭代 (第 ${runningRound + 1} 轮)`
+    return `迭代 (${n} 轮)`
+  }
+  return `迭代 (${n} 轮)`
+}
 
 const hasWorkflowStarted = computed(() =>
   props.logEntries.some(e => {
@@ -240,13 +691,13 @@ const hasWorkflowStarted = computed(() =>
 )
 
 const flowStateLabel = computed(() => {
-  if (mergedNodes.value.length === 0) return hasWorkflowStarted.value ? '等待' : '待运行'
+  if (displayItems.value.length === 0) return hasWorkflowStarted.value ? '等待' : '待运行'
   const hasEnd = props.logEntries.some(e => {
     if (e.type !== 'log') return false
     return /工作流结束|执行完成/.test(e.message)
   })
   if (hasEnd) return '完成'
-  if (mergedNodes.value.some(n => n.event === 'node_started')) return '执行中'
+  if (displayItems.value.some(isStripItemRunning)) return '执行中'
   return '执行中'
 })
 
@@ -269,6 +720,7 @@ const NODE_ICON_MAP: Record<string, Component> = {
   retrieval: Search,
   llm: ChatDotRound,
   agent: ChatDotRound,
+  loop: RefreshRight,
   default: Document
 }
 
@@ -278,19 +730,24 @@ function nodeIconComponent(node: MergedNode): Component {
   if (t.includes('end') || t === '结束') return NODE_ICON_MAP.end
   if (t.includes('knowledge') || t.includes('retrieval')) return NODE_ICON_MAP.knowledge
   if (t.includes('llm') || t.includes('agent')) return NODE_ICON_MAP.llm
+  if (t === 'loop' || t === '循环') return NODE_ICON_MAP.loop
   return NODE_ICON_MAP.default
 }
 
 function nodeName(node: MergedNode): string {
   const title = node.title || node.nodeType
-  if (!title) return '节点'
-  const lower = title.toLowerCase()
-  if (lower.includes('start') || lower === '开始') return '开始'
-  if (lower.includes('end') || lower === '结束') return '结束'
-  if (lower.includes('llm')) return 'LLM'
-  if (lower.includes('knowledge') || lower.includes('retrieval')) return '知识检索'
-  if (lower.includes('agent')) return 'Agent'
-  return title
+  const base = !title ? '节点' : (() => {
+    const lower = (title || '').toLowerCase()
+    if (lower.includes('start') || lower === '开始') return '开始'
+    if (lower.includes('end') || lower === '结束') return '结束'
+    if (lower.includes('llm')) return 'LLM'
+    if (lower.includes('knowledge') || lower.includes('retrieval')) return '知识检索'
+    if (lower.includes('agent')) return 'Agent'
+    if (lower === 'loop' || lower === '循环') return '循环'
+    return title
+  })()
+  if (node.loop_index !== undefined) return `${base} · 第 ${node.loop_index + 1} 轮`
+  return base
 }
 
 /** 底部执行流中知识检索节点与运行记录详情使用同一套逻辑 */
@@ -310,7 +767,7 @@ function isLlmNode(node: MergedNode): boolean {
 /** 将 MergedNode 转为卡片所需的 ParsedStep 形态 */
 function nodeToStep(node: MergedNode): ParsedStep {
   return {
-    event: 'node_finished',
+    event: node.event === 'loop_started' ? 'loop_started' : 'node_finished',
     node_id: node.nodeId,
     node_type: node.nodeType,
     title: node.title,
@@ -319,7 +776,10 @@ function nodeToStep(node: MergedNode): ParsedStep {
     outputs: node.outputs,
     execution_metadata: node.execution_metadata,
     elapsed_time: node.elapsed_time,
-    status: node.status
+    status: node.status,
+    loop_id: node.loop_id,
+    loop_index: node.loop_index,
+    loop_round: node.loop_round
   }
 }
 
@@ -337,14 +797,43 @@ function isNodeFailed(node: MergedNode): boolean {
   return s === 'FAILED' || s === 'ERROR' || s === 'STOPPED'
 }
 
+/** 节点类型 -> 执行流左侧颜色类（与 style.css / 画布 / 卡片统一） */
+const NODE_TYPE_CLASS_MAP: Record<string, string> = {
+  start: 'exec-node--type-start',
+  end: 'exec-node--type-end',
+  llm: 'exec-node--type-llm',
+  agent: 'exec-node--type-agent',
+  'knowledge-retrieval': 'exec-node--type-knowledge-retrieval',
+  tool: 'exec-node--type-tool',
+  'template-transform': 'exec-node--type-template-transform',
+  'if-else': 'exec-node--type-if-else',
+  code: 'exec-node--type-code',
+  'http-request': 'exec-node--type-http-request',
+  'question-classifier': 'exec-node--type-question-classifier',
+  'variable-aggregator': 'exec-node--type-variable-aggregator',
+  'variable-assigner': 'exec-node--type-variable-assigner',
+  assigner: 'exec-node--type-assigner',
+  loop: 'exec-node--type-loop',
+  'loop-start': 'exec-node--type-loop-start',
+  'loop-end': 'exec-node--type-loop-end',
+  iteration: 'exec-node--type-iteration',
+  'iteration-start': 'exec-node--type-iteration-start',
+  'parameter-extractor': 'exec-node--type-parameter-extractor',
+  'document-extractor': 'exec-node--type-document-extractor',
+  'list-operator': 'exec-node--type-list-operator',
+  'human-input': 'exec-node--type-human-input',
+  answer: 'exec-node--type-answer'
+}
+
 function nodeTypeClass(node: MergedNode): string {
-  const t = (node.nodeType || '').toLowerCase().replace(/_/g, '-')
-  if (t.includes('start')) return 'exec-node--type-start'
-  if (t.includes('end')) return 'exec-node--type-end'
-  if (t.includes('knowledge') || t.includes('retrieval')) return 'exec-node--type-rag'
-  if (t === 'agent') return 'exec-node--type-agent'
-  if (t.includes('llm')) return 'exec-node--type-llm'
-  return ''
+  let t = (node.nodeType || '').toLowerCase().replace(/_/g, '-')
+  if (t.includes('start') && t !== 'iteration-start' && t !== 'loop-start') return NODE_TYPE_CLASS_MAP.start
+  if (t.includes('end')) return NODE_TYPE_CLASS_MAP.end
+  if (t.includes('knowledge') || t.includes('retrieval')) return NODE_TYPE_CLASS_MAP['knowledge-retrieval']
+  const mapped = NODE_TYPE_CLASS_MAP[t]
+  if (mapped) return mapped
+  if (t.includes('llm')) return NODE_TYPE_CLASS_MAP.llm
+  return 'exec-node--type-generic'
 }
 
 function nodeClasses(node: MergedNode) {
@@ -360,14 +849,18 @@ function nodeClasses(node: MergedNode) {
   ]
 }
 
-function connectorClass(idx: number) {
-  const prev = mergedNodes.value[idx - 1]
-  if (!prev) return {}
+function getStripItemNodeId(item: StripItem): string {
+  if (item.type === 'node') return item.node.nodeId
+  if (item.type === 'loop') return item.loopId
+  return item.iterationId
+}
+
+function connectorClassForItem(prev: StripItem) {
   return {
-    'exec-connector--done': isNodeDone(prev) && !isNodeFailed(prev),
-    'exec-connector--fail': isNodeFailed(prev),
-    'exec-connector--flow': prev.event === 'node_started',
-    'exec-connector--waiting': props.pausedAtNodeId && prev.nodeId === props.pausedAtNodeId,
+    'exec-connector--done': isStripItemDone(prev) && !isStripItemFailed(prev),
+    'exec-connector--fail': isStripItemFailed(prev),
+    'exec-connector--flow': isStripItemRunning(prev),
+    'exec-connector--waiting': props.pausedAtNodeId && getStripItemNodeId(prev) === props.pausedAtNodeId,
   }
 }
 
@@ -636,13 +1129,13 @@ watch(
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
+/* 执行状态用底部色条表示，与左侧节点类型色条不重叠 */
 .exec-node--success {
-  border-color: var(--status-success-border);
+  border-bottom: 3px solid var(--status-success-border);
 }
 
 .exec-node--fail {
-  border-color: var(--status-fail-border);
-  border-left: 3px solid #ef4444;
+  border-bottom: 3px solid #ef4444;
 }
 
 .exec-node--active {
@@ -650,18 +1143,60 @@ watch(
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18), 0 2px 8px rgba(59, 130, 246, 0.08);
 }
 
-/* 按节点类型区分左边框颜色 */
+/* 按节点类型区分左边框与图标颜色（与画布、卡片主题色统一） */
 .exec-node--type-start { border-left: 3px solid var(--node-type-start); }
 .exec-node--type-end { border-left: 3px solid var(--node-type-end); }
 .exec-node--type-llm { border-left: 3px solid var(--node-type-llm); }
 .exec-node--type-agent { border-left: 3px solid var(--node-type-agent); }
-.exec-node--type-rag { border-left: 3px solid var(--node-type-rag); }
+.exec-node--type-knowledge-retrieval { border-left: 3px solid var(--node-type-knowledge-retrieval); }
+.exec-node--type-generic { border-left: 3px solid var(--node-type-generic); }
+.exec-node--type-tool { border-left: 3px solid var(--node-type-tool); }
+.exec-node--type-template-transform { border-left: 3px solid var(--node-type-template-transform); }
+.exec-node--type-if-else { border-left: 3px solid var(--node-type-if-else); }
+.exec-node--type-code { border-left: 3px solid var(--node-type-code); }
+.exec-node--type-http-request { border-left: 3px solid var(--node-type-http-request); }
+.exec-node--type-question-classifier { border-left: 3px solid var(--node-type-question-classifier); }
+.exec-node--type-variable-aggregator { border-left: 3px solid var(--node-type-variable-aggregator); }
+.exec-node--type-variable-assigner { border-left: 3px solid var(--node-type-variable-assigner); }
+.exec-node--type-assigner { border-left: 3px solid var(--node-type-assigner); }
+.exec-node--type-loop { border-left: 3px solid var(--node-type-loop); }
+.exec-node--type-loop-start { border-left: 3px solid var(--node-type-loop-start); }
+.exec-node--type-loop-end { border-left: 3px solid var(--node-type-loop-end); }
+.exec-node--type-iteration { border-left: 3px solid var(--node-type-iteration); }
+.exec-node--type-iteration-start { border-left: 3px solid var(--node-type-iteration-start); }
+.exec-node--type-parameter-extractor { border-left: 3px solid var(--node-type-parameter-extractor); }
+.exec-node--type-document-extractor { border-left: 3px solid var(--node-type-document-extractor); }
+.exec-node--type-list-operator { border-left: 3px solid var(--node-type-list-operator); }
+.exec-node--type-human-input { border-left: 3px solid var(--node-type-human-input); }
+.exec-node--type-answer { border-left: 3px solid var(--node-type-answer); }
+.exec-node--loop { border-left: 3px solid var(--node-type-loop); }
+.exec-node--loop .exec-node__icon { color: var(--node-type-loop); }
 
 .exec-node--type-start .exec-node__icon { color: var(--node-type-start); }
 .exec-node--type-end .exec-node__icon { color: var(--node-type-end); }
 .exec-node--type-llm .exec-node__icon { color: var(--node-type-llm); }
 .exec-node--type-agent .exec-node__icon { color: var(--node-type-agent); }
-.exec-node--type-rag .exec-node__icon { color: var(--node-type-rag); }
+.exec-node--type-knowledge-retrieval .exec-node__icon { color: var(--node-type-knowledge-retrieval); }
+.exec-node--type-generic .exec-node__icon { color: var(--node-type-generic); }
+.exec-node--type-tool .exec-node__icon { color: var(--node-type-tool); }
+.exec-node--type-template-transform .exec-node__icon { color: var(--node-type-template-transform); }
+.exec-node--type-if-else .exec-node__icon { color: var(--node-type-if-else); }
+.exec-node--type-code .exec-node__icon { color: var(--node-type-code); }
+.exec-node--type-http-request .exec-node__icon { color: var(--node-type-http-request); }
+.exec-node--type-question-classifier .exec-node__icon { color: var(--node-type-question-classifier); }
+.exec-node--type-variable-aggregator .exec-node__icon { color: var(--node-type-variable-aggregator); }
+.exec-node--type-variable-assigner .exec-node__icon { color: var(--node-type-variable-assigner); }
+.exec-node--type-assigner .exec-node__icon { color: var(--node-type-assigner); }
+.exec-node--type-loop .exec-node__icon { color: var(--node-type-loop); }
+.exec-node--type-loop-start .exec-node__icon { color: var(--node-type-loop-start); }
+.exec-node--type-loop-end .exec-node__icon { color: var(--node-type-loop-end); }
+.exec-node--type-iteration .exec-node__icon { color: var(--node-type-iteration); }
+.exec-node--type-iteration-start .exec-node__icon { color: var(--node-type-iteration-start); }
+.exec-node--type-parameter-extractor .exec-node__icon { color: var(--node-type-parameter-extractor); }
+.exec-node--type-document-extractor .exec-node__icon { color: var(--node-type-document-extractor); }
+.exec-node--type-list-operator .exec-node__icon { color: var(--node-type-list-operator); }
+.exec-node--type-human-input .exec-node__icon { color: var(--node-type-human-input); }
+.exec-node--type-answer .exec-node__icon { color: var(--node-type-answer); }
 
 .exec-node__icon {
   font-size: 14px;
@@ -846,6 +1381,96 @@ watch(
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid #eef1f6;
+}
+
+.exec-detail--loop-popover {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.exec-detail__loop-inner {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eef1f6;
+}
+
+.exec-detail__loop-inner-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--panel-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 10px;
+}
+
+.exec-detail__loop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.exec-detail__loop-tab {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.exec-detail__loop-tab:hover {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.exec-detail__loop-tab--active {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #fff;
+}
+
+.exec-detail__loop-round-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exec-detail__round-card-wrap :deep(.edp-card) {
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+/* 循环/迭代内步骤卡片不重复展示「结果」，结果仅保留在顶部总览 card */
+.exec-detail__round-card-wrap--inner-step :deep(.edp-output-content),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-loop-result),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-iter-result),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-pre),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-code-block),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-pe-outputs),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-pe-block),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-doc-block),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-tt-output),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-assigner-results),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-varagg-group),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-varagg-block),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-qc-result),
+.exec-detail__round-card-wrap--inner-step :deep(.edp-ifelse-block),
+.exec-detail__round-card-wrap--inner-step :deep(.rag-funnel__layer:last-of-type) {
+  display: none;
+}
+
+.exec-detail__round-card-wrap :deep(.edp-card-head) {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.exec-detail__round-card-wrap :deep(.edp-card-body) {
+  padding: 10px 12px;
+  font-size: 12px;
 }
 
 .exec-detail--card-popover .exec-detail__card-wrap :deep(.edp-card) {

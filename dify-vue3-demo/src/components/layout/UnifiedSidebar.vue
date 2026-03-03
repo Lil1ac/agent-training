@@ -74,7 +74,7 @@
         </transition>
       </div>
 
-      <!-- 我的执行记录（学生端） -->
+      <!-- 我的执行记录 -->
       <div 
         class="nav-item" 
         :class="{ active: currentRouteName === 'execution-trace' }"
@@ -84,6 +84,18 @@
           <el-icon><DataLine /></el-icon>
         </div>
         <span class="nav-label">我的执行记录</span>
+      </div>
+
+      <!-- 我的统计（学生端 / 所有人可见） -->
+      <div 
+        class="nav-item" 
+        :class="{ active: currentRouteName === 'my-statistics' }"
+        @click="navigateTo('/my-statistics')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><DataBoard /></el-icon>
+        </div>
+        <span class="nav-label">我的统计</span>
       </div>
       
       <!-- 教师端：执行统计 -->
@@ -133,7 +145,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { 
-  List, Monitor, DataLine, DataAnalysis,
+  List, Monitor, DataLine, DataBoard, DataAnalysis,
   ArrowDown, Loading, SwitchButton, EditPen 
 } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'

@@ -24,8 +24,9 @@
       <p class="rag-funnel__hint">高亮项表示最终被选入下游 LLM 的 Context，便于理解“为什么有的被召回但未进入回答”。</p>
     </div>
     <div v-else-if="resultText" class="rag-funnel__layer">
-      <span class="rag-funnel__label">原始输出</span>
-      <pre class="rag-funnel__pre">{{ resultText }}</pre>
+      <span class="rag-funnel__label">{{ resultText === '无检索结果' ? '检索结果' : '原始输出' }}</span>
+      <pre v-if="resultText !== '无检索结果'" class="rag-funnel__pre">{{ resultText }}</pre>
+      <p v-else class="rag-funnel__empty">{{ resultText }}</p>
     </div>
   </div>
 </template>
@@ -197,6 +198,16 @@ withDefaults(
   overflow-y: auto;
   font-family: ui-monospace, monospace;
   color: #334155;
+}
+
+.rag-funnel__empty {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--panel-muted);
+  background: #f8fafc;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
 }
 
 .rag-funnel--popover .rag-funnel__pre {

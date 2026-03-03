@@ -142,9 +142,17 @@ const formData = computed(() => props.formData ?? {})
 
 const queryVariableSelector = computed(() => {
   const q = formData.value.query
-  if (Array.isArray(q) && q.length >= 2) return [String(q[0]), String(q[1])]
+  if (Array.isArray(q) && q.length >= 2) {
+    let nodeId = String(q[0]), varKey = String(q[1])
+    if (nodeId === 'sys' && varKey.startsWith('sys.')) varKey = varKey.slice(4)
+    return [nodeId, varKey]
+  }
   const sel = formData.value.query_variable_selector
-  if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])]
+  if (Array.isArray(sel) && sel.length >= 2) {
+    let nodeId = String(sel[0]), varKey = String(sel[1])
+    if (nodeId === 'sys' && varKey.startsWith('sys.')) varKey = varKey.slice(4)
+    return [nodeId, varKey]
+  }
   return ['', '']
 })
 

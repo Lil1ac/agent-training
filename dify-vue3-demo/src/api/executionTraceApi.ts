@@ -13,6 +13,17 @@ export interface DashboardStatsResponse {
   avgDurationMs: number | null
   avgTokens: number | null
   satisfiedCount: number
+  succeededCount?: number
+  failedCount?: number
+  stoppedCount?: number
+}
+
+export interface DailyStatItem {
+  date: string
+  count: number
+  succeeded: number
+  failed: number
+  stopped: number
 }
 
 // 执行跟踪相关API
@@ -40,6 +51,16 @@ const executionTraceApi = {
   /** 按任务聚合执行统计 */
   getStats: (taskId: string) => {
     return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number }>('/execution-trace/stats', { params: { taskId } })
+  },
+
+  /** 教师端：按日执行次数统计，taskId 可选，from/to 为 yyyy-MM-dd */
+  getStatsDaily: (params: { taskId?: string; from?: string; to?: string }) => {
+    return request.get<any, DailyStatItem[]>('/execution-trace/stats/daily', { params })
+  },
+
+  /** 学生端：按用户近 N 天每日执行次数，taskId 可选 */
+  getDashboardStatsDaily: (params: { userId: string; taskId?: string; days?: number }) => {
+    return request.get<any, DailyStatItem[]>('/execution-trace/dashboard-stats/daily', { params })
   },
 
   /** 更新结果评价：satisfied | unsatisfied */

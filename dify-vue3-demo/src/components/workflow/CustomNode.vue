@@ -13,8 +13,6 @@
     @mouseleave="onMouseLeave"
   >
     <Handle id="target" type="target" :position="Position.Left" class="custom-target-handle" />
-    <!-- 数据流状态条：运行中/成功/失败 -->
-    <div v-if="data.executionStep" class="node-flow-bar" :class="flowBarClass" />
     <div class="node-header" :class="headerTypeClass">
       <el-icon class="node-icon" :class="iconTypeClass"><component :is="getIcon(normalizedType)" /></el-icon>
       <span class="node-title">{{ data.label }}</span>
@@ -428,12 +426,6 @@ const isExecutionFailed = computed(() => {
   return s === 'FAILED' || s === 'ERROR' || s === 'STOPPED'
 })
 
-const flowBarClass = computed(() => {
-  if (isExecutionRunning.value) return 'node-flow-bar--running'
-  if (isExecutionFailed.value) return 'node-flow-bar--failed'
-  return 'node-flow-bar--success'
-})
-
 const execTagClass = computed(() => {
   if (isExecutionRunning.value) return 'exec-tag--running'
   if (isExecutionFailed.value) return 'exec-tag--fail'
@@ -536,38 +528,34 @@ const executionPopoverMeta = computed(() => {
   transition: background 0.3s;
 }
 
-/* Node Types Coloring */
-.node-header.type-start { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); color: #1d4ed8; }
-.node-header.type-end { background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%); color: #be123c; }
-.node-header.type-llm { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); color: #6d28d9; }
-.node-header.type-agent { background: linear-gradient(135deg, #ecfeff 0%, #cffafe 100%); color: #0e7490; }
-.node-header.type-tool { background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); color: #15803d; }
-.node-header.type-knowledge-retrieval { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
-.node-header.type-template-transform { background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); color: #92400e; }
-.node-header.type-if-else { background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); color: #c2410c; }
-.node-header.type-code { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); color: #4338ca; }
-.node-header.type-http-request { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #475569; }
-.node-header.type-question-classifier { background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); color: #6d28d9; }
-.node-header.type-variable-aggregator { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
-.node-header.type-variable-assigner { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #64748b; }
-.node-header.type-assigner { background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%); color: #64748b; }
-.node-header.type-loop { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
-.node-header.type-loop-start { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
-.node-header.type-loop-end { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1; }
-.node-header.type-iteration { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); color: #1d4ed8; }
-.node-header.type-iteration-start { background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); color: #1d4ed8; }
-.node-header.type-parameter-extractor { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
-.node-header.type-document-extractor { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); color: #059669; }
-.node-header.type-list-operator { background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%); color: #4338ca; }
-.node-header.type-human-input { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); color: #1d4ed8; }
-/* 直接回复：青绿渐变，与 End 区分，突出「对话终点」 */
-.node-header.type-answer {
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 50%, #a7f3d0 100%);
-  color: #047857;
-  border-bottom-color: rgba(16, 185, 129, 0.2);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
-}
-.custom-node .node-header.type-answer .node-title { color: #065f46; }
+/* 节点类型主题色（与 style.css / 执行流 / 卡片统一，左侧色条 + 头部渐变） */
+.node-header[class*="type-"] { border-left: 3px solid var(--node-type-generic); }
+.node-header.type-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 14%, #fff), color-mix(in srgb, var(--node-type-start) 8%, #fff)); color: var(--node-type-start); border-left-color: var(--node-type-start); }
+.node-header.type-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 12%, #fff), color-mix(in srgb, var(--node-type-end) 6%, #fff)); color: var(--node-type-end); border-left-color: var(--node-type-end); }
+.node-header.type-llm { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 14%, #fff), color-mix(in srgb, var(--node-type-llm) 8%, #fff)); color: var(--node-type-llm); border-left-color: var(--node-type-llm); }
+.node-header.type-agent { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 14%, #fff), color-mix(in srgb, var(--node-type-agent) 8%, #fff)); color: var(--node-type-agent); border-left-color: var(--node-type-agent); }
+.node-header.type-tool { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 14%, #fff), color-mix(in srgb, var(--node-type-tool) 8%, #fff)); color: var(--node-type-tool); border-left-color: var(--node-type-tool); }
+.node-header.type-knowledge-retrieval { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-knowledge-retrieval) 14%, #fff), color-mix(in srgb, var(--node-type-knowledge-retrieval) 8%, #fff)); color: var(--node-type-knowledge-retrieval); border-left-color: var(--node-type-knowledge-retrieval); }
+.node-header.type-template-transform { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 14%, #fff), color-mix(in srgb, var(--node-type-template-transform) 8%, #fff)); color: var(--node-type-template-transform); border-left-color: var(--node-type-template-transform); }
+.node-header.type-if-else { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 14%, #fff), color-mix(in srgb, var(--node-type-if-else) 8%, #fff)); color: var(--node-type-if-else); border-left-color: var(--node-type-if-else); }
+.node-header.type-code { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 14%, #fff), color-mix(in srgb, var(--node-type-code) 8%, #fff)); color: var(--node-type-code); border-left-color: var(--node-type-code); }
+.node-header.type-http-request { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 14%, #fff), color-mix(in srgb, var(--node-type-http-request) 8%, #fff)); color: var(--node-type-http-request); border-left-color: var(--node-type-http-request); }
+.node-header.type-question-classifier { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 14%, #fff), color-mix(in srgb, var(--node-type-question-classifier) 8%, #fff)); color: var(--node-type-question-classifier); border-left-color: var(--node-type-question-classifier); }
+.node-header.type-variable-aggregator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 14%, #fff), color-mix(in srgb, var(--node-type-variable-aggregator) 8%, #fff)); color: var(--node-type-variable-aggregator); border-left-color: var(--node-type-variable-aggregator); }
+.node-header.type-variable-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-assigner) 14%, #fff), color-mix(in srgb, var(--node-type-variable-assigner) 8%, #fff)); color: var(--node-type-variable-assigner); border-left-color: var(--node-type-variable-assigner); }
+.node-header.type-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 14%, #fff), color-mix(in srgb, var(--node-type-assigner) 8%, #fff)); color: var(--node-type-assigner); border-left-color: var(--node-type-assigner); }
+.node-header.type-loop { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 14%, #fff), color-mix(in srgb, var(--node-type-loop) 8%, #fff)); color: var(--node-type-loop); border-left-color: var(--node-type-loop); }
+.node-header.type-loop-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-start) 14%, #fff), color-mix(in srgb, var(--node-type-loop-start) 8%, #fff)); color: var(--node-type-loop-start); border-left-color: var(--node-type-loop-start); }
+.node-header.type-loop-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-end) 14%, #fff), color-mix(in srgb, var(--node-type-loop-end) 8%, #fff)); color: var(--node-type-loop-end); border-left-color: var(--node-type-loop-end); }
+.node-header.type-iteration { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 14%, #fff), color-mix(in srgb, var(--node-type-iteration) 8%, #fff)); color: var(--node-type-iteration); border-left-color: var(--node-type-iteration); }
+.node-header.type-iteration-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration-start) 14%, #fff), color-mix(in srgb, var(--node-type-iteration-start) 8%, #fff)); color: var(--node-type-iteration-start); border-left-color: var(--node-type-iteration-start); }
+.node-header.type-parameter-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-parameter-extractor) 8%, #fff)); color: var(--node-type-parameter-extractor); border-left-color: var(--node-type-parameter-extractor); }
+.node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-document-extractor) 8%, #fff)); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
+.node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 14%, #fff), color-mix(in srgb, var(--node-type-list-operator) 8%, #fff)); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
+.node-header.type-human-input { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-human-input) 14%, #fff), color-mix(in srgb, var(--node-type-human-input) 8%, #fff)); color: var(--node-type-human-input); border-left-color: var(--node-type-human-input); }
+.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 18%, #fff), color-mix(in srgb, var(--node-type-answer) 10%, #fff)); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); }
+.custom-node .node-header.type-answer .node-title { color: var(--node-type-answer); }
+.node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 12%, #fff), color-mix(in srgb, var(--node-type-generic) 6%, #fff)); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
 
 .node-breakpoint-dot {
   width: 8px;
@@ -584,30 +572,30 @@ const executionPopoverMeta = computed(() => {
   border-radius: 6px;
   background: rgba(255,255,255,0.6);
 }
-.icon-start { color: #2563eb; }
-.icon-end { color: #e11d48; }
-.icon-llm { color: #7c3aed; }
-.icon-agent { color: #0891b2; }
-.icon-knowledge-retrieval { color: #059669; }
-.icon-template-transform { color: #d97706; }
-.icon-if-else { color: #d97706; }
-.icon-code { color: #4f46e5; }
-.icon-http-request { color: #475569; }
-.icon-question-classifier { color: #7c3aed; }
-.icon-tool { color: #15803d; }
-.icon-variable-aggregator { color: #0369a1; }
-.icon-variable-assigner { color: #64748b; }
-.icon-assigner { color: #64748b; }
-.icon-loop { color: #0369a1; }
-.icon-loop-start { color: #0369a1; }
-.icon-loop-end { color: #0369a1; }
-.icon-iteration { color: #2563eb; }
-.icon-iteration-start { color: #2563eb; }
-.icon-parameter-extractor { color: #059669; }
-.icon-document-extractor { color: #059669; }
-.icon-list-operator { color: #4f46e5; }
-.icon-human-input { color: #2563eb; }
-.icon-answer { color: #059669; }
+.icon-start { color: var(--node-type-start); }
+.icon-end { color: var(--node-type-end); }
+.icon-llm { color: var(--node-type-llm); }
+.icon-agent { color: var(--node-type-agent); }
+.icon-knowledge-retrieval { color: var(--node-type-knowledge-retrieval); }
+.icon-template-transform { color: var(--node-type-template-transform); }
+.icon-if-else { color: var(--node-type-if-else); }
+.icon-code { color: var(--node-type-code); }
+.icon-http-request { color: var(--node-type-http-request); }
+.icon-question-classifier { color: var(--node-type-question-classifier); }
+.icon-tool { color: var(--node-type-tool); }
+.icon-variable-aggregator { color: var(--node-type-variable-aggregator); }
+.icon-variable-assigner { color: var(--node-type-variable-assigner); }
+.icon-assigner { color: var(--node-type-assigner); }
+.icon-loop { color: var(--node-type-loop); }
+.icon-loop-start { color: var(--node-type-loop-start); }
+.icon-loop-end { color: var(--node-type-loop-end); }
+.icon-iteration { color: var(--node-type-iteration); }
+.icon-iteration-start { color: var(--node-type-iteration-start); }
+.icon-parameter-extractor { color: var(--node-type-parameter-extractor); }
+.icon-document-extractor { color: var(--node-type-document-extractor); }
+.icon-list-operator { color: var(--node-type-list-operator); }
+.icon-human-input { color: var(--node-type-human-input); }
+.icon-answer { color: var(--node-type-answer); }
 
 /* 仅在节点运行时展示动效（execution-running） */
 .custom-node.execution-running .icon-llm {
@@ -659,41 +647,25 @@ const executionPopoverMeta = computed(() => {
   line-height: 1.5;
 }
 
-/* 数据流状态条（左侧色条） */
-.node-flow-bar {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  border-radius: 12px 0 0 12px;
-  pointer-events: none;
-}
-.node-flow-bar--running {
-  background: linear-gradient(180deg, #3b82f6, #60a5fa);
-  animation: flow-bar-pulse 1s ease-in-out infinite;
-}
-.node-flow-bar--success {
-  background: linear-gradient(180deg, #22c55e, #4ade80);
-}
-.node-flow-bar--failed {
-  background: linear-gradient(180deg, #ef4444, #f87171);
-}
-@keyframes flow-bar-pulse {
-  50% { opacity: 0.7; }
-}
-
+/* 教学系统：执行状态用底部色条表示，与左侧节点类型色条不重叠 */
 .custom-node.has-execution {
-  padding-left: 2px;
+  border-bottom-width: 3px;
 }
-.custom-node.execution-running {
+.custom-node.has-execution.execution-running {
+  border-bottom-color: #3b82f6;
   box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
-.custom-node.execution-success {
+.custom-node.has-execution.execution-success {
+  border-bottom-color: #22c55e;
   box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
-.custom-node.execution-failed {
+.custom-node.has-execution.execution-failed {
+  border-bottom-color: #ef4444;
   box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+/* 有执行但尚未有明确状态时沿用成功色 */
+.custom-node.has-execution:not(.execution-running):not(.execution-failed) {
+  border-bottom-color: #22c55e;
 }
 
 .node-exec-tag {

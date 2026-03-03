@@ -3,7 +3,7 @@
  */
 
 /** 默认 LLM 模型名称（如 qwen3-8b、gpt-4 等） */
-export const DEFAULT_LLM_MODEL_NAME = 'qwen3-max-preview'
+export const DEFAULT_LLM_MODEL_NAME = 'qwen3-max-2026-01-23'
 
 /** 默认模型提供商（Dify provider 路径） */
 export const DEFAULT_LLM_PROVIDER = 'langgenius/tongyi/tongyi'

@@ -67,6 +67,8 @@ const props = defineProps<{
 
 /** 由 PropertyPanel provide，用于 Start 节点仅在聊天工作流时在变量选择中展示 query、files */
 const difyAppModeRef = inject<Ref<string | undefined>>('difyAppMode')
+/** 当前正在编辑的节点，用于迭代内时让迭代节点暴露「当前迭代」item / index */
+const editingNodeRef = inject<Ref<any> | null>('editingNode', null)
 
 const emit = defineEmits(['update:modelValue', 'change'])
 
@@ -108,14 +110,20 @@ const variableGroups = computed(() => {
       }))
       if (options.length === 0) options = [{ label: 'result', value: 'result', type: 'Any' }]
     } else {
-      const outVars = getOutputVariables(typeNorm, node.data || {}, { difyAppMode: difyAppModeRef?.value })
+      const outOpts = {
+        difyAppMode: difyAppModeRef?.value,
+        iterationContextNodeId: editingNodeRef?.value?.data?.iteration_id,
+        currentSourceNodeId: node.id
+      }
+      const outVars = getOutputVariables(typeNorm, node.data || {}, outOpts)
       options = outVars.map(v => ({ label: v.name, value: v.name, type: v.type }))
     }
 
     if (options.length > 0) {
+      const isIterationContext = typeNorm === 'iteration' && options.some((o: any) => o.value === 'item')
       groups.push({
         id: node.id,
-        label: node.data?.title || node.data?.label || 'Unknown Node',
+        label: isIterationContext ? '当前迭代' : (node.data?.title || node.data?.label || 'Unknown Node'),
         type: nodeType,
         options
       })
@@ -185,10 +193,11 @@ const getIconClass = (type: string) => {
   return 'icon-default'
 }
 
-// 选择处理
+// 选择处理：modelValue 格式为 [nodeId, variableKey]，系统节点 sys 的 variableKey 应为 query/files 等，不能带 sys. 前缀
 const selectVariable = (nodeId: string, varKey: string) => {
-  emit('update:modelValue', [nodeId, varKey])
-  emit('change', [nodeId, varKey])
+  const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey // sys.query -> query
+  emit('update:modelValue', [nodeId, key])
+  emit('change', [nodeId, key])
   visible.value = false
 }
 

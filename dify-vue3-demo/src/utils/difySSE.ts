@@ -60,13 +60,20 @@ function stepFromNodeEvent(
   at?: number
 ): LogEntry {
   const atVal = at ?? Date.now() / 1000
+  const meta = data?.execution_metadata ?? {}
+  const iterationIndex = meta?.iteration_index != null ? Number(meta.iteration_index) : undefined
+  const iterationId = data?.iteration_id ?? meta?.iteration_id
   const base = {
     event,
     title: data?.title ?? data?.node_type ?? '',
     node_id: data?.node_id,
     node_type: data?.node_type ?? '',
     inputs: data?.inputs ?? {},
-    at: atVal
+    at: atVal,
+    loop_id: data?.loop_id ?? meta?.loop_id ?? undefined,
+    iteration_id: iterationId != null ? String(iterationId) : undefined,
+    loop_index: meta?.loop_index,
+    iteration_index: iterationIndex
   }
   if (event === 'node_finished') {
     return {
@@ -197,6 +204,94 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     pushEntry(stepFromNodeEvent('node_finished', data ?? {}, at))
     return
   }
+  if (event === 'loop_started') {
+    appendLog(`循环开始: ${data?.title ?? '循环'}`, 'info')
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'loop_started',
+        node_id: data?.node_id,
+        node_type: 'loop',
+        title: data?.title ?? '循环',
+        inputs: data?.inputs ?? {},
+        metadata: data?.metadata ?? {},
+        at
+      }
+    })
+    return
+  }
+  if (event === 'loop_next') {
+    const idx = data?.index ?? data?.metadata?.index
+    if (typeof idx === 'number') appendLog(`进入第 ${idx + 1} 轮`, 'info')
+    return
+  }
+  if (event === 'loop_completed') {
+    appendLog(`循环结束: ${data?.title ?? '循环'}`, 'success')
+    const meta = data?.execution_metadata ?? {}
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'node_finished',
+        node_id: data?.node_id,
+        node_type: 'loop',
+        title: data?.title ?? '循环',
+        status: data?.status ?? 'succeeded',
+        outputs: data?.outputs ?? {},
+        elapsed_time: data?.elapsed_time,
+        loop_round: data?.outputs?.loop_round ?? meta?.loop_round,
+        execution_metadata: {
+          ...meta,
+          loop_duration_map: meta?.loop_duration_map,
+          loop_variable_map: meta?.loop_variable_map
+        },
+        at
+      }
+    })
+    return
+  }
+  if (event === 'iteration_started') {
+    appendLog(`迭代开始: ${data?.title ?? '迭代'}`, 'info')
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'iteration_started',
+        node_id: data?.id ?? data?.node_id,
+        node_type: 'iteration',
+        title: data?.title ?? '迭代',
+        inputs: data?.inputs ?? {},
+        metadata: data?.metadata ?? {},
+        at
+      }
+    })
+    return
+  }
+  if (event === 'iteration_next') {
+    const idx = data?.index
+    if (typeof idx === 'number') appendLog(`进入第 ${idx + 1} 轮`, 'info')
+    return
+  }
+  if (event === 'iteration_completed') {
+    appendLog(`迭代结束: ${data?.title ?? '迭代'}`, 'success')
+    const iterNodeId = data?.node_id ?? data?.id
+    if (iterNodeId != null && iterNodeId !== '') {
+      pushEntry({
+        type: 'step',
+        step: {
+          event: 'node_finished',
+          node_id: iterNodeId,
+          node_type: 'iteration',
+          title: data?.title ?? '迭代',
+          status: data?.status ?? 'succeeded',
+          outputs: data?.outputs ?? {},
+          elapsed_time: data?.elapsed_time,
+          execution_metadata: data?.execution_metadata ?? {},
+          inputs: data?.inputs ?? {},
+          at
+        }
+      })
+    }
+    return
+  }
   if (event === 'workflow_finished') {
     appendLog('工作流结束', 'success')
     handlers.onWorkflowFinished?.()
@@ -259,6 +354,90 @@ export function processDifySSEEventForBranch(
   }
   if (event === 'node_finished') {
     pushEntry(stepFromNodeEvent('node_finished', data ?? {}, at))
+    return
+  }
+  if (event === 'loop_started') {
+    pushLog(`循环开始: ${data?.title ?? '循环'}`, 'info')
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'loop_started',
+        node_id: data?.node_id,
+        node_type: 'loop',
+        title: data?.title ?? '循环',
+        inputs: data?.inputs ?? {},
+        metadata: data?.metadata ?? {},
+        at
+      }
+    })
+    return
+  }
+  if (event === 'loop_next') {
+    const idx = data?.index ?? data?.metadata?.index
+    if (typeof idx === 'number') pushLog(`进入第 ${idx + 1} 轮`, 'info')
+    return
+  }
+  if (event === 'loop_completed') {
+    pushLog(`循环结束: ${data?.title ?? '循环'}`, 'success')
+    const meta = data?.execution_metadata ?? {}
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'node_finished',
+        node_id: data?.node_id,
+        node_type: 'loop',
+        title: data?.title ?? '循环',
+        status: data?.status ?? 'succeeded',
+        outputs: data?.outputs ?? {},
+        elapsed_time: data?.elapsed_time,
+        loop_round: data?.outputs?.loop_round ?? meta?.loop_round,
+        execution_metadata: { ...meta },
+        at
+      }
+    })
+    return
+  }
+  if (event === 'iteration_started') {
+    pushLog(`迭代开始: ${data?.title ?? '迭代'}`, 'info')
+    pushEntry({
+      type: 'step',
+      step: {
+        event: 'iteration_started',
+        node_id: data?.id ?? data?.node_id,
+        node_type: 'iteration',
+        title: data?.title ?? '迭代',
+        inputs: data?.inputs ?? {},
+        metadata: data?.metadata ?? {},
+        at
+      }
+    })
+    return
+  }
+  if (event === 'iteration_next') {
+    const idx = data?.index
+    if (typeof idx === 'number') pushLog(`进入第 ${idx + 1} 轮`, 'info')
+    return
+  }
+  if (event === 'iteration_completed') {
+    pushLog(`迭代结束: ${data?.title ?? '迭代'}`, 'success')
+    const iterNodeId = data?.node_id ?? data?.id
+    if (iterNodeId != null && iterNodeId !== '') {
+      pushEntry({
+        type: 'step',
+        step: {
+          event: 'node_finished',
+          node_id: iterNodeId,
+          node_type: 'iteration',
+          title: data?.title ?? '迭代',
+          status: data?.status ?? 'succeeded',
+          outputs: data?.outputs ?? {},
+          elapsed_time: data?.elapsed_time,
+          execution_metadata: data?.execution_metadata ?? {},
+          inputs: data?.inputs ?? {},
+          at
+        }
+      })
+    }
     return
   }
   if (event === 'text_chunk') {

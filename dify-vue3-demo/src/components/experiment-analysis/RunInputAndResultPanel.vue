@@ -24,8 +24,16 @@
           <div v-if="inputList.length === 0" class="empty-params">{{ editableParams ? '暂无参数，请点击添加' : '无需参数' }}</div>
         </div>
         <div v-if="hasFileUpload" class="file-upload-section">
-          <span class="input-label">文件上传</span>
-          <slot name="file-upload" />
+          <div class="file-upload-header">
+            <el-icon class="file-upload-icon"><Upload /></el-icon>
+            <span class="file-upload-label">文件上传</span>
+          </div>
+          <WorkflowFileUpload
+            :uploaded-file-name="uploadedFileName"
+            :loading="fileUploadLoading"
+            @upload="$emit('file-upload', $event)"
+            @clear="$emit('file-clear')"
+          />
         </div>
       </div>
     </div>
@@ -68,9 +76,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Plus, Delete } from '@element-plus/icons-vue'
+import { Plus, Delete, Upload } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
+import WorkflowFileUpload from './WorkflowFileUpload.vue'
 import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 
 export interface InputParam {
@@ -98,6 +107,8 @@ const props = withDefaults(
     showPrompt?: boolean
     hasFileUpload?: boolean
     uploadedFileName?: string
+    /** 文件上传中状态，用于公共文件上传组件 */
+    fileUploadLoading?: boolean
     lastWorkflowRunId?: string | null
     runJustFinished?: boolean
     userInputSummary?: string
@@ -115,6 +126,7 @@ const props = withDefaults(
     showPrompt: true,
     hasFileUpload: false,
     uploadedFileName: '',
+    fileUploadLoading: false,
     lastWorkflowRunId: null,
     runJustFinished: false,
     userInputSummary: '',
@@ -129,6 +141,8 @@ defineEmits<{
   (e: 'show-prompt'): void
   (e: 'addParam'): void
   (e: 'removeParam', index: number): void
+  (e: 'file-upload', file: File): void
+  (e: 'file-clear'): void
 }>()
 
 const displayableResultText = computed(() => getDisplayableResultText(props.lastRunResultText))
@@ -254,9 +268,31 @@ const lastRunThinkParts = computed(() => {
 }
 
 .file-upload-section {
-  padding-top: 10px;
-  margin-top: 4px;
-  border-top: 1px solid #cbd5e1;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.file-upload-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.file-upload-icon {
+  font-size: 16px;
+  color: var(--el-color-primary);
+}
+
+.file-upload-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: 0.02em;
 }
 
 .panel-actions {

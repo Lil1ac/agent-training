@@ -11,7 +11,8 @@ import java.util.Map;
 /**
  * 解析 Dify 工作流 SSE 事件，填充 {@link WorkflowStreamAuditContext}。
  * 支持：workflow_started / node_started / node_finished / text_chunk / workflow_finished / error /
- * tts_message / tts_message_end / ping（与 DIFY 工作流 API 文档一致）。
+ * tts_message / tts_message_end / ping（与 DIFY 工作流 API 文档一致）；
+ * 循环节点：loop_started / loop_next / loop_completed。
  * 标准演练与自由实验共用。
  */
 public class WorkflowStreamEventParser {
@@ -42,6 +43,12 @@ public class WorkflowStreamEventParser {
                 case "workflow_started" -> onWorkflowStarted(data, ctx);
                 case "node_started" -> onNodeStarted(data, at, ctx);
                 case "node_finished" -> onNodeFinished(data, at, ctx);
+                case "loop_started" -> onLoopStarted(data, at, ctx);
+                case "loop_next" -> onLoopNext(data, at, ctx);
+                case "loop_completed" -> onLoopCompleted(data, at, ctx);
+                case "iteration_started" -> onIterationStarted(data, at, ctx);
+                case "iteration_next" -> onIterationNext(data, at, ctx);
+                case "iteration_completed" -> onIterationCompleted(data, at, ctx);
                 case "text_chunk" -> onTextChunk(data, ctx);
                 case "workflow_finished" -> onWorkflowFinished(data, at, ctx);
                 case "error" -> onStreamError(data, at, ctx);
@@ -67,8 +74,11 @@ public class WorkflowStreamEventParser {
         step.put("event", "node_started");
         step.put("at", at);
         putIfPresent(step, "node_id", getText(data, "node_id"));
+        putIfPresent(step, "node_type", getText(data, "node_type"));
         putIfPresent(step, "title", getText(data, "title"));
         step.put("index", getInt(data, "index", 0));
+        putIfPresent(step, "loop_id", getText(data, "loop_id"));
+        putIfPresent(step, "iteration_id", getText(data, "iteration_id"));
         if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
         ctx.getSteps().add(step);
     }
@@ -83,10 +93,89 @@ public class WorkflowStreamEventParser {
         step.put("index", getInt(data, "index", 0));
         putIfPresent(step, "status", getText(data, "status"));
         step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
+        putIfPresent(step, "loop_id", getText(data, "loop_id"));
+        putIfPresent(step, "iteration_id", getText(data, "iteration_id"));
         putIfHas(data, step, "inputs", "inputs");
         putIfHas(data, step, "process_data", "process_data");
         putIfHas(data, step, "outputs", "outputs");
         putIfPresent(step, "error", getText(data, "error"));
+        putIfHas(data, step, "execution_metadata", "execution_metadata");
+        ctx.getSteps().add(step);
+    }
+
+    /** 循环开始：记录为 step，与前端 loop_started 展示一致。 */
+    private void onLoopStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "loop_started");
+        step.put("at", at);
+        putIfPresent(step, "node_id", getText(data, "node_id"));
+        step.put("node_type", "loop");
+        putIfPresent(step, "title", getText(data, "title"));
+        if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
+        if (data.has("metadata")) step.put("metadata", objectMapper.convertValue(data.path("metadata"), Object.class));
+        ctx.getSteps().add(step);
+    }
+
+    /** 循环进入下一轮：不写入 steps，避免覆盖循环卡片状态；仅做顺序上的占位忽略。 */
+    private void onLoopNext(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        // 不添加 step，parsedLogs 中只保留 loop_started 与 loop_completed（node_finished）
+    }
+
+    /** 循环结束：记录为 step，含 outputs（含 loop_round）、execution_metadata（含 loop_duration_map 等）。 */
+    private void onLoopCompleted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "node_finished");
+        step.put("at", at);
+        putIfPresent(step, "node_id", getText(data, "node_id"));
+        step.put("node_type", "loop");
+        putIfPresent(step, "title", getText(data, "title"));
+        putIfPresent(step, "status", getText(data, "status"));
+        step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
+        if (data.has("outputs")) {
+            Map<String, Object> outputs = objectMapper.convertValue(data.path("outputs"), Map.class);
+            step.put("outputs", outputs);
+            if (outputs != null && outputs.containsKey("loop_round")) {
+                step.put("loop_round", outputs.get("loop_round"));
+            }
+        }
+        putIfHas(data, step, "inputs", "inputs");
+        putIfHas(data, step, "execution_metadata", "execution_metadata");
+        ctx.getSteps().add(step);
+    }
+
+    /** 迭代开始：记录为 step，与前端 iteration_started 展示一致（参考 loop_started）。 */
+    private void onIterationStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "iteration_started");
+        step.put("at", at);
+        String nodeId = getText(data, "id");
+        if (nodeId == null || nodeId.isBlank()) nodeId = getText(data, "node_id");
+        putIfPresent(step, "node_id", nodeId);
+        step.put("node_type", "iteration");
+        putIfPresent(step, "title", getText(data, "title"));
+        if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
+        if (data.has("metadata")) step.put("metadata", objectMapper.convertValue(data.path("metadata"), Object.class));
+        ctx.getSteps().add(step);
+    }
+
+    /** 迭代进入下一轮：不写入 steps（参考 loop_next）。 */
+    private void onIterationNext(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+    }
+
+    /** 迭代结束：记录为 step，含 outputs、execution_metadata（参考 loop_completed）。 */
+    private void onIterationCompleted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("event", "node_finished");
+        step.put("at", at);
+        String nodeId = getText(data, "node_id");
+        if (nodeId == null || nodeId.isBlank()) nodeId = getText(data, "id");
+        putIfPresent(step, "node_id", nodeId);
+        step.put("node_type", "iteration");
+        putIfPresent(step, "title", getText(data, "title"));
+        putIfPresent(step, "status", getText(data, "status"));
+        step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
+        putIfHas(data, step, "outputs", "outputs");
+        putIfHas(data, step, "inputs", "inputs");
         putIfHas(data, step, "execution_metadata", "execution_metadata");
         ctx.getSteps().add(step);
     }

@@ -106,6 +106,8 @@
                 :active-node-id="workbench.activeNodeId"
                 :paused-at-node-id="workbench.pausedAtNodeId"
                 :trace-id="workbench.detailTraceId"
+                :trace="workbench.trace"
+                :node-config-by-node-id="workbench.nodeConfigByNodeId"
                 :dify-app-mode="workbench.difyAppMode"
                 @node-click="workbench.onStripNodeClick"
                 @rollback-to-node="(id: string) => workbench.onRollbackToNode?.(id)"
@@ -226,6 +228,8 @@ export interface WorkbenchLayoutContext {
   canvasStepPolicy?: any
   canvasCurrentStep?: any
   nodeExecutionByNodeId: Record<string, any>
+  /** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
+  nodeConfigByNodeId?: Record<string, { code?: string; code_language?: string }>
   focusNodeId: string | null
   breakpointNodeIds?: string[]
   highlightNodeIds?: string[]
@@ -241,6 +245,8 @@ export interface WorkbenchLayoutContext {
   activeNodeId: string | null
   pausedAtNodeId?: string | null
   detailTraceId?: string | null
+  /** 当前查看的执行记录（含 inputs），供代码卡片等使用 */
+  trace?: import('@/api/types').ExecutionTrace | null
   compareMode?: boolean
   logEntriesA?: any[]
   logEntriesB?: any[]

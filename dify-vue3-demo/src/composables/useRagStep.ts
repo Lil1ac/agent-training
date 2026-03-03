@@ -58,9 +58,23 @@ export function getRagChunks(step: RagStepLike): RagChunk[] {
   return []
 }
 
+/** 是否为空输出（如 { result: [] }），避免展示为原始 JSON */
+function isRagOutputEmpty(out: Record<string, unknown> | undefined): boolean {
+  if (!out || typeof out !== 'object') return true
+  const result = out.result
+  if (Array.isArray(result) && result.length === 0) {
+    const keys = Object.keys(out).filter((k) => out[k] !== undefined && out[k] !== null)
+    if (keys.length <= 1) return true
+    const rest = keys.filter((k) => k !== 'result')
+    if (rest.every((k) => (Array.isArray(out[k]) && (out[k] as unknown[]).length === 0) || out[k] === '')) return true
+  }
+  return false
+}
+
 export function getRagResultText(step: RagStepLike): string {
-  const out = step.outputs
+  const out = step.outputs as Record<string, unknown> | undefined
   if (!out) return ''
+  if (isRagOutputEmpty(out)) return '无检索结果'
   try {
     return JSON.stringify(out, null, 2)
   } catch {

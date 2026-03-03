@@ -3,10 +3,13 @@ package com.agent.training.execution.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.dto.DashboardStatsResponse;
+import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public interface ExecutionService extends IService<ExecutionTrace> {
@@ -42,4 +45,14 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 更新执行记录的结果评价（满意/不满意）
      */
     void updateFeedback(UUID id, String feedback);
+
+    /**
+     * 教师端：按日执行次数统计。taskId 为空则全任务汇总；from/to 为日期 yyyy-MM-dd。
+     */
+    List<DailyStatItem> getStatsDaily(UUID taskId, LocalDate from, LocalDate to);
+
+    /**
+     * 学生端：按用户近 N 天的每日执行次数统计。taskId 可选限定任务。
+     */
+    List<DailyStatItem> getDashboardStatsDaily(UUID userId, UUID taskId, int days);
 }

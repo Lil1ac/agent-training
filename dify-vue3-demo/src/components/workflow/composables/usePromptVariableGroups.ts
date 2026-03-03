@@ -35,18 +35,26 @@ function normalizedType(t: string) {
 /**
  * 基于 sourceNodes 生成插入变量用的分组（按节点 + 系统变量），供 LLM/Agent 插入变量使用；由注册表统一提供节点输出变量。
  * difyAppMode 用于 Start 节点：仅 advanced-chat 时在变量选择中展示 query、files。
+ * editingNodeRef：当前编辑的节点，用于迭代内时让迭代节点暴露「当前迭代」item/index。
  */
 export function usePromptVariableGroups(
   sourceNodes: Ref<any[]>,
-  difyAppModeRef?: Ref<string | undefined>
+  difyAppModeRef?: Ref<string | undefined>,
+  editingNodeRef?: Ref<any>
 ) {
   const promptVariableGroups = computed<VariableGroup[]>(() => {
     const groups: VariableGroup[] = []
     const difyAppMode = difyAppModeRef?.value
+    const editingNode = editingNodeRef?.value
     sourceNodes.value.forEach((node: any) => {
       const nodeType = node.data?.type || node.data?.originalType
       const typeNorm = normalizedType(nodeType)
       let options: VariableOption[] = []
+      const outOpts = {
+        difyAppMode,
+        iterationContextNodeId: editingNode?.data?.iteration_id,
+        currentSourceNodeId: node.id
+      }
       if (node.data?.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
         options = node.data.outputs.map((v: any) => ({
           label: v.variable || v.name || 'unknown',
@@ -54,13 +62,14 @@ export function usePromptVariableGroups(
           type: (v.type as string) || 'String'
         }))
       } else {
-        const outVars = getOutputVariables(typeNorm, node.data || {}, { difyAppMode })
+        const outVars = getOutputVariables(typeNorm, node.data || {}, outOpts)
         options = outVars.map(v => ({ label: v.name, value: v.name, type: v.type }))
       }
       if (options.length > 0) {
+        const isIterationContext = typeNorm === 'iteration' && options.some((o: VariableOption) => o.value === 'item')
         groups.push({
           id: node.id,
-          label: node.data?.title || node.data?.label || node.id || '节点',
+          label: isIterationContext ? '当前迭代' : (node.data?.title || node.data?.label || node.id || '节点'),
           options
         })
       }

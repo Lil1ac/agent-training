@@ -56,6 +56,7 @@ const currentRouteName = computed(() => {
     'training-standard': '标准演练工作台',
     'training-experiment': '自由实验工作台',
     'execution-trace': '我的执行记录',
+    'my-statistics': '我的统计',
     'statistics': '执行统计',
     'task-manage': '任务配置'
   }

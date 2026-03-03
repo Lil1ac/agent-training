@@ -39,13 +39,16 @@
         @send="runChatWorkflow"
         @stop="stopChatGeneration"
       />
-      <!-- 非聊天工作流：输入 + 运行 + 结果 -->
+      <!-- 非聊天工作流：输入 + 运行 + 结果（有文件变量时显示文件上传） -->
       <RunInputAndResultPanel
         v-else
         :input-list="inputList"
         :last-run-result-text="lastRunResultTextStudent"
         :run-loading="experimentRunLoading"
         :can-run="!!studentWorkflow?.id && !!studentWorkflow?.graphData"
+        :has-file-upload="hasFileUpload"
+        :uploaded-file-name="uploadedFileName"
+        :file-upload-loading="fileUploadLoading"
         editable-params
         :show-stop="false"
         :show-view-result="false"
@@ -53,6 +56,8 @@
         @run="runWorkflow"
         @add-param="addInputParam"
         @remove-param="removeInputParam"
+        @file-upload="doUploadFile"
+        @file-clear="clearUploadedFile"
       />
     </template>
     <template #run-history-drawer>
@@ -109,6 +114,7 @@ import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
+import standardTrainingApi from '@/api/standardTrainingApi'
 import type { Task, StudentWorkflow, ExecuteStudentWorkflowRequest, ExecuteChatWorkflowRequest, StandardStepProtocol } from '@/api/types'
 import useAuth from '@/composables/useAuth'
 
@@ -257,8 +263,32 @@ function fillTestQuestion(question: string) {
 }
 
 
-/** 画布共用：从 Start 节点同步输入项（排除 file/file-list，与 WorkflowWorkbenchLayout 两模式共用一致） */
-const { buildInputParamsFromStartNode } = useWorkbenchStartNodeInputs()
+/** 画布共用：从 Start 节点同步输入项与文件变量（排除 file/file-list 于输入表，与 WorkflowWorkbenchLayout 两模式共用一致） */
+const { buildInputParamsFromStartNode, startNodeHasFileVariable, startNodeFileVariableName } = useWorkbenchStartNodeInputs()
+const hasFileUpload = computed(() => startNodeHasFileVariable.value)
+
+const uploadedFileId = ref<string | null>(null)
+const uploadedFileName = ref('')
+const fileUploadLoading = ref(false)
+
+const doUploadFile = async (file: File) => {
+  if (!file || !currentUserId.value || !currentTaskId.value) return
+  try {
+    fileUploadLoading.value = true
+    const res = await standardTrainingApi.uploadFile(currentUserId.value, currentTaskId.value, file)
+    uploadedFileId.value = res?.id ?? null
+    uploadedFileName.value = file.name
+  } catch (e: any) {
+    ElMessage.error(e?.message || '上传失败')
+  } finally {
+    fileUploadLoading.value = false
+  }
+}
+
+const clearUploadedFile = () => {
+  uploadedFileId.value = null
+  uploadedFileName.value = ''
+}
 
 const syncInputParams = () => {
   try {
@@ -403,6 +433,19 @@ const effectiveLogEntries = computed<LogEntry[]>(() => {
 /** 画布用节点执行数据：自由模式无历史 trace 的 nodeExecutionByNodeId，仅用实时流 */
 const nodeExecutionByNodeId = computed<Record<string, any>>(() => liveNodeExecutionByNodeId.value)
 
+/** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
+const nodeConfigByNodeId = computed<Record<string, { code?: string; code_language?: string }>>(() => {
+  const nodes = taskStore.originalGraph?.nodes ?? []
+  const map: Record<string, { code?: string; code_language?: string }> = {}
+  for (const n of nodes) {
+    const t = n.data?.type ?? n.data?.originalType ?? n.type
+    if (t === 'code') {
+      map[n.id] = { code: n.data?.code ?? '', code_language: n.data?.code_language ?? 'python3' }
+    }
+  }
+  return map
+})
+
 /** 供 WorkflowWorkbenchLayout 复用的统一上下文（与标准模式共用同一布局） */
 const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   hasContent: !!currentTaskId.value,
@@ -414,6 +457,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   canvasStepPolicy: undefined,
   canvasCurrentStep: undefined,
   nodeExecutionByNodeId: nodeExecutionByNodeId.value,
+  nodeConfigByNodeId: nodeConfigByNodeId.value,
   focusNodeId: focusNodeId.value,
   breakpointNodeIds: undefined,
   highlightNodeIds: [],
@@ -427,6 +471,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   activeNodeId: activeNodeId.value,
   pausedAtNodeId: null,
   detailTraceId: detailTrace.value?.id ?? null,
+  trace: detailTrace.value ?? null,
   compareMode: false,
   logEntriesA: undefined,
   logEntriesB: undefined,
@@ -746,6 +791,10 @@ const runWorkflow = async () => {
   appendLog('开始执行（自由实验）...', 'info')
   const inputs: Record<string, any> = {}
   inputList.value.forEach(param => { if (param.key) inputs[param.key] = param.value })
+  if (uploadedFileId.value) {
+    const fileKey = startNodeFileVariableName.value
+    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+  }
   const req: ExecuteStudentWorkflowRequest = {
     workflowId: studentWorkflow.value.id,
     inputs,

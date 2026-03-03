@@ -3,6 +3,7 @@ package com.agent.training.execution.service.impl;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DashboardStatsResponse;
+import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
@@ -23,9 +24,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 @Service
@@ -132,7 +137,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         if (avgTokens != null && Double.isNaN(avgTokens)) {
             avgTokens = null;
         }
-        return new DashboardStatsResponse(todayCount, totalCount, successRate, avgDurationMs, avgTokens, satisfiedCount);
+        return new DashboardStatsResponse(todayCount, totalCount, successRate, avgDurationMs, avgTokens, satisfiedCount, succeeded, failed, stopped);
     }
 
     @Override
@@ -176,5 +181,79 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         if (trace == null) return;
         trace.setFeedback(feedback);
         updateById(trace);
+    }
+
+    @Override
+    public List<DailyStatItem> getStatsDaily(UUID taskId, LocalDate from, LocalDate to) {
+        if (from == null || to == null || to.isBefore(from)) {
+            return List.of();
+        }
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0);
+        if (taskId != null) {
+            q.eq("task_id", taskId);
+        }
+        ZoneId zone = ZoneId.systemDefault();
+        OffsetDateTime fromOdt = from.atStartOfDay(zone).toOffsetDateTime();
+        OffsetDateTime toOdt = to.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
+        q.ge("created_at", fromOdt);
+        q.lt("created_at", toOdt);
+        q.orderByAsc("created_at");
+        List<ExecutionTrace> list = list(q);
+        Map<String, DailyStatItem> byDate = new TreeMap<>();
+        DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            byDate.put(d.format(fmt), new DailyStatItem(d.format(fmt), 0, 0, 0, 0));
+        }
+        for (ExecutionTrace t : list) {
+            if (t.getCreatedAt() == null) continue;
+            String dateStr = t.getCreatedAt().atZoneSameInstant(zone).toLocalDate().format(fmt);
+            DailyStatItem item = byDate.get(dateStr);
+            if (item == null) continue;
+            byDate.put(dateStr, new DailyStatItem(dateStr,
+                    item.getCount() + 1,
+                    item.getSucceeded() + ("SUCCEEDED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
+                    item.getFailed() + ("FAILED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
+                    item.getStopped() + ("STOPPED".equalsIgnoreCase(t.getStatus()) ? 1 : 0)));
+        }
+        return new ArrayList<>(byDate.values());
+    }
+
+    @Override
+    public List<DailyStatItem> getDashboardStatsDaily(UUID userId, UUID taskId, int days) {
+        if (userId == null || days <= 0) {
+            return List.of();
+        }
+        LocalDate to = LocalDate.now(ZoneId.systemDefault());
+        LocalDate from = to.minusDays(days - 1);
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0).eq("user_id", userId);
+        if (taskId != null) {
+            q.eq("task_id", taskId);
+        }
+        ZoneId zone = ZoneId.systemDefault();
+        OffsetDateTime fromOdt = from.atStartOfDay(zone).toOffsetDateTime();
+        OffsetDateTime toOdt = to.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
+        q.ge("created_at", fromOdt);
+        q.lt("created_at", toOdt);
+        q.orderByAsc("created_at");
+        List<ExecutionTrace> list = list(q);
+        Map<String, DailyStatItem> byDate = new TreeMap<>();
+        DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            byDate.put(d.format(fmt), new DailyStatItem(d.format(fmt), 0, 0, 0, 0));
+        }
+        for (ExecutionTrace t : list) {
+            if (t.getCreatedAt() == null) continue;
+            String dateStr = t.getCreatedAt().atZoneSameInstant(zone).toLocalDate().format(fmt);
+            DailyStatItem item = byDate.get(dateStr);
+            if (item == null) continue;
+            byDate.put(dateStr, new DailyStatItem(dateStr,
+                    item.getCount() + 1,
+                    item.getSucceeded() + ("SUCCEEDED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
+                    item.getFailed() + ("FAILED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
+                    item.getStopped() + ("STOPPED".equalsIgnoreCase(t.getStatus()) ? 1 : 0)));
+        }
+        return new ArrayList<>(byDate.values());
     }
 }

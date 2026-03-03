@@ -98,6 +98,22 @@ End 节点用于 Workflow 类型应用，定义工作流的最终输出。
   # ... 其他通用字段
 ```
 
+### 3.5 节点输出与可用变量（变量选择器）
+
+以下根据 DSL 约定，说明各节点在「变量选择器」中可用的输出/参数，引用格式为 `{{#节点ID.变量名#}}`。
+
+| 节点类型 | 可用变量来源 | 说明 |
+|----------|--------------|------|
+| **start** | `data.variables[]` | 每个元素的 `variable`/`label` 作为变量名；类型由 `type` 推导（如 text-input → String）。引用：`{{#start节点ID.topic#}}`。 |
+| **llm** | 固定 | 输出 `text`（String）。引用：`{{#llm节点ID.text#}}`。 |
+| **parameter-extractor** | `data.parameters[]` + 汇总 | 每个参数的 `name` 作为独立输出（类型由 `type`，如 array[string]）；另有 `result`（Object）为完整解析结果。引用：`{{#节点ID.topics#}}` 等。 |
+| **iteration** | 视上下文 | **迭代外**（如 End 节点选来源）：输出 `output`（Array），即 `output_selector` 收集的结果。**迭代内**（编辑迭代内子节点时）：暴露「当前迭代」`item`（当前元素，类型由 `iterator_input_type` 推导，如 array[string]→String）、`index`（Number）。引用：`{{#迭代节点ID.item#}}`、`{{#迭代节点ID.index#}}`。 |
+| **loop** | 循环变量 | 由 `data.loop_variables` 定义；终止条件等使用 `variable_selector: [loop节点ID, 变量名]`。 |
+| **end** | 仅消费 | `outputs[].value_selector` 为 `[节点ID, 变量名]`，从上游节点取输出。 |
+| **if-else / question-classifier** | 仅分支 | 不作为变量来源出现在选择器中。 |
+
+- **迭代节点**：`iterator_selector` 为 `[节点ID, 变量名]`，表示对该节点的该变量（多为数组）逐项迭代；迭代内子节点可引用 `item`、`index`。`output_selector` 为 `[迭代内节点ID, 变量名]`，表示收集该节点该输出组成迭代的 `output`。
+
 ## 4. 边 (Edges) 分析
 
 ### 4.1 边通用结构

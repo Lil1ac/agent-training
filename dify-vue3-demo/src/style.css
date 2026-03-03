@@ -41,12 +41,33 @@ body {
   --node-card-border: #e2e8f0;
   --node-card-bg: #fff;
   --node-card-head-bg: #f8fafc;
+  /* 节点类型主题色（画布 / 执行流 / 卡片统一，每种节点唯一不重复） */
   --node-type-start: #3b82f6;
   --node-type-end: #e11d48;
   --node-type-llm: #7c3aed;
   --node-type-agent: #0891b2;
   --node-type-rag: #059669;
   --node-type-generic: #94a3b8;
+  --node-type-tool: #15803d;
+  --node-type-template-transform: #92400e;
+  --node-type-if-else: #c2410c;
+  --node-type-code: #4338ca;
+  --node-type-http-request: #475569;
+  --node-type-question-classifier: #5b21b6;
+  --node-type-variable-aggregator: #0369a1;
+  --node-type-variable-assigner: #64748b;
+  --node-type-assigner: #64748b;
+  --node-type-loop: #0284c7;
+  --node-type-loop-start: #0284c7;
+  --node-type-loop-end: #0284c7;
+  --node-type-iteration: #1d4ed8;
+  --node-type-iteration-start: #1d4ed8;
+  --node-type-parameter-extractor: #0d9488;
+  --node-type-document-extractor: #047857;
+  --node-type-list-operator: #4f46e5;
+  --node-type-human-input: #2563eb;
+  --node-type-answer: #065f46;
+  --node-type-knowledge-retrieval: #059669;
 
   /* 区块标题 */
   --section-title-font-size: 12px;

@@ -100,8 +100,12 @@ const formData = computed(() => props.formData ?? {})
 
 const queryVariableSelector = computed(() => {
   const sel = formData.value.query_variable_selector
-  if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])]
-  return ['', '']
+  if (!Array.isArray(sel) || sel.length < 2) return ['', '']
+  const nodeId = String(sel[0])
+  let varKey = String(sel[1])
+  // 系统节点 variableKey 应为 query/files 等，兼容旧数据 "sys.query" -> "query"
+  if (nodeId === 'sys' && varKey.startsWith('sys.')) varKey = varKey.slice(4)
+  return [nodeId, varKey]
 })
 
 const localInstruction = ref('')

@@ -263,11 +263,13 @@ const props = defineProps<{
 
 const sourceNodes = computed(() => props.sourceNodes ?? [])
 
-/** 查询变量 selector：知识检索用该变量值作为 query，格式 [nodeId, variableKey] */
+/** 查询变量 selector：知识检索用该变量值作为 query，格式 [nodeId, variableKey]，系统节点为 [sys, query] 而非 [sys, sys.query] */
 const queryVariableSelector = computed<[string, string]>(() => {
   const sel = props.formData?.query_variable_selector
-  if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])]
-  return ['', '']
+  if (!Array.isArray(sel) || sel.length < 2) return ['', '']
+  let nodeId = String(sel[0]), varKey = String(sel[1])
+  if (nodeId === 'sys' && varKey.startsWith('sys.')) varKey = varKey.slice(4)
+  return [nodeId, varKey]
 })
 
 function onQueryVariableSelectorChange(value: [string, string]) {

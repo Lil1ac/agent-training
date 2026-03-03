@@ -28,57 +28,71 @@
     </div>
 
     <div class="edp-body">
-      <!-- 垂直时间轴导航 -->
-      <nav v-if="nodeSteps.length > 0" class="edp-timeline">
+      <!-- 层级时间轴导航：顶层步骤 + 循环合并为一项 -->
+      <nav v-if="timelineItems.length > 0" class="edp-timeline">
         <div
-          v-for="(step, idx) in nodeSteps"
+          v-for="(item, idx) in timelineItems"
           :key="idx"
           class="edp-timeline-item"
-          :class="{ active: activeNodeIndex === idx }"
+          :class="{ active: activeNodeIndex === idx, 'edp-timeline-item--loop': item.type === 'loop', 'edp-timeline-item--iteration': item.type === 'iteration' }"
           @click="scrollToNode(idx)"
         >
-          <span class="edp-timeline-dot" :class="stepStatusClass(step)" />
-          <span class="edp-timeline-title">{{ stepTitle(step) }}</span>
+          <span class="edp-timeline-dot" :class="timelineItemStatusClass(item)" />
+          <span class="edp-timeline-title">{{ timelineItemTitle(item) }}</span>
         </div>
       </nav>
 
-      <!-- 节点卡片流 -->
+      <!-- 节点卡片流：按层级展示，循环为一项（循环卡片 + 各轮子步骤） -->
       <div class="edp-cards">
-        <template v-for="(step, idx) in nodeSteps" :key="idx">
-          <div :ref="(el) => setCardRef(el as HTMLElement | null, idx)" class="edp-card-wrap">
-            <RagStepCard
-              v-if="isRagStep(step)"
-              :step="step"
-              :step-index="idx"
-              :all-steps="nodeSteps"
-            />
-            <AgentStepCard
-              v-else-if="isAgentStep(step)"
-              :step="step"
-            />
-            <LlmStepCard
-              v-else-if="isLlmStep(step)"
-              :step="step"
-              :trace="trace"
-              :dify-app-mode="difyAppMode"
-            />
-            <TemplateTransformStepCard
-              v-else-if="(step.node_type || '').toLowerCase() === 'template-transform'"
-              :step="step"
-            />
-            <StartStepCard
-              v-else-if="(step.node_type || '').toLowerCase() === 'start'"
-              :step="step"
-            />
-            <EndStepCard
-              v-else-if="(step.node_type || '').toLowerCase() === 'end'"
-              :step="step"
-            />
-            <GenericStepCard
-              v-else
-              :step="step"
-              :step-index="idx"
-            />
+        <template v-for="(item, idx) in timelineItems" :key="idx">
+          <div
+            :ref="(el) => setCardRef(el as HTMLElement | null, idx)"
+            class="edp-card-section"
+            :class="{ 'edp-card-section--loop': item.type === 'loop', 'edp-card-section--iteration': item.type === 'iteration' }"
+          >
+            <template v-if="item.type === 'step'">
+              <ExecutionDetailCard
+                :step="item.step"
+                :step-index="idx"
+                :all-steps="flatStepsForRag"
+                :trace="trace"
+                :dify-app-mode="difyAppMode"
+              />
+            </template>
+            <template v-else-if="item.type === 'loop'">
+              <LoopStepCard :step="item.loopStep" />
+              <div v-if="item.rounds.length > 0" class="edp-loop-inner">
+                <div class="edp-loop-inner-title">循环内步骤</div>
+                <div class="edp-loop-tabs">
+                  <button
+                    v-for="(r, ri) in item.rounds"
+                    :key="ri"
+                    type="button"
+                    class="edp-loop-tab"
+                    :class="{ 'edp-loop-tab--active': getLoopSelectedRound(idx) === ri }"
+                    @click="setLoopSelectedRound(idx, ri)"
+                  >
+                    第 {{ r.roundIndex + 1 }} 轮
+                  </button>
+                </div>
+                <div class="edp-loop-round-content">
+                  <template v-for="(innerStep, si) in (item.rounds[getLoopSelectedRound(idx)]?.steps ?? [])" :key="si">
+                    <div class="edp-round-card-wrap">
+                      <ExecutionDetailCard
+                        :step="innerStep"
+                        :step-index="si"
+                        :all-steps="item.rounds[getLoopSelectedRound(idx)]?.steps ?? []"
+                        :trace="trace"
+                        :dify-app-mode="difyAppMode"
+                      />
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+            <template v-else-if="item.type === 'iteration'">
+              <IterationStepCard :step="item.iterationStep" />
+            </template>
           </div>
         </template>
       </div>
@@ -88,18 +102,13 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { isRagStep } from '@/composables/useRagStep'
 import { formatDurationMs, traceStatusLabel } from '@/utils/executionTraceFormat'
-import { getSummaryFromParsedLogs, parseNodeSteps } from '@/utils/executionTraceParse'
+import { getSummaryFromParsedLogs, parseNodeStepsHierarchical } from '@/utils/executionTraceParse'
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
-import { isAgentStep, isLlmStep } from './execution-detail-cards/shared'
-import RagStepCard from './execution-detail-cards/RagStepCard.vue'
-import AgentStepCard from './execution-detail-cards/AgentStepCard.vue'
-import LlmStepCard from './execution-detail-cards/LlmStepCard.vue'
-import TemplateTransformStepCard from './execution-detail-cards/TemplateTransformStepCard.vue'
-import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
-import StartStepCard from './execution-detail-cards/StartStepCard.vue'
-import EndStepCard from './execution-detail-cards/EndStepCard.vue'
+import type { TimelineItem } from '@/utils/executionTraceParse'
+import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
+import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
+import ExecutionDetailCard from './ExecutionDetailCard.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -118,9 +127,19 @@ defineEmits<{
 
 const cardRefs = ref<(HTMLElement | null)[]>([])
 const activeNodeIndex = ref(0)
+/** 时间轴中每个循环项选中的轮次（timeline 索引 -> roundIndex） */
+const loopSelectedRoundMap = ref<Record<number, number>>({})
 
 function setCardRef(el: HTMLElement | null, idx: number) {
   cardRefs.value[idx] = el
+}
+
+function getLoopSelectedRound(timelineIndex: number): number {
+  return loopSelectedRoundMap.value[timelineIndex] ?? 0
+}
+
+function setLoopSelectedRound(timelineIndex: number, roundIndex: number) {
+  loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [timelineIndex]: roundIndex }
 }
 
 const runIdShort = computed(() => {
@@ -146,13 +165,37 @@ const statusTagType = computed(() => {
   return 'info'
 })
 
-const nodeSteps = computed(() => parseNodeSteps(props.trace))
+const timelineItems = computed(() => parseNodeStepsHierarchical(props.trace))
+
+/** 扁平步骤列表（用于 RagStepCard 的 all-steps 等） */
+const flatStepsForRag = computed(() => {
+  const out: ParsedStep[] = []
+  for (const item of timelineItems.value) {
+    if (item.type === 'step') out.push(item.step)
+    else if (item.type === 'loop') {
+      out.push(item.loopStep)
+      for (const r of item.rounds) out.push(...r.steps)
+    } else {
+      out.push(item.iterationStep)
+      for (const r of item.rounds) out.push(...r.steps)
+    }
+  }
+  return out
+})
+
+function timelineItemTitle(item: TimelineItem): string {
+  if (item.type === 'step') return stepTitle(item.step)
+  const n = item.rounds.length
+  if (item.type === 'loop') return `${item.loopStep.title || '循环'} (${n} 轮)`
+  return `${item.iterationStep.title || '迭代'} (${n} 轮)`
+}
 
 function stepTitle(step: ParsedStep): string {
   return step.title || step.node_type || step.node_id || '节点'
 }
 
-function stepStatusClass(step: ParsedStep): string {
+function timelineItemStatusClass(item: TimelineItem): string {
+  const step = item.type === 'step' ? item.step : item.type === 'loop' ? item.loopStep : item.iterationStep
   const s = (step.status || '').toLowerCase()
   if (s === 'succeeded' || s === 'success') return 'edp-dot--success'
   if (s === 'failed' || s === 'error') return 'edp-dot--failed'
@@ -165,7 +208,8 @@ function scrollToNode(idx: number) {
   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-watch(nodeSteps, () => { activeNodeIndex.value = 0 })
+watch(timelineItems, () => { activeNodeIndex.value = 0 })
+watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 </script>
 
 <style scoped>
@@ -296,7 +340,72 @@ watch(nodeSteps, () => { activeNodeIndex.value = 0 })
   gap: 16px;
 }
 
-.edp-card-wrap {
+.edp-card-section {
   scroll-margin-top: 12px;
+}
+
+.edp-card-section--loop {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.edp-loop-inner {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.edp-loop-inner-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--panel-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 10px;
+}
+
+.edp-loop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.edp-loop-tab {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--panel-muted);
+  background: var(--panel-surface);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.edp-loop-tab:hover {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.edp-loop-tab--active {
+  background: #0369a1;
+  border-color: #0369a1;
+  color: #fff;
+}
+
+.edp-loop-round-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.edp-round-card-wrap {
+  margin-left: 0;
+}
+
+.edp-timeline-item--loop .edp-timeline-title {
+  font-weight: 500;
 }
 </style>

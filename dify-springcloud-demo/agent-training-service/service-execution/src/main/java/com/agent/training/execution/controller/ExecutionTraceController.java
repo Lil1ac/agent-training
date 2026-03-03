@@ -1,6 +1,7 @@
 package com.agent.training.execution.controller;
 
 import com.agent.training.execution.converter.ExecutionTraceConverter;
+import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
@@ -11,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -69,6 +72,31 @@ public class ExecutionTraceController {
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
+    }
+
+    /**
+     * 教师端：按日执行次数统计。taskId 可选；from/to 格式 yyyy-MM-dd，默认近 14 天。
+     */
+    @GetMapping("/stats/daily")
+    public List<DailyStatItem> getStatsDaily(
+            @RequestParam(value = "taskId", required = false) UUID taskId,
+            @RequestParam(value = "from", required = false) String fromStr,
+            @RequestParam(value = "to", required = false) String toStr) {
+        LocalDate to = toStr != null && !toStr.isBlank() ? LocalDate.parse(toStr) : LocalDate.now();
+        LocalDate from = fromStr != null && !fromStr.isBlank() ? LocalDate.parse(fromStr) : to.minusDays(13);
+        return executionService.getStatsDaily(taskId, from, to);
+    }
+
+    /**
+     * 学生端：按用户近 N 天的每日执行次数统计。taskId 可选限定任务。
+     */
+    @GetMapping("/dashboard-stats/daily")
+    public List<DailyStatItem> getDashboardStatsDaily(
+            @RequestParam("userId") UUID userId,
+            @RequestParam(value = "taskId", required = false) UUID taskId,
+            @RequestParam(value = "days", defaultValue = "7") int days) {
+        int safeDays = Math.min(Math.max(1, days), 90);
+        return executionService.getDashboardStatsDaily(userId, taskId, safeDays);
     }
 
     /**

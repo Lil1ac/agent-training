@@ -29,9 +29,45 @@ export function getStartNodeIdForNewIteration(iterationNodeId: string): string {
   return getIterationStartNodeId(iterationNodeId)
 }
 
-/** 迭代节点输出由 output_selector 决定，通常为数组（与 Dify 一致） */
-export function outputVariables(data: Record<string, any>): { name: string; type: string }[] {
+/** 从 iterator_input_type（如 array[string]）推导当前项类型，用于「当前迭代」的 item */
+function elementTypeFromIteratorInputType(iteratorInputType: string): string {
+  const t = (iteratorInputType || 'array[string]').trim().toLowerCase()
+  const m = /^array\[(.+)\]$/.exec(t)
+  if (m) {
+    const inner = m[1].trim()
+    if (inner === 'string') return 'String'
+    if (inner === 'number') return 'Number'
+    if (inner === 'object') return 'Object'
+    if (inner === 'boolean') return 'Boolean'
+    return 'String'
+  }
+  return 'String'
+}
+
+/**
+ * 迭代节点作为变量来源时的输出：
+ * - 当作为「当前迭代」上下文（编辑的是迭代内子节点）：暴露 item（当前元素）、index（当前下标），与 Dify 当前迭代一致。
+ * - 否则：暴露 output（迭代汇总结果）。
+ */
+export function outputVariables(
+  data: Record<string, any>,
+  options?: { iterationContextNodeId?: string; currentSourceNodeId?: string }
+): { name: string; type: string }[] {
+  const isContextForIteration =
+    options?.iterationContextNodeId != null &&
+    options?.currentSourceNodeId != null &&
+    options.iterationContextNodeId === options.currentSourceNodeId
+
+  if (isContextForIteration) {
+    const iteratorInputType = (data?.iterator_input_type || 'array[string]') as string
+    const itemType = elementTypeFromIteratorInputType(iteratorInputType)
+    return [
+      { name: 'item', type: itemType },
+      { name: 'index', type: 'Number' }
+    ]
+  }
+
   const outType = (data?.output_type || 'array[string]') as string
   const typeLabel = outType.includes('array') ? 'Array' : 'Any'
-  return [{ name: 'result', type: typeLabel }]
+  return [{ name: 'output', type: typeLabel }]
 }

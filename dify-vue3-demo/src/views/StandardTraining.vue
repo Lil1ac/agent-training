@@ -51,6 +51,7 @@
               :can-run="canRun"
               :has-file-upload="hasFileUpload"
               :uploaded-file-name="uploadedFileName"
+              :file-upload-loading="fileUploadLoading"
               :last-workflow-run-id="lastWorkflowRunId"
               :run-just-finished="runJustFinished"
               :retrieval-context="lastRunRetrievalContext"
@@ -58,16 +59,9 @@
               @stop="stopRunClick"
               @show-run-result="showRunResultByRunId"
               @show-prompt="showPromptDialog = true"
-      >
-        <template #file-upload>
-          <div class="file-upload-row">
-            <input ref="fileInputRef" type="file" class="file-input" @change="onFileInputChange" />
-            <el-button type="primary" size="small" :loading="fileUploadLoading" :disabled="!selectedFile" @click="doUploadFile">上传</el-button>
-            <el-button v-if="uploadedFileId" size="small" @click="clearUploadedFile">清除</el-button>
-            <span v-if="uploadedFileName" class="uploaded-name">{{ uploadedFileName }}</span>
-          </div>
-        </template>
-      </RunInputAndResultPanel>
+              @file-upload="doUploadFile"
+              @file-clear="clearUploadedFile"
+      />
       <div v-else class="compare-run-box">
               <div class="compare-inputs">
                 <div class="compare-input-col">
@@ -612,6 +606,19 @@ const effectiveLogEntries = computed<LogEntry[]>(() => {
   return logEntries.value
 })
 
+/** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
+const nodeConfigByNodeId = computed<Record<string, { code?: string; code_language?: string }>>(() => {
+  const nodes = taskStore.originalGraph?.nodes ?? []
+  const map: Record<string, { code?: string; code_language?: string }> = {}
+  for (const n of nodes) {
+    const t = n.data?.type ?? n.data?.originalType ?? n.type
+    if (t === 'code') {
+      map[n.id] = { code: n.data?.code ?? '', code_language: n.data?.code_language ?? 'python3' }
+    }
+  }
+  return map
+})
+
 /** 供 WorkflowWorkbenchLayout 复用的统一上下文（与自由模式共用同一布局） */
 const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   hasContent: !!viewData.value,
@@ -623,6 +630,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   canvasStepPolicy: effectiveStepPolicy.value,
   canvasCurrentStep: currentStep.value,
   nodeExecutionByNodeId: nodeExecutionByNodeId.value,
+  nodeConfigByNodeId: nodeConfigByNodeId.value,
   focusNodeId: focusNodeId.value,
   breakpointNodeIds: breakpoints.value,
   highlightNodeIds: rollbackDialogVisible.value && rollbackNodeId.value ? [rollbackNodeId.value] : [],
@@ -636,6 +644,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   activeNodeId: activeNodeId.value,
   pausedAtNodeId: debugPaused.value ? debugPausedNodeId.value : null,
   detailTraceId: detailTrace.value?.id ?? null,
+  trace: detailTrace.value ?? null,
   compareMode: compareMode.value,
   logEntriesA: logEntriesA.value,
   logEntriesB: logEntriesB.value,
@@ -679,24 +688,14 @@ const hasFileUpload = computed(() => {
 const uploadedFileId = ref<string | null>(null)
 const uploadedFileName = ref('')
 const fileUploadLoading = ref(false)
-const selectedFile = ref<File | null>(null)
-const fileInputRef = ref<HTMLInputElement | null>(null)
 
-const onFileInputChange = (e: Event) => {
-  const target = e.target as HTMLInputElement
-  selectedFile.value = target.files?.[0] ?? null
-}
-
-const doUploadFile = async () => {
-  const file = selectedFile.value
+const doUploadFile = async (file: File) => {
   if (!file || !currentUserId.value) return
   try {
     fileUploadLoading.value = true
     const res = await standardTrainingApi.uploadFile(currentUserId.value, taskId.value, file)
     uploadedFileId.value = res?.id ?? null
     uploadedFileName.value = file.name
-    selectedFile.value = null
-    if (fileInputRef.value) fileInputRef.value.value = ''
   } catch (e: any) {
     ElMessage.error(e?.message || '上传失败')
   } finally {
@@ -707,8 +706,6 @@ const doUploadFile = async () => {
 const clearUploadedFile = () => {
   uploadedFileId.value = null
   uploadedFileName.value = ''
-  selectedFile.value = null
-  if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
 const showRunResultByRunId = async (workflowRunId: string) => {
@@ -1880,22 +1877,6 @@ function confirmRollback() {
 
 .floating-actions--top {
   top: 16px;
-}
-
-.file-upload-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.file-input {
-  max-width: 200px;
-  font-size: 12px;
-}
-
-.uploaded-name {
-  font-size: 12px;
-  color: #64748b;
 }
 
 .eaw-prompt-dialog :deep(.el-dialog__body) {

@@ -106,6 +106,15 @@ function onResizeEnd() {
   document.removeEventListener('mousemove', onResizeMove)
   document.removeEventListener('mouseup', onResizeEnd)
   taskStore.setSkipNextNodeSelect(true)
+  // 将拉伸后的宽高写入 store，保存时才能持久化
+  const node = getNodes.value.find((n: any) => n.id === props.id)
+  if (node?.style) {
+    const style = (node.style || {}) as Record<string, string | number>
+    const w = typeof style.width === 'string' ? parseFloat(style.width) : style.width
+    const h = typeof style.height === 'string' ? parseFloat(style.height) : style.height
+    if (Number.isFinite(w)) taskStore.recordChange(props.id, 'width', Math.round(w))
+    if (Number.isFinite(h)) taskStore.recordChange(props.id, 'height', Math.round(h))
+  }
 }
 
 onUnmounted(() => {

@@ -177,6 +177,10 @@ export function getNodeTypeLabel(type: string): string {
 
 export interface GetOutputVariablesOptions {
   difyAppMode?: string
+  /** 当前正在编辑的节点若在迭代内，为其 iteration_id；用于迭代节点暴露「当前迭代」item/index */
+  iterationContextNodeId?: string
+  /** 当前变量来源节点 id（与 iterationContextNodeId 相同时表示「在迭代内选该迭代节点的变量」） */
+  currentSourceNodeId?: string
 }
 
 const OUTPUT_VARS_META = new Map<string, (data: Record<string, any>, options?: GetOutputVariablesOptions) => { name: string; type: string }[]>()
