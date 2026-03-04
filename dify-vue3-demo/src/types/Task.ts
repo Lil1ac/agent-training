@@ -13,7 +13,12 @@ export interface Task {
   // steps 字段已废弃：教学步骤统一使用 standardStepProtocol
   standardStepProtocol?: StandardStepProtocol | null
   difyGraph?: any
+  /** 难度：简单、中等、困难 */
   difficulty?: string
+  /** 任务标签，如：循环、对话、工具调用。多选，首页按 tag 分组 */
+  tags?: string[]
+  /** 显示顺序，数值越小越靠前 */
+  sortOrder?: number
   taskType?: string
   participantCount?: number
   avgTime?: number
@@ -37,5 +42,9 @@ export interface CreateTaskRequest {
   description: string
   steps: string
   answer?: string
+  /** 简单、中等、困难 */
   difficulty?: string
+  /** 多选 tag：循环、对话、工具调用 等 */
+  tags?: string[]
+  sortOrder?: number
 }

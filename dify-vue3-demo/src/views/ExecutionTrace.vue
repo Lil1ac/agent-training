@@ -3,7 +3,7 @@
     <header class="trace-page-header">
       <div class="header-left">
         <h2 class="trace-page-title">我的执行记录</h2>
-        <p class="trace-page-desc">仅展示当前账号下的执行记录</p>
+        <p class="trace-page-desc">编排运行记录，支持对比与复盘</p>
       </div>
       <div class="header-center">
         <ExecutionTraceDashboard :stats="dashboardStats" />
@@ -16,10 +16,12 @@
           :task-id="filters.taskId"
           :status="filters.status"
           :feedback="filters.feedback"
+          :execution-mode="filters.executionMode"
           @update:keyword="searchQuery = $event"
           @update:taskId="filters.taskId = $event"
           @update:status="filters.status = $event"
           @update:feedback="filters.feedback = $event"
+          @update:executionMode="filters.executionMode = $event"
           @filter="onFilterChange"
         />
         <div class="header-actions">
@@ -51,7 +53,7 @@
     <div class="trace-main">
       <div class="trace-center">
         <div v-loading="loading" class="trace-table-wrapper">
-      <el-empty v-if="!currentUserId" description="请先登录后查看执行记录" :image-size="80" class="empty-state" />
+      <el-empty v-if="!currentUserId" description="请先登录后查看编排运行记录" :image-size="80" class="empty-state" />
       <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="80" class="empty-state" />
       <el-table
         v-else
@@ -140,6 +142,7 @@
               :feedback-loading="feedbackLoading"
               @fill-inputs-from-trace="reRunTrace"
               @set-feedback="(_id, fb) => setFeedback(fb)"
+              @set-bad-case-tag="setBadCaseTag"
             />
             <TraceDetailFallback
               v-else
@@ -147,6 +150,7 @@
               :feedback-loading="feedbackLoading"
               @fill-inputs-from-trace="reRunTrace"
               @set-feedback="(_id, fb) => setFeedback(fb)"
+              @set-bad-case-tag="setBadCaseTag"
             />
           </div>
           <div class="right-panel-footer">
@@ -156,7 +160,7 @@
         </template>
         <div v-else class="right-panel-empty">
           <p>点击行查看详情</p>
-          <p class="hint">或勾选两条记录进行对比</p>
+          <p class="hint">勾选两条记录可左右对比 Input/Output/Token 差异</p>
         </div>
       </aside>
     </div>
@@ -165,7 +169,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import useAuth from '@/composables/useAuth'
@@ -185,13 +189,14 @@ import ExecutionDetailPanel from '@/components/experiment-analysis/ExecutionDeta
 import TraceDetailFallback from '@/components/experiment-analysis/TraceDetailFallback.vue'
 
 const router = useRouter()
+const route = useRoute()
 const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id || '')
 
 const loading = ref(false)
 const traces = ref<ExecutionTrace[]>([])
 const searchQuery = ref('')
-const filters = ref({ status: '', taskId: '', feedback: '' })
+const filters = ref({ status: '', taskId: '', feedback: '', executionMode: '' })
 const currentPage = ref(1)
 const pageSize = ref(12)
 const total = ref(0)
@@ -335,12 +340,14 @@ const loadTraces = async () => {
       ...(searchQuery.value?.trim() ? { keyword: searchQuery.value.trim() } : {}),
       ...(filters.value.status ? { status: filters.value.status } : {}),
       ...(filters.value.taskId ? { taskId: filters.value.taskId } : {}),
-      ...(filters.value.feedback ? { feedback: filters.value.feedback } : {})
+      ...(filters.value.feedback ? { feedback: filters.value.feedback } : {}),
+      ...(filters.value.executionMode ? { executionMode: filters.value.executionMode } : {})
     }
     const res = await executionTraceApi.getExecutionTraceList(params)
     traces.value = res?.list ?? []
     total.value = typeof res?.total === 'number' && res.total >= 0 ? res.total : 0
     selectedTraceIds.value = new Set()
+    nextTick(() => applyTraceIdFromQuery())
   } catch (error) {
     console.error('加载执行记录失败', error)
     ElMessage.error('加载执行记录失败')
@@ -362,11 +369,11 @@ const runIdShort = (trace: ExecutionTrace) =>
 const sortedTraces = computed(() => [...traces.value])
 
 const hasActiveFilters = computed(() =>
-  !!(searchQuery.value?.trim() || filters.value.status || filters.value.taskId || filters.value.feedback)
+  !!(searchQuery.value?.trim() || filters.value.status || filters.value.taskId || filters.value.feedback || filters.value.executionMode)
 )
 
 const emptyDescription = computed(() =>
-  hasActiveFilters.value ? '未找到匹配的执行记录，可尝试调整筛选条件' : '暂无执行记录，完成一次实训运行后将显示在这里'
+  hasActiveFilters.value ? '未找到匹配的记录，可尝试调整筛选条件' : '完成一次编排运行后，记录会出现在这里'
 )
 
 const viewTrace = (trace: ExecutionTrace) => {
@@ -408,6 +415,17 @@ async function setFeedback(value: 'satisfied' | 'unsatisfied') {
   }
 }
 
+async function setBadCaseTag(_traceId: string, badCaseTag: string | null) {
+  if (!currentTrace.value?.id) return
+  try {
+    await executionTraceApi.updateBadCaseTag(currentTrace.value.id, badCaseTag)
+    if (currentTrace.value) currentTrace.value.badCaseTag = badCaseTag ?? undefined
+    ElMessage.success(badCaseTag ? '已记录失败原因' : '已清除失败原因')
+  } catch (e) {
+    ElMessage.error('更新失败')
+  }
+}
+
 function reRunTrace() {
   const t = currentTrace.value
   if (!t?.taskId) return
@@ -433,6 +451,32 @@ const getStatusClass = (status: string) => {
 const onPageChange = (val: number) => {
   currentPage.value = val
   loadTraces()
+}
+
+/** 从 URL ?traceId= 定位到该条并自动展开详情（从「我的统计」跳转时） */
+async function applyTraceIdFromQuery() {
+  const traceId = route.query.traceId as string | undefined
+  if (!traceId) return
+  const found = traces.value.find((t) => t.id === traceId)
+  if (found) {
+    currentTrace.value = found
+    selectedTraceIds.value = new Set()
+    syncTableSelection()
+    nextTick(() => {
+      const idx = sortedTraces.value.findIndex((t) => t.id === traceId)
+      if (idx >= 0 && traceTableRef.value?.$el) {
+        const row = traceTableRef.value.$el.querySelectorAll('tbody tr')[idx] as HTMLElement | undefined
+        row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      }
+    })
+    return
+  }
+  try {
+    const t = await executionTraceApi.getExecutionTraceById(traceId)
+    if (t) currentTrace.value = t
+  } catch {
+    // 记录可能不存在或不在当前页，忽略
+  }
 }
 
 onMounted(() => {

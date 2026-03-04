@@ -6,6 +6,7 @@
       <span v-if="elapsedTime != null" class="edp-card-duration">{{ formatDurationSeconds(elapsedTime) }}</span>
     </div>
     <div class="edp-card-body">
+      <div v-if="stepError" class="edp-card-error">{{ stepError }}</div>
       <slot />
     </div>
   </section>
@@ -14,9 +15,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatDurationSeconds } from './shared'
+import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 const props = defineProps<{
-  step: { elapsed_time?: number | null }
+  step: { elapsed_time?: number | null; error?: string | null }
   typeLabel: string
   title: string
   /** 可选：卡片修饰类，如 edp-card--generic、edp-card--start */
@@ -24,6 +26,11 @@ const props = defineProps<{
 }>()
 
 const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
+const stepError = computed(() => {
+  const err = props.step && 'error' in props.step ? props.step.error : null
+  if (err == null || String(err).trim() === '') return null
+  return workflowErrorToChinese(err)
+})
 </script>
 
 <style scoped>
@@ -123,5 +130,17 @@ const elapsedTime = computed(() => props.step?.elapsed_time ?? null)
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.edp-card-error {
+  padding: 10px 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

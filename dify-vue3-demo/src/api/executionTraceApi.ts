@@ -28,8 +28,8 @@ export interface DailyStatItem {
 
 // 执行跟踪相关API
 const executionTraceApi = {
-  /** 分页查询执行记录，userId 必填，taskId/keyword/status/feedback 可选 */
-  getExecutionTraceList: (params: { userId: string; taskId?: string; page?: number; size?: number; keyword?: string; status?: string; feedback?: string }) => {
+  /** 分页查询执行记录，userId 必填，taskId/keyword/status/feedback/executionMode 可选 */
+  getExecutionTraceList: (params: { userId: string; taskId?: string; page?: number; size?: number; keyword?: string; status?: string; feedback?: string; executionMode?: string }) => {
     return request.get<any, ExecutionTraceListResponse>('/execution-trace/list', { params })
   },
 
@@ -71,6 +71,16 @@ const executionTraceApi = {
   /** 更新结果评价：satisfied | unsatisfied */
   updateFeedback: (traceId: string, feedback: 'satisfied' | 'unsatisfied' | null) => {
     return request.patch(`/execution-trace/${traceId}/feedback`, null, { params: feedback != null ? { feedback } : {} })
+  },
+
+  /** 更新 Bad Case 标记（失败原因）。tag 传空则清除 */
+  updateBadCaseTag: (traceId: string, badCaseTag: string | null) => {
+    return request.patch(`/execution-trace/${traceId}/bad-case-tag`, null, { params: badCaseTag != null ? { badCaseTag } : {} })
+  },
+
+  /** 学生端：按用户统计各 Bad Case 标签数量 */
+  getBadCaseStats: (params: { userId: string; taskId?: string }) => {
+    return request.get<any, Array<{ tag: string; count: number }>>('/execution-trace/dashboard-stats/bad-case', { params })
   }
 }
 

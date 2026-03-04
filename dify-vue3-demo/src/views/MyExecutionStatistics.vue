@@ -6,7 +6,7 @@
   <div class="my-stats-container">
     <div class="stats-header glass-panel">
       <h2 class="page-title">我的统计</h2>
-      <p class="page-desc">调优过程、成本意识、探索广度与质量认可。</p>
+      <p class="page-desc">编排调优过程、成本意识、探索广度与质量认可。</p>
     </div>
 
     <div v-loading="loading" class="stats-body">
@@ -14,18 +14,6 @@
         <el-empty description="请先登录后查看我的统计" :image-size="80" />
       </template>
       <template v-else>
-        <!-- 轻量成就 -->
-        <div v-if="achievements.length > 0" class="achievements-section">
-          <h3 class="section-title">我的成就</h3>
-          <div class="achievements-grid">
-            <div v-for="a in achievements" :key="a.id" class="achievement-badge" :class="{ unlocked: a.unlocked }">
-              <span class="badge-icon">{{ a.icon }}</span>
-              <span class="badge-name">{{ a.name }}</span>
-              <span class="badge-desc">{{ a.desc }}</span>
-            </div>
-          </div>
-        </div>
-
         <!-- KPI 卡片 -->
         <div class="kpi-row">
           <div class="kpi-card">
@@ -68,10 +56,10 @@
         <!-- 图表区 -->
         <div class="charts-row">
           <div class="chart-card chart-card--wide">
-            <h3 class="chart-title">我的调优曲线（最近执行：耗时）</h3>
+            <h3 class="chart-title">我的调优曲线（耗时与单位任务 Token 成本）</h3>
             <div class="chart-wrapper">
               <v-chart v-if="tuningCurveData.length" class="echart" :option="tuningCurveOption" autoresize />
-              <el-empty v-else description="执行几次实验后展示调优曲线" :image-size="60" class="chart-empty" />
+              <el-empty v-else description="完成几次编排运行后展示调优曲线" :image-size="60" class="chart-empty" />
             </div>
           </div>
         </div>
@@ -84,9 +72,20 @@
             </div>
           </div>
         </div>
+        <!-- 按任务成功率（编排复杂度-稳定性简化版） -->
+        <div class="charts-row">
+          <div class="chart-card chart-card--wide">
+            <h3 class="chart-title">按任务成功率</h3>
+            <p class="chart-desc">有限节点内高成功率体现编排水平</p>
+            <div class="chart-wrapper">
+              <v-chart v-if="taskSuccessRateBarData.length" class="echart" :option="taskSuccessRateBarOption" autoresize />
+              <el-empty v-else description="暂无任务执行数据" :image-size="60" class="chart-empty" />
+            </div>
+          </div>
+        </div>
         <div class="charts-row">
           <div class="chart-card">
-            <h3 class="chart-title">任务探索地图</h3>
+            <h3 class="chart-title">各编排任务尝试情况</h3>
             <div class="explore-map">
               <div
                 v-for="item in taskExploreList"
@@ -99,9 +98,12 @@
                 <span class="explore-count">共 {{ item.totalCount }} 次</span>
                 <span class="explore-last" :class="getStatusClass(item.lastStatus)">
                   {{ item.lastStatusLabel }}<template v-if="item.lastFeedbackLabel"> · {{ item.lastFeedbackLabel }}</template>
+                  <template v-if="item.lastErrorLabel">
+                    <span class="explore-error" :title="item.lastErrorLabel">{{ item.lastErrorLabel }}</span>
+                  </template>
                 </span>
               </div>
-              <el-empty v-if="taskExploreList.length === 0" description="暂无探索记录" :image-size="50" />
+              <el-empty v-if="taskExploreList.length === 0" description="暂无编排任务记录" :image-size="50" />
             </div>
           </div>
           <div class="chart-card">
@@ -118,13 +120,35 @@
               <el-empty v-else description="暂无数据" :image-size="50" class="chart-empty" />
             </div>
           </div>
+          <div class="chart-card">
+            <h3 class="chart-title">失败原因统计</h3>
+            <p class="chart-desc">按引擎返回的错误类型聚合（自动识别）</p>
+            <div v-if="errorStats.length > 0" class="bad-case-list error-stats-list">
+              <div v-for="(item, idx) in errorStats" :key="idx" class="bad-case-item">
+                <span class="bad-case-label" :title="item.label">{{ item.label }}</span>
+                <span class="bad-case-count">{{ item.count }} 次</span>
+              </div>
+            </div>
+            <el-empty v-else description="暂无失败记录" :image-size="50" class="chart-empty" />
+          </div>
+          <div class="chart-card">
+            <h3 class="chart-title">薄弱环节 · Bad Case 分布</h3>
+            <p class="chart-desc">在执行记录中对失败/停止打标后汇聚</p>
+            <div v-if="badCaseStats.length > 0" class="bad-case-list">
+              <div v-for="item in badCaseStats" :key="item.tag" class="bad-case-item">
+                <span class="bad-case-label">{{ badCaseTagLabel(item.tag) }}</span>
+                <span class="bad-case-count">{{ item.count }} 次</span>
+              </div>
+            </div>
+            <el-empty v-else description="暂无失败原因打标" :image-size="50" class="chart-empty" />
+          </div>
         </div>
         <div class="charts-row">
           <div class="chart-card chart-card--full">
-            <h3 class="chart-title">能力评估 · 五维雷达</h3>
+            <h3 class="chart-title">编排能力画像 · 五维雷达</h3>
             <div class="radar-wrapper">
               <v-chart v-if="radarOption.radar?.indicator?.length" class="echart" :option="radarOption" autoresize />
-              <el-empty v-else description="完成实验后生成能力雷达" :image-size="80" />
+              <el-empty v-else description="完成编排运行后生成能力雷达" :image-size="80" />
             </div>
           </div>
         </div>
@@ -137,12 +161,14 @@
               v-for="t in recentTraces"
               :key="t.id"
               class="recent-item"
+              :title="(t.status || '').toUpperCase() === 'FAILED' ? getTraceErrorLabel(t) : undefined"
               @click="goToTrace(t)"
             >
               <span class="recent-dot" :class="getStatusClass(t.status)" />
               <span class="recent-run">#{{ runIdShort(t) }}</span>
               <span class="recent-task">{{ taskName(t.taskId) }}</span>
               <span class="recent-meta">{{ formatDurationMs(t.durationMs) }} · {{ formatDate(t.createdAt) }}</span>
+              <span v-if="(t.status || '').toUpperCase() === 'FAILED' && getTraceErrorLabel(t)" class="recent-error">{{ getTraceErrorLabel(t) }}</span>
             </div>
           </div>
         </div>
@@ -159,7 +185,8 @@ import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
-import { getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
+import { getSummaryFromParsedLogs, getWorkflowErrorFromTrace } from '@/utils/executionTraceParse'
+import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 import useAuth from '@/composables/useAuth'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -181,8 +208,21 @@ const recentTraces = ref<ExecutionTrace[]>([])
 const traceListForCurve = ref<ExecutionTrace[]>([])
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
+const badCaseStats = ref<Array<{ tag: string; count: number }>>([])
+const failedTracesForErrorStats = ref<ExecutionTrace[]>([])
 
 const currentUserId = computed(() => user.value?.id ?? '')
+
+const BAD_CASE_LABELS: Record<string, string> = {
+  logic_hallucination: '逻辑幻觉',
+  retrieval_fail: '检索失败',
+  format_error: '格式错误',
+  timeout: '超时',
+  other: '其他'
+}
+function badCaseTagLabel(tag: string) {
+  return BAD_CASE_LABELS[tag] ?? tag
+}
 
 const successRateText = computed(() => {
   const r = dashboardStats.value?.successRate
@@ -220,13 +260,13 @@ const tuningCurveOption = computed(() => {
   if (list.length === 0) return {}
   return {
     tooltip: { trigger: 'axis' },
-    legend: { data: ['耗时(ms)', 'Token 数'], bottom: 0 },
+    legend: { data: ['耗时(ms)', 'Token（单位任务成本）'], bottom: 0 },
     grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: { type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
     yAxis: [{ type: 'value', name: '耗时(ms)' }, { type: 'value', name: 'Token' }],
     series: [
       { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: '#0ea5e9' } },
-      { name: 'Token 数', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: '#00B578' } }
+      { name: 'Token（单位任务成本）', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: '#00B578' } }
     ]
   }
 })
@@ -246,38 +286,22 @@ const taskExploreList = computed(() => {
       else if ((status || '').toUpperCase() === 'FAILED') lastStatusLabel = '失败'
       else if ((status || '').toUpperCase() === 'STOPPED') lastStatusLabel = '停止'
       const lastFeedbackLabel = feedback === 'satisfied' ? '满意' : feedback === 'unsatisfied' ? '不满意' : ''
+      const workflowError = last ? getWorkflowErrorFromTrace(last) : null
+      const lastErrorLabel = lastStatusLabel === '失败' && workflowError != null ? workflowErrorToChinese(workflowError) : ''
+      const successRate = stats.get(t.id)?.successRate ?? null
       return {
         taskId: t.id,
         taskName: t.name || t.id,
         totalCount,
+        successRate,
         lastTrace: last,
         lastStatus: status,
         lastStatusLabel,
-        lastFeedbackLabel
+        lastFeedbackLabel,
+        lastErrorLabel
       }
     })
     .sort((a, b) => b.totalCount - a.totalCount)
-})
-
-const achievements = computed(() => {
-  const list = traceListForCurve.value
-  const stats = dashboardStats.value
-  const avgTokens = stats?.avgTokens ?? 0
-  const taskCount = taskExploreList.value.length
-  const hasSuccess = list.some(t => (t.status || '').toUpperCase() === 'SUCCEEDED')
-  const last3 = list.slice(0, 3)
-  const consecutiveSatisfied = last3.length >= 3 && last3.every(t => t.feedback === 'satisfied')
-  const latest = list[0]
-  const latestTokens = latest ? (getSummaryFromParsedLogs(latest.parsedLogs)?.total_tokens as number) ?? 0 : 0
-  const tokenSaver = avgTokens > 0 && latestTokens > 0 && latestTokens < avgTokens
-  const hasComparison = list.some(t => !!(t as ExecutionTrace & { comparisonGroupId?: string }).comparisonGroupId)
-  return [
-    { id: 'first_success', name: '首次成功', desc: '完成至少一次成功运行', icon: '✓', unlocked: hasSuccess },
-    { id: 'consecutive', name: '连续满意', desc: '最近 3 次均标记满意', icon: '★', unlocked: consecutiveSatisfied },
-    { id: 'token_saver', name: '省 Token', desc: '最近一次低于平均 Token', icon: '◇', unlocked: tokenSaver },
-    { id: 'explorer', name: `探索 ${taskCount} 个任务`, desc: '在多任务中尝试', icon: '◆', unlocked: taskCount >= 2 },
-    { id: 'comparison', name: '参与对比', desc: '参与过 A/B 对比实验', icon: '◐', unlocked: hasComparison }
-  ]
 })
 
 const statusPieData = computed(() => {
@@ -337,6 +361,25 @@ const modePieOption = computed(() => ({
   series: [{ name: '模式', type: 'pie', radius: ['45%', '70%'], center: ['50%', '50%'], data: modePieData.value }]
 }))
 
+const taskSuccessRateBarData = computed(() => {
+  return taskExploreList.value
+    .filter((t) => t.successRate != null)
+    .map((t) => ({ name: t.taskName, value: Math.round((t.successRate ?? 0) * 100) }))
+    .slice(0, 12)
+})
+
+const taskSuccessRateBarOption = computed(() => {
+  const data = taskSuccessRateBarData.value
+  if (data.length === 0) return {}
+  return {
+    tooltip: { trigger: 'axis' },
+    grid: { left: '15%', right: '10%', bottom: '5%', top: '5%', containLabel: true },
+    xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
+    yAxis: { type: 'category', data: data.map((d) => d.name).reverse(), axisLabel: { overflow: 'truncate', width: 140 } },
+    series: [{ type: 'bar', data: data.map((d) => d.value).reverse(), itemStyle: { color: '#00B578' }, barMaxWidth: 28 }]
+  }
+})
+
 const radarOption = computed(() => {
   const stats = dashboardStats.value
   const totalCount = stats?.totalCount ?? 0
@@ -345,19 +388,21 @@ const radarOption = computed(() => {
   const satisfiedCount = stats?.satisfiedCount ?? 0
   const satisfiedRatio = totalCount > 0 ? satisfiedCount / totalCount : 0
   const tokenScore = avgTokens <= 0 ? 50 : Math.min(100, Math.max(0, 150 - (avgTokens / 500)))
+  const taskCount = taskExploreList.value.length
+  const toolScore = Math.min(100, taskCount * 25)
   const indicators = [
-    { name: 'Prompt 编写', max: 100 },
-    { name: '逻辑拆解', max: 100 },
-    { name: '成本控制', max: 100 },
-    { name: '异常处理', max: 100 },
-    { name: '输出质量', max: 100 }
+    { name: '稳定性', max: 100 },
+    { name: '逻辑严密性', max: 100 },
+    { name: '资源掌控力', max: 100 },
+    { name: '反馈响应力', max: 100 },
+    { name: '工具熟练度', max: 100 }
   ]
   const values = [
-    Math.round(30 + satisfiedRatio * 70),
-    totalCount > 0 ? 50 : 0,
-    Math.round(tokenScore),
     Math.round((successRate ?? 0) * 100),
-    Math.round(satisfiedRatio * 100)
+    totalCount > 0 ? Math.round(50 + successRate * 50) : 0,
+    Math.round(tokenScore),
+    Math.round(satisfiedRatio * 100),
+    toolScore
   ]
   return {
     backgroundColor: 'transparent',
@@ -376,6 +421,24 @@ const radarOption = computed(() => {
     ]
   }
 })
+
+/** 失败原因统计：按 workflow_error 转中文后的标签聚合 */
+const errorStats = computed(() => {
+  const list = failedTracesForErrorStats.value
+  const map = new Map<string, number>()
+  for (const t of list) {
+    const err = getWorkflowErrorFromTrace(t)
+    const label = workflowErrorToChinese(err ?? null)
+    map.set(label, (map.get(label) ?? 0) + 1)
+  }
+  return Array.from(map.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+})
+
+function getTraceErrorLabel(t: ExecutionTrace): string {
+  return workflowErrorToChinese(getWorkflowErrorFromTrace(t) ?? null)
+}
 
 function taskName(taskId: string) {
   return tasks.value.find(t => t.id === taskId)?.name ?? taskId.slice(0, 8)
@@ -443,6 +506,23 @@ async function loadData() {
     } catch {
       statsByMode.value = { standard: 0, experiment: 0 }
     }
+    try {
+      const badCaseRes = await executionTraceApi.getBadCaseStats({ userId: currentUserId.value })
+      badCaseStats.value = badCaseRes ?? []
+    } catch {
+      badCaseStats.value = []
+    }
+    try {
+      const failedRes = await executionTraceApi.getExecutionTraceList({
+        userId: currentUserId.value,
+        status: 'FAILED',
+        page: 1,
+        size: 200
+      })
+      failedTracesForErrorStats.value = failedRes?.list ?? []
+    } catch {
+      failedTracesForErrorStats.value = []
+    }
   } catch (e) {
     console.error('加载我的统计失败', e)
   } finally {
@@ -455,7 +535,6 @@ onMounted(() => loadData())
 
 <style scoped>
 .my-stats-container {
-  padding: 18px;
   height: 100%;
   box-sizing: border-box;
   min-height: 0;
@@ -544,10 +623,16 @@ onMounted(() => loadData())
 }
 
 .chart-title {
-  margin: 0 0 12px;
+  margin: 0 0 6px;
   font-size: 14px;
   font-weight: 600;
   color: #0f172a;
+}
+
+.chart-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #64748b;
 }
 
 .chart-wrapper,
@@ -587,6 +672,7 @@ onMounted(() => loadData())
 
 .recent-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
@@ -638,47 +724,14 @@ onMounted(() => loadData())
   font-size: 12px;
 }
 
-.achievements-section {
-  margin-bottom: 20px;
-}
-
-.achievements-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.achievement-badge {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--card-border, #e8ecf0);
-  background: var(--card-bg, #fff);
-  opacity: 0.6;
-}
-
-.achievement-badge.unlocked {
-  opacity: 1;
-  border-color: rgba(0, 181, 120, 0.4);
-  background: rgba(0, 181, 120, 0.06);
-}
-
-.badge-icon {
-  font-size: 18px;
-  color: #00B578;
-}
-
-.badge-name {
-  font-weight: 600;
-  font-size: 13px;
-  color: #0f172a;
-}
-
-.badge-desc {
-  font-size: 12px;
-  color: #64748b;
+.recent-error {
+  width: 100%;
+  font-size: 11px;
+  color: #b91c1c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
 }
 
 .quality-section {
@@ -755,11 +808,62 @@ onMounted(() => loadData())
 
 .explore-last {
   font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.explore-error {
+  font-size: 11px;
+  color: #b91c1c;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .explore-last.status-success { color: #00B578; }
 .explore-last.status-failed { color: #ff4d4f; }
 .explore-last.status-default { color: #94a3b8; }
+
+.bad-case-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.error-stats-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.bad-case-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--card-bg, #fff);
+  border-radius: 8px;
+  border: 1px solid var(--card-border, #e8ecf0);
+  font-size: 13px;
+}
+
+.bad-case-label {
+  flex: 1;
+  min-width: 0;
+  color: #0f172a;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bad-case-count {
+  flex-shrink: 0;
+  color: #64748b;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
 
 @media (max-width: 900px) {
   .kpi-row {

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -17,24 +18,40 @@ import java.util.stream.Collectors;
 @Component
 public class DifyAppClient {
 
+    private static final int PAGE_LIMIT = 20;
+
     @Autowired
     private DifyAppManager appManager;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
-     * 获取应用列表
+     * 获取全部应用列表（按 Dify 分页循环拉取，直到 has_more 为 false）
      * @return 应用列表
      */
     public List<DifyApp> getAppList() {
-        Map<String, Object> result = appManager.getAppList();
-        if (result != null && result.containsKey("data")) {
+        List<DifyApp> all = new ArrayList<>();
+        int page = 1;
+        boolean hasMore;
+        do {
+            Map<String, Object> result = appManager.getAppList(page, PAGE_LIMIT);
+            if (result == null || !result.containsKey("data")) {
+                break;
+            }
+            @SuppressWarnings("unchecked")
             List<Map<String, Object>> data = (List<Map<String, Object>>) result.get("data");
-            return data.stream()
-                    .map(map -> objectMapper.convertValue(map, DifyApp.class))
-                    .collect(Collectors.toList());
-        }
-        return Collections.emptyList();
+            if (data != null && !data.isEmpty()) {
+                List<DifyApp> pageApps = data.stream()
+                        .map(map -> objectMapper.convertValue(map, DifyApp.class))
+                        .collect(Collectors.toList());
+                all.addAll(pageApps);
+            }
+            Object hasMoreObj = result.get("has_more");
+            hasMore = Boolean.TRUE.equals(hasMoreObj);
+            page++;
+        } while (hasMore);
+        log.info("获取Dify应用列表完成，共 {} 个应用", all.size());
+        return all;
     }
 
     /**

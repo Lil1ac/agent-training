@@ -36,7 +36,12 @@ public class TaskController implements TaskClient {
     @GetMapping("/list")
     public List<TaskDTO> getTaskList() {
         log.info("获取学生可见任务列表");
-        return taskService.list(new LambdaQueryWrapper<TaskRepository>().eq(TaskRepository::getPublishStatus, "PUBLISHED")).stream()
+        return taskService.list(
+                new LambdaQueryWrapper<TaskRepository>()
+                        .eq(TaskRepository::getPublishStatus, "PUBLISHED")
+                        .orderByAsc(TaskRepository::getSortOrder)
+                        .orderByAsc(TaskRepository::getId))
+                .stream()
                 .map(taskConverter::toDTO)
                 .collect(Collectors.toList());
     }

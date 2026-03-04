@@ -10,10 +10,12 @@ import java.util.Map;
 @FeignClient(name = "dify-app-api", url = "${dify.api.base-url}", configuration = DifyFeignConfig.class)
 public interface DifyAppFeign {
     
-    // 获取应用列表
-    @GetMapping(value = "/console/api/apps", 
+    // 获取应用列表（Dify 分页：page, limit，响应含 total, has_more, data）
+    @GetMapping(value = "/console/api/apps",
                 produces = MediaType.APPLICATION_JSON_VALUE)
-    Map<String, Object> getApps();
+    Map<String, Object> getApps(
+            @RequestParam(value = "page", required = false, defaultValue = "1") int page,
+            @RequestParam(value = "limit", required = false, defaultValue = "20") int limit);
     
     // 创建应用
     @PostMapping(value = "/console/api/apps", 

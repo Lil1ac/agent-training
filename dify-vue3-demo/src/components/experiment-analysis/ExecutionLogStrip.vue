@@ -692,6 +692,12 @@ const hasWorkflowStarted = computed(() =>
 
 const flowStateLabel = computed(() => {
   if (displayItems.value.length === 0) return hasWorkflowStarted.value ? '等待' : '待运行'
+  const hasFailed = props.logEntries.some(e => {
+    if (e.type !== 'step' || !('step' in e)) return false
+    const step = (e as { step: { event?: string; status?: string } }).step
+    return step?.event === 'workflow_finished' && (step?.status ?? '').toUpperCase() === 'FAILED'
+  })
+  if (hasFailed) return '失败'
   const hasEnd = props.logEntries.some(e => {
     if (e.type !== 'log') return false
     return /工作流结束|执行完成/.test(e.message)
@@ -704,6 +710,7 @@ const flowStateLabel = computed(() => {
 const stateClass = computed(() => {
   const s = flowStateLabel.value
   if (s === '完成') return 'exec-strip__state--done'
+  if (s === '失败') return 'exec-strip__state--failed'
   if (s === '执行中' || s === '等待') return 'exec-strip__state--running'
   return 'exec-strip__state--idle'
 })
@@ -777,6 +784,7 @@ function nodeToStep(node: MergedNode): ParsedStep {
     execution_metadata: node.execution_metadata,
     elapsed_time: node.elapsed_time,
     status: node.status,
+    error: node.error,
     loop_id: node.loop_id,
     loop_index: node.loop_index,
     loop_round: node.loop_round
@@ -1029,6 +1037,11 @@ watch(
 .exec-strip__state--done {
   background: #d1fae5;
   color: #047857;
+}
+
+.exec-strip__state--failed {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .exec-strip__track {

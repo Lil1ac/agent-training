@@ -12,8 +12,13 @@ import java.util.UUID;
 @EqualsAndHashCode(callSuper = true)
 public class RunStreamOptions extends RunOptions {
     public static RunStreamOptions workflow() {
+        return workflow(true);
+    }
+
+    /** 自由实验传 false 不校验步骤；标准演练传 true */
+    public static RunStreamOptions workflow(boolean requireStepValidation) {
         RunStreamOptions o = new RunStreamOptions();
-        o.setRequireStepValidation(true);
+        o.setRequireStepValidation(requireStepValidation);
         o.setExecutionMode("EXPERIMENT");
         o.setEnableSnapshots(false);
         return o;

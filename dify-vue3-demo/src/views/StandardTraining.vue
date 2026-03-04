@@ -46,6 +46,7 @@
               v-if="!compareMode"
               :input-list="inputList"
               :last-run-result-text="lastRunResultText"
+              :last-run-error="lastRunError"
               :run-loading="runLoading"
               :stop-loading="stopLoading"
               :can-run="canRun"
@@ -257,6 +258,7 @@ import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistory
 import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
+import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
 import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
@@ -445,22 +447,15 @@ async function localOnSetFeedback(traceId: string, feedback: 'satisfied' | 'unsa
   }
 }
 
-interface Log {
-  time: string
-  message: string
-  type: 'info' | 'success' | 'error' | 'warning'
-  isStream?: boolean
-}
-/** 执行日志条目：普通 log 与节点步骤（Argument/Observation）按时间顺序混合，统一展示在执行日志区域内 */
-export type LogEntry =
-  | { type: 'log'; time: string; message: string; logType: Log['type']; isStream?: boolean }
-  | { type: 'step'; step: Record<string, unknown> }
-const logEntries = ref<LogEntry[]>([])
+/** 执行流日志（公共 composable，与自由实验共用 workbench 时保证实时刷新） */
+const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutionLogEntries()
 /** 对比实验：分支 A / 分支 B 的实时执行流条目，用于双列实时展示 */
 const logEntriesA = ref<LogEntry[]>([])
 const logEntriesB = ref<LogEntry[]>([])
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
+/** 本次运行失败时的错误信息（workflow_finished status 为 failed 时设置） */
+const lastRunError = ref('')
 
 /** 聊天工作流：对话消息列表、输入框、会话 ID（与自由实验共用同一公共组件） */
 const chatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
@@ -884,7 +879,7 @@ const handleReset = async () => {
     ElMessage.success('重置成功')
     
     // 清空日志
-    logEntries.value = []
+    clearLogEntries()
     
     // 重新加载页面数据
     await loadView()
@@ -896,15 +891,6 @@ const handleReset = async () => {
   } finally {
     resetLoading.value = false
   }
-}
-
-const appendLog = (message: string, type: Log['type'] = 'info') => {
-  logEntries.value.push({
-    type: 'log',
-    time: new Date().toLocaleTimeString(),
-    message,
-    logType: type
-  })
 }
 
 const debugSessionId = ref<string | null>(null)
@@ -924,7 +910,7 @@ const shadowResult = ref<{ branchA: any; branchB: any } | null>(null)
 
 const handleSSEEvent = (eventData: any) => {
   processDifySSEEvent(eventData, {
-    pushEntry: (entry) => logEntries.value.push(entry),
+    pushEntry,
     appendLog,
     addChunkText: (text) => { lastRunResultText.value += text },
     appendStreamChunk: (text) => {
@@ -950,6 +936,9 @@ const handleSSEEvent = (eventData: any) => {
         type: 'warning',
         confirmButtonText: '知道了'
       }).catch(() => {})
+    },
+    onWorkflowFinishedWithStatus: (status, error) => {
+      if (status === 'failed') lastRunError.value = error || '执行失败'
     }
   })
 }
@@ -1157,8 +1146,9 @@ const runStandard = async () => {
   debugPausedObservation.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultText.value = ''
+  lastRunError.value = ''
   activeNodeId.value = null
   focusNodeId.value = null
   appendLog('开始执行（发布态）...', 'info')
@@ -1220,8 +1210,9 @@ const runStandardChat = async () => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultText.value = ''
+  lastRunError.value = ''
   appendLog('开始对话...', 'info')
   const payload: import('@/api/standardTrainingApi').RunStandardRequest = {
     userId: currentUserId.value,
@@ -1307,8 +1298,9 @@ function startDebugRun() {
   debugPausedObservation.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultText.value = ''
+  lastRunError.value = ''
   activeNodeId.value = null
   focusNodeId.value = null
   appendLog('开始调试运行（断点: ' + (breakpoints.value.length ? breakpoints.value.join(', ') : '无') + '）...', 'info')
@@ -1461,8 +1453,9 @@ function confirmRollback() {
   debugPaused.value = false
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultText.value = ''
+  lastRunError.value = ''
   activeNodeId.value = null
   focusNodeId.value = null
   appendLog('从回溯节点重新执行...', 'info')

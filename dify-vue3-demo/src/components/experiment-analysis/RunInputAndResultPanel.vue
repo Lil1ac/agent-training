@@ -47,6 +47,9 @@
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
       <h4 class="section-title">回答</h4>
+      <div v-if="lastRunError" class="result-error">
+        <el-alert type="error" :title="workflowErrorToChinese(lastRunError)" show-icon />
+      </div>
       <div v-if="lastRunResultText && hasDisplayableResult" class="result-content markdown-body">
         <ResultWithThinkSection
           :result-html="lastRunResultHtml"
@@ -69,7 +72,7 @@
           </template>
         </ResultWithThinkSection>
       </div>
-      <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
+      <div v-else-if="!lastRunError" class="result-placeholder">执行完成后将在此展示结果</div>
     </div>
   </div>
 </template>
@@ -81,6 +84,7 @@ import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
 import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
+import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export interface InputParam {
   key: string
@@ -113,6 +117,8 @@ const props = withDefaults(
     runJustFinished?: boolean
     userInputSummary?: string
     retrievalContext?: string
+    /** 本次运行失败时的错误信息（工作流 status 为 failed 时由上层设置） */
+    lastRunError?: string
   }>(),
   {
     inputList: () => [],
@@ -130,7 +136,8 @@ const props = withDefaults(
     lastWorkflowRunId: null,
     runJustFinished: false,
     userInputSummary: '',
-    retrievalContext: ''
+    retrievalContext: '',
+    lastRunError: ''
   }
 )
 
@@ -609,6 +616,15 @@ const lastRunThinkParts = computed(() => {
   background: var(--markdown-code-bg);
   padding: 2px 6px;
   border-radius: var(--markdown-code-radius);
+}
+
+.result-error {
+  margin-bottom: 12px;
+}
+
+.result-error :deep(.el-alert__title) {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .result-placeholder {

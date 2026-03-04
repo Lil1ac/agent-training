@@ -43,6 +43,14 @@ public class TaskRepository extends BaseEntity {
     @TableField("difficulty")
     private String difficulty;
 
+    /** 任务标签，逗号分隔，如：循环,对话,工具调用。首页按 tag 分组展示 */
+    @TableField("tags")
+    private String tags;
+
+    /** 显示顺序，数值越小越靠前，教师可自定义 */
+    @TableField("sort_order")
+    private Integer sortOrder;
+
     /**
      * 参考答案 (JSON String)
      */

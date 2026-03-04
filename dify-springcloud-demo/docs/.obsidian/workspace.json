@@ -201,6 +201,7 @@
   "active": "db2126845592283e",
   "lastOpenFiles": [
     "DIFY-app-api/java-dify-app-sdk.md",
+    "DIFY_API_ANALYSIS.md",
     "DIFY-app-api/PUBLISHED_API_DESIGN.md",
     "任务列表.md",
     "DIFY-app-api/DIFY聊天工作流API.md",
@@ -210,7 +211,6 @@
     "API_DOCS.md",
     "DIFY-app-api/DIFY工作流API.md",
     "DIFY-app-api/DIFY工作流API.MD",
-    "DIFY_API_ANALYSIS.md",
     "DEVELOPER_GUIDE.md"
   ]
 }

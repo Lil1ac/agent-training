@@ -4,6 +4,7 @@ import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
@@ -27,7 +28,7 @@ public class ExecutionTraceController {
     private final ExecutionTraceConverter executionTraceConverter;
 
     /**
-     * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback 可选。
+     * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback、executionMode 可选。
      */
     @GetMapping("/list")
     public ExecutionTraceListResponse getExecutionTraceList(
@@ -36,9 +37,10 @@ public class ExecutionTraceController {
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "feedback", required = false) String feedback,
+            @RequestParam(value = "executionMode", required = false) String executionMode,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, page, size);
+        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, executionMode, page, size);
     }
 
     /**
@@ -117,5 +119,23 @@ public class ExecutionTraceController {
     public void updateFeedback(@PathVariable UUID id, @RequestParam(required = false) String feedback) {
         String value = (feedback != null && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) ? feedback : null;
         executionService.updateFeedback(id, value);
+    }
+
+    /**
+     * 更新执行记录的 Bad Case 标记（逻辑幻觉/检索失败/格式错误/超时/其他）。传空则清除。
+     */
+    @PatchMapping("/{id}/bad-case-tag")
+    public void updateBadCaseTag(@PathVariable UUID id, @RequestParam(value = "badCaseTag", required = false) String badCaseTag) {
+        executionService.updateBadCaseTag(id, badCaseTag);
+    }
+
+    /**
+     * 学生端：按用户统计各 Bad Case 标签数量，用于「我的统计」薄弱环节。taskId 可选。
+     */
+    @GetMapping("/dashboard-stats/bad-case")
+    public List<BadCaseStatItem> getBadCaseStats(
+            @RequestParam("userId") UUID userId,
+            @RequestParam(value = "taskId", required = false) UUID taskId) {
+        return executionService.getBadCaseStatsByUser(userId, taskId);
     }
 }

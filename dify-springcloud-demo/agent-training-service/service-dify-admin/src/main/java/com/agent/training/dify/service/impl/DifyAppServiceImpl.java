@@ -29,8 +29,9 @@ public class DifyAppServiceImpl implements DifyAppService {
     @Override
     public List<DifyApp> getAppList() {
         try {
-            log.info("调用 DifyClient 获取应用列表");
-            return difyAppClient.getAppList();
+            List<DifyApp> apps = difyAppClient.getAppList();
+            log.info("获取 Dify 应用列表成功: {}", apps.size());
+            return apps;
         } catch (Exception e) {
             log.error("获取 Dify 应用列表失败", e);
             throw new DifyException("api_call_failed", "获取 Dify 应用列表失败: " + e.getMessage());

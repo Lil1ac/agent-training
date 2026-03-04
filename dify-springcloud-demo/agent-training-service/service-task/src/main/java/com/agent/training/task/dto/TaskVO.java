@@ -4,6 +4,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,6 +22,8 @@ public class TaskVO implements Serializable {
     private String taskType;
     private Object standardStepProtocol;
     private String difficulty;
+    private List<String> tags;
+    private Integer sortOrder;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
     private String publishStatus;

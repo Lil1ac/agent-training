@@ -41,6 +41,20 @@
         </div>
       </div>
     </div>
+    <!-- Token / 耗时并排对比，差异高亮 -->
+    <div class="compare-metrics-row">
+      <div
+        v-for="trace in traces"
+        :key="'metrics-' + trace.id"
+        class="compare-metrics-cell"
+        :class="{ 'compare-metrics-cell--diff': metricDiffs.tokenDiff || metricDiffs.durationDiff }"
+      >
+        <span class="compare-metrics-label">Token</span>
+        <span class="compare-metrics-value">{{ traceToken(trace) }}</span>
+        <span class="compare-metrics-label">耗时</span>
+        <span class="compare-metrics-value">{{ traceDuration(trace) }}</span>
+      </div>
+    </div>
     <div class="compare-columns">
       <div
         v-for="(trace, colIndex) in traces"
@@ -90,7 +104,7 @@ import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/u
 import { renderMarkdown } from '@/utils/markdown'
 import { compareTraceFields } from '@/utils/textDiff'
 import { getStatusTagType, traceStatusLabel, formatDurationSeconds } from '@/utils/executionTraceFormat'
-import { parseNodeSteps } from '@/utils/executionTraceParse'
+import { parseNodeSteps, getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
 
 const props = withDefaults(
   defineProps<{
@@ -126,6 +140,26 @@ const INPUT_DIFF_KEYS = ['system_prompt', 'query', 'context', 'input', 'question
 const inputDiffRows = computed(() => {
   const [a, b] = props.traces
   return compareTraceFields(a, b, INPUT_DIFF_KEYS)
+})
+
+function traceToken(t: ExecutionTrace): string {
+  const summary = getSummaryFromParsedLogs(t.parsedLogs)
+  const n = summary?.total_tokens
+  return n != null ? String(n) : '—'
+}
+
+function traceDuration(t: ExecutionTrace): string {
+  if (t.durationMs != null && t.durationMs > 0) return formatDurationSeconds(t.durationMs / 1000)
+  return '—'
+}
+
+const metricDiffs = computed(() => {
+  const [a, b] = props.traces
+  const tokenA = getSummaryFromParsedLogs(a?.parsedLogs)?.total_tokens as number | undefined
+  const tokenB = getSummaryFromParsedLogs(b?.parsedLogs)?.total_tokens as number | undefined
+  const tokenDiff = tokenA != null && tokenB != null && tokenA !== tokenB
+  const durationDiff = (a?.durationMs ?? 0) !== (b?.durationMs ?? 0) && (a?.durationMs != null || b?.durationMs != null)
+  return { tokenDiff, durationDiff }
 })
 
 const nodeCompareRows = computed(() => {
@@ -385,6 +419,43 @@ watch(
   background: var(--cp-bg);
   border-bottom: 1px solid var(--cp-border);
   flex-shrink: 0;
+}
+
+.compare-metrics-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 10px 14px;
+  background: var(--cp-bg);
+  border-bottom: 1px solid var(--cp-border);
+  flex-shrink: 0;
+}
+
+.compare-metrics-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--cp-text);
+}
+
+.compare-metrics-cell--diff {
+  background: var(--cp-diff-bg);
+  padding: 6px 10px;
+  border-radius: var(--cp-radius-sm);
+  border: 1px solid var(--cp-diff-border);
+}
+
+.compare-metrics-label {
+  color: var(--cp-muted);
+  margin-right: 2px;
+}
+
+.compare-metrics-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-weight: 600;
+  margin-right: 12px;
 }
 
 .compare-run-id {

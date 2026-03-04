@@ -13,12 +13,24 @@ import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class TaskConverter {
     private final ObjectMapper objectMapper;
+
+    private static List<String> tagsFromString(String s) {
+        if (s == null || s.isBlank()) return Collections.emptyList();
+        return Stream.of(s.split(",")).map(String::trim).filter(t -> !t.isEmpty()).collect(Collectors.toList());
+    }
+
+    private static String tagsToString(List<String> tags) {
+        if (tags == null || tags.isEmpty()) return null;
+        return String.join(",", tags.stream().map(String::trim).filter(t -> !t.isEmpty()).toList());
+    }
 
     public TaskDTO toDTO(TaskRepository entity) {
         if (entity == null) return null;
@@ -30,6 +42,8 @@ public class TaskConverter {
         dto.setDifyApiKey(entity.getDifyApiKey());
         dto.setTaskType(entity.getTaskType());
         dto.setDifficulty(entity.getDifficulty());
+        dto.setTags(tagsFromString(entity.getTags()));
+        dto.setSortOrder(entity.getSortOrder() != null ? entity.getSortOrder() : 0);
         dto.setCreatedAt(entity.getCreatedAt());
         dto.setUpdatedAt(entity.getUpdatedAt());
         dto.setPublishStatus(entity.getPublishStatus());
@@ -68,6 +82,8 @@ public class TaskConverter {
         entity.setDifyApiKey(dto.getDifyApiKey());
         entity.setTaskType(dto.getTaskType());
         entity.setDifficulty(dto.getDifficulty());
+        entity.setTags(tagsToString(dto.getTags()));
+        entity.setSortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : 0);
         entity.setPublishStatus(dto.getPublishStatus());
         entity.setPublishedAt(dto.getPublishedAt());
         entity.setDifyAppName(dto.getDifyAppName());
@@ -105,6 +121,8 @@ public class TaskConverter {
         vo.setDifyApiKey(entity.getDifyApiKey());
         vo.setTaskType(entity.getTaskType());
         vo.setDifficulty(entity.getDifficulty());
+        vo.setTags(tagsFromString(entity.getTags()));
+        vo.setSortOrder(entity.getSortOrder() != null ? entity.getSortOrder() : 0);
         vo.setCreatedAt(entity.getCreatedAt());
         vo.setUpdatedAt(entity.getUpdatedAt());
         vo.setPublishStatus(entity.getPublishStatus());

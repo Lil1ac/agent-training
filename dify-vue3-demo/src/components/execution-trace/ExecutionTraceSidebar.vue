@@ -59,6 +59,19 @@
         <el-option label="满意" value="satisfied" />
         <el-option label="不满意" value="unsatisfied" />
       </el-select>
+      <el-select
+        v-model="localExecutionMode"
+        placeholder="执行模式"
+        clearable
+        size="small"
+        class="sidebar-select"
+        :class="{ 'full-width': !inline }"
+        @change="emitChange"
+      >
+        <el-option label="全部" value="" />
+        <el-option label="标准演练" value="STANDARD" />
+        <el-option label="自由实验" value="EXPERIMENT" />
+      </el-select>
       <el-button type="primary" size="small" :class="{ 'full-width': !inline }" @click="emitChange">
         {{ inline ? '筛选' : '应用筛选' }}
       </el-button>
@@ -78,10 +91,11 @@ const props = withDefaults(
     taskId: string
     status: string
     feedback: string
+    executionMode?: string
     /** 内联模式：用于顶部工具栏横向排列 */
     inline?: boolean
   }>(),
-  { inline: false }
+  { inline: false, executionMode: '' }
 )
 
 const emit = defineEmits<{
@@ -89,6 +103,7 @@ const emit = defineEmits<{
   (e: 'update:taskId', v: string): void
   (e: 'update:status', v: string): void
   (e: 'update:feedback', v: string): void
+  (e: 'update:executionMode', v: string): void
   (e: 'filter'): void
 }>()
 
@@ -96,14 +111,16 @@ const localKeyword = ref(props.keyword)
 const localTaskId = ref(props.taskId)
 const localStatus = ref(props.status)
 const localFeedback = ref(props.feedback)
+const localExecutionMode = ref(props.executionMode ?? '')
 
 watch(
-  () => [props.keyword, props.taskId, props.status, props.feedback],
-  ([k, t, s, f]) => {
+  () => [props.keyword, props.taskId, props.status, props.feedback, props.executionMode],
+  ([k, t, s, f, m]) => {
     localKeyword.value = k as string
     localTaskId.value = t as string
     localStatus.value = s as string
     localFeedback.value = f as string
+    localExecutionMode.value = (m as string) ?? ''
   }
 )
 
@@ -112,6 +129,7 @@ function emitChange() {
   emit('update:taskId', localTaskId.value)
   emit('update:status', localStatus.value)
   emit('update:feedback', localFeedback.value)
+  emit('update:executionMode', localExecutionMode.value)
   emit('filter')
 }
 </script>

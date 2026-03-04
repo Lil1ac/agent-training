@@ -13,8 +13,8 @@
       <!-- 仪表盘 -->
       <div 
         class="nav-item" 
-        :class="{ active: currentRouteName === 'task-management' }"
-        @click="navigateTo('/task-management')"
+        :class="{ active: currentRouteName === 'dashboard' }"
+        @click="navigateTo('/dashboard')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><List /></el-icon>

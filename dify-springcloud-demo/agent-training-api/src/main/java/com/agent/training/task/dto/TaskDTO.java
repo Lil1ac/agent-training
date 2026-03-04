@@ -55,9 +55,19 @@ public class TaskDTO implements Serializable {
     private Map<String, Object> difyGraph;
 
     /**
-     * 任务难度
+     * 任务难度：简单、中等、困难
      */
     private String difficulty;
+
+    /**
+     * 任务标签，如：循环、对话、工具调用。一个任务可多选，首页按 tag 分组
+     */
+    private List<String> tags;
+
+    /**
+     * 显示顺序，数值越小越靠前
+     */
+    private Integer sortOrder;
 
     /**
      * 创建时间

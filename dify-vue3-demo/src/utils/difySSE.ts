@@ -7,6 +7,7 @@
  */
 
 import type { LogEntry } from '@/composables/useWorkflowRunAnimation'
+import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export type LogType = 'info' | 'success' | 'error' | 'warning'
 
@@ -83,6 +84,7 @@ function stepFromNodeEvent(
         process_data: data?.process_data ?? null,
         outputs: data?.outputs ?? {},
         status: data?.status,
+        error: data?.error ?? null,
         elapsed_time: data?.elapsed_time,
         execution_metadata: data?.execution_metadata ?? null
       }
@@ -103,6 +105,8 @@ export interface DifySSEHandlers {
   appendStreamChunk?: (text: string) => void
   /** 工作流结束时（可做 clearActiveOnFinish 等） */
   onWorkflowFinished?: () => void
+  /** 工作流结束时带状态与错误（用于设置 lastRunError 等） */
+  onWorkflowFinishedWithStatus?: (status: string, error?: string) => void
   /** 标准演练：收到 task_id 时 */
   setTaskId?: (id: string) => void
   /** 标准演练：收到 workflow_run_id 时 */
@@ -293,8 +297,19 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     return
   }
   if (event === 'workflow_finished') {
-    appendLog('工作流结束', 'success')
+    const status = data?.status ?? ''
+    const error = data?.error != null ? String(data.error) : undefined
+    pushEntry({
+      type: 'step',
+      step: { event: 'workflow_finished', status, error, at }
+    })
+    if (status === 'failed') {
+      appendLog(workflowErrorToChinese(error), 'error')
+    } else {
+      appendLog('工作流结束', 'success')
+    }
     handlers.onWorkflowFinished?.()
+    handlers.onWorkflowFinishedWithStatus?.(status, error)
     if (!handlers.appendStreamChunk) {
       const finalText = getChunkTextFromEvent(event, data)
       if (finalText) handlers.addChunkText?.(finalText)
@@ -332,15 +347,13 @@ export function processDifySSEEventForBranch(
   const at = eventData?.at ?? Date.now() / 1000
 
   const pushLog = (message: string, logType: LogType = 'info') => {
-    entriesRef.value.push({
-      type: 'log',
-      time: new Date().toLocaleTimeString(),
-      message,
-      logType
-    })
+    entriesRef.value = [
+      ...entriesRef.value,
+      { type: 'log', time: new Date().toLocaleTimeString(), message, logType }
+    ]
   }
   const pushEntry = (entry: LogEntry) => {
-    entriesRef.value.push(entry)
+    entriesRef.value = [...entriesRef.value, entry]
   }
 
   if (event === 'workflow_started') {
@@ -457,7 +470,17 @@ export function processDifySSEEventForBranch(
     return
   }
   if (event === 'workflow_finished') {
-    pushLog('工作流结束', 'success')
+    const status = data?.status ?? ''
+    const error = data?.error != null ? String(data.error) : undefined
+    pushEntry({
+      type: 'step',
+      step: { event: 'workflow_finished', status, error, at }
+    })
+    if (status === 'failed') {
+      pushLog(workflowErrorToChinese(error), 'error')
+    } else {
+      pushLog('工作流结束', 'success')
+    }
     return
   }
   if (event === 'message' || event === 'agent_message') {

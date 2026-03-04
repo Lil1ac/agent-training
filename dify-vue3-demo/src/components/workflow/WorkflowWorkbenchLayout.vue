@@ -71,6 +71,7 @@
                     :show="showGuideValue"
                     @update:show="setShowGuide"
                     :steps="workbench.guideSteps ?? []"
+                    :allow-complete="workbench.guideAllowComplete !== false"
                     :show-reset="workbench.guideShowReset ?? false"
                     @complete="workbench.onGuideComplete"
                     @reset="workbench.onGuideReset"
@@ -237,6 +238,8 @@ export interface WorkbenchLayoutContext {
   difyAppMode?: string
   stepAllowedNodeTypes?: string[]
   guideSteps: any[]
+  /** 是否展示「标记为完成」/「重设」。标准模式 true，自由模式 false */
+  guideAllowComplete?: boolean
   guideShowReset?: boolean
   /** Ref 以便布局内 v-model 可写 */
   showGuide: import('vue').Ref<boolean>
@@ -258,7 +261,7 @@ export interface WorkbenchLayoutContext {
   clearSelectedNode: () => void
   onStripNodeClick: (nodeId: string) => void
   onRollbackToNode?: (nodeId: string) => void
-  onGuideComplete: () => void
+  onGuideComplete: (step?: any, index?: number) => void
   onGuideReset?: () => void
   onResumeDebug?: () => void
   onRunHistoryDrawerOpen: () => void

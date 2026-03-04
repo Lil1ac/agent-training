@@ -113,8 +113,9 @@ public class StudentWorkflowServiceImpl implements StudentWorkflowService {
         request.setInputs(runDTO.getInputs());
         request.setResponseMode("blocking");
         request.setUser(runDTO.getUserId().toString());
+        // 自由实验不校验标准步骤协议，传 false
         DifyWorkflowRunResponse res = labWorkflowService.runBlocking(
-                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunOptions.workflow());
+                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunOptions.workflow(false));
         if (res == null) throw new BusinessException("workflow_execution_failed", "Dify 返回了空结果");
         String status = res.getStatus() != null ? res.getStatus().toUpperCase() : "FAILED";
         if ("FAILED".equals(status)) {
@@ -130,8 +131,9 @@ public class StudentWorkflowServiceImpl implements StudentWorkflowService {
         request.setInputs(runDTO.getInputs());
         request.setResponseMode("streaming");
         request.setUser(runDTO.getUserId().toString());
+        // 自由实验不校验标准步骤协议，传 false
         return labWorkflowService.runStream(
-                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunStreamOptions.workflow());
+                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunStreamOptions.workflow(false));
     }
 
     @Override
@@ -145,8 +147,9 @@ public class StudentWorkflowServiceImpl implements StudentWorkflowService {
         request.setParentMessageId(runDTO.getParentMessageId());
         request.setResponseMode("streaming");
         request.setUser(runDTO.getUserId().toString());
+        // 自由实验不校验标准步骤协议，传 false
         return labWorkflowService.runChatStream(
-                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunStreamOptions.workflow());
+                runDTO.getUserId(), runDTO.getTaskId(), runDTO.getGraph(), request, RunStreamOptions.workflow(false));
     }
 
     /**

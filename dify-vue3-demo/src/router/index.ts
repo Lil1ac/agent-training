@@ -19,11 +19,11 @@ const routes: Array<RouteRecordRaw> = [
     path: '/',
     component: MainLayout,
     meta: { requiresAuth: true },
-    redirect: '/task-management',
+    redirect: '/dashboard',
     children: [
       {
-        path: 'task-management',
-        name: 'task-management',
+        path: 'dashboard',
+        name: 'dashboard',
         component: TrainingDashboard
       },
       {
@@ -49,7 +49,7 @@ const routes: Array<RouteRecordRaw> = [
           if (taskId) {
             return { name: 'training-mode', params: { taskId } }
           }
-          return { name: 'task-management' }
+          return { name: 'dashboard' }
         }
       },
       {
@@ -77,7 +77,7 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'dify-management',
         name: 'dify-management',
-        redirect: { name: 'task-management' }
+        redirect: { name: 'dashboard' }
       }
     ]
   }
@@ -115,11 +115,11 @@ router.beforeEach((to, _from, next) => {
       const role = (user?.role ?? '').toString().toLowerCase()
       const isTeacher = role === 'teacher' || role === 'admin'
       if (!isTeacher) {
-        next({ name: 'task-management' })
+        next({ name: 'dashboard' })
         return
       }
     } catch {
-      next({ name: 'task-management' })
+      next({ name: 'dashboard' })
       return
     }
   }

@@ -16,6 +16,8 @@ export interface ExecutionTrace {
   executionMode?: string
   /** 结果评价：satisfied | unsatisfied */
   feedback?: string | null
+  /** Bad Case 标记：logic_hallucination | retrieval_fail | format_error | timeout | other */
+  badCaseTag?: string | null
   /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id，用于运行记录按会话合并 */
   conversationId?: string | null
   /** 对比实验组 ID，同组两条记录相同 */
@@ -30,6 +32,8 @@ export interface ParsedStep {
   title?: string
   index?: number
   status?: string
+  /** 节点或工作流失败时的错误信息 */
+  error?: string
   elapsed_time?: number
   inputs?: Record<string, unknown>
   /** 节点执行过程数据，如 LLM 的 prompts 数组 */

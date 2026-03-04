@@ -20,31 +20,40 @@
 
           <div class="app-list-container" v-loading="loading">
             <el-scrollbar>
-              <div v-if="filteredApps.length === 0" class="empty-state">
+              <div v-if="appItems.length === 0" class="empty-state">
                 <el-empty description="暂无应用数据" />
               </div>
-              <div 
-                v-else 
-                v-for="app in filteredApps" 
-                :key="app.id" 
-                class="app-item"
-                @click="selectedApp = app"
-                :class="{ 'is-selected': selectedApp?.id === app.id }"
-              >
-                <div class="app-icon" :style="{ backgroundColor: app.icon_background || '#E0E7FF' }">
-                  {{ app.icon || '🤖' }}
-                </div>
-                <div class="app-info">
-                  <h3 class="app-name">{{ app.name }}</h3>
-                  <div class="app-meta">
-                    <el-tag size="small" :type="app.mode === 'workflow' ? 'success' : 'primary'">{{ app.mode }}</el-tag>
-                    <span class="app-date">{{ formatDate(app.created_at) }}</span>
+              <template v-else>
+                <div
+                  v-for="app in appItems"
+                  :key="app.id"
+                  class="app-item"
+                  @click="selectedApp = app"
+                  :class="{ 'is-selected': selectedApp?.id === app.id }"
+                >
+                  <div class="app-icon" :style="{ backgroundColor: app.icon_background || '#E0E7FF' }">
+                    {{ app.icon || '🤖' }}
+                  </div>
+                  <div class="app-info">
+                    <h3 class="app-name">{{ app.name }}</h3>
+                    <div class="app-meta">
+                      <el-tag size="small" :type="app.mode === 'workflow' ? 'success' : 'primary'">{{ app.mode }}</el-tag>
+                      <span class="app-date">{{ formatDate(app.created_at) }}</span>
+                    </div>
+                  </div>
+                  <div class="app-actions">
+                    <el-button link type="danger" :icon="Delete" @click.stop="handleDeleteApp(app)" />
                   </div>
                 </div>
-                <div class="app-actions">
-                  <el-button link type="danger" :icon="Delete" @click.stop="handleDeleteApp(app)" />
+                <div v-if="appTotal > pageSize" class="app-pagination">
+                  <Pagination
+                    :total="appTotal"
+                    v-model:current-page="appPage"
+                    :page-size="pageSize"
+                    layout="prev, pager, next"
+                  />
                 </div>
-              </div>
+              </template>
             </el-scrollbar>
           </div>
         </div>
@@ -106,17 +115,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import appApi from '@/api/appApi'
+import Pagination from '@/components/common/Pagination.vue'
 import type { DifyApp } from '@/api/types'
 
 const loading = ref(false)
 const testLoading = ref(false)
 const showCreateDialog = ref(false)
 const searchQuery = ref('')
-const apps = ref<DifyApp[]>([])
+const appPage = ref(1)
+const appTotal = ref(0)
+const pageSize = 20
+const appItems = ref<DifyApp[]>([])
 const selectedApp = ref<DifyApp | null>(null)
 
 const apiTestForm = ref({
@@ -132,15 +145,6 @@ const createForm = ref({
 
 const testResult = ref<{ success: boolean; message: string; data?: any } | null>(null)
 
-const filteredApps = computed(() => {
-  if (!searchQuery.value) return apps.value
-  const query = searchQuery.value.toLowerCase()
-  return apps.value.filter(app => 
-    app.name.toLowerCase().includes(query) || 
-    app.id.toLowerCase().includes(query)
-  )
-})
-
 const formatDate = (date: string | number | undefined) => {
   if (!date) return ''
   return new Date(date).toLocaleDateString()
@@ -149,8 +153,13 @@ const formatDate = (date: string | number | undefined) => {
 const fetchApps = async () => {
   loading.value = true
   try {
-    const data = await appApi.getAppList()
-    apps.value = data
+    const res = await appApi.getAppPage({
+      page: appPage.value,
+      pageSize,
+      keyword: searchQuery.value?.trim() || undefined
+    })
+    appItems.value = Array.isArray(res.items) ? res.items : []
+    appTotal.value = typeof res.total === 'number' ? res.total : 0
   } catch (error) {
     ElMessage.error('获取应用列表失败')
     console.error(error)
@@ -158,6 +167,20 @@ const fetchApps = async () => {
     loading.value = false
   }
 }
+
+// 搜索词变化时回到第一页并拉取；页码变化时拉取
+let lastKeyword = ''
+watch([searchQuery, appPage], ([keyword, page]) => {
+  const normalized = (keyword || '').trim()
+  if (normalized !== lastKeyword) {
+    lastKeyword = normalized
+    if (page !== 1) {
+      appPage.value = 1
+      return
+    }
+  }
+  fetchApps()
+}, { immediate: true })
 
 const handleCreateApp = async () => {
   if (!createForm.value.name) {
@@ -219,9 +242,6 @@ const handleTestConnection = async () => {
   }
 }
 
-onMounted(() => {
-  fetchApps()
-})
 </script>
 
 <style scoped>
@@ -288,6 +308,12 @@ onMounted(() => {
   flex: 1;
   overflow: hidden;
   padding: 20px;
+}
+
+.app-pagination {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
 }
 
 .app-item {

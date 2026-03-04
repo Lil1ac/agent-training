@@ -167,10 +167,22 @@ import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart, ScatterChart, HeatmapChart } from 'echarts/charts'
-import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
+import { TooltipComponent, LegendComponent, GridComponent, GraphicComponent, VisualMapComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
 
-use([CanvasRenderer, BarChart, LineChart, PieChart, ScatterChart, HeatmapChart, TooltipComponent, LegendComponent, GridComponent])
+use([
+  CanvasRenderer,
+  BarChart,
+  LineChart,
+  PieChart,
+  ScatterChart,
+  HeatmapChart,
+  TooltipComponent,
+  LegendComponent,
+  GridComponent,
+  GraphicComponent,
+  VisualMapComponent
+])
 
 interface TaskStats {
   total: number
@@ -510,7 +522,6 @@ onMounted(() => loadTasksAndStats())
 
 <style scoped>
 .statistics-container {
-  padding: 18px;
   height: 100%;
   box-sizing: border-box;
   min-height: 0;

@@ -2,6 +2,7 @@ package com.agent.training.execution.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
+import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
@@ -29,10 +30,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -55,8 +58,10 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         return trace;
     }
 
+    private static final List<String> BAD_CASE_TAGS = Arrays.asList("logic_hallucination", "retrieval_fail", "format_error", "timeout", "other");
+
     @Override
-    public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, int page, int size) {
+    public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size) {
         QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
         q.eq("deleted", 0);
         if (userId != null) {
@@ -67,6 +72,12 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         }
         if (status != null && !status.isBlank()) {
             q.eq("status", status);
+        }
+        if (executionMode != null && !executionMode.isBlank()) {
+            String mode = executionMode.toUpperCase();
+            if ("STANDARD".equals(mode) || "EXPERIMENT".equals(mode)) {
+                q.eq("execution_mode", mode);
+            }
         }
         if (keyword != null && !keyword.isBlank()) {
             String k = keyword.trim();
@@ -269,5 +280,34 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         long standard = list.stream().filter(t -> "STANDARD".equalsIgnoreCase(t.getExecutionMode())).count();
         long experiment = list.stream().filter(t -> "EXPERIMENT".equalsIgnoreCase(t.getExecutionMode())).count();
         return new StatsByModeResponse(standard, experiment);
+    }
+
+    @Override
+    public void updateBadCaseTag(UUID id, String badCaseTag) {
+        ExecutionTrace trace = getById(id);
+        if (trace == null) return;
+        String value = null;
+        if (badCaseTag != null && !badCaseTag.isBlank() && BAD_CASE_TAGS.contains(badCaseTag.toLowerCase())) {
+            value = badCaseTag.toLowerCase();
+        }
+        trace.setBadCaseTag(value);
+        updateById(trace);
+    }
+
+    @Override
+    public List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId) {
+        if (userId == null) return List.of();
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0).eq("user_id", userId);
+        if (taskId != null) q.eq("task_id", taskId);
+        q.isNotNull("bad_case_tag").ne("bad_case_tag", "");
+        List<ExecutionTrace> list = list(q);
+        Map<String, Long> countByTag = list.stream()
+                .filter(t -> t.getBadCaseTag() != null && !t.getBadCaseTag().isBlank())
+                .collect(Collectors.groupingBy(t -> t.getBadCaseTag().toLowerCase(), Collectors.counting()));
+        return BAD_CASE_TAGS.stream()
+                .filter(countByTag::containsKey)
+                .map(tag -> new BadCaseStatItem(tag, countByTag.get(tag)))
+                .collect(Collectors.toList());
     }
 }

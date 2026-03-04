@@ -20,8 +20,10 @@
             <div v-if="appItems.length === 0" class="empty-state">
               <el-empty description="暂无应用数据" />
             </div>
-            <div v-else class="app-grid">
-              <div v-for="row in pagedApps" :key="row.id" class="app-cell"
+            <template v-else>
+              <div class="app-list-scroll">
+                <div class="app-grid">
+                  <div v-for="row in pagedApps" :key="row.id" class="app-cell"
                 :class="{ 'is-selected': selectedApp?.id === row.id }" role="button" tabindex="0"
                 @click="selectApp(row)" @keydown.enter.prevent="selectApp(row)" @keydown.space.prevent="selectApp(row)">
                 <div class="app-cell__main">
@@ -33,6 +35,7 @@
                 </div>
               </div>
             </div>
+            </div>
             <div v-if="appTotal > 10" class="app-pagination">
               <Pagination
                 :total="appTotal"
@@ -41,6 +44,7 @@
                 layout="prev, pager, next"
               />
             </div>
+            </template>
           </div>
         </div>
       </div>
@@ -89,7 +93,7 @@
                       <div class="basic-info-main">
                         <div class="basic-info-head">
                           <h3 class="basic-info__title">基础信息</h3>
-                          <p class="basic-info__desc">填写任务名称、难度、类型及 Dify 发布态 API Key，用于学生端执行与校验。</p>
+                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）、显示顺序及 Dify 发布态 API Key。</p>
                         </div>
                         <el-form :model="form" label-position="top" class="basic-info-form">
                           <div class="basic-info-row basic-info-row--pair">
@@ -102,11 +106,19 @@
                           </div>
                           <div class="basic-info-row basic-info-row--pair">
                             <el-form-item label="难度" class="basic-info-field">
-                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%" clearable>
-                                <el-option label="基础（easy）" value="easy" />
-                                <el-option label="进阶（medium）" value="medium" />
-                                <el-option label="高阶（hard）" value="hard" />
+                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%">
+                                <el-option v-for="opt in DIFFICULTY_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
                               </el-select>
+                            </el-form-item>
+                            <el-form-item label="任务标签" class="basic-info-field">
+                              <el-select v-model="form.tags" multiple placeholder="多选，如循环、对话、工具调用" style="width: 100%">
+                                <el-option v-for="opt in TAG_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+                              </el-select>
+                            </el-form-item>
+                          </div>
+                          <div class="basic-info-row basic-info-row--pair">
+                            <el-form-item label="显示顺序" class="basic-info-field">
+                              <el-input-number v-model="form.sortOrder" :min="0" :max="9999" placeholder="数值越小越靠前" style="width: 100%" />
                             </el-form-item>
                             <el-form-item label="任务类型" class="basic-info-field">
                               <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%" clearable>
@@ -132,7 +144,7 @@
                           <ul class="basic-info-tips__list">
                             <li>发布态 API Key 在 Dify 控制台对应应用的「API 访问」中获取。</li>
                             <li>Key 仅保存在本任务内，用于学生端调用与答案拉取。</li>
-                            <li>难度与类型用于筛选与统计，可按实训体系自行划分。</li>
+                            <li>难度为「简单 / 中等 / 困难」；任务标签可多选（循环、对话、工具调用等），首页按 tag 分组；显示顺序数值越小越靠前。</li>
                           </ul>
                         </div>
                       </aside>
@@ -317,6 +329,7 @@ import TaskEditorPanel from '@/components/task-manage/layout/TaskEditorPanel.vue
 import Pagination from '@/components/common/Pagination.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff } from '@/utils/workflowSerializer'
+import { DIFFICULTY_OPTIONS, TAG_OPTIONS } from '@/constants/studyPlan'
 
 const taskStore = useTaskStore()
 
@@ -385,6 +398,8 @@ function buildComparable() {
     name: form.name,
     description: form.description,
     difficulty: form.difficulty,
+    tags: form.tags,
+    sortOrder: form.sortOrder,
     taskType: form.taskType,
     difyApiKey: form.difyApiKey,
     standardStepProtocol: form.standardStepProtocol || null,
@@ -426,7 +441,9 @@ watch(activeStep, (step) => {
 const form = reactive({
   name: '',
   description: '',
-  difficulty: 'easy',
+  difficulty: '中等',
+  tags: [] as string[],
+  sortOrder: 0,
   taskType: '流程编排',
   difyApiKey: '',
   standardStepProtocol: null as any,
@@ -454,6 +471,7 @@ async function fetchApps() {
       pageSize: 10,
       keyword
     })
+    console.log('[TaskManage] 获取应用列表成功:', res)
     appItems.value = Array.isArray(res.items) ? (res.items as any) : []
     appTotal.value = typeof res.total === 'number' ? res.total : 0
   } finally {
@@ -574,7 +592,9 @@ const hydrateFormFromTask = () => {
   if (!task.value) return
   form.name = task.value.name || ''
   form.description = task.value.description || ''
-  form.difficulty = task.value.difficulty || 'easy'
+  form.difficulty = (task.value.difficulty === '简单' || task.value.difficulty === '中等' || task.value.difficulty === '困难') ? task.value.difficulty : '中等'
+  form.tags = Array.isArray(task.value.tags) ? [...task.value.tags] : []
+  form.sortOrder = typeof task.value.sortOrder === 'number' ? task.value.sortOrder : 0
   form.taskType = task.value.taskType || '流程编排'
   // 后端已返回 difyApiKey，直接回显；若未返回则保留当前输入避免被清空
   if (task.value.difyApiKey !== undefined && task.value.difyApiKey !== null) {
@@ -771,6 +791,8 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
       name: form.name,
       description: form.description,
       difficulty: form.difficulty,
+      tags: Array.isArray(form.tags) ? form.tags : [],
+      sortOrder: form.sortOrder,
       taskType: form.taskType,
       standardStepProtocol: form.standardStepProtocol || {},
       templateGraph: task.value.templateGraph,
@@ -860,7 +882,7 @@ const publishTask = async () => {
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 300px 1fr;
   grid-template-rows: 1fr;
   gap: 0;
   flex: 1;
@@ -912,6 +934,13 @@ const publishTask = async () => {
   height: 100%;
 }
 
+/* 左侧应用列表卡片按内容高度，不撑满列高，避免下方大片空白 */
+.app-list-card {
+  height: fit-content;
+  max-height: 100%;
+  align-self: start;
+}
+
 .card-header {
   padding: 14px 20px;
   border-bottom: 1px solid var(--card-border);
@@ -957,20 +986,27 @@ const publishTask = async () => {
 }
 
 .app-list-container {
-  flex: 1;
-  overflow: hidden;
+  flex: 0 1 auto;
+  min-height: 0;
   padding: 14px;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 列表+分页整体可滚动，避免分页被裁切导致“只显示两页、后面看不到” */
+.app-list-scroll {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: min-content;
 }
 
 .app-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: repeat(10, minmax(0, 1fr));
-  overflow: hidden;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .app-cell {

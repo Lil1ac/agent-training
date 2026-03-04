@@ -1,5 +1,6 @@
 package com.agent.training.task.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.mapper.TaskRepositoryMapper;
@@ -16,7 +17,9 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
     @Override
     public List<TaskRepository> getAllTasks() {
         log.info("获取所有任务");
-        return list();
+        return list(new LambdaQueryWrapper<TaskRepository>()
+                .orderByAsc(TaskRepository::getSortOrder)
+                .orderByAsc(TaskRepository::getId));
     }
 
     @Override

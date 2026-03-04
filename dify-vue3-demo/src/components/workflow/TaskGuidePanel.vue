@@ -64,7 +64,8 @@
               {{ step.guide }}
             </div>
             
-            <div class="step-actions-row">
+            <!-- 仅标准模式展示「标记为完成」；自由模式为只读引导，不展示操作 -->
+            <div v-if="allowComplete" class="step-actions-row">
               <el-button 
                 v-if="step.status !== 'done'"
                 type="primary" 
@@ -82,12 +83,16 @@
           </div>
         </div>
         
-        <div v-if="allStepsCompleted" class="all-completed-msg">
+        <div v-if="allowComplete && allStepsCompleted" class="all-completed-msg">
           <el-icon class="success-icon"><CircleCheckFilled /></el-icon>
           <p>您已完成所有的实验步骤</p>
           <el-button v-if="showReset" text bg size="small" @click="$emit('reset')">
             <el-icon><Refresh /></el-icon> 重设
           </el-button>
+        </div>
+        <div v-else-if="!allowComplete && steps && steps.length > 0" class="guide-readonly-hint">
+          <el-icon><InfoFilled /></el-icon>
+          <span>步骤仅作参考，自由实验无需标记完成。</span>
         </div>
       </div>
       
@@ -102,7 +107,7 @@
 import { ref, reactive, watch, computed } from 'vue'
 import { 
   Notebook, ArrowRight, ArrowDown, Check, CircleCheckFilled, 
-  VideoPlay, Clock, CircleCheck, Refresh 
+  VideoPlay, Clock, CircleCheck, Refresh, InfoFilled 
 } from '@element-plus/icons-vue'
 
 export interface GuideStep {
@@ -116,8 +121,11 @@ export interface GuideStep {
 const props = withDefaults(defineProps<{
   steps: GuideStep[]
   show: boolean
+  /** 是否允许「标记为完成」/「重设」。标准模式 true，自由模式 false（仅作参考） */
+  allowComplete?: boolean
   showReset?: boolean
 }>(), {
+  allowComplete: true,
   showReset: true
 })
 
@@ -458,6 +466,23 @@ const togglePanel = () => {
 }
 
 /* 空状态和完成状态 */
+.guide-readonly-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.guide-readonly-hint .el-icon {
+  font-size: 16px;
+  color: #94a3b8;
+}
+
 .empty-guide {
   text-align: center;
   color: #94a3b8;

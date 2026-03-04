@@ -23,7 +23,7 @@ export function hasNodeSteps(trace: ExecutionTrace | null | undefined): boolean 
   }
 }
 
-/** 从 parsedLogs 取 summary（total_tokens、cost 等） */
+/** 从 parsedLogs 取 summary（total_tokens、cost、workflow_error 等） */
 export function getSummaryFromParsedLogs(parsed: unknown): Record<string, unknown> | null {
   if (!parsed) return null
   try {
@@ -32,6 +32,13 @@ export function getSummaryFromParsedLogs(parsed: unknown): Record<string, unknow
   } catch {
     return null
   }
+}
+
+/** 从执行记录取 workflow_error（引擎返回的失败原因），供统计页等复用 */
+export function getWorkflowErrorFromTrace(trace: ExecutionTrace | null | undefined): string | null {
+  const summary = getSummaryFromParsedLogs(trace?.parsedLogs)
+  const err = summary?.workflow_error
+  return err != null && typeof err === 'string' ? err : null
 }
 
 /** 从 trace.parsedLogs 解析出 event === 'node_finished' 的 steps 数组 */

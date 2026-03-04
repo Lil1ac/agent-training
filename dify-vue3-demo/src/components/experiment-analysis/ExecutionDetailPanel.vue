@@ -22,13 +22,36 @@
       </div>
       <div class="edp-actions">
         <el-button type="primary" link size="small" @click="$emit('fillInputsFromTrace', trace)">以此重试</el-button>
-        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
-        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
+        <!-- 成功时：展示满意/不满意；失败/停止时隐藏（默认即不满意，用失败原因代替） -->
+        <template v-if="isSuccess && trace.id">
+          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
+          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
+        </template>
       </div>
     </div>
+    <!-- 渐进式展示：成功且点「不满意」时展示「为什么不满意」；失败/停止时直接展示「失败原因」 -->
+    <div v-if="showBadCaseRow" class="edp-bad-case-row">
+      <span class="edp-bad-case-label">{{ badCaseRowLabel }}</span>
+      <el-select
+        :model-value="trace.badCaseTag ?? ''"
+        :placeholder="badCaseRowPlaceholder"
+        size="small"
+        clearable
+        class="edp-bad-case-select"
+        @update:model-value="onBadCaseTagChange"
+      >
+        <el-option label="逻辑幻觉" value="logic_hallucination" />
+        <el-option label="检索失败" value="retrieval_fail" />
+        <el-option label="格式错误" value="format_error" />
+        <el-option label="超时" value="timeout" />
+        <el-option label="其他" value="other" />
+      </el-select>
+    </div>
 
-    <div class="edp-body">
-      <!-- 层级时间轴导航：顶层步骤 + 循环合并为一项 -->
+    <el-tabs v-model="activeTab" class="edp-tabs">
+      <el-tab-pane label="步骤" name="steps">
+        <div class="edp-body">
+          <!-- 层级时间轴导航：顶层步骤 + 循环合并为一项 -->
       <nav v-if="timelineItems.length > 0" class="edp-timeline">
         <div
           v-for="(item, idx) in timelineItems"
@@ -96,7 +119,12 @@
           </div>
         </template>
       </div>
-    </div>
+        </div>
+      </el-tab-pane>
+      <el-tab-pane label="节点性能" name="profiler">
+        <NodeProfiler :trace="trace" />
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -109,6 +137,7 @@ import type { TimelineItem } from '@/utils/executionTraceParse'
 import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
 import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
+import NodeProfiler from './NodeProfiler.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -120,11 +149,36 @@ const props = withDefaults(
   { feedbackLoading: false, difyAppMode: undefined }
 )
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'fillInputsFromTrace', t: ExecutionTrace): void
   (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
+  (e: 'setBadCaseTag', traceId: string, badCaseTag: string | null): void
 }>()
 
+/** 成功状态：只展示 feedback，点「不满意」后再展示 badCaseTag */
+const isSuccess = computed(() => (props.trace?.status || '').toUpperCase() === 'SUCCEEDED')
+
+/** 失败/停止：直接展示失败原因；成功且已选不满意：展示「为什么不满意」 */
+const showBadCaseRow = computed(() => {
+  const s = (props.trace?.status || '').toUpperCase()
+  if (s === 'FAILED' || s === 'STOPPED') return true
+  if (s === 'SUCCEEDED' && props.trace?.feedback === 'unsatisfied') return true
+  return false
+})
+
+const badCaseRowLabel = computed(() =>
+  isSuccess.value ? '为什么不满意' : '失败原因'
+)
+const badCaseRowPlaceholder = computed(() =>
+  isSuccess.value ? '选择原因（可选）' : '选择失败原因（可选）'
+)
+
+function onBadCaseTagChange(value: string | null) {
+  if (!props.trace?.id) return
+  emit('setBadCaseTag', props.trace.id, value || null)
+}
+
+const activeTab = ref('steps')
 const cardRefs = ref<(HTMLElement | null)[]>([])
 const activeNodeIndex = ref(0)
 /** 时间轴中每个循环项选中的轮次（timeline 索引 -> roundIndex） */
@@ -269,6 +323,35 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 .edp-actions {
   display: flex;
   gap: 8px;
+}
+
+.edp-bad-case-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--panel-border);
+}
+.edp-bad-case-label { font-size: 12px; color: var(--panel-muted); }
+.edp-bad-case-select { min-width: 140px; }
+
+.edp-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.edp-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+
+.edp-tabs :deep(.el-tab-pane) {
+  height: 100%;
 }
 
 .edp-body {

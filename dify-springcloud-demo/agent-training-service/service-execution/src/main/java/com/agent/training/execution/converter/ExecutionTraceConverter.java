@@ -22,6 +22,7 @@ public class ExecutionTraceConverter {
         dto.setOutputs(entity.getOutputs());
         dto.setParsedLogs(entity.getParsedLogs());
         dto.setCreatedAt(entity.getCreatedAt());
+        dto.setBadCaseTag(entity.getBadCaseTag());
         dto.setComparisonGroupId(entity.getComparisonGroupId());
         dto.setConversationId(entity.getConversationId());
         return dto;
@@ -41,6 +42,7 @@ public class ExecutionTraceConverter {
         trace.setInputs(dto.getInputs());
         trace.setOutputs(dto.getOutputs());
         trace.setParsedLogs(dto.getParsedLogs());
+        trace.setBadCaseTag(dto.getBadCaseTag());
         trace.setComparisonGroupId(dto.getComparisonGroupId());
         trace.setConversationId(dto.getConversationId());
         return trace;

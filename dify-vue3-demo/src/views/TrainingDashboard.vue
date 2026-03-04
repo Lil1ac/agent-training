@@ -1,6 +1,7 @@
 <!--
-  实训首页：核心看板、能力雷达、通关路径、最近快照、Soft Dark IDE 风格。
-  路由：/task-management
+  实训首页（LeetCode 风格）：核心看板、学习计划专题折叠、任务行（难度/通过率/状态）、
+  能力雷达、今日目标、待优化案例、近期运行异常、实训活跃度热力图。
+  路由：/dashboard
 -->
 <template>
   <div class="dashboard-page" role="main" aria-label="实训首页">
@@ -8,11 +9,52 @@
       <div class="dashboard-header">
         <h1 class="greeting">您好, {{ user?.username || 'Student' }}</h1>
         <p class="sub-greeting">您已完成基础 Agent 开发环境配置，可以开始构建您的智能体应用</p>
+        <!-- 快捷入口 -->
+        <div class="quick-entries">
+          <a
+            class="quick-entry"
+            href="#"
+            @click.prevent="router.push({ name: 'execution-trace' })"
+            aria-label="我的执行记录"
+          >
+            <el-icon class="quick-entry-icon"><DataLine /></el-icon>
+            <span>我的执行记录</span>
+          </a>
+          <a
+            class="quick-entry"
+            href="#"
+            @click.prevent="router.push({ name: 'my-statistics' })"
+            aria-label="我的统计"
+          >
+            <el-icon class="quick-entry-icon"><DataBoard /></el-icon>
+            <span>我的统计</span>
+          </a>
+          <template v-if="isTeacher">
+            <a
+              class="quick-entry"
+              href="#"
+              @click.prevent="router.push({ name: 'statistics' })"
+              aria-label="执行统计"
+            >
+              <el-icon class="quick-entry-icon"><DataAnalysis /></el-icon>
+              <span>执行统计</span>
+            </a>
+            <a
+              class="quick-entry"
+              href="#"
+              @click.prevent="router.push({ name: 'task-manage' })"
+              aria-label="任务配置"
+            >
+              <el-icon class="quick-entry-icon"><Setting /></el-icon>
+              <span>任务配置</span>
+            </a>
+          </template>
+        </div>
       </div>
 
       <!-- 一、核心看板层 -->
       <div class="stats-row">
-        <div class="stat-card">
+        <div class="stat-card" tabindex="0" role="region" aria-label="今日实验">
           <div class="stat-content">
             <div class="stat-number">{{ dashboardStats?.todayCount ?? 0 }}</div>
             <div class="stat-label">今日实验 (Today's Runs)</div>
@@ -24,7 +66,7 @@
             <el-icon><Timer /></el-icon>
           </div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" tabindex="0" role="region" aria-label="调优成功率">
           <div class="stat-content">
             <div class="stat-number">{{ successRateText }}</div>
             <div class="stat-label">调优成功率 (Avg. Success Rate)</div>
@@ -33,105 +75,77 @@
             <el-icon><Check /></el-icon>
           </div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" tabindex="0" role="region" aria-label="满意任务数">
           <div class="stat-content">
-            <div class="stat-number">
-              <template v-if="tokenAchievement">🎯</template>
-              <template v-else>—</template>
-            </div>
-            <div class="stat-label">Token 节约成就</div>
-            <div class="stat-trend" v-if="tokenAchievement">
-              <span class="trend-text">最近一次低于平均</span>
+            <div class="stat-number">{{ dashboardStats?.satisfiedCount ?? 0 }}</div>
+            <div class="stat-label">满意任务数 (Satisfied Runs)</div>
+            <div class="stat-trend" v-if="dashboardStats && dashboardStats.totalCount > 0">
+              <span class="trend-text">共 {{ dashboardStats.totalCount }} 次实验</span>
             </div>
           </div>
-          <div class="stat-icon icon-token" :class="{ 'icon-token--achieved': tokenAchievement }">
-            <el-icon><Trophy /></el-icon>
+          <div class="stat-icon icon-satisfied">
+            <el-icon><Star /></el-icon>
           </div>
         </div>
       </div>
 
       <div class="dashboard-layout">
-        <!-- 左侧：实训进度层（通关路径） -->
+        <!-- 左侧 60%：学习计划专题折叠 + 任务行 -->
         <div class="main-panel">
-          <div class="chart-card level-card">
-            <h3 class="card-title">通关路径</h3>
-            <div class="level-map">
-              <template v-for="(task, idx) in levelTasks" :key="task.id">
+          <div class="chart-card study-plan-card">
+            <h3 class="card-title">实训专题 · 学习计划</h3>
+            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="study-plan-empty" />
+            <template v-else>
+              <div
+                v-for="topic in topicsWithTasks"
+                :key="topic.id"
+                class="study-plan-section"
+                :class="{ 'is-expanded': expandedTopicIds.includes(topic.id) }"
+              >
                 <div
-                  v-if="idx > 0"
-                  class="level-connector"
-                  aria-hidden="true"
-                />
-                <div
-                  class="level-node"
+                  class="study-plan-section-header"
                   tabindex="0"
-                  :class="{
-                    'level-node--recommend': taskStatsMap.get(task.id)?.recommend,
-                    'level-node--completed': (task as LevelTask).progress === 100
-                  }"
-                  @click="enterTraining(task)"
+                  role="button"
+                  :aria-expanded="expandedTopicIds.includes(topic.id)"
+                  :aria-label="`${topic.title}，${topic.completedCount}/${topic.tasks.length} 已完成`"
+                  @click="toggleTopic(topic.id)"
+                  @keydown.enter.prevent="toggleTopic(topic.id)"
+                  @keydown.space.prevent="toggleTopic(topic.id)"
                 >
-                  <div class="level-node-inner">
-                    <div class="task-icon">
-                      <el-icon><Monitor /></el-icon>
-                    </div>
-                    <div class="task-info">
-                      <div class="task-name-row">
-                        <span class="task-name">{{ task.name }}</span>
-                        <span class="task-status">完成度: {{ (task as LevelTask).progress ?? 0 }}%</span>
-                      </div>
-                      <el-progress
-                        :percentage="(task as LevelTask).progress ?? 0"
-                        :color="getProgressColor(task)"
-                        :show-text="false"
-                        class="task-progress"
-                      />
-                      <div class="task-meta">
-                        <span
-                          v-if="lastRunByTaskId.get(task.id)"
-                          class="last-run-tag"
-                          @click.stop="goToTaskWithTrace(task.id, lastRunByTaskId.get(task.id)!.id)"
-                        >
-                          上次实验: {{ formatTimeAgo(lastRunByTaskId.get(task.id)!.createdAt) }}
-                        </span>
-                        <span
-                          v-if="taskStatsMap.get(task.id)?.recommend"
-                          class="recommend-tag"
-                        >
-                          建议进行 A/B 对比分析
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <!-- 完成任务粒子喷洒 -->
-                  <div v-if="(task as LevelTask).progress === 100" class="particle-burst" aria-hidden="true">
-                    <span v-for="i in 8" :key="i" class="particle-dot" :style="particleStyle(i)" />
+                  <el-icon class="section-chevron"><ArrowRight /></el-icon>
+                  <span class="section-title">{{ topic.title }}</span>
+                  <span class="section-progress">{{ topic.completedCount }}/{{ topic.tasks.length }} 已完成</span>
+                </div>
+                <div v-show="expandedTopicIds.includes(topic.id)" class="study-plan-section-body">
+                  <div
+                    v-for="(row, rowIdx) in topic.tasks"
+                    :key="row.task.id"
+                    class="task-row"
+                    tabindex="0"
+                    role="button"
+                    :aria-label="`${row.task.name}，${row.difficultyLabel}，${row.statusLabel}`"
+                    @click="enterTraining(row.task)"
+                    @keydown.enter.prevent="enterTraining(row.task)"
+                    @keydown.space.prevent="enterTraining(row.task)"
+                  >
+                    <span class="task-row-index">{{ rowIdx + 1 }}</span>
+                    <span class="task-row-status" :class="row.statusClass" :title="row.statusLabel" aria-hidden="true">
+                      <el-icon v-if="row.progress === 100"><CircleCheckFilled /></el-icon>
+                      <span v-else class="task-row-status-dot" />
+                    </span>
+                    <span class="task-row-name">{{ row.task.name }}</span>
+                    <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
+                    <span class="task-row-rate">{{ row.passRateText }}</span>
                   </div>
                 </div>
-              </template>
-              <el-empty v-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="level-empty" />
-            </div>
-          </div>
-
-          <!-- 饼图保留 -->
-          <div class="charts-section">
-            <div class="chart-card pie-card">
-              <h3 class="card-title">实训进度分布</h3>
-              <div class="chart-wrapper">
-                <v-chart class="echart" :option="pieOption" autoresize />
               </div>
-              <div class="chart-legend">
-                <span class="legend-item"><span class="dot dot--pending"></span> 待开始</span>
-                <span class="legend-item"><span class="dot dot--ongoing"></span> 开发中</span>
-                <span class="legend-item"><span class="dot dot--completed"></span> 已完成</span>
-              </div>
-            </div>
+            </template>
           </div>
         </div>
 
-        <!-- 右侧 -->
+        <!-- 右侧 40%：能力雷达、今日目标、待优化、Bad Case -->
         <div class="right-panel">
-          <!-- 能力评估层：五维雷达 -->
+          <!-- 能力评估 · 五维雷达 -->
           <div class="chart-card radar-card">
             <h3 class="card-title">能力评估 · 五维雷达</h3>
             <div class="radar-wrapper">
@@ -140,88 +154,123 @@
             </div>
           </div>
 
-          <!-- 动态流层：最近记录快照 -->
-          <div class="chart-card recent-card">
-            <h3 class="card-title">最近记录快照</h3>
+          <!-- 今日目标 -->
+          <div class="chart-card today-goal-card">
+            <h3 class="card-title">今日目标</h3>
+            <div v-if="todayGoalTask" class="today-goal-body">
+              <p class="today-goal-name">{{ todayGoalTask.name }}</p>
+              <el-button type="primary" size="small" @click="enterTraining(todayGoalTask)">
+                去完成
+              </el-button>
+            </div>
+            <el-empty v-else description="暂无推荐任务" :image-size="50" />
+          </div>
+
+          <!-- 待优化案例（成功率 &lt; 80%） -->
+          <div v-if="needOptimizationTasks.length > 0" class="chart-card need-optimize-card">
+            <h3 class="card-title">待优化案例</h3>
+            <p class="card-desc">以下任务运行成功率低于 80%，建议调优</p>
+            <div class="need-optimize-list">
+              <div
+                v-for="t in needOptimizationTasks"
+                :key="t.task.id"
+                class="need-optimize-item"
+                tabindex="0"
+                role="button"
+                @click="enterTraining(t.task)"
+                @keydown.enter.prevent="enterTraining(t.task)"
+                @keydown.space.prevent="enterTraining(t.task)"
+              >
+                <span class="need-optimize-name">{{ t.task.name }}</span>
+                <span class="need-optimize-rate">{{ t.passRateText }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bad Case 统计：近期 5 条运行异常 -->
+          <div class="chart-card bad-case-card">
+            <h3 class="card-title">近期运行异常</h3>
             <div class="recent-snapshot">
-              <template v-if="recentTraces.length === 0">
-                <el-empty description="暂无最近活动" :image-size="60" />
+              <template v-if="recentBadTraces.length === 0">
+                <el-empty description="暂无异常记录" :image-size="50" />
               </template>
               <template v-else>
                 <div
-                  v-for="t in recentTraces"
+                  v-for="t in recentBadTraces"
                   :key="t.id"
                   class="recent-item"
                   tabindex="0"
                   role="button"
-                  :aria-label="`查看运行记录 ${runIdShort(t)}`"
+                  :aria-label="`查看运行记录：${getTaskName(t.taskId)}，${formatTimeAgo(t.createdAt)}`"
                   @click="goToTaskWithTrace(t.taskId, t.id)"
                   @keydown.enter="goToTaskWithTrace(t.taskId, t.id)"
                   @keydown.space.prevent="goToTaskWithTrace(t.taskId, t.id)"
                 >
                   <StatusDot :status="t.status" class="recent-dot" />
-                  <span class="recent-run-id">#{{ runIdShort(t) }}</span>
-                  <span class="recent-preview" :title="traceInputPreviewFull(t)">{{ traceInputPreview(t, 12) }}</span>
-                </div>
-                <div v-if="comparePair" class="recent-compare-bar">
-                  <el-button type="primary" size="small" @click="openCompareDialog(comparePair[0], comparePair[1])">
-                    一键对比
-                  </el-button>
+                  <div class="recent-item-body">
+                    <div class="recent-item-meta">
+                      <span class="recent-task-name">{{ getTaskName(t.taskId) }}</span>
+                      <span class="recent-time">{{ formatTimeAgo(t.createdAt) }}</span>
+                    </div>
+                    <span class="recent-status-text">{{ traceStatusLabel(t.status) }}</span>
+                  </div>
                 </div>
               </template>
             </div>
           </div>
         </div>
       </div>
+
+      <!-- 底部：实训活跃度热力图 -->
+      <div class="heatmap-section">
+        <div class="chart-card heatmap-card">
+          <h3 class="card-title">实训活跃度</h3>
+          <ContributionHeatmap :daily-stats="dailyStats" />
+        </div>
+      </div>
     </div>
 
-    <!-- 一键对比弹窗 -->
-    <el-dialog
-      v-model="compareDialogVisible"
-      title="实验对比"
-      width="90%"
-      class="dashboard-compare-dialog"
-      append-to-body
-      destroy-on-close
-    >
-      <div v-loading="compareLoading" class="compare-dialog-body">
-        <TraceComparePanels
-          v-if="compareTraces && compareTraces.length === 2"
-          :traces="compareTraces"
-          :show-export-button="false"
-        />
-      </div>
-    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Check, Trophy, Monitor } from '@element-plus/icons-vue'
+import { Timer, Check, Star, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import standardTrainingApi from '@/api/standardTrainingApi'
-import type { DashboardStatsResponse } from '@/api/executionTraceApi'
+import type { DashboardStatsResponse, DailyStatItem } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, StudentWorkflow, ExecutionTrace } from '@/api/types'
-import { traceInputPreview, traceInputPreviewFull } from '@/utils/executionTraceFormat'
-import { getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
+import { traceStatusLabel } from '@/utils/executionTraceFormat'
 import { ElMessage } from 'element-plus'
 import StatusDot from '@/components/common/StatusDot.vue'
-import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
+import ContributionHeatmap from '@/components/dashboard/ContributionHeatmap.vue'
+import {
+  getTopicsByTaskType,
+  taskBelongsToTaskType,
+  getDifficultyLabel,
+  getDifficultyClass
+} from '@/constants/studyPlan'
 
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
-import { PieChart, RadarChart } from 'echarts/charts'
+import { RadarChart } from 'echarts/charts'
 import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
 
-use([CanvasRenderer, PieChart, RadarChart, TooltipComponent, LegendComponent, GridComponent])
+use([CanvasRenderer, RadarChart, TooltipComponent, LegendComponent, GridComponent])
 
 const { user } = useAuth()
 const router = useRouter()
+
+const isTeacher = computed(() => {
+  const r = (user.value?.role || '').toString().toLowerCase()
+  return r === 'teacher' || r === 'admin'
+})
+
 const tasks = ref<Task[]>([])
 const workflows = ref<StudentWorkflow[]>([])
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
@@ -231,22 +280,18 @@ const taskStatsMap = ref<Map<string, { total: number; succeeded: number; failed:
 /** 各任务的标准演练步骤进展：currentStepIndex（0 基）、totalSteps，用于完成度 */
 const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number }>>(new Map())
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
-const latestTraceForToken = ref<ExecutionTrace | null>(null)
-const compareDialogVisible = ref(false)
-const compareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
-const compareLoading = ref(false)
+/** 学习计划专题展开状态 */
+const expandedTopicIds = ref<string[]>([])
+/** 每日执行次数（热力图） */
+const dailyStats = ref<DailyStatItem[]>([])
 
-function particleStyle(i: number) {
-  const angle = ((i - 1) / 8) * 360
-  const rad = (angle * Math.PI) / 180
-  const dist = 24 + (i % 3) * 8
-  const tx = Math.cos(rad) * dist
-  const ty = Math.sin(rad) * dist
-  return {
-    '--tx': `${tx}px`,
-    '--ty': `${ty}px`,
-    '--delay': `${(i - 1) * 0.03}s`
-  } as Record<string, string>
+function toggleTopic(topicId: string) {
+  const idx = expandedTopicIds.value.indexOf(topicId)
+  if (idx >= 0) {
+    expandedTopicIds.value = expandedTopicIds.value.filter(id => id !== topicId)
+  } else {
+    expandedTopicIds.value = [...expandedTopicIds.value, topicId]
+  }
 }
 
 interface LevelTask extends Task {
@@ -264,21 +309,10 @@ const successRateText = computed(() => {
   return `${(r * 100).toFixed(1)}%`
 })
 
-// Token 节约成就：最近一次 < avgTokens
-const tokenAchievement = computed(() => {
-  const avg = dashboardStats.value?.avgTokens
-  if (avg == null || latestTraceForToken.value == null) return false
-  const summary = getSummaryFromParsedLogs(latestTraceForToken.value.parsedLogs)
-  const tokens = summary?.total_tokens
-  if (tokens == null || typeof tokens !== 'number') return false
-  return tokens < avg
-})
-
-
-// 关卡任务：所有任务按 difficulty 排序，完成度来自标准演练的步骤进展（实验进展）
+// 关卡任务：顺序由后端 sortOrder 保证，完成度来自标准演练的步骤进展
 const levelTasks = computed((): LevelTask[] => {
   const stepProgress = stepProgressByTaskId.value
-  const list = tasks.value.map(t => {
+  return tasks.value.map(t => {
     const w = workflows.value.find(wf => wf.taskId === t.id)
     const step = stepProgress.get(t.id)
     let progress = 0
@@ -296,19 +330,87 @@ const levelTasks = computed((): LevelTask[] => {
       isCompleted: progress === 100
     }
   })
-  const order = (a: LevelTask, b: LevelTask) => {
-    const d = (x: string) => (x === 'easy' ? 0 : x === 'medium' ? 1 : x === 'hard' ? 2 : 0)
-    return d(a.difficulty || '') - d(b.difficulty || '') || (a.name || '').localeCompare(b.name || '')
-  }
-  return [...list].sort(order)
 })
 
-function getProgressColor(task: LevelTask) {
-  const p = task.progress ?? 0
-  if (p === 100) return '#00B578'
-  if (p > 0) return '#FF9900'
-  return '#c9cdd4'
+/** 单任务行展示数据（难度统一简单/中等/困难，通过率、状态文案与样式） */
+function buildTaskRow(task: LevelTask) {
+  const stats = taskStatsMap.value.get(task.id)
+  const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
+  const passRate = total > 0 && stats ? (stats.succeeded / total) * 100 : null
+  const passRateText = passRate != null ? `${Math.round(passRate)}%` : '—'
+  const difficultyLabel = getDifficultyLabel(task.difficulty)
+  const difficultyClass = getDifficultyClass(task.difficulty)
+  const progress = task.progress ?? 0
+  let statusLabel = '未开始'
+  let statusClass = 'status-pending'
+  if (progress === 100) {
+    statusLabel = '通过'
+    statusClass = 'status-solved'
+  } else if (progress > 0) {
+    statusLabel = '尝试中'
+    statusClass = 'status-attempted'
+  }
+  return {
+    task,
+    progress,
+    difficultyLabel,
+    difficultyClass,
+    passRateText,
+    statusLabel,
+    statusClass
+  }
 }
+
+/** 按 taskType 分组的任务列表，专题顺序由配置与数据决定 */
+const topicsWithTasks = computed(() => {
+  const levelList = levelTasks.value
+  const topics = getTopicsByTaskType(levelList)
+  return topics.map(topic => {
+    const tasksInTopic = levelList.filter(t => taskBelongsToTaskType(t, topic.id))
+    const completedCount = tasksInTopic.filter(t => (t as LevelTask).progress === 100).length
+    const rows = tasksInTopic.map(t => buildTaskRow(t as LevelTask))
+    return {
+      id: topic.id,
+      title: topic.title,
+      tasks: rows,
+      completedCount
+    }
+  })
+})
+
+/** 待优化：成功率 < 80% 且至少运行过 1 次 */
+const needOptimizationTasks = computed(() => {
+  const list: { task: LevelTask; passRateText: string }[] = []
+  for (const t of levelTasks.value) {
+    const stats = taskStatsMap.value.get(t.id)
+    const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
+    if (total < 1) continue
+    const rate = stats!.succeeded / total
+    if (rate < 0.8) {
+      list.push({ task: t, passRateText: `${Math.round(rate * 100)}%` })
+    }
+  }
+  return list
+})
+
+/** 近期 5 条运行异常（FAILED / STOPPED） */
+const recentBadTraces = computed(() => {
+  return recentTracesFull.value
+    .filter(t => ['FAILED', 'STOPPED', 'ERROR'].includes((t.status || '').toUpperCase()))
+    .slice(0, 5)
+})
+
+/** 今日推荐任务：优先待优化中的第一个，否则按专题顺序第一个未完成 */
+const todayGoalTask = computed((): LevelTask | null => {
+  if (needOptimizationTasks.value.length > 0) {
+    return needOptimizationTasks.value[0].task
+  }
+  for (const topic of topicsWithTasks.value) {
+    const firstIncomplete = topic.tasks.find(r => r.progress < 100)
+    if (firstIncomplete) return firstIncomplete.task
+  }
+  return null
+})
 
 function formatTimeAgo(createdAt: string | undefined): string {
   if (!createdAt) return '—'
@@ -321,6 +423,11 @@ function formatTimeAgo(createdAt: string | undefined): string {
   return `${Math.floor(diff / 86400)} 天前`
 }
 
+function getTaskName(taskId: string): string {
+  const task = tasks.value.find(t => t.id === taskId)
+  return task?.name ?? '未知任务'
+}
+
 function enterTraining(task: Task) {
   router.push({ name: 'training-mode', params: { taskId: task.id } })
 }
@@ -328,78 +435,6 @@ function enterTraining(task: Task) {
 function goToTaskWithTrace(taskId: string, traceId: string) {
   router.push({ name: 'training-standard', params: { taskId }, query: { traceId } })
 }
-
-// 一键对比：最近记录中同任务且一成一败的一对
-const comparePair = computed((): [ExecutionTrace, ExecutionTrace] | null => {
-  const list = recentTracesFull.value.slice(0, 15)
-  for (let i = 0; i < list.length - 1; i++) {
-    const a = list[i]
-    const b = list[i + 1]
-    if (a.taskId !== b.taskId) continue
-    const ok = (s: string) => (s || '').toUpperCase() === 'SUCCEEDED'
-    const fail = (s: string) => ['FAILED', 'STOPPED', 'ERROR'].includes((s || '').toUpperCase())
-    if ((ok(a.status) && fail(b.status)) || (fail(a.status) && ok(b.status))) return [a, b]
-  }
-  return null
-})
-
-function runIdShort(t: ExecutionTrace) {
-  const id = t.runId ?? (t as unknown as { executionId?: string }).executionId ?? t.id ?? ''
-  return String(id).slice(0, 8) || 'N/A'
-}
-
-async function openCompareDialog(t1: ExecutionTrace, t2: ExecutionTrace) {
-  compareDialogVisible.value = true
-  compareTraces.value = null
-  compareLoading.value = true
-  try {
-    const [full1, full2] = await Promise.all([
-      executionTraceApi.getExecutionTraceById(t1.id),
-      executionTraceApi.getExecutionTraceById(t2.id)
-    ])
-    compareTraces.value = [full1, full2]
-  } catch {
-    compareTraces.value = [t1, t2]
-  } finally {
-    compareLoading.value = false
-  }
-}
-
-// 饼图：实训进度分布，按学生的步骤进展统计（与通关路径完成度一致）
-const pieOption = computed(() => {
-  const list = levelTasks.value
-  const total = list.length
-  const completed = list.filter(t => (t as LevelTask).progress === 100).length
-  const ongoing = list.filter(t => {
-    const p = (t as LevelTask).progress ?? 0
-    return p > 0 && p < 100
-  }).length
-  const pending = list.filter(t => (t as LevelTask).progress === 0).length
-  return {
-    tooltip: { trigger: 'item' },
-    series: [
-      {
-        name: '实验进度',
-        type: 'pie',
-        radius: ['50%', '70%'],
-        label: {
-          show: true,
-          position: 'center',
-          formatter: `总计\n${total}`,
-          fontSize: 18,
-          fontWeight: 'bold',
-          color: 'var(--text-color-secondary, #5c6b7a)'
-        },
-        labelLine: { show: false },
-        data: [
-          { value: ongoing, name: '开发中', itemStyle: { color: '#FF9900' } },
-          { value: completed, name: '已完成', itemStyle: { color: '#00B578' } },
-          { value: pending, name: '待开始', itemStyle: { color: '#e8ecf0' } }
-        ]
-      }
-    ]
-  }
-})
 
 // 五维雷达：Prompt 编写、逻辑拆解、成本控制、异常处理、输出质量
 const radarOption = computed(() => {
@@ -470,14 +505,17 @@ async function fetchData() {
       lastRunByTaskId.value = new Map()
       taskStatsMap.value = new Map()
       stepProgressByTaskId.value = new Map()
+      dailyStats.value = []
       return
     }
 
-    const [stats, traceRes] = await Promise.all([
+    const [stats, traceRes, dailyRes] = await Promise.all([
       executionTraceApi.getDashboardStats({ userId: currentUserId.value }),
-      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 })
+      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 }),
+      executionTraceApi.getDashboardStatsDaily({ userId: currentUserId.value, days: 180 })
     ])
     dashboardStats.value = stats
+    dailyStats.value = dailyRes ?? []
     const traceList = traceRes?.list ?? []
     recentTracesFull.value = traceList
     recentTraces.value = traceList.slice(0, 5)
@@ -487,17 +525,6 @@ async function fetchData() {
       if (!byTask.has(t.taskId)) byTask.set(t.taskId, t)
     }
     lastRunByTaskId.value = byTask
-
-    if (traceList.length > 0) {
-      try {
-        const full = await executionTraceApi.getExecutionTraceById(traceList[0].id)
-        latestTraceForToken.value = full
-      } catch {
-        latestTraceForToken.value = traceList[0]
-      }
-    } else {
-      latestTraceForToken.value = null
-    }
 
     const statsMap = new Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>()
     await Promise.all(
@@ -532,6 +559,16 @@ async function fetchData() {
   }
 }
 
+watch(
+  topicsWithTasks,
+  (topics) => {
+    if (topics.length > 0 && expandedTopicIds.value.length === 0) {
+      expandedTopicIds.value = [topics[0].id]
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(() => {
   fetchData()
 })
@@ -539,11 +576,13 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-page {
-  --dash-bg: var(--bg-color, #f5f7fa);
+  --dash-bg: var(--bg-color, #F5F3FF);
   --dash-card: var(--card-bg, #ffffff);
-  --dash-text: var(--text-color, #1a1a1a);
+  --dash-text: var(--text-color, #1E1B4B);
   --dash-muted: var(--text-color-secondary, #5c6b7a);
   --dash-border: var(--card-border, #e8ecf0);
+  --dash-primary: var(--el-color-primary, #00B578);
+  --dash-radius: 16px;
   min-height: 100vh;
   background: var(--dash-bg);
 }
@@ -551,8 +590,8 @@ onMounted(() => {
 .dashboard-container {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 24px;
-  font-family: var(--font-body, 'DM Sans', system-ui, sans-serif);
+  padding: 12px;
+  font-family: var(--font-body, 'Fira Sans', 'DM Sans', system-ui, sans-serif);
 }
 
 .dashboard-header {
@@ -571,6 +610,43 @@ onMounted(() => {
   color: var(--dash-muted);
 }
 
+.quick-entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.quick-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--dash-card);
+  border: 1px solid var(--dash-border);
+  color: var(--dash-text);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.quick-entry:hover {
+  background: var(--dash-bg);
+  border-color: var(--el-color-primary, #00B578);
+  color: var(--el-color-primary, #00B578);
+}
+
+.quick-entry:focus-visible {
+  outline: 2px solid var(--el-color-primary, #00B578);
+  outline-offset: 2px;
+}
+
+.quick-entry-icon {
+  font-size: 18px;
+}
+
 /* 核心看板卡片 */
 .stats-row {
   display: flex;
@@ -581,18 +657,18 @@ onMounted(() => {
 .stat-card {
   flex: 1;
   background: var(--dash-card);
-  border-radius: 16px;
+  border-radius: var(--dash-radius);
   padding: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--dash-border);
   box-shadow: var(--card-shadow, 0 2px 12px rgba(0, 0, 0, 0.04));
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
+  cursor: default;
 }
 
 .stat-card:hover {
-  transform: translateY(-2px);
   box-shadow: var(--card-shadow-hover, 0 8px 24px rgba(0, 0, 0, 0.06));
 }
 
@@ -639,14 +715,9 @@ onMounted(() => {
   color: var(--el-color-primary, #00B578);
 }
 
-.icon-token {
-  background: #f5f5f5;
-  color: var(--dash-muted);
-}
-
-.icon-token--achieved {
-  background: #fffbe6;
-  color: var(--el-color-warning, #FF9900);
+.icon-satisfied {
+  background: #fff7e6;
+  color: #fa8c16;
 }
 
 .dashboard-layout {
@@ -655,27 +726,28 @@ onMounted(() => {
 }
 
 .main-panel {
-  flex: 2;
+  flex: 3;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 
 .right-panel {
-  flex: 1;
+  flex: 2;
   display: flex;
   flex-direction: column;
   gap: 24px;
-  min-width: 300px;
+  min-width: 280px;
 }
 
 .chart-card {
   background: var(--dash-card);
-  border-radius: 16px;
+  border-radius: var(--dash-radius);
   padding: 24px;
   border: 1px solid var(--dash-border);
   box-shadow: var(--card-shadow, 0 2px 12px rgba(0, 0, 0, 0.04));
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease;
 }
 
 .chart-card:hover {
@@ -689,160 +761,231 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 
-/* 通关路径 */
-.level-card {
+/* 学习计划专题 */
+.study-plan-card {
   flex: 1;
 }
 
-.level-map {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  position: relative;
-}
-
-.level-connector {
-  width: 2px;
-  height: 16px;
-  background: var(--dash-border);
-  margin-left: 28px;
-  flex-shrink: 0;
-}
-
-.level-node {
-  position: relative;
-  cursor: pointer;
-  border-radius: 12px;
-  padding: 4px;
-  transition: background 0.2s, box-shadow 0.2s;
-}
-
-.level-node:hover {
-  background: #f5f7fa;
-}
-
-.level-node--recommend {
-  border: 1px solid var(--el-color-warning, #FF9900);
-  background: rgba(255, 153, 0, 0.06);
-}
-
-.level-node--completed {
-  border: 1px solid var(--primary-border, rgba(0, 181, 120, 0.35));
-}
-
-.level-node-inner {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 0;
-}
-
-.level-empty {
+.study-plan-empty {
   padding: 24px;
 }
 
-.task-icon {
-  width: 40px;
-  height: 40px;
-  background: var(--primary-light, rgba(0, 181, 120, 0.08));
-  color: var(--el-color-primary, #00B578);
-  border-radius: 8px;
+.study-plan-section {
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.study-plan-section:last-child {
+  margin-bottom: 0;
+}
+
+.study-plan-section-header {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 20px;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  background: var(--dash-card);
+  transition: background-color 0.2s ease;
 }
 
-.task-info {
-  flex: 1;
-  min-width: 0;
+.study-plan-section-header:hover {
+  background: var(--dash-bg);
 }
 
-.task-name-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
+.study-plan-section-header:focus-visible {
+  outline: 2px solid var(--el-color-primary, #00B578);
+  outline-offset: -2px;
 }
 
-.task-name {
-  font-weight: 500;
+.section-chevron {
   font-size: 14px;
+  color: var(--dash-muted);
+  transition: transform 0.2s ease;
+}
+
+.study-plan-section.is-expanded .section-chevron {
+  transform: rotate(90deg);
+}
+
+.section-title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--dash-text);
 }
 
-.task-status {
+.section-progress {
   font-size: 12px;
   color: var(--dash-muted);
 }
 
-.task-progress {
-  margin-bottom: 6px;
+.study-plan-section-body {
+  padding: 0 14px 12px;
+  border-top: 1px solid var(--dash-border);
+  background: var(--dash-bg);
 }
 
-.task-meta {
+.task-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.last-run-tag {
-  font-size: 11px;
-  color: #1677ff;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
   cursor: pointer;
-  text-decoration: underline;
+  transition: background-color 0.2s ease;
 }
 
-.last-run-tag:hover {
-  color: #4096ff;
+.task-row:hover {
+  background: var(--dash-card);
 }
 
-.recommend-tag {
-  font-size: 11px;
-  color: var(--el-color-warning, #FF9900);
+.task-row:focus-visible {
+  outline: 2px solid var(--el-color-primary, #00B578);
+  outline-offset: -2px;
 }
 
-.particle-burst {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
+.task-row-index {
+  width: 20px;
+  font-size: 12px;
+  color: var(--dash-muted);
+  flex-shrink: 0;
 }
 
-.particle-dot {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--el-color-primary, #00B578);
-  left: 0;
-  top: 0;
-  animation: particle-fly 0.8s ease-out forwards;
-  animation-delay: var(--delay, 0s);
-  opacity: 0;
-  box-shadow: 0 0 6px rgba(0, 181, 120, 0.5);
-}
-
-@keyframes particle-fly {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.3);
-  }
-}
-
-.charts-section {
+.task-row-status {
+  width: 20px;
   display: flex;
-  gap: 24px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.pie-card {
+.task-row-status .el-icon {
+  font-size: 16px;
+  color: #00B578;
+}
+
+.task-row-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.task-row-status.status-solved .task-row-status-dot { background: #00B578; }
+.task-row-status.status-attempted .task-row-status-dot { background: #FF9900; }
+.task-row-status.status-pending .task-row-status-dot { background: #c9cdd4; }
+
+.task-row-name {
   flex: 1;
+  font-size: 13px;
+  color: var(--dash-text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-row-difficulty {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.task-row-difficulty.is-easy {
+  background: rgba(0, 181, 120, 0.12);
+  color: #00B578;
+}
+
+.task-row-difficulty.is-medium {
+  background: rgba(255, 153, 0, 0.12);
+  color: #d48806;
+}
+
+.task-row-difficulty.is-hard {
+  background: rgba(255, 77, 79, 0.12);
+  color: #cf1322;
+}
+
+.task-row-rate {
+  font-size: 12px;
+  color: var(--dash-muted);
+  min-width: 32px;
+  text-align: right;
+}
+
+/* 今日目标 */
+.today-goal-card .card-title {
+  margin-bottom: 12px;
+}
+
+.today-goal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.today-goal-name {
+  font-size: 14px;
+  color: var(--dash-text);
+  margin: 0;
+}
+
+/* 待优化案例 */
+.card-desc {
+  font-size: 12px;
+  color: var(--dash-muted);
+  margin: -8px 0 12px;
+}
+
+.need-optimize-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.need-optimize-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.need-optimize-item:hover {
+  background: var(--dash-bg);
+}
+
+.need-optimize-item:focus-visible {
+  outline: 2px solid var(--el-color-primary, #00B578);
+  outline-offset: -2px;
+}
+
+.need-optimize-name {
+  font-size: 13px;
+  color: var(--dash-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.need-optimize-rate {
+  font-size: 12px;
+  color: var(--el-color-danger, #f56c6c);
+  flex-shrink: 0;
+}
+
+/* 热力图区域 */
+.heatmap-section {
+  margin-top: 24px;
+}
+
+.heatmap-card .card-title {
+  margin-bottom: 12px;
 }
 
 .chart-wrapper {
@@ -891,21 +1034,20 @@ onMounted(() => {
 
 .recent-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background-color 0.2s ease;
   border: 1px solid transparent;
 }
 
 .recent-item:hover {
-  background: #f0f2f5;
+  background: var(--dash-bg);
 }
 
 .recent-item:focus-visible,
-.level-node:focus-visible,
 .stat-card:focus-within {
   outline: 2px solid var(--el-color-primary, #00B578);
   outline-offset: 2px;
@@ -913,46 +1055,59 @@ onMounted(() => {
 
 .recent-dot {
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
-.recent-run-id {
-  font-variant-numeric: tabular-nums;
+.recent-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recent-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
+}
+
+.recent-task-name {
+  font-weight: 500;
+  color: var(--dash-text);
+}
+
+.recent-time {
   color: var(--dash-muted);
-  min-width: 52px;
+}
+
+.recent-status-text {
+  color: var(--dash-muted);
+  font-size: 11px;
 }
 
 .recent-preview {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--dash-text);
-}
-
-.recent-compare-bar {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--dash-border);
-}
-
-.dashboard-compare-dialog :deep(.el-dialog__body) {
-  padding: 16px;
-  max-height: 80vh;
-  overflow: auto;
-}
-
-.compare-dialog-body {
-  min-height: 200px;
+  color: var(--dash-muted);
 }
 
 @media (max-width: 1024px) {
   .dashboard-layout {
     flex-direction: column;
   }
-  .charts-section {
+}
+
+@media (max-width: 768px) {
+  .stats-row {
+    flex-direction: column;
+  }
+  .quick-entries {
     flex-direction: column;
   }
 }

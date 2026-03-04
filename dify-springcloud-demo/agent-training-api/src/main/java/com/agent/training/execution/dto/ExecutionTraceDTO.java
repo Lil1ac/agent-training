@@ -22,6 +22,8 @@ public class ExecutionTraceDTO {
     private Object parsedLogs;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    /** Bad Case 标记：logic_hallucination / retrieval_fail / format_error / timeout / other */
+    private String badCaseTag;
     private UUID comparisonGroupId;
     /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id */
     private String conversationId;

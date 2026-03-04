@@ -3,4 +3,4 @@
  * 可将路由、环境相关配置等集中到此目录。
  */
 
-export {}
+export * from './studyPlan'

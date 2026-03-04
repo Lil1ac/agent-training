@@ -8,9 +8,30 @@
       </div>
       <div class="eaw-detail-actions">
         <el-button type="primary" link size="small" @click="$emit('fillInputsFromTrace', trace)">以此重试</el-button>
-        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
-        <el-button v-if="trace.id" type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
+        <!-- 成功时展示满意/不满意；失败/停止时隐藏 -->
+        <template v-if="isSuccess && trace.id">
+          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
+          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
+        </template>
       </div>
+    </div>
+    <!-- 失败/停止：直接展示失败原因；成功且已选不满意：展示「为什么不满意」 -->
+    <div v-if="showBadCaseRow" class="eaw-bad-case-row">
+      <span class="eaw-bad-case-label">{{ badCaseRowLabel }}</span>
+      <el-select
+        :model-value="trace.badCaseTag ?? ''"
+        :placeholder="badCaseRowPlaceholder"
+        size="small"
+        clearable
+        class="eaw-bad-case-select"
+        @update:model-value="(v: string | null) => $emit('setBadCaseTag', trace.id, v || null)"
+      >
+        <el-option label="逻辑幻觉" value="logic_hallucination" />
+        <el-option label="检索失败" value="retrieval_fail" />
+        <el-option label="格式错误" value="format_error" />
+        <el-option label="超时" value="timeout" />
+        <el-option label="其他" value="other" />
+      </el-select>
     </div>
     <div class="eaw-waterfall">
       <section class="eaw-waterfall-block eaw-waterfall-input">
@@ -60,7 +81,20 @@ const props = defineProps<{
 defineEmits<{
   (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
   (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
+  (e: 'setBadCaseTag', traceId: string, badCaseTag: string | null): void
 }>()
+
+const isSuccess = computed(() => (props.trace?.status || '').toUpperCase() === 'SUCCEEDED')
+
+const showBadCaseRow = computed(() => {
+  const s = (props.trace?.status || '').toUpperCase()
+  if (s === 'FAILED' || s === 'STOPPED') return true
+  if (s === 'SUCCEEDED' && props.trace?.feedback === 'unsatisfied') return true
+  return false
+})
+
+const badCaseRowLabel = computed(() => (isSuccess.value ? '为什么不满意' : '失败原因'))
+const badCaseRowPlaceholder = computed(() => (isSuccess.value ? '选择原因（可选）' : '选择失败原因（可选）'))
 
 const systemPromptFromTrace = computed(() => {
   const t = props.trace
@@ -132,6 +166,17 @@ const detailCost = computed(() => {
   border-bottom: 1px solid var(--panel-border);
   margin-bottom: 12px;
 }
+
+.eaw-bad-case-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--panel-border);
+}
+.eaw-bad-case-label { font-size: 12px; color: var(--panel-muted); }
+.eaw-bad-case-select { min-width: 140px; }
 
 .eaw-detail-stats {
   display: flex;

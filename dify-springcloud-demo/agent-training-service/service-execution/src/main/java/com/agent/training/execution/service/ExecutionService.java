@@ -6,6 +6,7 @@ import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
+import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
@@ -23,9 +24,9 @@ public interface ExecutionService extends IService<ExecutionTrace> {
     ExecutionTrace saveTrace(ExecutionTrace trace);
 
     /**
-     * 按用户、任务分页查询执行记录。status、keyword、feedback 可选筛选。
+     * 按用户、任务分页查询执行记录。status、keyword、feedback、executionMode 可选筛选。
      */
-    ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, int page, int size);
+    ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size);
 
     /**
      * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。可选 taskId。
@@ -61,4 +62,14 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 按执行模式统计：standard（标准演练）与 experiment（自由实验）。taskId、userId 可选。
      */
     StatsByModeResponse getStatsByMode(UUID taskId, UUID userId);
+
+    /**
+     * 更新执行记录的 Bad Case 标记（仅失败/停止记录建议打标）。tag 为 null 表示清除。
+     */
+    void updateBadCaseTag(UUID id, String badCaseTag);
+
+    /**
+     * 学生端：按用户统计各 Bad Case 标签数量，用于「薄弱环节」展示。taskId 可选。
+     */
+    List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId);
 }

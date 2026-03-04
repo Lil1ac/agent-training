@@ -44,6 +44,7 @@
         v-else
         :input-list="inputList"
         :last-run-result-text="lastRunResultTextStudent"
+        :last-run-error="lastRunError"
         :run-loading="experimentRunLoading"
         :can-run="!!studentWorkflow?.id && !!studentWorkflow?.graphData"
         :has-file-upload="hasFileUpload"
@@ -137,6 +138,7 @@ import { generateDiff, validateDifyDSLGraph, processGraphData, getWorkflowNodesF
 import { isChatWorkflow as isChatWorkflowUtil, normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowStream } from '@/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
+import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
 import { processDifySSEEvent } from '@/utils/difySSE'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
@@ -186,6 +188,8 @@ const resetToTemplateLoading = ref(false)
 const studentWorkflow = ref<StudentWorkflow | null>(null)
 const selectedNode = ref(null)
 const showGuide = ref(true)
+/** 自由模式：本地记录的已完成步骤索引（不调校验接口，仅前端标记） */
+const freeModeCompletedSteps = ref<number[]>([])
 
 interface InputParam {
   key: string
@@ -313,12 +317,10 @@ const workflowConfig = reactive({
   json: '{}'
 })
 
-/** 与标准模式一致：执行日志条目，供 ExecutionLogStrip 与文本流展示 */
-export type LogEntry =
-  | { type: 'log'; time: string; message: string; logType: 'info' | 'success' | 'error' | 'warning'; isStream?: boolean }
-  | { type: 'step'; step: Record<string, unknown> }
-const logEntries = ref<LogEntry[]>([])
+/** 执行流日志（公共 composable，保证追加时触发响应式、执行条实时刷新） */
+const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutionLogEntries()
 const lastRunResultTextStudent = ref('')
+const lastRunError = ref('')
 
 // 运行记录：优先使用 WorkflowWorkbench 注入的，未注入时使用本地 composable
 const localRunHistoryDrawerVisible = ref(false)
@@ -464,6 +466,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   difyAppMode: currentTask.value?.difyAppMode ?? undefined,
   stepAllowedNodeTypes: undefined,
   guideSteps: taskSteps.value,
+  guideAllowComplete: true,
   guideShowReset: true,
   showGuide,
   selectedNode: selectedNode.value,
@@ -521,11 +524,12 @@ watch(effectiveTaskId, (id) => {
 const handleTaskSelect = async (id: string) => {
   currentTaskId.value = id
 
-  logEntries.value = []
+  clearLogEntries()
   workflowConfig.json = '{}'
   inputList.value = []
   studentWorkflow.value = null
   selectedNode.value = null
+  freeModeCompletedSteps.value = []
   conversationVariablesList.value = []
   setGlobalVarsDrawerVisible(false)
   chatMessages.value = []
@@ -785,8 +789,9 @@ const runWorkflow = async () => {
     ElMessage.warning(studentWorkflow.value?.id ? '请先保存配置' : '工作流未初始化')
     return
   }
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultTextStudent.value = ''
+  lastRunError.value = ''
   clearActiveOnFinish()
   appendLog('开始执行（自由实验）...', 'info')
   const inputs: Record<string, any> = {}
@@ -830,8 +835,9 @@ const runChatWorkflow = async () => {
   chatMessages.value.push({ role: 'user', content: query })
   chatMessages.value.push({ role: 'assistant', content: '' })
   chatInput.value = ''
-  logEntries.value = []
+  clearLogEntries()
   lastRunResultTextStudent.value = ''
+  lastRunError.value = ''
   clearActiveOnFinish()
   appendLog('开始对话...', 'info')
   // 聊天工作流自带输入 = Dify DSL 的 sys.query、sys.files；用 normalizeStartNodeIdToSys 保证图里 Start id=sys 且含 query/files，请求顶层 query/files 会映射过去
@@ -890,18 +896,9 @@ function stopChatGeneration() {
   }
 }
 
-const appendLog = (message: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') => {
-  logEntries.value.push({
-    type: 'log',
-    time: new Date().toLocaleTimeString(),
-    message,
-    logType: type
-  })
-}
-
 const handleSSEEvent = (eventData: any) => {
   processDifySSEEvent(eventData, {
-    pushEntry: (entry) => logEntries.value.push(entry),
+    pushEntry,
     appendLog,
     addChunkText: (text) => { lastRunResultTextStudent.value += text },
     appendStreamChunk: (text) => {
@@ -910,6 +907,9 @@ const handleSSEEvent = (eventData: any) => {
       if (lastMsg && lastMsg.role === 'assistant') lastMsg.content += text
     },
     onWorkflowFinished: clearActiveOnFinish,
+    onWorkflowFinishedWithStatus: (status, error) => {
+      if (status === 'failed') lastRunError.value = error || '执行失败'
+    },
     setConversationId: (id) => { conversationId.value = id },
     setParentMessageId: (id) => { parentMessageId.value = id },
     appendAssistantChunk: (text) => {
@@ -950,7 +950,7 @@ const taskProtocol = computed<StandardStepProtocol | null>(() => {
 const taskSteps = computed<GuideStep[]>(() => {
   const steps = taskProtocol.value?.steps || []
   if (steps.length === 0) return []
-  const completed = studentWorkflow.value?.completedSteps || []
+  const completed = freeModeCompletedSteps.value
   const sorted = [...steps].sort((a, b) => (a.index || 0) - (b.index || 0))
   const firstUndoneIndex = sorted.findIndex(s => !completed.includes(s.index || 0))
 
@@ -962,11 +962,22 @@ const taskSteps = computed<GuideStep[]>(() => {
   })
 })
 
-/** 自由模式无「完成本步」，仅满足 TaskGuidePanel 接口 */
-const handleStepComplete = async () => {}
+/** 自由模式：仅本地标记步骤完成，不调用校验接口 */
+const handleStepComplete = (_step?: GuideStep, index?: number) => {
+  if (index == null) return
+  const steps = taskProtocol.value?.steps || []
+  const sorted = [...steps].sort((a, b) => (a.index || 0) - (b.index || 0))
+  const stepIndex = sorted[index]?.index
+  if (stepIndex == null) return
+  if (!freeModeCompletedSteps.value.includes(stepIndex)) {
+    freeModeCompletedSteps.value = [...freeModeCompletedSteps.value, stepIndex]
+  }
+}
 
-/** 自由模式无步骤协议，仅满足 TaskGuidePanel 接口 */
-const handleStepsReset = async () => {}
+/** 自由模式：清空本地已完成步骤，可重新标记 */
+const handleStepsReset = () => {
+  freeModeCompletedSteps.value = []
+}
 </script>
 
 <style scoped>

@@ -6,7 +6,7 @@
   <div class="mode-page">
     <div class="workbench-header-bar">
       <div class="header-left">
-        <el-button text class="back-btn" @click="router.push('/task-management')">
+        <el-button text class="back-btn" @click="router.push('/dashboard')">
           <el-icon><ArrowLeft /></el-icon>
           返回任务列表
         </el-button>

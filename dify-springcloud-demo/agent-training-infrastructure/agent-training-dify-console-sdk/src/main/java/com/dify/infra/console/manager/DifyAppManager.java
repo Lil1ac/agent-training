@@ -18,13 +18,15 @@ public class DifyAppManager {
     private DifyAuthManager authManager;
 
     /**
-     * 获取Dify应用列表
-     * @return 应用列表
+     * 获取Dify应用列表（单页）
+     * @param page 页码，从 1 开始
+     * @param limit 每页条数
+     * @return 响应含 data, total, has_more
      */
-    public Map<String, Object> getAppList() {
-        log.info("获取Dify应用列表");
+    public Map<String, Object> getAppList(int page, int limit) {
+        log.debug("获取Dify应用列表 page={}, limit={}", page, limit);
         try {
-            return appFeign.getApps();
+            return appFeign.getApps(page, limit);
         } catch (Exception e) {
             log.error("获取Dify应用列表失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to get Dify apps: " + e.getMessage());
