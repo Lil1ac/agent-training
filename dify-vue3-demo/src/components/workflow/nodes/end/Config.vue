@@ -25,7 +25,8 @@
         <VariableSelector
           :model-value="output.value_selector"
           :source-nodes="sourceNodes"
-          @update:model-value="(v: any) => { output.value_selector = v; updateOutputs() }"
+          @update:model-value="(v: any) => onOutputSourceChange(output, v)"
+          @change="(v: any, type?: string) => onOutputSourceChange(output, v, type)"
           style="flex: 1"
         />
       </div>
@@ -48,6 +49,18 @@ const props = defineProps<{
 
 const formData = computed(() => props.formData ?? {})
 
+/** 将选择器展示的类型（如 String、Array[File]）转为 Dify value_type（如 string、array[file]） */
+function normalizeValueType(uiType: string | undefined): string {
+  if (!uiType || !String(uiType).trim()) return 'string'
+  const t = String(uiType).trim().toLowerCase()
+  if (t === 'number') return 'number'
+  if (t === 'boolean') return 'boolean'
+  if (t === 'object') return 'object'
+  if (t.includes('array') && t.includes('file')) return 'array[file]'
+  if (t.startsWith('array')) return 'array'
+  return 'string'
+}
+
 function updateOutputs() {
   props.updateField('data.outputs', props.formData?.outputs)
 }
@@ -58,8 +71,15 @@ function addOutput() {
   if (!data.outputs) data.outputs = []
   data.outputs.push({
     variable: '',
+    value_type: 'string',
     value_selector: ['', '']
   })
+  updateOutputs()
+}
+
+function onOutputSourceChange(output: Record<string, any>, val: [string, string], variableType?: string) {
+  output.value_selector = val
+  if (variableType !== undefined) output.value_type = normalizeValueType(variableType)
   updateOutputs()
 }
 

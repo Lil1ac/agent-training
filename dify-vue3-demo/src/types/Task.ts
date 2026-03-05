@@ -2,8 +2,18 @@ import type { StandardStepProtocol } from './StandardTraining'
 
 /** 任务建议测试用例（编排后测试用） */
 export interface TaskTestCase {
-  question: string
+  /** 新格式：变量名 -> 建议输入值 的 Map；旧格式：单个变量名字符串 */
+  question: Record<string, string> | string
+  /** 与该组输入对应的预期输出/参考答案 */
   hint?: string
+}
+
+/** 一组建议测试：一组输入（各变量对应一个值）+ 一个预期输出 */
+export interface TaskTestCaseGroup {
+  /** 变量名 -> 建议输入值 */
+  inputs: Record<string, string>
+  /** 与这组输入对应的预期输出 */
+  expectedOutput: string
 }
 
 export interface Task {
@@ -28,6 +38,8 @@ export interface Task {
   templateGraph?: any
   difyAppId?: string
   difyApiKey?: string
+  /** 预期输出或参考答案说明 */
+  expectedOutput?: string
   publishStatus?: string
   publishedAt?: string
   difyAppName?: string
@@ -35,6 +47,8 @@ export interface Task {
   difyGraphUpdatedAt?: string
   /** 建议测试用例（编排后测试用） */
   testCases?: TaskTestCase[]
+  /** 多组建议测试：每组为「一组输入 + 一个预期输出」（优先于 testCases + expectedOutput） */
+  testCaseGroups?: TaskTestCaseGroup[]
 }
 
 export interface CreateTaskRequest {

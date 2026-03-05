@@ -260,38 +260,64 @@
                             <el-icon class="test-cases-card-icon"><Document /></el-icon>
                             <span>本任务建议测试问题</span>
                             <el-tag size="small" type="info" effect="plain">可选</el-tag>
-                          </div>
-                        </template>
-                        <p class="test-cases-card-hint">学生完成编排后，可在运行区使用这些建议问题一键填入并测试。</p>
-                        <div class="test-cases-editor">
-                          <div v-for="(tc, idx) in form.testCases" :key="idx" class="test-case-row">
-                            <span class="test-case-row-index">{{ idx + 1 }}</span>
-                            <el-input
-                              v-model="tc.question"
-                              placeholder="建议测试问题（必填）"
-                              class="test-case-question"
-                              clearable
-                            />
-                            <el-input
-                              v-model="tc.hint"
-                              placeholder="提示（可选）"
-                              class="test-case-hint"
-                              clearable
-                            />
                             <el-button
-                              type="danger"
+                              v-if="startNodeVariablesFromAnswer.length > 0"
+                              type="primary"
                               link
-                              class="test-case-delete-btn"
-                              @click="form.testCases.splice(idx, 1)"
+                              size="small"
+                              class="test-cases-sync-btn"
+                              @click="syncTestCasesFromStartNode"
                             >
-                              <el-icon><Delete /></el-icon>
-                              删除
+                              <el-icon><Refresh /></el-icon>
+                              根据开始节点同步
                             </el-button>
                           </div>
-                          <el-button type="primary" class="test-cases-add-btn" @click="form.testCases.push({ question: '', hint: '' })">
-                            <el-icon><Plus /></el-icon>
-                            添加建议问题
-                          </el-button>
+                        </template>
+                        <p class="test-cases-card-hint">
+                          可添加<strong>多组</strong>建议测试：每组包含与工作流<strong>开始节点输入变量</strong>一一对应的「建议输入值」，以及该组对应的「预期输出」。学生端可一键填入某组后运行并对照自检。
+                        </p>
+                        <div class="test-cases-editor">
+                          <template v-if="startNodeVariablesFromAnswer.length > 0">
+                            <div v-for="(_, gi) in form.testCaseGroups" :key="gi" class="test-case-group">
+                              <div class="test-case-group-header">
+                                <span class="test-case-group-title">第 {{ gi + 1 }} 组</span>
+                                <el-button type="danger" link size="small" @click="removeTestCaseGroup(gi)">
+                                  删除本组
+                                </el-button>
+                              </div>
+                              <div v-for="(v, idx) in startNodeVariablesFromAnswer" :key="v.variable" class="test-case-row">
+                                <span class="test-case-row-index">{{ idx + 1 }}</span>
+                                <span class="test-case-var-name" :title="v.variable">{{ v.label || v.variable }}</span>
+                                <el-input
+                                  :model-value="getTestCaseGroupInput(gi, v.variable)"
+                                  @update:model-value="setTestCaseGroupInput(gi, v.variable, $event)"
+                                  placeholder="建议输入值（可选）"
+                                  class="test-case-suggested-value"
+                                  clearable
+                                />
+                              </div>
+                              <div class="test-case-expected-row">
+                                <span class="test-case-expected-label">预期输出</span>
+                                <el-input
+                                  :model-value="getTestCaseGroupExpectedOutput(gi)"
+                                  @update:model-value="setTestCaseGroupExpectedOutput(gi, $event)"
+                                  type="textarea"
+                                  :rows="3"
+                                  placeholder="与上述建议输入对应的预期输出或参考答案（可选）"
+                                  class="test-case-expected-input"
+                                />
+                              </div>
+                            </div>
+                            <div class="test-case-group-actions">
+                              <el-button type="primary" plain size="small" @click="addTestCaseGroup">
+                                <el-icon><Document /></el-icon>
+                                添加一组
+                              </el-button>
+                            </div>
+                          </template>
+                          <template v-else>
+                            <p class="test-cases-empty-tip">暂无开始节点变量，请先刷新答案图后点击「根据开始节点同步」。</p>
+                          </template>
                         </div>
                       </el-card>
                       <el-collapse class="answer-json-collapse">
@@ -315,10 +341,10 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, DArrowLeft, DArrowRight, Document, Plus, Delete } from '@element-plus/icons-vue'
+import { Close, DArrowLeft, DArrowRight, Document, Refresh } from '@element-plus/icons-vue'
 import appApi from '@/api/appApi'
 import taskManageApi from '@/api/taskManageApi'
-import type { DifyApp, Task } from '@/api/types'
+import type { DifyApp, Task, TaskTestCaseGroup } from '@/api/types'
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
@@ -404,7 +430,7 @@ function buildComparable() {
     difyApiKey: form.difyApiKey,
     standardStepProtocol: form.standardStepProtocol || null,
     templateGraph: task.value?.templateGraph || null,
-    testCases: JSON.stringify(form.testCases || [])
+    testCaseGroups: JSON.stringify(form.testCaseGroups || [])
   }
 }
 
@@ -447,7 +473,9 @@ const form = reactive({
   taskType: '流程编排',
   difyApiKey: '',
   standardStepProtocol: null as any,
-  testCases: [] as { question: string; hint?: string }[]
+  testCases: [] as { question: string; hint?: string }[],
+  /** 多组建议测试：每组一组输入 + 一个预期输出 */
+  testCaseGroups: [] as TaskTestCaseGroup[]
 })
 
 const appPage = ref(1)
@@ -602,7 +630,22 @@ const hydrateFormFromTask = () => {
   }
   form.standardStepProtocol = task.value.standardStepProtocol || null
   const raw = (task.value as any).testCases
-  form.testCases = Array.isArray(raw) ? raw.map((t: any) => ({ question: t?.question ?? '', hint: t?.hint ?? '' })) : []
+  // 新格式：question 为 object（变量Map）；旧格式：question 为字符串（变量名）
+  if (Array.isArray(raw) && raw.length > 0 && raw[0]?.question && typeof raw[0].question === 'object') {
+    form.testCaseGroups = raw.map((t: any) => ({
+      inputs: { ...(t.question || {}) },
+      expectedOutput: String(t.hint ?? '').trim()
+    }))
+  } else {
+    const inputs: Record<string, string> = {}
+    if (Array.isArray(raw)) {
+      for (const t of raw) {
+        const q = typeof t?.question === 'string' ? t.question.trim() : ''
+        if (q) inputs[q] = (t?.hint ?? '').trim()
+      }
+    }
+    form.testCaseGroups = Object.keys(inputs).length > 0 ? [{ inputs, expectedOutput: '' }] : []
+  }
   answerJson.value = task.value.difyGraph ? JSON.stringify(task.value.difyGraph, null, 2) : ''
 }
 
@@ -714,6 +757,76 @@ const hasAnswerGraph = computed(() => {
   return (g.nodes?.length ?? 0) > 0 || (g.edges?.length ?? 0) > 0
 })
 
+// 从答案图开始节点解析出的输入变量（用于生成建议测试问题）
+const startNodeVariablesFromAnswer = computed(() => {
+  const payload = getAnswerGraphPayload()
+  const nodes = payload?.nodes
+  if (!Array.isArray(nodes)) return []
+  const startNode = nodes.find((n: any) => {
+    const t = (n?.data?.type ?? n?.data?.originalType ?? n?.type ?? '').toString().toLowerCase()
+    return t === 'start'
+  })
+  const vars = startNode?.data?.variables
+  if (!Array.isArray(vars)) return []
+  return vars.map((v: any) => ({
+    variable: String(v?.variable ?? '').trim() || 'query',
+    label: String(v?.label ?? v?.variable ?? '').trim() || String(v?.variable ?? '')
+  })).filter((v: { variable: string }) => v.variable.length > 0)
+})
+
+function ensureTestCaseGroup(gi: number) {
+  if (!form.testCaseGroups) form.testCaseGroups = []
+  while (form.testCaseGroups.length <= gi) {
+    form.testCaseGroups.push({ inputs: {}, expectedOutput: '' })
+  }
+  if (!form.testCaseGroups[gi].inputs || typeof form.testCaseGroups[gi].inputs !== 'object') {
+    form.testCaseGroups[gi].inputs = {}
+  }
+}
+
+function getTestCaseGroupInput(gi: number, variable: string): string {
+  ensureTestCaseGroup(gi)
+  return (form.testCaseGroups[gi].inputs[variable] ?? '').trim()
+}
+
+function setTestCaseGroupInput(gi: number, variable: string, value: string) {
+  ensureTestCaseGroup(gi)
+  const val = (value ?? '').trim()
+  if (val) form.testCaseGroups[gi].inputs[variable] = val
+  else delete form.testCaseGroups[gi].inputs[variable]
+}
+
+function getTestCaseGroupExpectedOutput(gi: number): string {
+  ensureTestCaseGroup(gi)
+  return (form.testCaseGroups[gi].expectedOutput ?? '').trim()
+}
+
+function setTestCaseGroupExpectedOutput(gi: number, value: string) {
+  ensureTestCaseGroup(gi)
+  form.testCaseGroups[gi].expectedOutput = (value ?? '').trim()
+}
+
+function addTestCaseGroup() {
+  const vars = startNodeVariablesFromAnswer.value
+  const inputs: Record<string, string> = {}
+  for (const v of vars) inputs[v.variable] = ''
+  form.testCaseGroups.push({ inputs, expectedOutput: '' })
+}
+
+function removeTestCaseGroup(gi: number) {
+  form.testCaseGroups.splice(gi, 1)
+}
+
+function syncTestCasesFromStartNode() {
+  const vars = startNodeVariablesFromAnswer.value
+  if (vars.length === 0) {
+    ElMessage.warning('答案图中未找到开始节点或开始节点无输入变量，请先刷新答案')
+    return
+  }
+  addTestCaseGroup()
+  ElMessage.success(`已添加一组，共 ${form.testCaseGroups.length} 组建议测试，可填写每组的输入与预期输出`)
+}
+
 // 预览步骤用：节点数、边数、类型摘要
 const answerPreviewStats = computed(() => {
   const payload = getAnswerGraphPayload()
@@ -796,7 +909,11 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
       taskType: form.taskType,
       standardStepProtocol: form.standardStepProtocol || {},
       templateGraph: task.value.templateGraph,
-      testCases: (form.testCases || []).filter((t) => (t.question || '').trim() !== '').map((t) => ({ question: t.question.trim(), hint: (t.hint || '').trim() || undefined }))
+      // 每组 testCaseGroup 序列化为 { question: {变量Map}, hint: 预期输出 }
+      testCases: (form.testCaseGroups || []).map((g) => ({
+        question: { ...(g.inputs || {}) },
+        hint: (g.expectedOutput ?? '').trim()
+      }))
     }
 
     task.value = await taskManageApi.update(task.value.id, payload)
@@ -1781,6 +1898,24 @@ const publishTask = async () => {
   box-shadow: var(--tm-shadow);
 }
 
+.test-case-expected-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--tm-border);
+}
+
+.test-case-expected-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tm-text);
+  margin-bottom: 8px;
+}
+
+.test-case-expected-input {
+  width: 100%;
+}
+
 .answer-box__test-cases :deep(.el-card__header) {
   padding: 14px 18px;
   background: linear-gradient(180deg, #f0fdf4 0%, var(--tm-bg-soft) 100%);
@@ -1791,6 +1926,10 @@ const publishTask = async () => {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.test-cases-sync-btn {
+  margin-left: auto;
 }
 
 .test-cases-card-icon {
@@ -1812,9 +1951,36 @@ const publishTask = async () => {
   gap: 10px;
 }
 
+.test-case-group {
+  padding: 14px;
+  background: var(--tm-bg-soft);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.test-case-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.test-case-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tm-text);
+}
+
+.test-case-group-actions {
+  margin-top: 8px;
+}
+
 .test-case-row {
   display: grid;
-  grid-template-columns: 28px 1fr 1fr auto;
+  grid-template-columns: 28px auto 1fr;
   gap: 12px;
   align-items: center;
   padding: 12px 14px;
@@ -1841,6 +2007,24 @@ const publishTask = async () => {
   color: var(--tm-primary);
   background: rgba(0, 181, 120, 0.1);
   border-radius: 6px;
+}
+
+.test-case-var-name {
+  font-size: 13px;
+  color: var(--tm-text);
+  min-width: 80px;
+  flex-shrink: 0;
+}
+
+.test-case-suggested-value {
+  min-width: 0;
+}
+
+.test-cases-empty-tip {
+  font-size: 13px;
+  color: var(--tm-muted);
+  margin: 0;
+  padding: 8px 0;
 }
 
 .test-case-question {

@@ -74,7 +74,13 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
   iteration: [...COMMON_FIELDS],
   'iteration-start': [...COMMON_FIELDS],
   'parameter-extractor': [...COMMON_FIELDS],
-  'document-extractor': [...COMMON_FIELDS],
+  'document-extractor': [
+    ...COMMON_FIELDS,
+    { label: '文档来源', path: 'data.variable_selector' },
+    { label: '多文件', path: 'data.is_array_file' },
+    { label: '提取模式', path: 'data.extract_mode' },
+    { label: '预览模式', path: 'data.preview_mode' }
+  ],
   'list-operator': [...COMMON_FIELDS],
   'human-input': [...COMMON_FIELDS]
 }

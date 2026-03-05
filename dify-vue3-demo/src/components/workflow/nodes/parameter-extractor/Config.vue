@@ -91,6 +91,7 @@
         </el-popover>
       </div>
       <VariableChipInput
+        ref="chipInputRef"
         :model-value="localInstruction"
         :variable-groups="variableGroups"
         placeholder="补充说明，帮助模型更准确提取；可插入上游节点变量"
@@ -226,11 +227,17 @@ function onInstructionInput(v: string) {
   props.updateField('data.instruction', v)
 }
 
+const chipInputRef = ref<InstanceType<typeof VariableChipInput> | null>(null)
+
 function onInsertVariable(nodeId: string, varKey: string) {
   const refStr = `{{#${nodeId}.${varKey}#}}`
-  const current = localInstruction.value
-  localInstruction.value = current + refStr
-  props.updateField('data.instruction', localInstruction.value)
+  if (chipInputRef.value?.insertAtCursor) {
+    chipInputRef.value.insertAtCursor(refStr)
+  } else {
+    const current = localInstruction.value
+    localInstruction.value = current + refStr
+    props.updateField('data.instruction', localInstruction.value)
+  }
   insertVarPopoverVisible.value = false
 }
 </script>

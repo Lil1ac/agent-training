@@ -10,6 +10,7 @@
     @keydown="onKeydown"
     @paste="onPaste"
     @mousedown="onMousedown"
+    @blur="onBlur"
   />
 </template>
 
@@ -79,6 +80,9 @@ const lastEmitted = ref('')
 const lineHeight = 22
 const padding = 10
 
+/** 插入变量前保存的光标位置（字符偏移），用于点击「插入变量」后焦点离开输入框时仍能在原位置插入 */
+const savedCaretOffset = ref<number | null>(null)
+
 function buildContent() {
   const el = editRef.value
   if (!el) return
@@ -117,6 +121,114 @@ function serialize(el: HTMLDivElement): string {
   }
   el.childNodes.forEach(walk)
   return s
+}
+
+/** 获取 contenteditable 内当前光标对应的字符偏移（与 serialize 顺序一致：文本按长度、var-chip 按 dataset.var 长度） */
+function getCaretCharacterOffset(el: HTMLDivElement): number | null {
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return null
+  const range = sel.getRangeAt(0)
+  if (!el.contains(range.commonAncestorContainer)) return null
+  let offset = 0
+  const start = range.startContainer
+  const walk = (node: Node): boolean => {
+    if (node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList?.contains('var-chip')) {
+      if (node === start || (node as Node).contains(start)) {
+        return true
+      }
+      offset += ((node as HTMLElement).dataset?.var || '').length
+      return false
+    }
+    if (node === start) {
+      if (node.nodeType === Node.TEXT_NODE) offset += range.startOffset
+      else {
+        for (let i = 0; i < range.startOffset; i++) {
+          offset += nodeLength(node.childNodes[i])
+        }
+      }
+      return true
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      offset += (node.textContent || '').length
+      return false
+    }
+    for (let i = 0; i < node.childNodes.length; i++) {
+      if (walk(node.childNodes[i])) return true
+    }
+    return false
+  }
+  walk(el)
+  return offset
+}
+
+function nodeLength(n: Node): number {
+  if (n.nodeType === Node.TEXT_NODE) return (n.textContent || '').length
+  const el = n as HTMLElement
+  if (el.classList?.contains('var-chip') && el.dataset?.var) return el.dataset.var.length
+  let len = 0
+  n.childNodes.forEach((c) => { len += nodeLength(c) })
+  return len
+}
+
+/** 将光标设置到 contenteditable 内指定字符偏移处 */
+function setCaretToCharacterOffset(el: HTMLDivElement, targetOffset: number): boolean {
+  const sel = window.getSelection()
+  if (!sel) return false
+  let current = 0
+  let found: { node: Node; offset: number } | null = null
+  const walk = (node: Node): boolean => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const len = (node.textContent || '').length
+      if (current + len >= targetOffset) {
+        found = { node, offset: targetOffset - current }
+        return true
+      }
+      current += len
+      return false
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const elem = node as HTMLElement
+      if (elem.classList.contains('var-chip') && elem.dataset.var) {
+        const len = elem.dataset.var.length
+        if (current + len >= targetOffset) {
+          found = { node: elem, offset: targetOffset - current <= 0 ? 0 : 1 }
+          return true
+        }
+        current += len
+        return false
+      }
+    }
+    for (let i = 0; i < node.childNodes.length; i++) {
+      if (walk(node.childNodes[i])) return true
+    }
+    return false
+  }
+  walk(el)
+  if (!found) {
+    found = { node: el, offset: el.childNodes.length }
+  }
+  try {
+    const range = document.createRange()
+    if (found.node.nodeType === Node.TEXT_NODE) {
+      range.setStart(found.node, Math.min(found.offset, (found.node.textContent || '').length))
+      range.collapse(true)
+    } else {
+      const el = found.node as HTMLElement
+      if (el.classList?.contains('var-chip')) {
+        if (found.offset <= 0) range.setStartBefore(el)
+        else range.setStartAfter(el)
+        range.collapse(true)
+      } else {
+        range.setStart(found.node, Math.min(found.offset, found.node.childNodes.length))
+        range.collapse(true)
+      }
+    }
+    sel.removeAllRanges()
+    sel.addRange(range)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function onInput() {
@@ -243,6 +355,13 @@ function onMousedown(e: MouseEvent) {
   }
 }
 
+function onBlur() {
+  const el = editRef.value
+  if (!el) return
+  const offset = getCaretCharacterOffset(el)
+  if (offset != null) savedCaretOffset.value = offset
+}
+
 function onPaste(e: ClipboardEvent) {
   e.preventDefault()
   const text = e.clipboardData?.getData('text/plain') ?? ''
@@ -253,6 +372,48 @@ function syncFromValue() {
   if (props.modelValue === lastEmitted.value) return
   buildContent()
 }
+
+/** 在当前光标/选区处插入文本（供父组件「插入变量」调用）；无焦点时使用 blur 前保存的光标位置 */
+function insertAtCursor(text: string) {
+  const el = editRef.value
+  if (!el) return
+  el.focus()
+  const sel = window.getSelection()
+  const hasSelectionInInput = sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).commonAncestorContainer)
+  if (hasSelectionInInput) {
+    document.execCommand('insertText', false, text)
+    const value = serialize(el)
+    lastEmitted.value = value
+    emit('update:modelValue', value)
+    nextTick(() => buildContent())
+    savedCaretOffset.value = null
+    return
+  }
+  const saved = savedCaretOffset.value
+  if (saved != null && saved >= 0) {
+    if (setCaretToCharacterOffset(el, saved)) {
+      document.execCommand('insertText', false, text)
+      const value = serialize(el)
+      lastEmitted.value = value
+      emit('update:modelValue', value)
+      nextTick(() => buildContent())
+    } else {
+      const value = (lastEmitted.value || '') + text
+      lastEmitted.value = value
+      emit('update:modelValue', value)
+      nextTick(() => buildContent())
+    }
+    savedCaretOffset.value = null
+    return
+  }
+  // 无有效选区且无保存位置时追加到末尾
+  const value = (lastEmitted.value || '') + text
+  lastEmitted.value = value
+  emit('update:modelValue', value)
+  nextTick(() => buildContent())
+}
+
+defineExpose({ insertAtCursor })
 
 const boxStyle = computed(() => {
   const h = props.rows * lineHeight + padding * 2

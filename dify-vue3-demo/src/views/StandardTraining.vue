@@ -27,8 +27,10 @@
     </template>
     <template #right-panel>
       <TaskTestCasesPanel
+        :test-case-groups="(viewData as any)?.testCaseGroups ?? []"
         :test-cases="viewData?.testCases ?? []"
-        @fill="fillTestQuestion"
+        :expected-output="(viewData as any)?.expectedOutput ?? ''"
+        @fillInputs="fillTestInputs"
       />
       <!-- 聊天工作流：使用公共聊天区组件 -->
       <WorkflowChatPanel
@@ -737,15 +739,16 @@ const showRunResultByRunId = async (workflowRunId: string) => {
   runDetailLoading.value = false
 }
 
-function fillTestQuestion(question: string) {
+function fillTestInputs(variableValues: Record<string, string>) {
   if (isChatWorkflow.value) {
-    chatInput.value = question
+    chatInput.value = (variableValues.query ?? variableValues[Object.keys(variableValues)[0]] ?? '').trim()
     return
   }
   const list = inputList.value
-  const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
-  const target = queryKey ?? list[0]
-  if (target) target.value = question
+  list.forEach((p) => {
+    const key = (p.key || '').trim()
+    if (key && variableValues[key] !== undefined) p.value = variableValues[key]
+  })
 }
 
 const currentStep = computed<StandardStep | null>(() => {
@@ -854,13 +857,29 @@ const effectiveStepPolicy = computed(() => {
   return currentStep.value?.policy
 })
 
-// 本步允许添加的节点类型：从 NODE_EXISTS 收集，与验证策略对应
+// 当前画布上的节点 ID 集合（原图未删 + 本步新加），用于「按需解锁」节点库
+const currentCanvasNodeIds = computed(() => {
+  const orig = taskStore.originalGraph?.nodes ?? []
+  const deleted = new Set(taskStore.deletedNodes ?? [])
+  const fromOrig = orig.filter((n: any) => n?.id && !deleted.has(n.id)).map((n: any) => n.id)
+  const fromAdded = (taskStore.addedNodes ?? []).map((n: any) => n.id).filter(Boolean)
+  return new Set([...fromOrig, ...fromAdded])
+})
+
+// 本步允许添加的节点类型：仅当存在「尚未满足」的 NODE_EXISTS 时才解锁该类型（添加后锁定，删除后再解锁）
 const stepAllowedNodeTypesForSidebar = computed(() => {
   const step = currentStep.value
   if (!step?.validators?.length) return []
+  const nodeIdsOnCanvas = currentCanvasNodeIds.value
   const types = new Set<string>()
   for (const v of step.validators) {
-    if (v.type === 'NODE_EXISTS' && v.nodeType) types.add(v.nodeType)
+    if (v.type !== 'NODE_EXISTS' || !v.nodeType) continue
+    const requiredNodeId = (v as any).nodeId ?? (v as any).node_id
+    if (!requiredNodeId) {
+      types.add(v.nodeType)
+      continue
+    }
+    if (!nodeIdsOnCanvas.has(requiredNodeId)) types.add(v.nodeType)
   }
   return Array.from(types)
 })

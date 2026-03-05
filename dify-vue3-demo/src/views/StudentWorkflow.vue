@@ -29,7 +29,12 @@
       />
     </template>
     <template #right-panel>
-      <TaskTestCasesPanel :test-cases="testCases" @fill="fillTestQuestion" />
+      <TaskTestCasesPanel
+        :test-case-groups="testCaseGroups"
+        :test-cases="testCases"
+        :expected-output="currentTask?.expectedOutput ?? ''"
+        @fillInputs="fillTestInputs"
+      />
       <!-- 聊天工作流：仅对话区，全局变量通过工具栏「全局变量」打开抽屉管理 -->
       <WorkflowChatPanel
         v-if="isChatWorkflow"
@@ -212,6 +217,7 @@ const chatInput = ref('')
 const chatAbortController = ref<AbortController | null>(null)
 
 const testCases = computed(() => (currentTask.value as any)?.testCases ?? [])
+const testCaseGroups = computed(() => (currentTask.value as any)?.testCaseGroups ?? [])
 
 /** 是否为聊天工作流（仅根据任务 difyAppMode === 'advanced-chat'） */
 const isChatWorkflow = computed(() => isChatWorkflowUtil(currentTask.value?.difyAppMode))
@@ -255,15 +261,16 @@ function ensureChatWorkflowStartVariablesEmpty(graph: { nodes?: any[] }): any {
   return copy
 }
 
-function fillTestQuestion(question: string) {
+function fillTestInputs(variableValues: Record<string, string>) {
   if (isChatWorkflow.value) {
-    chatInput.value = question
+    chatInput.value = (variableValues.query ?? variableValues[Object.keys(variableValues)[0]] ?? '').trim()
     return
   }
   const list = inputList.value
-  const queryKey = list.find((p) => (p.key || '').toLowerCase() === 'query')
-  const target = queryKey ?? list[0]
-  if (target) target.value = question
+  list.forEach((p) => {
+    const key = (p.key || '').trim()
+    if (key && variableValues[key] !== undefined) p.value = variableValues[key]
+  })
 }
 
 

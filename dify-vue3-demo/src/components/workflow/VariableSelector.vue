@@ -37,7 +37,7 @@
             v-for="item in group.options"
             :key="item.value"
             class="variable-option"
-            @click="selectVariable(group.id, item.value)"
+            @click="selectVariable(group.id, item.value, item.type)"
           >
             <div class="option-left">
               <el-icon class="var-icon" :class="getIconClass(item.type)"><component :is="getIcon(item.type)" /></el-icon>
@@ -201,11 +201,11 @@ const getIconClass = (type: string) => {
   return 'icon-default'
 }
 
-// 选择处理：modelValue 格式为 [nodeId, variableKey]，系统节点 sys 的 variableKey 应为 query/files 等，不能带 sys. 前缀
-const selectVariable = (nodeId: string, varKey: string) => {
+// 选择处理：modelValue 格式为 [nodeId, variableKey]，系统节点 sys 的 variableKey 应为 query/files 等，不能带 sys. 前缀；change 事件第二参为选中变量的类型（如 String、Array[File]），供父组件同步 value_type
+const selectVariable = (nodeId: string, varKey: string, variableType?: string) => {
   const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey // sys.query -> query
   emit('update:modelValue', [nodeId, key])
-  emit('change', [nodeId, key])
+  emit('change', [nodeId, key], variableType)
   visible.value = false
 }
 

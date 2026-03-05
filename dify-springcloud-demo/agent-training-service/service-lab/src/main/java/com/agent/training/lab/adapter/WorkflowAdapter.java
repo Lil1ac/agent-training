@@ -79,6 +79,16 @@ public class WorkflowAdapter {
                 }
             }
 
+            // 校验新节点变量引用时，允许引用「模板节点 + 本批提交中的所有节点」，避免同批新节点互相引用被误判
+            Set<String> validNodeIdsForVariableRef = new HashSet<>(allTemplateNodeIds);
+            if (studentNodes != null) {
+                for (JsonNode sNode : studentNodes) {
+                    if (sNode.has("id")) {
+                        validNodeIdsForVariableRef.add(sNode.get("id").asText());
+                    }
+                }
+            }
+
             if (studentNodes != null) {
                 for (JsonNode sNode : studentNodes) {
                     String nodeId = sNode.path("id").asText();
@@ -86,7 +96,7 @@ public class WorkflowAdapter {
 
                     if (tNode != null) {
                         log.debug("正在合并已存在节点: {}", nodeId);
-                        mergeNode(tNode, sNode, config, allTemplateNodeIds);
+                        mergeNode(tNode, sNode, config, validNodeIdsForVariableRef);
                     } else {
                         log.info("学生尝试添加新节点: {}", nodeId);
                         boolean allowAdd = true;
@@ -98,7 +108,7 @@ public class WorkflowAdapter {
 
                         if (allowAdd) {
                             if (templateNodes != null) {
-                                validateVariableReferences(sNode, allTemplateNodeIds);
+                                validateVariableReferences(sNode, validNodeIdsForVariableRef);
                                 templateNodes.add(sNode);
                                 allTemplateNodeIds.add(nodeId);
                                 log.info("新节点 {} 添加成功", nodeId);

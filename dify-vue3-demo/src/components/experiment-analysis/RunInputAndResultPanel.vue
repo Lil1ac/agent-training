@@ -83,7 +83,7 @@ import { Plus, Delete, Upload } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
-import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
+import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText, splitReasoningAndStructuredOutput } from '@/utils/traceOutput'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export interface InputParam {
@@ -176,10 +176,14 @@ const displayUserInput = computed(() => {
 
 const lastRunThinkText = computed(() => extractThinkBlock(props.lastRunResultText))
 
-/** 支持嵌套 think：按顺序展示每一块思考内容 */
+/** 支持嵌套 think；无 <think> 时若有「推理正文 + 尾部 JSON」则推理作为思考链 */
 const lastRunThinkParts = computed(() => {
   const blocks = extractAllThinkBlocks(props.lastRunResultText)
-  return blocks.map((t) => renderMarkdown(t))
+  if (blocks.length > 0) return blocks.map((t) => renderMarkdown(t))
+  const stripped = stripThinkFromText(props.lastRunResultText).trim()
+  if (!stripped) return []
+  const { reasoning } = splitReasoningAndStructuredOutput(stripped)
+  return reasoning ? [renderMarkdown(reasoning)] : []
 })
 </script>
 

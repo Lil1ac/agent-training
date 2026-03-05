@@ -1,4 +1,4 @@
-import type { TaskTestCase } from './Task'
+import type { TaskTestCase, TaskTestCaseGroup } from './Task'
 
 /** 按 ID：边的 source/target 节点 ID */
 export interface StandardConnectRule {
@@ -97,4 +97,8 @@ export interface StandardTrainingView {
   difyAppMode?: string
   /** 建议测试用例（编排后测试用） */
   testCases?: TaskTestCase[]
+  /** 多组建议测试：每组一组输入 + 一个预期输出 */
+  testCaseGroups?: TaskTestCaseGroup[]
+  /** 任务级预期输出说明（单组兼容） */
+  expectedOutput?: string
 }

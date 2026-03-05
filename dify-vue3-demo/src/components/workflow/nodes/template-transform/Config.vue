@@ -51,7 +51,7 @@
             <VariableSelector
               v-model="item.value_selector"
               :source-nodes="sourceNodes"
-              @change="onValueSelectorChange(index, $event)"
+              @change="(val, type) => onValueSelectorChange(index, val, type)"
             />
           </div>
           <div class="row-actions">
@@ -90,7 +90,20 @@ const localTemplate = ref<string>('')
 type LocalVar = {
   _id: string
   variable: string
+  value_type?: string
   value_selector: [string, string]
+}
+
+/** 将选择器展示的类型（如 String、Array[File]）转为 Dify value_type（如 string、array[file]） */
+function normalizeValueType(uiType: string | undefined): string {
+  if (!uiType || !String(uiType).trim()) return 'string'
+  const t = String(uiType).trim().toLowerCase()
+  if (t === 'number') return 'number'
+  if (t === 'boolean') return 'boolean'
+  if (t === 'object') return 'object'
+  if (t.includes('array') && t.includes('file')) return 'array[file]'
+  if (t.startsWith('array')) return 'array'
+  return 'string'
 }
 
 const variables = ref<LocalVar[]>([])
@@ -105,6 +118,7 @@ watch(
     variables.value = rawList.map((v: any, idx: number) => ({
       _id: v._id || `${idx}_${Date.now()}`,
       variable: String(v.variable ?? ''),
+      value_type: v.value_type,
       value_selector: Array.isArray(v.value_selector) && v.value_selector.length >= 2
         ? [String(v.value_selector[0]), String(v.value_selector[1])]
         : ['', '']
@@ -122,6 +136,7 @@ const onTemplateChange = (val: string) => {
 const emitVariables = () => {
   const payload = variables.value.map(v => ({
     variable: v.variable,
+    value_type: v.value_type ?? 'string',
     value_selector: v.value_selector
   }))
   props.updateField('data.variables', payload)
@@ -132,6 +147,7 @@ const addVariable = () => {
   variables.value.push({
     _id: `${Date.now()}_${variables.value.length}`,
     variable: '',
+    value_type: 'string',
     value_selector: ['', '']
   })
   emitVariables()
@@ -143,8 +159,11 @@ const removeVariable = (index: number) => {
   emitVariables()
 }
 
-const onValueSelectorChange = (index: number, val: [string, string]) => {
-  variables.value[index].value_selector = val
+const onValueSelectorChange = (index: number, val: [string, string], variableType?: string) => {
+  if (variables.value[index]) {
+    variables.value[index].value_selector = val
+    if (variableType !== undefined) variables.value[index].value_type = normalizeValueType(variableType)
+  }
   emitVariables()
 }
 </script>

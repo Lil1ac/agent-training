@@ -122,6 +122,7 @@
           </div>
         </div>
         <VariableChipInput
+          :ref="(el: any) => setPromptChipRef(Number(idx), el)"
           :model-value="msg.text || ''"
           :variable-groups="variableGroups"
           :placeholder="`${msg.role === 'system' ? '系统' : msg.role === 'user' ? '用户' : '助手'}消息内容... 支持 {{#节点ID.变量#}}`"
@@ -317,14 +318,25 @@ function closePromptVariablePopover(idx: number) {
   if (activeVariablePopoverIdx.value === idx) activeVariablePopoverIdx.value = null
 }
 
+const promptChipRefs = ref<Record<number, InstanceType<typeof VariableChipInput> | null>>({})
+
+function setPromptChipRef(idx: number, el: any) {
+  if (el != null) promptChipRefs.value[idx] = el
+}
+
 function insertPromptVariable(nodeId: string, varKey: string) {
   const idx = activeVariablePopoverIdx.value
   const data = props.formData
   if (idx == null || !data?.prompt_template?.[idx]) return
   const refStr = (nodeId === 'context' && varKey === 'context') ? '{{#context#}}' : `{{#${nodeId}.${varKey}#}}`
-  const msg = data.prompt_template[idx]
-  msg.text = (msg.text || '') + refStr
-  props.updateField('data.prompt_template', data.prompt_template)
+  const chip = promptChipRefs.value[idx]
+  if (chip?.insertAtCursor) {
+    chip.insertAtCursor(refStr)
+  } else {
+    const msg = data.prompt_template[idx]
+    msg.text = (msg.text || '') + refStr
+    props.updateField('data.prompt_template', data.prompt_template)
+  }
   variablePopoverVisibleByIndex[idx] = false
   activeVariablePopoverIdx.value = null
 }

@@ -285,7 +285,12 @@ const onNodesChange = (changes: any[]) => {
   if (isExternalGraph.value || props.readOnly) return
   changes.forEach((change) => {
     if (change.type === 'remove') {
-      if (!canDeleteNodes.value) {
+      const isJustAdded = taskStore.addedNodes.some((n: any) => n.id === change.id)
+      if (props.stepPolicy && !isJustAdded && !canDeleteNodes.value) {
+        ElMessage.warning('本步骤不允许删除节点')
+        return
+      }
+      if (!props.stepPolicy && !canDeleteNodes.value) {
         ElMessage.warning('本步骤不允许删除节点')
         return
       }
@@ -309,12 +314,6 @@ const onNodesChange = (changes: any[]) => {
           ElMessage.warning('迭代开始节点不可删除')
           return
         }
-      }
-
-      const node = nodes.value.find((n: any) => n.id === change.id)
-      if (node && props.stepPolicy && isProtectedNode(node)) {
-        ElMessage.warning('模板节点不允许删除')
-        return
       }
 
       // 删除循环容器时级联删除所有子节点和相关边（使用公共 loop 逻辑）
@@ -569,7 +568,10 @@ watch(
     const newGraph = taskStore.originalGraph
     if (newGraph) {
       const { nodes: newNodes, edges: newEdges } = difyToVueFlow(newGraph)
-      nodes.value = mergeExecutionIntoNodes(newNodes, props.nodeExecutionByNodeId)
+      const existingIds = new Set(newNodes.map((n: any) => n.id))
+      const added = (taskStore.addedNodes || []).filter((n: any) => n?.id && !existingIds.has(n.id))
+      const mergedNodes = [...newNodes, ...added]
+      nodes.value = mergeExecutionIntoNodes(mergedNodes, props.nodeExecutionByNodeId)
       edges.value = newEdges
     } else {
       nodes.value = []
@@ -640,17 +642,14 @@ const onNodeClick = (event: any) => {
     return
   }
   const node = event?.node
+  // 调试：选中节点时打印
+  console.log('[WorkflowCanvas] 选中节点', node)
   emit('node-select', node)
   if (node?.id) emit('node-click', node)
 }
 
 const focusCanvas = () => {
   canvasEl.value?.focus()
-}
-
-const isProtectedNode = (node: any) => {
-  const type = node?.data?.originalType || node?.data?.type
-  return type === 'start' || type === 'end'
 }
 
 const onKeyDown = (event: KeyboardEvent) => {
@@ -670,18 +669,18 @@ const onKeyDown = (event: KeyboardEvent) => {
     return
   }
 
-  if (!canDeleteNodes.value) {
+  if (props.stepPolicy) {
+    const selected = nodes.value.filter(n => n?.selected)
+    const anyNotJustAdded = selected.some(n => !(taskStore.addedNodes || []).some((a: any) => a.id === n.id))
+    if (anyNotJustAdded && !canDeleteNodes.value) {
+      event.preventDefault()
+      ElMessage.warning('本步骤不允许删除节点')
+      return
+    }
+  } else if (!canDeleteNodes.value) {
     event.preventDefault()
     ElMessage.warning('本步骤不允许删除节点')
     return
-  }
-
-  if (props.stepPolicy) {
-    const selected = nodes.value.filter(n => n?.selected)
-    if (selected.some(isProtectedNode)) {
-      event.preventDefault()
-      ElMessage.warning('模板节点不允许删除')
-    }
   }
 }
 </script>

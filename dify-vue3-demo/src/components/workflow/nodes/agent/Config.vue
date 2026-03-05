@@ -79,6 +79,7 @@
     <el-form-item label="指令" required>
       <div class="textarea-with-insert">
         <VariableChipInput
+          ref="instructionChipRef"
           :model-value="agentInstructionValue"
           :variable-groups="variableGroups"
           placeholder="在这里写你的提示词，支持 {{#节点ID.变量名#}}"
@@ -106,6 +107,7 @@
     <el-form-item label="查询" required>
       <div class="textarea-with-insert">
         <VariableChipInput
+          ref="queryChipRef"
           :model-value="agentQueryValue"
           :variable-groups="variableGroups"
           placeholder="用户查询或输入，支持 {{#节点ID.变量名#}}"
@@ -385,17 +387,23 @@ function closeInsertVarPopover(target: 'agent_instruction' | 'agent_query') {
   insertVarTarget.value = null
 }
 
+const instructionChipRef = ref<InstanceType<typeof VariableChipInput> | null>(null)
+const queryChipRef = ref<InstanceType<typeof VariableChipInput> | null>(null)
+
 function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query', nodeId: string, varKey: string) {
   const refStr = `{{#${nodeId}.${varKey}#}}`
-  if (target === 'agent_instruction') {
+  const chip = target === 'agent_instruction' ? instructionChipRef.value : queryChipRef.value
+  if (chip?.insertAtCursor) {
+    chip.insertAtCursor(refStr)
+  } else if (target === 'agent_instruction') {
     agentInstructionValue.value = (agentInstructionValue.value || '') + refStr
     props.updateField('data.agent_parameters.instruction', props.formData?.agent_parameters?.instruction)
-    insertVarPopoverVisible.agent_instruction = false
   } else if (target === 'agent_query') {
     agentQueryValue.value = (agentQueryValue.value || '') + refStr
     props.updateField('data.agent_parameters.query', props.formData?.agent_parameters?.query)
-    insertVarPopoverVisible.agent_query = false
   }
+  insertVarPopoverVisible.agent_instruction = false
+  insertVarPopoverVisible.agent_query = false
   insertVarTarget.value = null
 }
 

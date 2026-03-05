@@ -230,11 +230,13 @@ function goExperiment() {
 <style scoped>
 .mode-page {
   min-height: 100%;
+  height: 100%;
   padding: 20px 24px 32px;
   box-sizing: border-box;
   background: var(--panel-bg);
   position: relative;
   overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .mode-page::before {

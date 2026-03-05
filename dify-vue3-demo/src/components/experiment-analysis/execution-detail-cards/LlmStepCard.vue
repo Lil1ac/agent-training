@@ -96,7 +96,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
-import { getOutputText, getOutputTextWithoutThink, extractThinkBlock, stripThinkFromText } from '@/utils/traceOutput'
+import { getOutputText, getOutputTextWithoutThink, extractThinkBlock, stripThinkFromText, splitReasoningAndStructuredOutput } from '@/utils/traceOutput'
 import { formatDurationSeconds } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'
@@ -206,18 +206,25 @@ const thoughtHtml = computed(() => {
   }
   const full = getOutputText(props.trace)
   const think = extractThinkBlock(full)
-  return think ? renderMarkdown(think) : '<p class="edp-muted">(无推理链)</p>'
+  if (think) return renderMarkdown(think)
+  const stripped = stripThinkFromText(full).trim()
+  const { reasoning } = splitReasoningAndStructuredOutput(stripped)
+  return reasoning ? renderMarkdown(reasoning) : '<p class="edp-muted">(无推理链)</p>'
 })
 
 const outputHtml = computed(() => {
   const out = props.step.outputs
   if (out && typeof (out as Record<string, unknown>).text === 'string') {
     const raw = (out as Record<string, string>).text
-    const withoutThink = stripThinkFromText(raw)
-    return withoutThink ? renderMarkdown(withoutThink) : '<p class="edp-muted">(无输出)</p>'
+    const withoutThink = stripThinkFromText(raw).trim()
+    const { structuredOutput } = splitReasoningAndStructuredOutput(withoutThink)
+    const toShow = structuredOutput || withoutThink
+    return toShow ? renderMarkdown(toShow) : '<p class="edp-muted">(无输出)</p>'
   }
-  const text = getOutputTextWithoutThink(props.trace)
-  return text ? renderMarkdown(text) : '<p class="edp-muted">(无输出)</p>'
+  const text = getOutputTextWithoutThink(props.trace).trim()
+  const { structuredOutput } = splitReasoningAndStructuredOutput(text)
+  const toShow = structuredOutput || text
+  return toShow ? renderMarkdown(toShow) : '<p class="edp-muted">(无输出)</p>'
 })
 
 const meta = computed(() => {

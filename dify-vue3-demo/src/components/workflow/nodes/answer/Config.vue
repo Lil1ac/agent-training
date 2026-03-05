@@ -33,6 +33,7 @@
         </el-popover>
       </div>
       <VariableChipInput
+        ref="chipInputRef"
         :model-value="formData.answer ?? ''"
         :variable-groups="variableGroups"
         placeholder="输入回复内容或插入变量，如 ①节点名 / text"
@@ -62,11 +63,16 @@ const props = defineProps<{
 const formData = computed(() => props.formData ?? {})
 const variableGroups = computed(() => props.variableGroups ?? [])
 const insertVarPopoverVisible = ref(false)
+const chipInputRef = ref<InstanceType<typeof VariableChipInput> | null>(null)
 
 function onInsertVariable(nodeId: string, varKey: string) {
   const refStr = `{{#${nodeId}.${varKey}#}}`
-  const current = (formData.value.answer ?? '') as string
-  props.updateField('data.answer', current + refStr)
+  if (chipInputRef.value?.insertAtCursor) {
+    chipInputRef.value.insertAtCursor(refStr)
+  } else {
+    const current = (formData.value.answer ?? '') as string
+    props.updateField('data.answer', current + refStr)
+  }
   insertVarPopoverVisible.value = false
 }
 </script>

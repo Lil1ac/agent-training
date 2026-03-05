@@ -39,6 +39,8 @@ const route = useRoute()
 const isImmersive = computed(() => {
   const n = route.name as string | undefined
   if (!n) return false
+  // 选择演练模式页需要保留滚动，不视为沉浸式
+  if (n === 'learning-training-mode') return false
   return n === 'learning-student-workflow' || (typeof n === 'string' && n.startsWith('learning-training-'))
 })
 
