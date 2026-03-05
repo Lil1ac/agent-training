@@ -76,4 +76,14 @@ public class TaskManageController {
         TaskRepository task = taskManageService.unpublish(id);
         return taskConverter.toVO(task);
     }
+
+    /**
+     * 批量更新发布任务的展示顺序（拖拽排序后的顺序）
+     * 请求体为任务 ID 数组，顺序即为学生端展示顺序。
+     */
+    @PutMapping("/order")
+    public void updateOrder(@RequestBody List<UUID> taskIdsInOrder) {
+        log.info("更新发布顺序: {} 个任务", taskIdsInOrder != null ? taskIdsInOrder.size() : 0);
+        taskService.updateSortOrder(taskIdsInOrder != null ? taskIdsInOrder : List.of());
+    }
 }

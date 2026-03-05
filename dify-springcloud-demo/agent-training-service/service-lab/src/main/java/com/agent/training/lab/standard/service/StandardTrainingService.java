@@ -53,6 +53,12 @@ public interface StandardTrainingService {
     void resetState(UUID userId, UUID taskId);
 
     /**
+     * 学生提交任务：将进度状态从 IN_PROGRESS 更新为 SUBMITTED。
+     * 要求当前状态为 IN_PROGRESS，且满足业务规则（标准模式需步骤完成、至少一次 run）。
+     */
+    void submitTask(UUID userId, UUID taskId);
+
+    /**
      * 按执行记录查询快照列表（用于回溯时选择节点）。
      */
     List<ExecutionSnapshotDTO> listSnapshots(UUID traceId);

@@ -1,6 +1,6 @@
 <!--
   我的执行统计（学生端）：KPI、执行趋势、按任务完成情况、状态分布饼图、能力雷达。
-  路由：/my-statistics
+  路由：/learning/my-statistics
 -->
 <template>
   <div class="my-stats-container">
@@ -463,7 +463,7 @@ function formatDate(createdAt: string | undefined) {
 }
 
 function goToTrace(t: ExecutionTrace) {
-  router.push({ name: 'execution-trace', query: { traceId: t.id } })
+  router.push({ name: 'learning-execution-trace', query: { traceId: t.id } })
 }
 
 async function loadData() {

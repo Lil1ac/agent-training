@@ -41,4 +41,10 @@ public interface TaskService extends IService<TaskRepository> {
      * @return 是否删除成功
      */
     boolean deleteTask(UUID id);
+
+    /**
+     * 按给定顺序更新任务的 sortOrder（用于拖拽排序发布顺序）
+     * @param taskIdsInOrder 任务 ID 列表，顺序即为展示顺序
+     */
+    void updateSortOrder(List<UUID> taskIdsInOrder);
 }

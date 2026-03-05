@@ -48,7 +48,12 @@ export function useWorkflowPermission() {
   }
 
   const canDeleteNode = (nodeId: string): boolean => {
-    if (taskStore.stepPolicy) return Boolean(taskStore.stepPolicy.allowDeleteNode)
+    if (taskStore.stepPolicy) {
+      if (!taskStore.stepPolicy.allowDeleteNode) return false
+      // 标准模式：只允许删除「本步刚添加」的节点（在 addedNodes 中），之前步骤的节点（含锁🔒）不可删
+      const isJustAdded = taskStore.addedNodes.some((n: any) => n.id === nodeId)
+      return isJustAdded
+    }
     if (!taskStore.graphConfig) return true
     if (taskStore.graphConfig.nodes?.[nodeId]?.allowDelete === false) return false
     return taskStore.graphConfig.global?.allowDeleteNode !== false

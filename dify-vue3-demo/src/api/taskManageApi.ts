@@ -26,6 +26,10 @@ const taskManageApi = {
   },
   unpublish: async (id: string) => {
     return request.post<any, Task>(`/task/manage/${id}/unpublish`, {})
+  },
+  /** 更新发布任务的展示顺序（拖拽排序后传入有序的 taskId 数组） */
+  updateOrder: async (taskIds: string[]) => {
+    return request.put<void>('/task/manage/order', taskIds)
   }
 }
 

@@ -45,6 +45,18 @@ public class StandardTrainingController {
     }
 
     /**
+     * 学生提交任务
+     * 将进度状态从进行中更新为已提交。要求当前为进行中、步骤完成且至少执行过一次工作流。
+     */
+    @PostMapping("/state/submit")
+    public void submitTask(@RequestBody SubmitTaskRequest request) {
+        if (request == null || request.getUserId() == null || request.getTaskId() == null) {
+            throw new IllegalArgumentException("userId、taskId 不能为空");
+        }
+        standardTrainingService.submitTask(request.getUserId(), request.getTaskId());
+    }
+
+    /**
      * 校验当前步骤
      * 用户点击"校验本步"按钮时调用。
      * 系统会根据当前所处的步骤索引 (CurrentStepIndex) 加载对应的校验规则，对当前的图数据进行检查。

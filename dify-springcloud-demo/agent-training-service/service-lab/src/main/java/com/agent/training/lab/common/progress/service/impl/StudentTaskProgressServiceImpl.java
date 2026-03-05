@@ -1,5 +1,6 @@
 package com.agent.training.lab.common.progress.service.impl;
 
+import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.mapper.StudentTaskProgressMapper;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
@@ -50,6 +51,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         created.setGraphData(initialGraphData);
         created.setCompletedSteps(writeJson(new ArrayList<>()));
         created.setName("学生工作流进度");
+        created.setStatus(TaskProgressStatus.NOT_STARTED);
         created.setDeleted(0);
         if (hasStandardProtocol) {
             created.setCurrentStepIndex(0);
@@ -94,6 +96,9 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     public void saveGraph(StudentTaskProgress progress, String graphData) {
         if (progress != null) {
             progress.setGraphData(graphData);
+            if (TaskProgressStatus.isNotStartedOrNull(progress.getStatus())) {
+                progress.setStatus(TaskProgressStatus.IN_PROGRESS);
+            }
             updateById(progress);
         }
     }
@@ -134,6 +139,15 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     }
 
     @Override
+    public void updateStatus(UUID progressId, String status) {
+        StudentTaskProgress progress = getById(progressId);
+        if (progress != null) {
+            progress.setStatus(status);
+            updateById(progress);
+        }
+    }
+
+    @Override
     public void resetForStandard(UUID userId, UUID taskId, TaskDTO task) {
         StudentTaskProgress progress = get(userId, taskId);
         if (progress == null) {
@@ -148,6 +162,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         progress.setCompletedSteps(writeJson(new ArrayList<>()));
         progress.setCurrentStepIndex(0);
         progress.setProtocolVersion(protocolVersion != null ? protocolVersion : "v1");
+        progress.setStatus(TaskProgressStatus.NOT_STARTED);
         updateById(progress);
     }
 

@@ -48,4 +48,19 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
         log.info("删除任务: id={}", id);
         return removeById(id);
     }
+
+    @Override
+    public void updateSortOrder(List<UUID> taskIdsInOrder) {
+        if (taskIdsInOrder == null || taskIdsInOrder.isEmpty()) {
+            return;
+        }
+        log.info("更新任务展示顺序: 共 {} 个", taskIdsInOrder.size());
+        for (int i = 0; i < taskIdsInOrder.size(); i++) {
+            TaskRepository entity = getById(taskIdsInOrder.get(i));
+            if (entity != null) {
+                entity.setSortOrder(i);
+                updateById(entity);
+            }
+        }
+    }
 }

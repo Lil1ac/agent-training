@@ -63,7 +63,7 @@
         ref="colRefs"
       >
         <div class="compare-column-header">
-          <span class="compare-run-id">#{{ runIdShort(trace) }}</span>
+          <span class="compare-run-id">{{ getTaskDisplayLabel(trace) }}</span>
           <span class="compare-status" :class="'compare-status--' + (getStatusType(trace.status) || 'info')">
             {{ statusLabel(trace.status) }}
           </span>
@@ -109,7 +109,9 @@ import { parseNodeSteps, getSummaryFromParsedLogs } from '@/utils/executionTrace
 const props = withDefaults(
   defineProps<{
     traces: [ExecutionTrace, ExecutionTrace]
-    /** 可选：不传则用 trace.runId/executionId/id 取前 8 位 */
+    /** 可选：用于展示任务名替代 Run ID；不传则用 runIdShort */
+    getTaskDisplayName?: (t: ExecutionTrace) => string
+    /** 可选：不传则用 trace.runId/executionId/id 取前 8 位（当 getTaskDisplayName 未传时） */
     runIdShort?: (t: ExecutionTrace) => string
     /** 可选：不传则返回 success|danger|primary|info */
     getStatusType?: (s: string) => string
@@ -132,6 +134,12 @@ const defaultRunIdShort = (t: ExecutionTrace) => {
 }
 
 const runIdShort = props.runIdShort ?? defaultRunIdShort
+
+/** 表头展示：优先任务名，否则短 ID */
+function getTaskDisplayLabel(trace: ExecutionTrace): string {
+  if (props.getTaskDisplayName) return props.getTaskDisplayName(trace)
+  return '#' + runIdShort(trace)
+}
 const getStatusType = props.getStatusType ?? getStatusTagType
 const statusLabel = props.statusLabel ?? traceStatusLabel
 
@@ -459,11 +467,13 @@ watch(
 }
 
 .compare-run-id {
-  font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, monospace;
   font-size: 13px;
   font-weight: 600;
   color: var(--cp-text);
-  letter-spacing: 0.02em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .compare-status {

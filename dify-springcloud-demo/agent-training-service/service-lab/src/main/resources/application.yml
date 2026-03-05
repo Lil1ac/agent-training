@@ -21,6 +21,10 @@ spring:
 
 # 工作流 App 池：租约超时与僵死回收，避免占用后未 release 导致池耗尽
 workflow:
+  run:
+    timeout-minutes: 30
+    timeout-enabled: true
+    timeout-check-interval-ms: 120000
   pool:
     # 单次占用最大时长，超时视为僵死并回收（支持 30m、1h、2h 等）
     max-lease-duration: 1m

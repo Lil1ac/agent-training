@@ -4,7 +4,7 @@
     <div class="sidebar-fields" :class="{ 'sidebar-fields--row': inline }">
       <el-input
         v-model="localKeyword"
-        :placeholder="inline ? 'Run ID / 关键词' : 'Run ID 或输入内容'"
+        :placeholder="inline ? '任务名 / 关键词' : '任务名或输入内容'"
         clearable
         size="small"
         class="sidebar-search"

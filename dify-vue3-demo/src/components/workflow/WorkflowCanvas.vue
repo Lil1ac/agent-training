@@ -27,7 +27,8 @@
           type: 'default', 
           class: 'edge-data-packet',
           style: { strokeWidth: 1.5, stroke: '#a0aec0' }, 
-          markerEnd: 'arrowclosed' 
+          markerEnd: 'arrowclosed',
+          selectable: true
         }"
         fit-view-on-init
         @node-click="onNodeClick"
@@ -113,7 +114,7 @@ const props = withDefaults(defineProps<{
 
 const taskStore = useTaskStore()
 const { canAddNode } = useWorkflowPermission()
-const { project, fitView, getViewport } = useVueFlow()
+const { project, fitView, getViewport, removeEdges } = useVueFlow()
 
 function syncViewportToStore() {
   try {
@@ -170,6 +171,15 @@ const canConnectNodes = computed(() => {
   if (taskStore.stepPolicy) {
     return taskStore.stepAllowedConnect.length > 0
   }
+  const global = taskStore.graphConfig?.global
+  if (global && global.allowChangeEdge === false) return false
+  return true
+})
+
+/** 是否允许删除连线（与允许改连线的条件一致：非只读、非外部图、任务允许改边） */
+const canDeleteEdges = computed(() => {
+  if (isExternalGraph.value) return false
+  if (props.readOnly) return false
   const global = taskStore.graphConfig?.global
   if (global && global.allowChangeEdge === false) return false
   return true
@@ -251,7 +261,8 @@ const onConnect = (params: any) => {
     type: 'default',
     class: 'edge-data-packet',
     data: edgeData,
-    zIndex: isInLoop || isInIteration ? 1002 : 0
+    zIndex: isInLoop || isInIteration ? 1002 : 0,
+    selectable: true
   })
 }
 
@@ -355,11 +366,13 @@ const onDragOver = (event: DragEvent) => {
 function resolveNodeIdForStep(nodeType: string): string | null {
   const step = props.currentStep
   if (!step?.validators?.length) return null
+  const typeNorm = (nodeType || '').toLowerCase().trim()
   const existingIds = new Set((nodes.value || []).map((n: any) => n.id))
   for (const v of step.validators) {
-    if (v.type === 'NODE_EXISTS' && v.nodeType === nodeType && v.nodeId && !existingIds.has(v.nodeId)) {
-      return v.nodeId
-    }
+    if (v.type !== 'NODE_EXISTS' || !v.nodeId) continue
+    const vType = (v.nodeType ?? '').toLowerCase().trim()
+    if (vType !== typeNorm) continue
+    if (!existingIds.has(v.nodeId)) return v.nodeId
   }
   return null
 }
@@ -644,6 +657,19 @@ const onKeyDown = (event: KeyboardEvent) => {
   if (isExternalGraph.value || props.readOnly) return
   if (event.key !== 'Backspace' && event.key !== 'Delete') return
 
+  // 优先处理选中连线的删除
+  const selectedEdgeIds = (edges.value || []).filter((e: any) => e?.selected).map((e: any) => e.id)
+  if (selectedEdgeIds.length > 0) {
+    if (!canDeleteEdges.value) {
+      event.preventDefault()
+      ElMessage.warning('当前不允许删除连线')
+      return
+    }
+    removeEdges(selectedEdgeIds)
+    event.preventDefault()
+    return
+  }
+
   if (!canDeleteNodes.value) {
     event.preventDefault()
     ElMessage.warning('本步骤不允许删除节点')
@@ -703,7 +729,12 @@ const onKeyDown = (event: KeyboardEvent) => {
   width: 100%;
 }
 
-.workflow-canvas-wrap :deep(.node-highlight) {
+/* 高亮框应用在内部实际节点根元素上，与节点视觉大小一致（避免 Vue Flow 包装器尺寸与内容不一致） */
+.workflow-canvas-wrap :deep(.node-highlight .custom-node),
+.workflow-canvas-wrap :deep(.node-highlight .loop-container-node),
+.workflow-canvas-wrap :deep(.node-highlight .loop-start-node),
+.workflow-canvas-wrap :deep(.node-highlight .iteration-container-node),
+.workflow-canvas-wrap :deep(.node-highlight .iteration-start-node) {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
   border-radius: 12px;
@@ -714,6 +745,16 @@ const onKeyDown = (event: KeyboardEvent) => {
   stroke: var(--el-color-primary);
   stroke-width: 3;
   animation: pulse-edge 1.2s ease-in-out infinite;
+}
+
+/* 选中连线时的样式，便于识别可删除（Vue Flow 边路径类名为 .vue-flow__edge-path） */
+.workflow-canvas-wrap :deep(.vue-flow__edge.selected .vue-flow__edge-path),
+.workflow-canvas-wrap :deep(.vue-flow__edge.selected path) {
+  stroke: var(--el-color-primary) !important;
+  stroke-width: 2.5 !important;
+}
+.workflow-canvas-wrap :deep(.vue-flow__edge.selected) {
+  filter: drop-shadow(0 0 6px rgba(64, 158, 255, 0.55));
 }
 
 @keyframes pulse-edge {

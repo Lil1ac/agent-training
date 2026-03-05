@@ -8,6 +8,7 @@ import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
+import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
 import java.time.LocalDate;
@@ -72,4 +73,10 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 学生端：按用户统计各 Bad Case 标签数量，用于「薄弱环节」展示。taskId 可选。
      */
     List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId);
+
+    /**
+     * 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表（含每任务统计）。
+     * @param days 近几天的日趋势，默认 7
+     */
+    TeacherOverviewResponse getTeacherOverview(int days);
 }

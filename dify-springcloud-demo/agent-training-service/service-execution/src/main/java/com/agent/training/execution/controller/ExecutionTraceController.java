@@ -8,6 +8,7 @@ import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.TaskStatsResponse;
+import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.service.ExecutionService;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import lombok.RequiredArgsConstructor;
@@ -137,5 +138,15 @@ public class ExecutionTraceController {
             @RequestParam("userId") UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId) {
         return executionService.getBadCaseStatsByUser(userId, taskId);
+    }
+
+    /**
+     * 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表（含每任务统计）。
+     */
+    @GetMapping("/teacher/overview")
+    public TeacherOverviewResponse getTeacherOverview(
+            @RequestParam(value = "days", defaultValue = "7") int days) {
+        int safeDays = Math.min(Math.max(1, days), 31);
+        return executionService.getTeacherOverview(safeDays);
     }
 }

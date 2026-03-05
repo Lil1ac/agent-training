@@ -41,4 +41,9 @@ public interface StudentTaskProgressService {
     boolean removeById(UUID progressId);
 
     boolean isGraphEmpty(String graphData);
+
+    /**
+     * 更新进度状态（NOT_STARTED / IN_PROGRESS / SUBMITTED）。
+     */
+    void updateStatus(UUID progressId, String status);
 }

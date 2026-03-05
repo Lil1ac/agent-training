@@ -65,11 +65,11 @@
         @selection-change="onTableSelectionChange"
       >
         <el-table-column type="selection" width="44" :reserve-selection="false" :selectable="(row: ExecutionTrace) => selectedTraceIds.size < 2 || selectedTraceIds.has(row.id)" />
-        <el-table-column label="Run ID / 状态" width="130">
+        <el-table-column label="任务 / 状态" min-width="140">
           <template #default="{ row }">
-            <span class="run-id-cell">
+            <span class="task-status-cell">
               <span class="status-dot" :class="getStatusClass(row.status)" />
-              <span class="font-mono">#{{ runIdShort(row) }}</span>
+              <span class="task-name-text" :title="getTaskDisplayName(row)">{{ getTaskDisplayName(row) }}</span>
             </span>
           </template>
         </el-table-column>
@@ -127,7 +127,7 @@
           <div class="right-panel-body right-panel-body--compare">
             <TraceComparePanels
               :traces="[selectedTraces[0], selectedTraces[1]]"
-              :run-id-short="runIdShort"
+              :get-task-display-name="(t) => getTaskDisplayName(t)"
               :get-status-type="getStatusTagType"
               :status-label="traceStatusLabel"
               @export-report="exportReport"
@@ -139,6 +139,7 @@
             <ExecutionDetailPanel
               v-if="hasNodeSteps(currentTrace)"
               :trace="currentTrace"
+              :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
               :feedback-loading="feedbackLoading"
               @fill-inputs-from-trace="reRunTrace"
               @set-feedback="(_id, fb) => setFeedback(fb)"
@@ -147,6 +148,7 @@
             <TraceDetailFallback
               v-else
               :trace="currentTrace"
+              :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
               :feedback-loading="feedbackLoading"
               @fill-inputs-from-trace="reRunTrace"
               @set-feedback="(_id, fb) => setFeedback(fb)"
@@ -154,7 +156,7 @@
             />
           </div>
           <div class="right-panel-footer">
-            <el-button size="small" @click="copyRunId">复制 Run ID</el-button>
+            <el-button size="small" @click="copyRunId">复制运行 ID</el-button>
             <el-button size="small" type="primary" @click="goToTraining">去该任务实训</el-button>
           </div>
         </template>
@@ -366,6 +368,12 @@ const onFilterChange = () => {
 const runIdShort = (trace: ExecutionTrace) =>
   (trace.runId || trace.executionId || trace.id || '').toString().substring(0, 8) || 'N/A'
 
+/** 列表与详情展示用：优先任务名，无则显示「未知任务」 */
+function getTaskDisplayName(trace: ExecutionTrace): string {
+  const name = trace?.taskId ? taskMap.value[trace.taskId] : undefined
+  return name || '未知任务'
+}
+
 const sortedTraces = computed(() => [...traces.value])
 
 const hasActiveFilters = computed(() =>
@@ -395,7 +403,7 @@ const copyRunId = async () => {
 
 const goToTraining = () => {
   if (!currentTrace.value?.taskId) return
-  router.push({ name: 'training-mode', params: { taskId: currentTrace.value.taskId } })
+  router.push({ name: 'learning-training-mode', params: { taskId: currentTrace.value.taskId } })
   currentTrace.value = null
 }
 
@@ -432,9 +440,9 @@ function reRunTrace() {
   const mode = (t.executionMode || '').toUpperCase()
   const state = { reRunInputs: t.inputs }
   if (mode === 'STANDARD') {
-    router.push({ name: 'training-standard', params: { taskId: t.taskId }, state })
+    router.push({ name: 'learning-training-standard', params: { taskId: t.taskId }, state })
   } else {
-    router.push({ name: 'training-experiment', params: { taskId: t.taskId }, state })
+    router.push({ name: 'learning-training-experiment', params: { taskId: t.taskId }, state })
   }
   currentTrace.value = null
 }
@@ -604,21 +612,35 @@ watch(
   background: transparent;
 }
 
+.trace-table-wrapper :deep(.el-table__row) {
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
 .trace-table-wrapper :deep(.el-table__row:hover) {
   background: #f0f9ff !important;
 }
 
-.run-id-cell {
+.task-status-cell {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
-.run-id-cell .status-dot {
+.task-status-cell .status-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+
+.task-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: #0f172a;
 }
 
 .run-id-cell .status-dot.status-success { background: #00B578; }

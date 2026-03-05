@@ -1,6 +1,7 @@
 <template>
   <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
     <template #header-actions>
+      <el-tag v-if="viewData?.state?.status" :type="taskStatusTagType" effect="plain" class="header-status-tag">{{ taskStatusLabel }}</el-tag>
       <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
       <el-button type="warning" plain :disabled="!viewData || !canRun" @click="debugDialogVisible = true">调试运行</el-button>
       <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
@@ -11,6 +12,7 @@
         <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
         <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
         <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
+        <el-button type="success" :loading="submitLoading" :disabled="!canSubmit" @click="handleSubmitTask">提交任务</el-button>
       </el-button-group>
     </template>
     <template #property-panel="{ node, difyAppMode }">
@@ -795,6 +797,43 @@ const canRun = computed(() => {
   if (total === 0) return true
   return (state.currentStepIndex || 0) >= total
 })
+
+/** 实训任务状态文案（未开始/进行中/已提交） */
+const taskStatusLabel = computed(() => {
+  const s = viewData.value?.state?.status ?? ''
+  if (s === 'NOT_STARTED') return '未开始'
+  if (s === 'IN_PROGRESS') return '进行中'
+  if (s === 'SUBMITTED') return '已提交'
+  return s || '未开始'
+})
+
+const taskStatusTagType = computed(() => {
+  const s = viewData.value?.state?.status ?? ''
+  if (s === 'SUBMITTED') return 'success'
+  if (s === 'IN_PROGRESS') return 'primary'
+  return 'info'
+})
+
+/** 可提交：进行中且步骤已完成 */
+const canSubmit = computed(() => {
+  return viewData.value?.state?.status === 'IN_PROGRESS' && canRun.value
+})
+
+const submitLoading = ref(false)
+const handleSubmitTask = async () => {
+  if (!currentUserId.value || !taskId.value || !canSubmit.value) return
+  submitLoading.value = true
+  try {
+    await standardTrainingApi.submitTask({ userId: currentUserId.value, taskId: taskId.value })
+    await loadView()
+    ElMessage.success('提交成功')
+  } catch (e: any) {
+    const msg = e?.response?.data?.message ?? e?.message ?? '提交失败'
+    ElMessage.error(msg)
+  } finally {
+    submitLoading.value = false
+  }
+}
 
 const isAllStepsCompleted = computed(() => {
   // 完成所有步骤后，画布与属性面板应整体锁定，避免“步骤已结束但又能编辑”的割裂体验

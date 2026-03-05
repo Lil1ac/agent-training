@@ -22,13 +22,17 @@ function readConversationVariablesFrom(data: unknown): ConversationVariableItem[
   const raw = typeof data === 'string' ? (data ? JSON.parse(data) : null) : data
   const list = (raw as Record<string, unknown>)?.conversation_variables
   if (!Array.isArray(list) || list.length === 0) return []
-  return list.map((v: Record<string, unknown>) => ({
-    id: v.id as string | undefined,
-    name: (v.name ?? '') as string,
-    value_type: (v.value_type ?? 'string') as string,
-    value: (v.value ?? '') as string,
-    description: (v.description ?? '') as string
-  }))
+  return list.map((v: Record<string, unknown>) => {
+    const id = v.id as string | undefined
+    const name = (v.name ?? '') as string
+    return {
+      id,
+      name: name.trim() || (id ?? ''),
+      value_type: (v.value_type ?? 'string') as string,
+      value: (v.value ?? '') as string,
+      description: (v.description ?? '') as string
+    }
+  })
 }
 
 /**

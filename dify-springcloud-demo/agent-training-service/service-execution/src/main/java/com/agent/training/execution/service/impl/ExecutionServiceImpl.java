@@ -8,7 +8,9 @@ import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
+import com.agent.training.execution.dto.TaskOverviewItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
+import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.mapper.ExecutionTraceMapper;
 import com.agent.training.execution.service.ExecutionService;
@@ -309,5 +311,69 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 .filter(countByTag::containsKey)
                 .map(tag -> new BadCaseStatItem(tag, countByTag.get(tag)))
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public TeacherOverviewResponse getTeacherOverview(int days) {
+        int safeDays = Math.min(Math.max(1, days), 31);
+        LocalDate to = LocalDate.now(ZoneId.systemDefault());
+        LocalDate from = to.minusDays(safeDays - 1);
+
+        List<TaskDTO> taskList;
+        try {
+            taskList = taskClient.getTaskList();
+        } catch (Exception e) {
+            log.warn("getTeacherOverview: getTaskList failed", e);
+            taskList = new ArrayList<>();
+        }
+
+        int taskCount = taskList.size();
+        int publishedCount = (int) taskList.stream()
+                .filter(t -> t.getPublishStatus() != null && "PUBLISHED".equalsIgnoreCase(t.getPublishStatus().trim()))
+                .count();
+
+        long totalRuns = 0;
+        long totalSucceeded = 0;
+        long totalFinished = 0;
+        List<TaskOverviewItem> tasks = new ArrayList<>();
+        for (TaskDTO task : taskList) {
+            UUID taskId = task.getId();
+            TaskStatsResponse stats = getTaskStats(taskId);
+            totalRuns += stats.getTotal();
+            long finished = stats.getSucceeded() + stats.getFailed() + stats.getStopped();
+            totalSucceeded += stats.getSucceeded();
+            totalFinished += finished;
+            tasks.add(new TaskOverviewItem(
+                    taskId,
+                    task.getName() != null ? task.getName() : "",
+                    task.getPublishStatus() != null ? task.getPublishStatus() : "",
+                    stats.getTotal(),
+                    stats.getSucceeded(),
+                    stats.getFailed(),
+                    stats.getStopped(),
+                    stats.getAvgDurationMs(),
+                    stats.getSatisfiedCount()
+            ));
+        }
+
+        Double successRate = (totalFinished == 0) ? null : (double) totalSucceeded / totalFinished;
+
+        List<DailyStatItem> dailyStats = getStatsDaily(null, from, to);
+        String todayStr = to.format(DateTimeFormatter.ISO_LOCAL_DATE);
+        long todayCount = dailyStats.stream()
+                .filter(d -> todayStr.equals(d.getDate()))
+                .mapToLong(DailyStatItem::getCount)
+                .findFirst()
+                .orElse(0L);
+
+        return new TeacherOverviewResponse(
+                taskCount,
+                publishedCount,
+                totalRuns,
+                successRate,
+                todayCount,
+                dailyStats,
+                tasks
+        );
     }
 }

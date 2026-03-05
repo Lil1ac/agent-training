@@ -2,6 +2,7 @@
   <div class="trace-detail-fallback">
     <div class="eaw-detail-board-header">
       <div class="eaw-detail-stats">
+        <span v-if="taskName" class="eaw-detail-stat eaw-task-name" :title="taskName">{{ taskName }}</span>
         <span class="eaw-detail-stat">Token: {{ detailTokenCount ?? '—' }}</span>
         <span class="eaw-detail-stat">成本: {{ detailCost ?? '—' }}</span>
         <span class="eaw-trace-dot eaw-dot--inline" :class="`eaw-dot--${(trace.status || '').toLowerCase()}`" :title="traceStatusLabel(trace.status)" />
@@ -75,6 +76,8 @@ import type { ExecutionTrace } from '@/api/types'
 
 const props = defineProps<{
   trace: ExecutionTrace
+  /** 任务名称，用于展示 */
+  taskName?: string
   feedbackLoading?: boolean
 }>()
 
@@ -188,6 +191,14 @@ const detailCost = computed(() => {
 
 .eaw-detail-stat {
   font-variant-numeric: tabular-nums;
+}
+
+.eaw-task-name {
+  font-weight: 500;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .eaw-detail-actions {

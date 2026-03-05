@@ -11,6 +11,8 @@ public class StudentStandardStateDTO {
     private UUID id;
     private UUID userId;
     private UUID taskId;
+    /** 实训任务状态：NOT_STARTED | IN_PROGRESS | SUBMITTED */
+    private String status;
     private Integer currentStepIndex;
     private List<String> completedSteps;
     private Object graphData;

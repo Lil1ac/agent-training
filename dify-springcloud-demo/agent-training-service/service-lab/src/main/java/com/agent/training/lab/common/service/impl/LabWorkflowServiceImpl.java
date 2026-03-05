@@ -6,8 +6,10 @@ import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.lock.WorkflowRunLockManager;
 import com.agent.training.lab.common.options.RunOptions;
 import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
+import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.common.service.LabWorkflowService;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
@@ -55,6 +57,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     private final WorkflowAppPoolService workflowAppPoolService;
     private final DifyAppInfoClient difyAppInfoClient;
     private final ObjectMapper objectMapper;
+    private final RunningWorkflowRegistry runningWorkflowRegistry;
 
     @Override
     public StudentTaskProgress getOrCreateProgress(UUID userId, UUID taskId, TaskDTO task) {
@@ -101,6 +104,10 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         TaskDTO task = getTaskOrThrow(taskId);
         StandardStepProtocolDTO protocol = stepValidator.parseProtocol(task, taskId);
         StudentTaskProgress progress = progressService.getOrCreate(userId, taskId, task);
+        if (TaskProgressStatus.isNotStartedOrNull(progress.getStatus())) {
+            progressService.updateStatus(progress.getId(), TaskProgressStatus.IN_PROGRESS);
+            progress = progressService.get(userId, taskId);
+        }
 
         Map<String, Object> parameters = null;
         if (task.getDifyApiKey() != null && !task.getDifyApiKey().isBlank()) {
@@ -211,7 +218,10 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导"));
         }
+        String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
+        runningWorkflowRegistry.register(userId, taskId, difyApiKey);
         Runnable onFinally = () -> {
+            runningWorkflowRegistry.unregister(userId);
             workflowAppPoolService.release(difyAppId);
             workflowRunLockManager.release(runLockKey);
         };
@@ -304,6 +314,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         dto.setId(p.getId());
         dto.setUserId(p.getUserId());
         dto.setTaskId(p.getTaskId());
+        dto.setStatus(p.getStatus());
         dto.setCurrentStepIndex(p.getCurrentStepIndex());
         dto.setProtocolVersion(p.getProtocolVersion());
         dto.setCreatedAt(p.getCreatedAt());

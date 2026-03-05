@@ -46,10 +46,10 @@
               <el-option
                 v-for="cv in conversationVariables"
                 :key="cv.id || cv.name"
-                :label="cv.name"
-                :value="cv.name"
+                :label="cv.name || cv.id || ''"
+                :value="cv.id || cv.name"
               >
-                <span>{{ cv.name }}</span>
+                <span>{{ cv.name || cv.id || '—' }}</span>
                 <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
               </el-option>
             </el-select>
@@ -98,10 +98,10 @@
                 <el-option
                   v-for="cv in conversationVariables"
                   :key="cv.id || cv.name"
-                  :label="cv.name"
-                  :value="cv.name"
+                  :label="cv.name || cv.id || ''"
+                  :value="cv.id || cv.name"
                 >
-                  <span>{{ cv.name }}</span>
+                  <span>{{ cv.name || cv.id || '—' }}</span>
                   <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
                 </el-option>
               </el-select>

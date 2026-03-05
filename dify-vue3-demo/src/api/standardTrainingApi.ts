@@ -66,6 +66,10 @@ const standardTrainingApi = {
     return request.post<any, StudentStandardState>('/standard-training/step/complete', payload)
   },
 
+  submitTask: (payload: { userId: string; taskId: string }) => {
+    return request.post('/standard-training/state/submit', payload)
+  },
+
   runStandardStream: (
     payload: RunStandardRequest,
     onMessage?: (msg: string) => void,

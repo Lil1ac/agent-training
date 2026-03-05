@@ -62,6 +62,8 @@ export interface StudentStandardState {
   id: string
   userId: string
   taskId: string
+  /** 实训任务状态：NOT_STARTED | IN_PROGRESS | SUBMITTED */
+  status?: string
   currentStepIndex: number
   completedSteps: string[]
   graphData: any

@@ -1,7 +1,7 @@
 <!--
   实训首页（LeetCode 风格）：核心看板、学习计划专题折叠、任务行（难度/通过率/状态）、
   能力雷达、今日目标、待优化案例、近期运行异常、实训活跃度热力图。
-  路由：/dashboard
+  路由：/learning/dashboard
 -->
 <template>
   <div class="dashboard-page" role="main" aria-label="实训首页">
@@ -14,7 +14,7 @@
           <a
             class="quick-entry"
             href="#"
-            @click.prevent="router.push({ name: 'execution-trace' })"
+            @click.prevent="router.push({ name: 'learning-execution-trace' })"
             aria-label="我的执行记录"
           >
             <el-icon class="quick-entry-icon"><DataLine /></el-icon>
@@ -23,7 +23,7 @@
           <a
             class="quick-entry"
             href="#"
-            @click.prevent="router.push({ name: 'my-statistics' })"
+            @click.prevent="router.push({ name: 'learning-my-statistics' })"
             aria-label="我的统计"
           >
             <el-icon class="quick-entry-icon"><DataBoard /></el-icon>
@@ -33,7 +33,7 @@
             <a
               class="quick-entry"
               href="#"
-              @click.prevent="router.push({ name: 'statistics' })"
+              @click.prevent="router.push({ name: 'workspace-statistics' })"
               aria-label="执行统计"
             >
               <el-icon class="quick-entry-icon"><DataAnalysis /></el-icon>
@@ -42,7 +42,7 @@
             <a
               class="quick-entry"
               href="#"
-              @click.prevent="router.push({ name: 'task-manage' })"
+              @click.prevent="router.push({ name: 'workspace-task-manage' })"
               aria-label="任务配置"
             >
               <el-icon class="quick-entry-icon"><Setting /></el-icon>
@@ -94,7 +94,7 @@
         <div class="main-panel">
           <div class="chart-card study-plan-card">
             <h3 class="card-title">实训专题 · 学习计划</h3>
-            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="study-plan-empty" />
+            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务，从左侧浸入式实训选择任务开始练习" :image-size="60" class="study-plan-empty" />
             <template v-else>
               <div
                 v-for="topic in topicsWithTasks"
@@ -277,8 +277,8 @@ const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const recentTraces = ref<ExecutionTrace[]>([])
 const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
 const taskStatsMap = ref<Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>>(new Map())
-/** 各任务的标准演练步骤进展：currentStepIndex（0 基）、totalSteps，用于完成度 */
-const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number }>>(new Map())
+/** 各任务的标准演练步骤进展与状态：currentStepIndex、totalSteps、status（NOT_STARTED/IN_PROGRESS/SUBMITTED） */
+const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>>(new Map())
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 /** 学习计划专题展开状态 */
 const expandedTopicIds = ref<string[]>([])
@@ -309,7 +309,7 @@ const successRateText = computed(() => {
   return `${(r * 100).toFixed(1)}%`
 })
 
-// 关卡任务：顺序由后端 sortOrder 保证，完成度来自标准演练的步骤进展
+// 关卡任务：顺序由后端 sortOrder 保证，完成度来自标准演练的步骤进展，状态来自 state.status
 const levelTasks = computed((): LevelTask[] => {
   const stepProgress = stepProgressByTaskId.value
   return tasks.value.map(t => {
@@ -323,16 +323,17 @@ const levelTasks = computed((): LevelTask[] => {
       const isDone = w?.status === 'completed' || w?.status === 'success'
       progress = isDone ? 100 : 0
     }
+    const taskStatus = step?.status ?? w?.status ?? 'pending'
     return {
       ...t,
       progress,
-      status: w?.status ?? 'pending',
+      status: taskStatus,
       isCompleted: progress === 100
     }
   })
 })
 
-/** 单任务行展示数据（难度统一简单/中等/困难，通过率、状态文案与样式） */
+/** 单任务行展示数据（难度、通过率、状态文案与样式；优先用后端 state.status 三态） */
 function buildTaskRow(task: LevelTask) {
   const stats = taskStatsMap.value.get(task.id)
   const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
@@ -341,14 +342,34 @@ function buildTaskRow(task: LevelTask) {
   const difficultyLabel = getDifficultyLabel(task.difficulty)
   const difficultyClass = getDifficultyClass(task.difficulty)
   const progress = task.progress ?? 0
+  const backendStatus = task.status ?? ''
   let statusLabel = '未开始'
   let statusClass = 'status-pending'
-  if (progress === 100) {
-    statusLabel = '通过'
-    statusClass = 'status-solved'
-  } else if (progress > 0) {
-    statusLabel = '尝试中'
+  if (backendStatus === 'SUBMITTED') {
+    statusLabel = '已提交'
+    statusClass = 'status-submitted'
+  } else if (backendStatus === 'IN_PROGRESS') {
+    statusLabel = '进行中'
     statusClass = 'status-attempted'
+  } else if (backendStatus === 'NOT_STARTED' || !backendStatus) {
+    if (progress === 100) {
+      statusLabel = '通过'
+      statusClass = 'status-solved'
+    } else if (progress > 0) {
+      statusLabel = '尝试中'
+      statusClass = 'status-attempted'
+    } else {
+      statusLabel = '未开始'
+      statusClass = 'status-pending'
+    }
+  } else {
+    if (progress === 100) {
+      statusLabel = '通过'
+      statusClass = 'status-solved'
+    } else if (progress > 0) {
+      statusLabel = '尝试中'
+      statusClass = 'status-attempted'
+    }
   }
   return {
     task,
@@ -429,11 +450,11 @@ function getTaskName(taskId: string): string {
 }
 
 function enterTraining(task: Task) {
-  router.push({ name: 'training-mode', params: { taskId: task.id } })
+  router.push({ name: 'learning-training-mode', params: { taskId: task.id } })
 }
 
 function goToTaskWithTrace(taskId: string, traceId: string) {
-  router.push({ name: 'training-standard', params: { taskId }, query: { traceId } })
+  router.push({ name: 'learning-training-standard', params: { taskId }, query: { traceId } })
 }
 
 // 五维雷达：Prompt 编写、逻辑拆解、成本控制、异常处理、输出质量
@@ -538,15 +559,16 @@ async function fetchData() {
     )
     taskStatsMap.value = statsMap
 
-    // 拉取各任务的标准演练步骤进展（实验进展），用于完成度
-    const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number }>()
+    // 拉取各任务的标准演练步骤进展与任务状态（实验进展），用于完成度与三态展示
+    const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>()
     await Promise.all(
       tasks.value.map(async task => {
         try {
           const view = await standardTrainingApi.getView(currentUserId.value, task.id)
           const totalSteps = view?.protocol?.steps?.length ?? 0
           const currentStepIndex = view?.state?.currentStepIndex ?? 0
-          stepMap.set(task.id, { currentStepIndex, totalSteps })
+          const status = view?.state?.status ?? undefined
+          stepMap.set(task.id, { currentStepIndex, totalSteps, status })
         } catch {
           stepMap.set(task.id, { currentStepIndex: 0, totalSteps: 0 })
         }
@@ -875,6 +897,7 @@ onMounted(() => {
 
 .task-row-status.status-solved .task-row-status-dot { background: #00B578; }
 .task-row-status.status-attempted .task-row-status-dot { background: #FF9900; }
+.task-row-status.status-submitted .task-row-status-dot { background: #00B578; }
 .task-row-status.status-pending .task-row-status-dot { background: #c9cdd4; }
 
 .task-row-name {

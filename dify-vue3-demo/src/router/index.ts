@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import MainLayout from '@/layout/MainLayout.vue'
+import StudentLayout from '@/layout/StudentLayout.vue'
+import TeacherLayout from '@/layout/TeacherLayout.vue'
 import TrainingDashboard from '@/views/TrainingDashboard.vue'
 import TrainingMode from '@/views/TrainingMode.vue'
 import WorkflowWorkbench from '@/views/WorkflowWorkbench.vue'
@@ -7,7 +8,23 @@ import ExecutionTrace from '@/views/ExecutionTrace.vue'
 import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
 import MyExecutionStatistics from '@/views/MyExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
+import TeacherDashboard from '@/views/TeacherDashboard.vue'
 import Login from '@/views/Login.vue'
+
+const STORAGE_KEY_USER = 'custom_user'
+const STORAGE_KEY_TOKEN = 'custom_auth_token'
+
+function getRoleRedirectPath(): string {
+  try {
+    const userStr = localStorage.getItem(STORAGE_KEY_USER)
+    const user = userStr ? JSON.parse(userStr) : null
+    const role = (user?.role ?? '').toString().toLowerCase()
+    if (role === 'teacher' || role === 'admin') return '/workspace'
+    return '/learning/dashboard'
+  } catch {
+    return '/learning/dashboard'
+  }
+}
 
 const routes: Array<RouteRecordRaw> = [
   {
@@ -17,67 +34,77 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/',
-    component: MainLayout,
     meta: { requiresAuth: true },
-    redirect: '/dashboard',
+    redirect: () => getRoleRedirectPath()
+  },
+  {
+    path: '/learning',
+    component: StudentLayout,
+    meta: { requiresAuth: true },
+    redirect: '/learning/dashboard',
     children: [
       {
         path: 'dashboard',
-        name: 'dashboard',
+        name: 'learning-dashboard',
         component: TrainingDashboard
       },
       {
         path: 'training/:taskId/mode',
-        name: 'training-mode',
+        name: 'learning-training-mode',
         component: TrainingMode
       },
       {
         path: 'training/:taskId/standard',
-        name: 'training-standard',
+        name: 'learning-training-standard',
         component: WorkflowWorkbench
       },
       {
         path: 'training/:taskId/experiment',
-        name: 'training-experiment',
+        name: 'learning-training-experiment',
         component: WorkflowWorkbench
       },
       {
         path: 'student-workflow',
-        name: 'student-workflow',
+        name: 'learning-student-workflow',
         redirect: (to) => {
           const taskId = to.query.taskId as string | undefined
           if (taskId) {
-            return { name: 'training-mode', params: { taskId } }
+            return { name: 'learning-training-mode', params: { taskId } }
           }
-          return { name: 'dashboard' }
+          return { name: 'learning-dashboard' }
         }
       },
       {
         path: 'execution-trace',
-        name: 'execution-trace',
+        name: 'learning-execution-trace',
         component: ExecutionTrace
       },
       {
         path: 'my-statistics',
-        name: 'my-statistics',
+        name: 'learning-my-statistics',
         component: MyExecutionStatistics
+      }
+    ]
+  },
+  {
+    path: '/workspace',
+    component: TeacherLayout,
+    meta: { requiresAuth: true, requiresTeacher: true },
+    children: [
+      {
+        path: '',
+        name: 'workspace-dashboard',
+        component: TeacherDashboard
       },
       {
         path: 'statistics',
-        name: 'statistics',
-        component: ExecutionStatistics,
-        meta: { requiresTeacher: true }
+        name: 'workspace-statistics',
+        component: ExecutionStatistics
       },
       {
         path: 'task-manage',
-        name: 'task-manage',
-        component: TaskManage,
-        meta: { requiresTeacher: true }
-      },
-      {
-        path: 'dify-management',
-        name: 'dify-management',
-        redirect: { name: 'dashboard' }
+        name: 'workspace-task-manage',
+        component: TaskManage
       }
     ]
   }
@@ -89,8 +116,6 @@ const router = createRouter({
 })
 
 // 修复：浏览器最小化后自动弹回问题
-// 原因：Vue Router 在 visibilitychange 事件中调用 history.replaceState 保存滚动位置，导致部分浏览器唤醒窗口
-// 方案：在页面不可见时拦截 history.replaceState
 const originalReplaceState = history.replaceState
 history.replaceState = function (state: any, title: string, url?: string | URL | null) {
   if (document.visibilityState === 'hidden') {
@@ -98,8 +123,6 @@ history.replaceState = function (state: any, title: string, url?: string | URL |
   }
   return originalReplaceState.apply(history, [state, title, url])
 }
-const STORAGE_KEY_USER = 'custom_user'
-const STORAGE_KEY_TOKEN = 'custom_auth_token'
 
 router.beforeEach((to, _from, next) => {
   const token = localStorage.getItem(STORAGE_KEY_TOKEN)
@@ -115,11 +138,11 @@ router.beforeEach((to, _from, next) => {
       const role = (user?.role ?? '').toString().toLowerCase()
       const isTeacher = role === 'teacher' || role === 'admin'
       if (!isTeacher) {
-        next({ name: 'dashboard' })
+        next({ name: 'learning-dashboard' })
         return
       }
     } catch {
-      next({ name: 'dashboard' })
+      next({ name: 'learning-dashboard' })
       return
     }
   }

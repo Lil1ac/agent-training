@@ -97,11 +97,15 @@ const variableGroups = computed(() => {
     let options: any[] = []
 
     if (node.data?.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
-      options = node.data.outputs.map((v: any) => ({
-        label: v.variable || v.name || 'unknown',
-        value: v.variable || v.name || 'unknown',
-        type: v.type || 'String'
-      }))
+      options = node.data.outputs.map((v: any) => {
+        const val = v.variable ?? v.name ?? 'unknown'
+        const displayLabel = (v.label ?? v.variable ?? v.name ?? 'unknown').trim() || val
+        return {
+          label: displayLabel,
+          value: val,
+          type: v.type || 'String'
+        }
+      })
     } else if (typeNorm === 'code' && node.data?.outputs && typeof node.data.outputs === 'object' && !Array.isArray(node.data.outputs)) {
       options = Object.entries(node.data.outputs).map(([key, val]: [string, any]) => ({
         label: key,
@@ -173,8 +177,12 @@ const selectedNodeName = computed(() => {
 })
 
 const selectedVarName = computed(() => {
-  const [_, varKey] = props.modelValue || ['', '']
-  return varKey
+  const [nodeId, varKey] = props.modelValue || ['', '']
+  if (!nodeId || !varKey) return ''
+  const group = variableGroups.value.find(g => g.id === nodeId)
+  if (!group) return varKey
+  const opt = group.options.find((o: any) => o.value === varKey || o.label === varKey)
+  return opt ? opt.label : varKey
 })
 
 // 图标处理

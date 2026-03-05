@@ -98,7 +98,8 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
     class: 'edge-data-packet',
     animated: false,
     data: edge.data,
-    zIndex: edge.zIndex ?? 0
+    zIndex: edge.zIndex ?? 0,
+    selectable: true
   }))
 
   return { nodes, edges }

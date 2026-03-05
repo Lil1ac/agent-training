@@ -1,6 +1,6 @@
 <!--
   执行统计页（教师端）：KPI、图表（执行量柱状、状态饼图、耗时条形、趋势折线）、任务明细卡片。
-  路由：/statistics
+  路由：/workspace/statistics
 -->
 <template>
   <div class="statistics-container">
@@ -152,7 +152,7 @@
           </div>
         </div>
       </template>
-      <el-empty v-else-if="!loading && filteredTasks.length === 0" description="暂无任务或未匹配到任务" :image-size="80" />
+      <el-empty v-else-if="!loading && filteredTasks.length === 0" description="暂无任务或未匹配到任务，发布任务后学生端的执行数据将在此统计展示" :image-size="80" />
     </div>
   </div>
 </template>

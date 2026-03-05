@@ -29,7 +29,12 @@ export default function useAuth() {
       localStorage.setItem(STORAGE_KEY_TOKEN, state.token)
       
       ElMessage.success('登录成功')
-      router.push('/')
+      const role = (user?.role ?? '').toString().toLowerCase()
+      if (role === 'teacher' || role === 'admin') {
+        router.push('/workspace')
+      } else {
+        router.push('/learning/dashboard')
+      }
       
     } catch (error) {
       // 拦截器已经处理了错误提示，这里不需要重复弹窗

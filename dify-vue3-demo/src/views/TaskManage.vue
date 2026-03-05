@@ -1,16 +1,16 @@
 <!--
   任务配置页：左侧 Dify 应用列表，右侧四步配置（基础信息 / 模板 / 标准协议 / 答案图预览与发布）。
-  路由：/task-manage
+  路由：/workspace/task-manage
 -->
 <template>
   <div class="task-manage-container">
     <div class="dashboard-grid" :class="{ 'app-list-collapsed': appListCollapsed }">
-      <div class="grid-column left-column">
+      <aside class="grid-column left-column" aria-label="Dify 应用列表">
         <div class="glass-card full-height app-list-card">
-          <div class="card-header">
+          <header class="card-header">
             <h2 class="card-title">Dify 应用列表</h2>
             <el-button v-if="!appListCollapsed" type="primary" size="small" :loading="appLoading" @click="fetchApps">同步</el-button>
-          </div>
+          </header>
 
           <div v-show="!appListCollapsed" class="search-bar">
             <el-input v-model="searchQuery" placeholder="搜索应用名称或ID..." clearable />
@@ -25,6 +25,8 @@
                 <div class="app-grid">
                   <div v-for="row in pagedApps" :key="row.id" class="app-cell"
                 :class="{ 'is-selected': selectedApp?.id === row.id }" role="button" tabindex="0"
+                :aria-pressed="selectedApp?.id === row.id ? 'true' : 'false'"
+                :aria-label="`选择应用 ${row.name}`"
                 @click="selectApp(row)" @keydown.enter.prevent="selectApp(row)" @keydown.space.prevent="selectApp(row)">
                 <div class="app-cell__main">
                   <div class="app-cell__title">{{ row.name }}</div>
@@ -47,11 +49,11 @@
             </template>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <div class="grid-column right-column">
+      <main class="grid-column right-column">
         <div class="glass-card full-height">
-          <div class="card-header">
+          <header class="card-header">
             <div class="header-left">
               <el-button
                 type="default"
@@ -65,7 +67,7 @@
               </el-button>
               <h2 class="card-title">任务配置</h2>
             </div>
-          </div>
+          </header>
 
           <div class="card-content" v-loading="taskLoading">
             <div v-if="!task" class="empty-config">
@@ -93,7 +95,7 @@
                       <div class="basic-info-main">
                         <div class="basic-info-head">
                           <h3 class="basic-info__title">基础信息</h3>
-                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）、显示顺序及 Dify 发布态 API Key。</p>
+                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）及 Dify 发布态 API Key。展示顺序请在教师工作台「已发布任务」中拖拽调整。</p>
                         </div>
                         <el-form :model="form" label-position="top" class="basic-info-form">
                           <div class="basic-info-row basic-info-row--pair">
@@ -101,7 +103,8 @@
                               <el-input v-model="form.name" placeholder="请输入任务名称" />
                             </el-form-item>
                             <el-form-item label="任务描述" class="basic-info-field basic-info-field--desc">
-                              <el-input v-model="form.description" type="textarea" :rows="4" placeholder="请输入任务描述" />
+                              <el-input v-model="form.description" type="textarea" :rows="5" placeholder="请输入任务描述，支持 Markdown 格式（标题、列表、代码块、链接等），将显示在学生端「选择演练模式」页面" />
+                              <div class="basic-info-field-hint">支持 Markdown，展示在学生端选择演练模式页的任务描述区域</div>
                             </el-form-item>
                           </div>
                           <div class="basic-info-row basic-info-row--pair">
@@ -117,9 +120,6 @@
                             </el-form-item>
                           </div>
                           <div class="basic-info-row basic-info-row--pair">
-                            <el-form-item label="显示顺序" class="basic-info-field">
-                              <el-input-number v-model="form.sortOrder" :min="0" :max="9999" placeholder="数值越小越靠前" style="width: 100%" />
-                            </el-form-item>
                             <el-form-item label="任务类型" class="basic-info-field">
                               <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%" clearable>
                                 <el-option label="智能对话" value="智能对话" />
@@ -144,7 +144,7 @@
                           <ul class="basic-info-tips__list">
                             <li>发布态 API Key 在 Dify 控制台对应应用的「API 访问」中获取。</li>
                             <li>Key 仅保存在本任务内，用于学生端调用与答案拉取。</li>
-                            <li>难度为「简单 / 中等 / 困难」；任务标签可多选（循环、对话、工具调用等），首页按 tag 分组；显示顺序数值越小越靠前。</li>
+                            <li>难度为「简单 / 中等 / 困难」；任务标签可多选（循环、对话、工具调用等），首页按 tag 分组。展示顺序在教师工作台「已发布任务」中拖拽调整。</li>
                           </ul>
                         </div>
                       </aside>
@@ -307,7 +307,7 @@
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   </div>
 </template>
@@ -870,11 +870,22 @@ const publishTask = async () => {
 
 <style scoped>
 .task-manage-container {
+  /* 与教师工作台一致的设计变量 */
+  --tm-primary: #00b578;
+  --tm-primary-hover: #009963;
+  --tm-text: #0f172a;
+  --tm-muted: #475569;
+  --tm-border: #e2e8f0;
+  --tm-bg: #ffffff;
+  --tm-bg-soft: #f8fafc;
+  --tm-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --tm-shadow-hover: 0 4px 12px rgba(0, 181, 120, 0.12);
+  --tm-transition: 200ms ease;
   padding: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--task-config-bg);
+  background: var(--task-config-bg, #f1f5f9);
   min-height: 0;
   overflow: hidden;
   font-family: var(--font-body);
@@ -915,19 +926,19 @@ const publishTask = async () => {
 }
 
 .glass-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  box-shadow: var(--tm-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow var(--tm-transition), border-color var(--tm-transition);
 }
 
 .glass-card:hover {
-  box-shadow: var(--card-shadow-hover);
+  box-shadow: var(--tm-shadow-hover);
 }
 
 .full-height {
@@ -942,9 +953,9 @@ const publishTask = async () => {
 }
 
 .card-header {
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--card-border);
-  background: linear-gradient(180deg, #fafbfc 0%, var(--card-bg) 100%);
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--tm-border);
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--tm-bg) 100%);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -966,14 +977,14 @@ const publishTask = async () => {
 
 .card-title {
   font-size: 17px;
-  font-weight: 600;
-  color: var(--text-color);
+  font-weight: 700;
+  color: var(--tm-text);
   margin: 0;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.02em;
 }
 
 .card-content {
-  padding: 14px 18px;
+  padding: 18px 20px;
   flex: 1;
   overflow: hidden;
   display: flex;
@@ -981,17 +992,31 @@ const publishTask = async () => {
 }
 
 .search-bar {
-  padding: 20px;
-  padding-bottom: 0;
+  padding: 16px 20px 0;
+}
+
+.search-bar :deep(.el-input__wrapper) {
+  border-radius: 8px;
+  transition: box-shadow var(--tm-transition);
+}
+
+.search-bar :deep(.el-input__wrapper:hover),
+.search-bar :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 2px var(--tm-primary) inset;
 }
 
 .app-list-container {
   flex: 0 1 auto;
   min-height: 0;
-  padding: 14px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+}
+
+.empty-state {
+  padding: 24px 16px;
+  text-align: center;
 }
 
 /* 列表+分页整体可滚动，避免分页被裁切导致“只显示两页、后面看不到” */
@@ -1006,37 +1031,52 @@ const publishTask = async () => {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .app-cell {
   position: relative;
   display: flex;
   align-items: center;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--card-bg);
+  padding: 12px 16px;
+  border: 1px solid var(--tm-border);
+  border-radius: 10px;
+  margin-bottom: 6px;
+  background: var(--tm-bg);
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  transition: background var(--tm-transition), border-color var(--tm-transition), box-shadow var(--tm-transition);
+}
+
+.app-cell:last-of-type {
+  margin-bottom: 0;
 }
 
 .app-cell:hover {
-  background: #f8fafb;
+  background: var(--tm-bg-soft);
+  border-color: var(--tm-primary);
+  box-shadow: var(--tm-shadow-hover);
+}
+
+.app-cell:focus-visible {
+  outline: 2px solid var(--tm-primary);
+  outline-offset: 2px;
 }
 
 .app-cell.is-selected {
-  background: var(--primary-light);
-  box-shadow: inset 0 0 0 1px var(--primary-border);
+  background: rgba(0, 181, 120, 0.08);
+  border-color: var(--tm-primary);
+  box-shadow: 0 0 0 1px var(--tm-primary);
 }
 
 .app-cell.is-selected::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--el-color-primary);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 28px;
+  background: var(--tm-primary);
   border-radius: 0 2px 2px 0;
 }
 
@@ -1048,10 +1088,10 @@ const publishTask = async () => {
 }
 
 .app-cell__title {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-color);
-  line-height: 1.2;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tm-text);
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1062,7 +1102,7 @@ const publishTask = async () => {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
 }
 
 .app-cell__id {
@@ -1132,9 +1172,9 @@ const publishTask = async () => {
   align-items: center;
   justify-content: center;
   min-height: 280px;
-  background: linear-gradient(180deg, var(--card-bg) 0%, #f0f4f8 100%);
-  border-radius: var(--el-border-radius-base);
-  border: 1px dashed var(--card-border);
+  background: linear-gradient(180deg, var(--tm-bg) 0%, #f0fdf4 50%, #ecfdf5 100%);
+  border-radius: 14px;
+  border: 1px dashed rgba(0, 181, 120, 0.35);
 }
 
 .empty-config :deep(.el-empty__description) {
@@ -1144,7 +1184,7 @@ const publishTask = async () => {
 .empty-config__text {
   margin: 8px 0 0;
   font-size: 13px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   max-width: 320px;
   line-height: 1.6;
 }
@@ -1154,18 +1194,15 @@ const publishTask = async () => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  animation: editor-shell-in 0.35s ease-out;
+  gap: 12px;
+  animation: editor-shell-in 0.3s ease-out;
 }
 
 @keyframes editor-shell-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
+
 
 
 .step-scroll {
@@ -1178,34 +1215,36 @@ const publishTask = async () => {
 }
 
 .step-section {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  box-shadow: var(--tm-shadow);
   padding: 18px 20px;
+  transition: box-shadow var(--tm-transition);
 }
 
 .step-section__title {
   margin: 0 0 6px 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-color);
+  color: var(--tm-text);
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--card-border);
+  border-bottom: 1px solid var(--tm-border);
 }
 
 .step-section__desc {
   margin: 0 0 16px 0;
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   line-height: 1.5;
 }
 
 .step-section--toolbar {
-  padding: 12px 16px;
-  margin-bottom: 12px;
-  border-left: 3px solid var(--el-color-primary);
-  background: linear-gradient(90deg, var(--primary-light) 0%, var(--card-bg) 12px);
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-left: 4px solid var(--tm-primary);
+  background: linear-gradient(90deg, rgba(0, 181, 120, 0.06) 0%, var(--tm-bg) 14px);
+  border-radius: 0 12px 12px 0;
 }
 
 /* 基础信息：主栏 + 右侧说明，占满宽度、减少留白 */
@@ -1223,34 +1262,36 @@ const publishTask = async () => {
 }
 
 .basic-info-main {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
-  padding: 20px 24px;
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  box-shadow: var(--tm-shadow);
+  padding: 22px 26px;
   min-width: 0;
 }
 
 .basic-info-head {
   margin-bottom: 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--card-border);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tm-border);
 }
 
 .basic-info__title {
-  margin: 0 0 6px 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-color);
-  letter-spacing: 0.02em;
+  margin: 0 0 8px 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tm-text);
+  letter-spacing: -0.02em;
   font-family: var(--font-display);
+  padding-left: 12px;
+  border-left: 4px solid var(--tm-primary);
 }
 
 .basic-info__desc {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  line-height: 1.5;
+  font-size: 13px;
+  color: var(--tm-muted);
+  line-height: 1.55;
 }
 
 .basic-info-form {
@@ -1275,14 +1316,15 @@ const publishTask = async () => {
 }
 
 .basic-info-field :deep(.el-form-item__label) {
-  font-weight: 500;
-  color: var(--text-color);
+  font-weight: 600;
+  color: var(--tm-text);
   margin-bottom: 6px;
 }
 
 .basic-info-field :deep(.el-input__wrapper),
 .basic-info-field :deep(.el-textarea__inner) {
-  border-radius: 6px;
+  border-radius: 8px;
+  transition: box-shadow var(--tm-transition);
 }
 
 .basic-info__hint {
@@ -1292,33 +1334,40 @@ const publishTask = async () => {
   line-height: 1.5;
 }
 
+.basic-info-field-hint {
+  font-size: 12px;
+  color: var(--tm-muted, #64748b);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
 .basic-info-aside {
   position: sticky;
   top: 0;
 }
 
 .basic-info-tips {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
-  padding: 16px 18px;
-  border-left: 3px solid var(--el-color-primary);
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  box-shadow: var(--tm-shadow);
+  padding: 18px 20px;
+  border-left: 4px solid var(--tm-primary);
 }
 
 .basic-info-tips__title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-color);
+  color: var(--tm-text);
   margin-bottom: 10px;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
 }
 
 .basic-info-tips__list {
   margin: 0;
   padding-left: 1.1em;
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   line-height: 1.65;
 }
 
@@ -1396,8 +1445,8 @@ const publishTask = async () => {
 }
 
 .form-grid :deep(.el-form-item__label) {
-  font-weight: 500;
-  color: var(--text-color);
+  font-weight: 600;
+  color: var(--tm-text);
 }
 
 .form-grid :deep(.el-input__wrapper),
@@ -1409,15 +1458,15 @@ const publishTask = async () => {
 /* 标准协议 tab 内卡片占满高度，便于步骤列表内部滚动 */
 .policy-section--protocol {
   height: 100%;
-  border-radius: var(--el-border-radius-base);
-  border-color: var(--card-border);
-  box-shadow: var(--card-shadow);
-  border-left: 3px solid var(--el-color-primary);
-  transition: box-shadow 0.2s ease;
+  border-radius: 12px;
+  border-color: var(--tm-border);
+  box-shadow: var(--tm-shadow);
+  border-left: 4px solid var(--tm-primary);
+  transition: box-shadow var(--tm-transition);
 }
 
 .policy-section--protocol:hover {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--tm-shadow-hover);
 }
 
 .policy-section--protocol :deep(.el-card__body) {
@@ -1429,8 +1478,8 @@ const publishTask = async () => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-radius: var(--el-border-radius-base);
-  border-color: var(--card-border);
+  border-radius: 12px;
+  border-color: var(--tm-border);
 }
 
 .task-manage-container :deep(.el-card__body) {
@@ -1455,7 +1504,7 @@ const publishTask = async () => {
 
 .policy-header__title {
   font-weight: 700;
-  color: var(--text-color);
+  color: var(--tm-text);
 }
 
 .policy-header__right {
@@ -1468,7 +1517,7 @@ const publishTask = async () => {
 
 .policy-header__progress-text {
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
 }
 
 .policy-tabs {
@@ -1520,10 +1569,10 @@ const publishTask = async () => {
   min-height: 50vh;
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  background: #eef2f6;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  background: var(--tm-bg-soft);
+  box-shadow: var(--tm-shadow);
 }
 
 .template-node-library-wrap {
@@ -1533,8 +1582,8 @@ const publishTask = async () => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--card-border);
-  background: var(--card-bg);
+  border-right: 1px solid var(--tm-border);
+  background: var(--tm-bg);
 }
 
 .template-node-library-wrap .template-node-library {
@@ -1547,9 +1596,8 @@ const publishTask = async () => {
   min-width: 0;
   min-height: 0;
   position: relative;
-  background: #f1f5f9;
-  border-right: 1px solid var(--card-border);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.02) inset;
+  background: var(--tm-bg-soft);
+  border-right: 1px solid var(--tm-border);
 }
 
 .template-property {
@@ -1563,7 +1611,7 @@ const publishTask = async () => {
 
 .template-property.is-open {
   width: 360px;
-  border-left-color: var(--card-border);
+  border-left-color: var(--tm-border);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06);
 }
 
@@ -1576,29 +1624,34 @@ const publishTask = async () => {
 }
 
 .drawer-header {
-  padding: 12px 16px;
+  padding: 14px 18px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--card-border);
+  border-bottom: 1px solid var(--tm-border);
   flex-shrink: 0;
   font-weight: 600;
   font-size: 14px;
-  color: var(--text-color);
-  letter-spacing: 0.02em;
-  background: linear-gradient(180deg, #fafbfc 0%, var(--card-bg) 100%);
+  color: var(--tm-text);
+  letter-spacing: -0.01em;
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--tm-bg) 100%);
 }
 
 .close-btn {
   cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  transition: background 0.15s ease, color 0.15s ease;
+  padding: 6px;
+  border-radius: 8px;
+  transition: background var(--tm-transition), color var(--tm-transition);
 }
 
 .close-btn:hover {
-  background: var(--primary-light);
-  color: var(--el-color-primary);
+  background: rgba(0, 181, 120, 0.12);
+  color: var(--tm-primary);
+}
+
+.close-btn:focus-visible {
+  outline: 2px solid var(--tm-primary);
+  outline-offset: 2px;
 }
 
 .drawer-content {
@@ -1616,25 +1669,27 @@ const publishTask = async () => {
 
 .answer-box__header {
   margin: 0;
-  padding: 14px 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
+  padding: 18px 20px;
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
+  box-shadow: var(--tm-shadow);
 }
 
 .answer-box__title {
   margin: 0 0 6px 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-color);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--tm-text);
+  padding-left: 12px;
+  border-left: 4px solid var(--tm-primary);
 }
 
 .answer-box__desc {
   margin: 0;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  line-height: 1.5;
+  font-size: 13px;
+  color: var(--tm-muted);
+  line-height: 1.55;
 }
 
 .step-scroll--preview {
@@ -1652,7 +1707,7 @@ const publishTask = async () => {
 
 .answer-meta {
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1685,49 +1740,51 @@ const publishTask = async () => {
 }
 
 .answer-meta__label {
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
 }
 
 .answer-meta__value {
-  color: var(--text-color);
+  color: var(--tm-text);
   font-variant-numeric: tabular-nums;
 }
 
 .answer-empty {
   padding: 48px 28px;
   text-align: center;
-  background: linear-gradient(180deg, #f8fafb 0%, #f0f4f8 100%);
-  border: 1px dashed var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  transition: border-color 0.2s ease, background 0.2s ease;
+  background: linear-gradient(180deg, #f0fdf4 0%, #ecfdf5 100%);
+  border: 1px dashed rgba(0, 181, 120, 0.35);
+  border-radius: 14px;
+  transition: border-color var(--tm-transition), background var(--tm-transition);
 }
 
 .answer-empty__text {
   margin: 0 0 12px 0;
   font-size: 13px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
 }
 
 .answer-preview-canvas {
   flex: 1;
   min-height: 320px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
+  border: 1px solid var(--tm-border);
+  border-radius: 12px;
   overflow: hidden;
-  background: #f8fafc;
-  box-shadow: var(--card-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  background: var(--tm-bg-soft);
+  box-shadow: var(--tm-shadow);
 }
 
 .answer-box__test-cases {
-  margin-top: 14px;
-  border-radius: var(--el-border-radius-base);
+  margin-top: 16px;
+  border-radius: 12px;
   overflow: hidden;
+  border: 1px solid var(--tm-border);
+  box-shadow: var(--tm-shadow);
 }
 
 .answer-box__test-cases :deep(.el-card__header) {
   padding: 14px 18px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  border-bottom: 1px solid var(--card-border);
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--tm-bg-soft) 100%);
+  border-bottom: 1px solid var(--tm-border);
 }
 
 .test-cases-card-header {
@@ -1738,12 +1795,12 @@ const publishTask = async () => {
 
 .test-cases-card-icon {
   font-size: 18px;
-  color: var(--el-color-primary);
+  color: var(--tm-primary);
 }
 
 .test-cases-card-hint {
   font-size: 13px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   margin: 0 0 14px;
   line-height: 1.5;
   padding: 0 2px;
@@ -1760,29 +1817,29 @@ const publishTask = async () => {
   grid-template-columns: 28px 1fr 1fr auto;
   gap: 12px;
   align-items: center;
-  padding: 10px 12px;
-  background: var(--bg-color);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  padding: 12px 14px;
+  background: var(--tm-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 10px;
+  transition: border-color var(--tm-transition), box-shadow var(--tm-transition);
 }
 
 .test-case-row:hover {
-  border-color: var(--primary-border);
-  box-shadow: 0 2px 8px rgba(0, 181, 120, 0.06);
+  border-color: var(--tm-primary);
+  box-shadow: var(--tm-shadow-hover);
 }
 
 .test-case-row-index {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  color: var(--el-color-primary);
-  background: var(--primary-light);
+  color: var(--tm-primary);
+  background: rgba(0, 181, 120, 0.1);
   border-radius: 6px;
 }
 
@@ -1797,7 +1854,7 @@ const publishTask = async () => {
 
 .test-case-question :deep(.el-input__wrapper:hover),
 .test-case-question :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+  box-shadow: 0 0 0 2px var(--tm-primary) inset;
 }
 
 .test-case-hint {
@@ -1822,18 +1879,20 @@ const publishTask = async () => {
 }
 
 .test-cases-add-btn {
-  margin-top: 4px;
+  margin-top: 6px;
   border-style: dashed;
   border-width: 1px;
-  background: var(--primary-light);
-  color: var(--el-color-primary);
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  border-color: var(--tm-primary);
+  background: rgba(0, 181, 120, 0.08);
+  color: var(--tm-primary);
+  cursor: pointer;
+  transition: background-color var(--tm-transition), border-color var(--tm-transition), color var(--tm-transition);
 }
 
 .test-cases-add-btn:hover {
   background: rgba(0, 181, 120, 0.15);
-  border-color: var(--el-color-primary);
-  color: var(--el-color-primary);
+  border-color: var(--tm-primary-hover);
+  color: var(--tm-primary-hover);
 }
 
 .answer-box__test-cases .basic-info__hint {
@@ -1847,8 +1906,8 @@ const publishTask = async () => {
 
 .answer-json-collapse :deep(.el-collapse-item__header) {
   font-size: 12px;
-  color: var(--text-color-secondary);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  color: var(--tm-muted);
+  border-bottom: 1px solid var(--tm-border);
 }
 
 .answer-json-collapse :deep(.el-collapse-item__wrap) {
@@ -1867,17 +1926,16 @@ const publishTask = async () => {
 .template-tip {
   margin: 0;
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--tm-muted);
   line-height: 1.55;
 }
 
-.search-bar :deep(.el-input__wrapper) {
-  border-radius: 6px;
-  transition: box-shadow 0.2s ease;
-}
-
-.search-bar :deep(.el-input__wrapper:hover),
-.search-bar :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+@media (prefers-reduced-motion: reduce) {
+  .task-manage-container {
+    --tm-transition: 0ms;
+  }
+  .editor-shell {
+    animation: none;
+  }
 }
 </style>

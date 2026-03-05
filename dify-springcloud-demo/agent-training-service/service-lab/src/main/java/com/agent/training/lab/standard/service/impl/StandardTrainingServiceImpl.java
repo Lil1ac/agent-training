@@ -8,8 +8,10 @@ import com.agent.training.common.workflow.stream.WorkflowStreamAuditContext;
 import com.agent.training.common.workflow.stream.WorkflowStreamEventParser;
 import com.agent.training.execution.stream.WorkflowStreamTraceBuilder;
 import com.agent.training.lab.common.console.ConsoleDraftSyncService;
+import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
+import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.common.service.LabWorkflowService;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.standard.dto.*;
@@ -96,6 +98,9 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
     @Autowired
     private DebugSessionManager debugSessionManager;
+
+    @Autowired
+    private RunningWorkflowRegistry runningWorkflowRegistry;
 
     @Override
     public StandardTrainingViewDTO getView(UUID userId, UUID taskId) {
@@ -285,6 +290,9 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             return Flux.error(new BusinessException("sync_failed_before_run", "同步失败: " + e.getMessage()));
         }
 
+        String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
+        runningWorkflowRegistry.register(userId, taskId, difyApiKey);
+
         DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
         consoleRequest.setInputs(effectiveInputs);
         consoleRequest.setResponseMode("streaming");
@@ -304,6 +312,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
         Flux<ServerSentEvent<String>> mainFlux = difyWorkflowClient.runWorkflowDraftFlux(difyAppId, consoleRequest, appMode)
                 .doFinally(signalType -> {
+                    runningWorkflowRegistry.unregister(userId);
                     workflowAppPoolService.release(difyAppId);
                     workflowRunLockManager.release(runLockKey);
                 })
@@ -312,6 +321,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                     if (jsonStr == null) return;
                     try {
                         JsonNode root = objectMapper.readTree(jsonStr);
+                        String taskIdStr = null;
+                        if (root.has("task_id") && root.get("task_id").isTextual()) taskIdStr = root.get("task_id").asText();
+                        else if (root.has("data") && root.get("data").isObject() && root.get("data").has("task_id"))
+                            taskIdStr = root.get("data").get("task_id").asText(null);
+                        if (taskIdStr != null && !taskIdStr.isBlank()) runningWorkflowRegistry.updateDifyTaskId(userId, taskIdStr);
                         String event = root.has("event") ? root.path("event").asText() : null;
                         JsonNode dataNode = root.path("data");
                         if (event != null && dataNode != null && dataNode.isObject()) {
@@ -693,6 +707,30 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         if (userId == null || taskId == null) throw new IllegalArgumentException("userId 和 taskId 不能为空");
         labWorkflowService.resetProgress(userId, taskId, getTaskOrThrow(taskId));
         log.info("已重置用户 {} 在任务 {} 的演练状态", userId, taskId);
+    }
+
+    @Override
+    @Transactional
+    public void submitTask(UUID userId, UUID taskId) {
+        if (userId == null || taskId == null) throw new BusinessException("bad_request", "userId/taskId 不能为空");
+        StudentTaskProgress progress = labWorkflowService.getProgress(userId, taskId);
+        if (progress == null) throw new BusinessException("progress_not_found", "未找到该任务的进度记录");
+        String status = progress.getStatus();
+        if (TaskProgressStatus.SUBMITTED.equals(status)) {
+            throw new BusinessException("already_submitted", "该任务已提交");
+        }
+        if (!TaskProgressStatus.IN_PROGRESS.equals(status)) {
+            throw new BusinessException("invalid_status", "请先开始任务后再提交");
+        }
+        TaskDTO task = getTaskOrThrow(taskId);
+        if (!stepValidator.canRun(progress, task)) {
+            throw new BusinessException("steps_not_completed", "请先完成所有步骤引导后再提交");
+        }
+        if (progress.getLastRunId() == null || progress.getLastRunId().isBlank()) {
+            throw new BusinessException("no_run_yet", "请至少执行一次工作流后再提交");
+        }
+        progressService.updateStatus(progress.getId(), TaskProgressStatus.SUBMITTED);
+        log.info("用户 {} 已提交任务 {}", userId, taskId);
     }
 
     private TaskDTO getTaskOrThrow(UUID taskId) {

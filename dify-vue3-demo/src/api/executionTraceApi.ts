@@ -26,6 +26,30 @@ export interface DailyStatItem {
   stopped: number
 }
 
+/** 教师工作台概览：单任务摘要 */
+export interface TaskOverviewItem {
+  taskId: string
+  taskName: string
+  publishStatus: string
+  total: number
+  succeeded: number
+  failed: number
+  stopped: number
+  avgDurationMs: number | null
+  satisfiedCount: number
+}
+
+/** 教师工作台概览：KPI + 近 N 日趋势 + 任务列表 */
+export interface TeacherOverviewResponse {
+  taskCount: number
+  publishedCount: number
+  totalRuns: number
+  successRate: number | null
+  todayCount: number
+  dailyStats: DailyStatItem[]
+  tasks: TaskOverviewItem[]
+}
+
 // 执行跟踪相关API
 const executionTraceApi = {
   /** 分页查询执行记录，userId 必填，taskId/keyword/status/feedback/executionMode 可选 */
@@ -81,6 +105,11 @@ const executionTraceApi = {
   /** 学生端：按用户统计各 Bad Case 标签数量 */
   getBadCaseStats: (params: { userId: string; taskId?: string }) => {
     return request.get<any, Array<{ tag: string; count: number }>>('/execution-trace/dashboard-stats/bad-case', { params })
+  },
+
+  /** 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表 */
+  getTeacherOverview: (days?: number) => {
+    return request.get<any, TeacherOverviewResponse>('/execution-trace/teacher/overview', { params: { days: days ?? 7 } })
   }
 }
 

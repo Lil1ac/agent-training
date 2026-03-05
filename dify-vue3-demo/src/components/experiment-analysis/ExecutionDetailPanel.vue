@@ -4,8 +4,8 @@
     <div class="edp-header">
       <div class="edp-stats">
         <span class="edp-stat">
-          <span class="edp-stat-label">执行 ID</span>
-          <span class="edp-stat-value code-font">{{ runIdShort }}</span>
+          <span class="edp-stat-label">任务</span>
+          <span class="edp-stat-value edp-task-name" :title="displayTaskName">{{ displayTaskName }}</span>
         </span>
         <span class="edp-stat">
           <span class="edp-stat-label">耗时</span>
@@ -142,11 +142,13 @@ import NodeProfiler from './NodeProfiler.vue'
 const props = withDefaults(
   defineProps<{
     trace: ExecutionTrace
+    /** 任务名称，用于展示替代执行 ID */
+    taskName?: string
     feedbackLoading?: boolean
     /** Dify 应用模式（如 advanced-chat），用于判定聊天工作流及 LLM 节点卡片展示分区/平铺 */
     difyAppMode?: string
   }>(),
-  { feedbackLoading: false, difyAppMode: undefined }
+  { taskName: undefined, feedbackLoading: false, difyAppMode: undefined }
 )
 
 const emit = defineEmits<{
@@ -196,10 +198,8 @@ function setLoopSelectedRound(timelineIndex: number, roundIndex: number) {
   loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [timelineIndex]: roundIndex }
 }
 
-const runIdShort = computed(() => {
-  const id = props.trace.runId ?? (props.trace as unknown as { executionId?: string }).executionId ?? props.trace.id ?? ''
-  return String(id).slice(0, 8) || '—'
-})
+/** 页头展示：优先任务名，不展示具体 ID */
+const displayTaskName = computed(() => props.taskName?.trim() || '未知任务')
 
 const durationText = computed(() => formatDurationMs(props.trace.durationMs))
 
@@ -312,8 +312,12 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   color: var(--panel-text);
 }
 
-.code-font {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+.edp-task-name {
+  font-weight: 500;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .edp-status-tag {

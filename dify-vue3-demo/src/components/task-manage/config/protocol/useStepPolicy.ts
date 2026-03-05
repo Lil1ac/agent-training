@@ -380,12 +380,12 @@ export function useStepPolicy(
     }
   }
 
-  function saveCurrentAction() {
+  function saveCurrentAction(): boolean {
     const type = stepActionType.value
     const form = stepActionForm.value
     let action: StepAction | null = null
     if (type === 'ADD_NODE') {
-      if (!form.nodeId) return
+      if (!form.nodeId) return false
       action = {
         id: editingActionId.value || createId(),
         type,
@@ -393,7 +393,7 @@ export function useStepPolicy(
         nodeType: form.nodeType
       }
     } else if (type === 'CONNECT_EDGE') {
-      if (!form.sourceNodeId || !form.targetNodeId) return
+      if (!form.sourceNodeId || !form.targetNodeId) return false
       action = {
         id: editingActionId.value || createId(),
         type,
@@ -401,7 +401,7 @@ export function useStepPolicy(
         targetNodeId: form.targetNodeId
       }
     } else if (type === 'CONFIGURE_FIELD') {
-      if (!form.fieldNodeId || !form.fieldPath) return
+      if (!form.fieldNodeId || !form.fieldPath) return false
       action = {
         id: editingActionId.value || createId(),
         type,
@@ -410,9 +410,9 @@ export function useStepPolicy(
         equalsToText: form.equalsToText
       }
     }
-    if (!action) return
+    if (!action) return false
 
-    const idx = stepActions.value.findIndex((a) => a.id === action.id)
+    const idx = stepActions.value.findIndex((a) => a.id === action!.id)
     if (idx >= 0) {
       stepActions.value.splice(idx, 1, action)
     } else {
@@ -422,6 +422,12 @@ export function useStepPolicy(
     editingActionId.value = null
     resetStepActionForm()
     applyStepActions()
+    return true
+  }
+
+  function cancelEdit() {
+    editingActionId.value = null
+    resetStepActionForm()
   }
 
   function editStepAction(index: number) {
@@ -600,6 +606,7 @@ export function useStepPolicy(
     stepActionType,
     stepActionForm,
     stepActions,
+    editingActionId,
     stepPolicySwitches,
     nodeTypeOptions,
     fieldPathOptions,
@@ -608,6 +615,7 @@ export function useStepPolicy(
     selectedFieldNode,
     fieldPathOptionsForConfigStep,
     saveCurrentAction,
+    cancelEdit,
     editStepAction,
     removeStepAction,
     clearStepActions,

@@ -4,6 +4,7 @@ import com.agent.training.common.workflow.stream.ChatStreamAuditContext;
 import com.agent.training.common.workflow.stream.ChatWorkflowStreamEventParser;
 import com.agent.training.common.workflow.stream.WorkflowStreamAuditContext;
 import com.agent.training.common.workflow.stream.WorkflowStreamEventParser;
+import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
@@ -39,6 +40,7 @@ public class LabWorkflowExecutionService {
     private final ExecutionClient executionClient;
     private final StudentTaskProgressService progressService;
     private final ObjectMapper objectMapper;
+    private final RunningWorkflowRegistry runningWorkflowRegistry;
 
     /**
      * 流式执行：先同步草稿，再 runWorkflowDraftFlux，结束时释放资源并落库 trace、更新 lastRunId。
@@ -64,14 +66,20 @@ public class LabWorkflowExecutionService {
             ChatWorkflowStreamEventParser chatParser = new ChatWorkflowStreamEventParser(objectMapper);
             return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
                     .doFinally(signalType -> { if (onFinally != null) onFinally.run(); })
-                    .doOnNext(sse -> parseAndCollectChat(sse, chatParser, ctx))
+                    .doOnNext(sse -> {
+                        parseAndCollectChat(sse, chatParser, ctx);
+                        tryUpdateRunningWorkflowDifyTaskId(sse, userId);
+                    })
                     .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace));
         }
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext(true);
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
         return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
                 .doFinally(signalType -> { if (onFinally != null) onFinally.run(); })
-                .doOnNext(sse -> parseAndCollectWorkflow(sse, parser, ctx))
+                .doOnNext(sse -> {
+                    parseAndCollectWorkflow(sse, parser, ctx);
+                    tryUpdateRunningWorkflowDifyTaskId(sse, userId);
+                })
                 .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace));
     }
 
@@ -100,6 +108,24 @@ public class LabWorkflowExecutionService {
     }
 
     /** 普通工作流：委托 {@link WorkflowStreamEventParser}。tts_message / tts_message_end 无 data 子对象时用根作为 payload。 */
+    private void tryUpdateRunningWorkflowDifyTaskId(ServerSentEvent<String> sse, UUID userId) {
+        if (sse == null || sse.data() == null || userId == null || runningWorkflowRegistry == null) return;
+        try {
+            JsonNode root = objectMapper.readTree(sse.data());
+            String taskIdStr = null;
+            if (root.has("task_id") && root.get("task_id").isTextual()) {
+                taskIdStr = root.get("task_id").asText();
+            } else if (root.has("data") && root.get("data").isObject() && root.get("data").has("task_id")) {
+                taskIdStr = root.get("data").get("task_id").asText(null);
+            }
+            if (taskIdStr != null && !taskIdStr.isBlank()) {
+                runningWorkflowRegistry.updateDifyTaskId(userId, taskIdStr);
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+    }
+
     private void parseAndCollectWorkflow(ServerSentEvent<String> sse, WorkflowStreamEventParser parser, WorkflowStreamAuditContext ctx) {
         String json = sse.data();
         if (json == null) return;
