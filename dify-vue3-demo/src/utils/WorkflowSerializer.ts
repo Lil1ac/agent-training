@@ -29,6 +29,46 @@ export const generateDiff = (): GenerateDiffResult => {
 
   const resultNodes: any[] = []
 
+  /** 将参数类型转为 Dify DSL 小写格式，如 array[string]、array[number] */
+  const toDifyParamType = (t: string): string => {
+    const key = String(t ?? 'string').trim()
+    const lower = key.toLowerCase()
+    if (lower.startsWith('array[') && lower.endsWith(']')) return lower
+    const fromPascal: Record<string, string> = {
+      String: 'string',
+      Number: 'number',
+      Boolean: 'boolean',
+      Object: 'object',
+      'Array[String]': 'array[string]',
+      'Array[Number]': 'array[number]',
+      'Array[Object]': 'array[object]',
+      'Array[Boolean]': 'array[boolean]'
+    }
+    return fromPascal[key] ?? lower
+  }
+
+  /** 参数提取器节点 data 规范为 Dify DSL 格式：query、vision、parameters（小写 type、required） */
+  const normalizeParameterExtractorDataForDify = (data: any) => {
+    if (!data || data.type !== 'parameter-extractor') return data
+    const d = { ...data }
+    d.query = Array.isArray(d.query) && d.query.length >= 2
+      ? d.query
+      : Array.isArray(d.query_variable_selector) && d.query_variable_selector.length >= 2
+        ? d.query_variable_selector
+        : ['sys', 'query']
+    delete d.query_variable_selector
+    d.vision = d.vision && typeof d.vision === 'object' ? d.vision : { enabled: false }
+    if (Array.isArray(d.parameters)) {
+      d.parameters = d.parameters.map((p: any) => ({
+        name: p.name ?? '',
+        type: toDifyParamType(p.type ?? 'string'),
+        description: p.description ?? '',
+        required: Boolean(p.required)
+      }))
+    }
+    return d
+  }
+
   const cleanData = (data: any) => {
     const cleaned = { ...data }
     delete cleaned.selected
@@ -49,6 +89,9 @@ export const generateDiff = (): GenerateDiffResult => {
     const isLlm = (cleaned.type || '').toString().toLowerCase() === 'llm'
     if (isLlm && cleaned.memory != null && !cleaned.memory?.window?.enabled) {
       delete cleaned.memory
+    }
+    if ((cleaned.type || '').toString() === 'parameter-extractor') {
+      return normalizeParameterExtractorDataForDify(cleaned)
     }
     return cleaned
   }

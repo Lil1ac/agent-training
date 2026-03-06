@@ -78,17 +78,23 @@
             <el-option label="覆盖" value="over-write" />
             <el-option label="清空" value="clear" />
             <el-option label="设置" value="set" />
+            <template v-if="isNumberType(item)">
+              <el-option label="+=" value="+=" />
+              <el-option label="-=" value="-=" />
+              <el-option label="*=" value="*=" />
+              <el-option label="/=" value="/=" />
+            </template>
           </el-select>
         </div>
 
-        <template v-if="uiOperation(item) === 'set' || uiOperation(item) === 'over-write'">
+        <template v-if="showValueInput(item)">
           <div class="item-row">
             <span class="item-label">赋值内容</span>
             <template v-if="isChatWorkflow">
               <div v-if="!conversationVariables?.length" class="assigner-chat-empty-hint">请在右侧「全局变量」中先添加变量</div>
               <el-select
                 v-else
-                :model-value="item.value_selector?.[1] ?? item.value ?? ''"
+                :model-value="Array.isArray(item.value) ? (item.value[1] ?? '') : (item.value ?? '')"
                 placeholder="从全局变量选择"
                 style="flex: 1"
                 :disabled="!canEdit('data.items')"
@@ -129,7 +135,7 @@
               />
               <VariableSelector
                 v-else
-                :model-value="item.value_selector ?? ['', '']"
+                :model-value="(Array.isArray(item.value) ? item.value : ['', '']) as [string, string]"
                 :source-nodes="sourceNodes"
                 style="flex: 1"
                 @update:model-value="(v: [string, string]) => setItemValueSelector(idx, v)"
@@ -145,6 +151,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import VariableSelector from '../../VariableSelector.vue'
+import { getOutputVariables } from '../index'
 
 export interface ConversationVariable {
   id?: string
@@ -168,15 +175,23 @@ function normalizeItem(raw: any): Record<string, any> {
   const selector: [string, string] = Array.isArray(sel) && sel.length >= 2
     ? [String(sel[0]), String(sel[1])]
     : ['conversation', '']
+  const inputType = raw?.input_type ?? 'constant'
+  let value: any = raw?.value ?? ''
+  if (inputType === 'variable') {
+    if (Array.isArray(value) && value.length >= 2) {
+      value = [String(value[0]), String(value[1])]
+    } else if (Array.isArray(raw?.value_selector) && raw.value_selector.length >= 2) {
+      value = [String(raw.value_selector[0]), String(raw.value_selector[1])]
+    } else {
+      value = ['', '']
+    }
+  }
   return {
     variable_selector: selector,
     write_mode: raw?.write_mode ?? 'over-write',
-    input_type: raw?.input_type ?? 'constant',
-    value: raw?.value ?? '',
-    operation: raw?.operation ?? 'set',
-    value_selector: Array.isArray(raw?.value_selector) && raw.value_selector.length >= 2
-      ? [String(raw.value_selector[0]), String(raw.value_selector[1])]
-      : (['', ''] as [string, string])
+    input_type: inputType,
+    value,
+    operation: raw?.operation ?? 'over-write',
   }
 }
 
@@ -187,28 +202,47 @@ function ensureItems(): Record<string, any>[] {
     return form.items.map((v: any) => normalizeItem(v))
   }
   if (Array.isArray(form.variables) && form.variables.length > 0) {
-    return form.variables.map((v: any) => ({
-      variable_selector: Array.isArray(v?.variable_selector) && v.variable_selector.length >= 2
-        ? [String(v.variable_selector[0]), String(v.variable_selector[1])]
-        : (['conversation', ''] as [string, string]),
-      write_mode: v?.write_mode ?? 'over-write',
-      input_type: v?.input_type ?? 'constant',
-      value: v?.value ?? '',
-      operation: v?.operation ?? 'set',
-      value_selector: Array.isArray(v?.value_selector) && v.value_selector.length >= 2
-        ? [String(v.value_selector[0]), String(v.value_selector[1])]
-        : (['', ''] as [string, string])
-    }))
+    return form.variables.map((v: any) => normalizeItem(v))
   }
   return [normalizeItem({})]
 }
 
 const itemsList = computed(() => ensureItems())
 
+/** 当前赋值项选中的变量是否为数字类型（用于展示 +=、-=、*=、/=） */
+function isNumberType(item: Record<string, any>): boolean {
+  if (props.isChatWorkflow && props.conversationVariables?.length) {
+    const varName = item?.variable_selector?.[1] ?? ''
+    const cv = props.conversationVariables.find(
+      (c) => (c.id || c.name) === varName
+    )
+    const t = (cv?.value_type ?? '').toString().toLowerCase()
+    return t === 'number' || t === 'num' || t === 'integer' || t === 'float'
+  }
+  const [nodeId, varKey] = item?.variable_selector ?? ['', '']
+  if (!nodeId || !varKey) return false
+  const node = props.sourceNodes?.find((n: any) => n.id === nodeId)
+  if (!node?.data) return false
+  const nodeType = (node.data?.type ?? node.data?.originalType ?? '').toString().toLowerCase().replace(/_/g, '-')
+  const outputs = getOutputVariables(nodeType, node.data)
+  const out = outputs.find((o: { name: string }) => o.name === varKey)
+  const t = (out?.type ?? '').toString().toLowerCase()
+  return t === 'number' || t === 'num' || t === 'integer' || t === 'float' || t === 'number[]'
+}
+
+const ARITHMETIC_OPS = ['+=', '-=', '*=', '/='] as const
+
 function uiOperation(item: Record<string, any>): string {
   if (item?.operation === 'clear') return 'clear'
-  if (item?.write_mode === 'over-write') return 'over-write'
+  if (ARITHMETIC_OPS.includes(item?.operation as any)) return item.operation
+  if (item?.operation === 'over-write' || item?.write_mode === 'over-write') return 'over-write'
   return 'set'
+}
+
+/** 是否需要显示「赋值内容」输入（覆盖/设置/+=/-=/*=//= 均需填值） */
+function showValueInput(item: Record<string, any>): boolean {
+  const op = uiOperation(item)
+  return op === 'set' || op === 'over-write' || ARITHMETIC_OPS.includes(op as any)
 }
 
 function writeItems(newList: Record<string, any>[]) {
@@ -249,25 +283,46 @@ function setItemOperation(idx: number, uiOp: string) {
     return
   }
   if (uiOp === 'over-write') {
-    updateItemAt(idx, { operation: 'set', write_mode: 'over-write' })
+    updateItemAt(idx, { operation: 'over-write', write_mode: 'over-write' })
+    return
+  }
+  if (ARITHMETIC_OPS.includes(uiOp as any)) {
+    updateItemAt(idx, { operation: uiOp, write_mode: 'over-write' })
     return
   }
   updateItemAt(idx, { operation: 'set', write_mode: 'append' })
 }
 
 function setItemField(idx: number, field: string, value: any) {
+  if (field === 'input_type') {
+    const resetValue = value === 'variable' ? ['', ''] : ''
+    updateItemAt(idx, { input_type: value, value: resetValue })
+    return
+  }
+  if (field === 'value') {
+    const item = ensureItems()[idx]
+    if (item && item.input_type === 'constant') {
+      const op = item.operation
+      if (ARITHMETIC_OPS.includes(op as any) || isNumberType(item)) {
+        const num = Number(value)
+        if (value !== '' && !isNaN(num)) {
+          updateItemAt(idx, { value: num })
+          return
+        }
+      }
+    }
+  }
   updateItemAt(idx, { [field]: value })
 }
 
 function setItemValueSelector(idx: number, v: [string, string]) {
-  updateItemAt(idx, { value_selector: v })
+  updateItemAt(idx, { value: v })
 }
 
 function setItemValueFromGlobalVar(idx: number, varName: string) {
   updateItemAt(idx, {
     input_type: 'variable',
-    value_selector: ['conversation', varName],
-    value: ''
+    value: ['conversation', varName]
   })
 }
 </script>

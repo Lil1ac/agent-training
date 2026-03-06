@@ -13,6 +13,7 @@
           <span class="var-tag">{{ selectedVarName }}</span>
         </div>
         <div v-else class="placeholder">选择变量</div>
+        <el-icon v-if="displayValue" class="clear-icon" @click.stop="clearSelection" title="清空"><Close /></el-icon>
         <el-icon class="arrow-icon"><ArrowDown /></el-icon>
       </div>
     </template>
@@ -57,7 +58,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, inject, type Ref } from 'vue'
-import { ArrowDown, Search, Operation, Document, User } from '@element-plus/icons-vue'
+import { ArrowDown, Search, Operation, Document, User, Close } from '@element-plus/icons-vue'
 import { getOutputVariables } from './nodes'
 
 const props = defineProps<{
@@ -209,6 +210,12 @@ const selectVariable = (nodeId: string, varKey: string, variableType?: string) =
   visible.value = false
 }
 
+function clearSelection() {
+  emit('update:modelValue', ['', ''])
+  emit('change', ['', ''])
+  visible.value = false
+}
+
 // 监听弹窗关闭清空搜索
 watch(visible, (val) => {
   if (!val) setTimeout(() => searchText.value = '', 200)
@@ -266,6 +273,17 @@ watch(visible, (val) => {
 
 .placeholder {
   color: #a8abb2;
+}
+
+.clear-icon {
+  font-size: 12px;
+  color: #c0c4cc;
+  margin-left: 4px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.clear-icon:hover {
+  color: #909399;
 }
 
 .arrow-icon {

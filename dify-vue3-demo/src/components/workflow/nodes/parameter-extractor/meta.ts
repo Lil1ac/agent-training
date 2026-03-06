@@ -12,10 +12,30 @@ export const defaultData = () => ({
   query: [],
   parameters: [],
   instruction: '',
-  reasoning_mode: 'function_call'
+  reasoning_mode: 'prompt'
 })
 
 const OUTPUT_VARS = [{ name: 'result', type: 'Object' }]
+
+const TYPE_NORMALIZE: Record<string, string> = {
+  string: 'String',
+  number: 'Number',
+  boolean: 'Boolean',
+  object: 'Object',
+  'array[string]': 'Array[String]',
+  'array[number]': 'Array[Number]',
+  'array[object]': 'Array[Object]',
+  'array[boolean]': 'Array[Boolean]'
+}
+
+/** Dify DSL 小写类型（如 array[string]）转为界面显示的 PascalCase（如 Array[String]） */
+export function normalizeParamType(t: string): string {
+  const key = String(t ?? 'String').trim()
+  const lower = key.toLowerCase()
+  if (TYPE_NORMALIZE[lower]) return TYPE_NORMALIZE[lower]
+  if (key.startsWith('Array[') && key.endsWith(']')) return key
+  return (TYPE_NORMALIZE[key] ?? key) || 'String'
+}
 
 /** 与 Dify 一致：参数提取器可暴露 result，以及 parameters[].name 作为独立输出（供迭代器 selector 等使用） */
 export function outputVariables(nodeData?: Record<string, any>): { name: string; type: string }[] {
@@ -24,7 +44,7 @@ export function outputVariables(nodeData?: Record<string, any>): { name: string;
     return [
       ...params.map((p: { name?: string; type?: string }) => ({
         name: String(p?.name ?? ''),
-        type: String(p?.type ?? 'String').replace(/^string$/i, 'String').replace(/^number$/i, 'Number').replace(/^object$/i, 'Object').replace(/^boolean$/i, 'Boolean') || 'String'
+        type: normalizeParamType(p?.type ?? 'String')
       })).filter((v: { name: string }) => v.name),
       { name: 'result', type: 'Object' }
     ]

@@ -75,11 +75,11 @@ const outputFields = computed(() => {
       if (out.value[f.key] !== undefined) fields.push({ label: f.label, value: formatValueFull(out.value[f.key]) })
     })
     if (fields.length === 0) {
-      if (out.value.text !== undefined) fields.push({ label: '当前时间', value: formatValueFull(out.value.text) })
+      if (out.value.text !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.text) })
       else if (out.value.result !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.result) })
     }
   } else {
-    if (out.value.text !== undefined) fields.push({ label: '当前时间', value: formatValueFull(out.value.text) })
+    if (out.value.text !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.text) })
     else if (out.value.result !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.result) })
     else {
       Object.entries(out.value).forEach(([k, v]) => {

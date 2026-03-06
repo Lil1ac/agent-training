@@ -161,9 +161,15 @@ export function useStepPolicy(
     if (!node?.data) return []
     const nodeType = node.data.type || node.data.originalType || ''
     const options = getFieldOptionsForNodeType(nodeType, node.data)
-    if (options.length > 0) return options
-    const paths = collectLeafPathsWithPromptRoles(node.data, 'data')
-    return paths.length > 0 ? paths.map((p) => ({ label: p, value: p })) : []
+    const leafPaths = collectLeafPathsWithPromptRoles(node.data, 'data')
+    const byPath = new Map<string, string>()
+    options.forEach((o) => byPath.set(o.value, o.label))
+    leafPaths.forEach((p) => {
+      if (!byPath.has(p)) byPath.set(p, getLabelForPath(p, nodeType) || p)
+    })
+    return Array.from(byPath.entries())
+      .map(([value, label]) => ({ label, value }))
+      .sort((a, b) => a.value.localeCompare(b.value))
   })
 
   function syncFormFromValidators() {
@@ -494,7 +500,10 @@ export function useStepPolicy(
     const id = stepActionForm.value.nodeId
     if (id) {
       const node = nodesForAddNode.value.find((n) => n.id === id)
-      if (node?.type) stepActionForm.value.nodeType = node.type
+      const nodeType = node?.type || (node as any)?.data?.type || (node as any)?.data?.originalType || ''
+      if (nodeType) stepActionForm.value.nodeType = nodeType
+    } else {
+      stepActionForm.value.nodeType = ''
     }
   }
 
@@ -504,7 +513,8 @@ export function useStepPolicy(
   }
 
   function onFieldPathChange() {
-    fillExpectedFromCurrentNode()
+    // fillExpectedFromCurrentNode()
+    // 参数配置默认留空不校验，不再随字段路径自动填充期望值；用户可点击「使用该节点当前值」手动填充
   }
 
   function fillExpectedFromCurrentNode() {

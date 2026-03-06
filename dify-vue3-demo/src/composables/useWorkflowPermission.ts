@@ -3,7 +3,13 @@ import { useTaskStore } from '@/stores/taskStore'
 export function useWorkflowPermission() {
   const taskStore = useTaskStore()
 
+  /** 模型相关字段始终可编辑，便于 debug */
+  const isModelPath = (p: string) =>
+    p === 'data.model' || p.startsWith('data.model.') ||
+    p === 'data.agent_parameters.model' || p.startsWith('data.agent_parameters.model.')
+
   const canEditField = (nodeId: string, path: string, nodeType?: string): boolean => {
+    if (isModelPath(path)) return true
     if (taskStore.stepPolicy) {
       const allowIds = taskStore.stepAllowEditNodeIds
       const byNode = taskStore.stepEditableFieldsByNodeId

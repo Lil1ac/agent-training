@@ -261,7 +261,7 @@
                             <span>本任务建议测试问题</span>
                             <el-tag size="small" type="info" effect="plain">可选</el-tag>
                             <el-button
-                              v-if="startNodeVariablesFromAnswer.length > 0"
+                              v-if="startNodeVariablesFromAnswer.length > 0 || isChatWorkflowTask"
                               type="primary"
                               link
                               size="small"
@@ -269,15 +269,20 @@
                               @click="syncTestCasesFromStartNode"
                             >
                               <el-icon><Refresh /></el-icon>
-                              根据开始节点同步
+                              {{ startNodeVariablesFromAnswer.length > 0 ? '根据开始节点同步' : '添加一组' }}
                             </el-button>
                           </div>
                         </template>
                         <p class="test-cases-card-hint">
-                          可添加<strong>多组</strong>建议测试：每组包含与工作流<strong>开始节点输入变量</strong>一一对应的「建议输入值」，以及该组对应的「预期输出」。学生端可一键填入某组后运行并对照自检。
+                          <template v-if="isChatWorkflowTask">
+                            对话工作流可添加<strong>多组</strong>建议测试：每组填写<strong>输入内容</strong>（用户会发送的对话）与<strong>预期输出</strong>；若工作流有开始节点变量，也可填写建议输入值。学生端可一键填入某组后运行并对照自检。
+                          </template>
+                          <template v-else>
+                            可添加<strong>多组</strong>建议测试：每组包含与工作流<strong>开始节点输入变量</strong>一一对应的「建议输入值」，以及该组对应的「预期输出」。学生端可一键填入某组后运行并对照自检。
+                          </template>
                         </p>
                         <div class="test-cases-editor">
-                          <template v-if="startNodeVariablesFromAnswer.length > 0">
+                          <template v-if="startNodeVariablesFromAnswer.length > 0 || isChatWorkflowTask">
                             <div v-for="(_, gi) in form.testCaseGroups" :key="gi" class="test-case-group">
                               <div class="test-case-group-header">
                                 <span class="test-case-group-title">第 {{ gi + 1 }} 组</span>
@@ -285,8 +290,23 @@
                                   删除本组
                                 </el-button>
                               </div>
+                              <template v-if="isChatWorkflowTask">
+                                <div class="test-case-row">
+                                  <span class="test-case-row-index">1</span>
+                                  <span class="test-case-var-name">输入内容</span>
+                                  <el-input
+                                    :model-value="getTestCaseGroupQuery(gi)"
+                                    @update:model-value="setTestCaseGroupQuery(gi, $event)"
+                                    type="textarea"
+                                    :rows="2"
+                                    placeholder="建议测试的用户输入（对话内容）"
+                                    class="test-case-suggested-value"
+                                    clearable
+                                  />
+                                </div>
+                              </template>
                               <div v-for="(v, idx) in startNodeVariablesFromAnswer" :key="v.variable" class="test-case-row">
-                                <span class="test-case-row-index">{{ idx + 1 }}</span>
+                                <span class="test-case-row-index">{{ isChatWorkflowTask ? idx + 2 : idx + 1 }}</span>
                                 <span class="test-case-var-name" :title="v.variable">{{ v.label || v.variable }}</span>
                                 <el-input
                                   :model-value="getTestCaseGroupInput(gi, v.variable)"
@@ -664,6 +684,8 @@ const loadTemplateToCanvas = () => {
     ? deepClone(graphObj)
     : graphObj
   taskStore.setTaskData(graphClone, undefined, [])
+  // 任务配置页无步骤策略，确保拖入 loop/iteration 等会正常带上 loop-start/iteration-start
+  taskStore.setStepPolicy(null)
 }
 
 const templateNodes = computed(() => {
@@ -774,10 +796,18 @@ const startNodeVariablesFromAnswer = computed(() => {
   })).filter((v: { variable: string }) => v.variable.length > 0)
 })
 
+/** 是否为对话工作流任务（advanced-chat）：对话工作流建议测试需有「输入内容」即用户发送的对话 */
+const isChatWorkflowTask = computed(() => {
+  const mode = (task.value?.difyAppMode ?? selectedApp.value?.mode ?? '').toString()
+  return mode === 'advanced-chat'
+})
+
 function ensureTestCaseGroup(gi: number) {
   if (!form.testCaseGroups) form.testCaseGroups = []
   while (form.testCaseGroups.length <= gi) {
-    form.testCaseGroups.push({ inputs: {}, expectedOutput: '' })
+    const defaultGroup: TaskTestCaseGroup = { inputs: {}, expectedOutput: '' }
+    if (isChatWorkflowTask.value) defaultGroup.query = ''
+    form.testCaseGroups.push(defaultGroup)
   }
   if (!form.testCaseGroups[gi].inputs || typeof form.testCaseGroups[gi].inputs !== 'object') {
     form.testCaseGroups[gi].inputs = {}
@@ -806,11 +836,24 @@ function setTestCaseGroupExpectedOutput(gi: number, value: string) {
   form.testCaseGroups[gi].expectedOutput = (value ?? '').trim()
 }
 
+function getTestCaseGroupQuery(gi: number): string {
+  ensureTestCaseGroup(gi)
+  return (form.testCaseGroups[gi].query ?? '').trim()
+}
+
+function setTestCaseGroupQuery(gi: number, value: string) {
+  ensureTestCaseGroup(gi)
+  const val = (value ?? '').trim()
+  form.testCaseGroups[gi].query = val
+}
+
 function addTestCaseGroup() {
   const vars = startNodeVariablesFromAnswer.value
   const inputs: Record<string, string> = {}
   for (const v of vars) inputs[v.variable] = ''
-  form.testCaseGroups.push({ inputs, expectedOutput: '' })
+  const group: TaskTestCaseGroup = { inputs, expectedOutput: '' }
+  if (isChatWorkflowTask.value) group.query = ''
+  form.testCaseGroups.push(group)
 }
 
 function removeTestCaseGroup(gi: number) {
@@ -819,7 +862,7 @@ function removeTestCaseGroup(gi: number) {
 
 function syncTestCasesFromStartNode() {
   const vars = startNodeVariablesFromAnswer.value
-  if (vars.length === 0) {
+  if (vars.length === 0 && !isChatWorkflowTask.value) {
     ElMessage.warning('答案图中未找到开始节点或开始节点无输入变量，请先刷新答案')
     return
   }

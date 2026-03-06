@@ -14,6 +14,8 @@ export interface TaskTestCaseGroup {
   inputs: Record<string, string>
   /** 与这组输入对应的预期输出 */
   expectedOutput: string
+  /** 对话工作流专用：建议测试的用户输入内容（即当轮对话 query），学生端填入聊天输入框 */
+  query?: string
 }
 
 export interface Task {

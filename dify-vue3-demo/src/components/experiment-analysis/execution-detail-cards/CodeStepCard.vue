@@ -139,10 +139,8 @@ const inputFields = computed(() => {
     .map(([k, v]) => toDisplayField(k, formatValueFull(v), 'in'))
 })
 
+/** 展示所有输出变量（支持多个，与代码节点 data.outputs 配置一致） */
 const outputFields = computed(() => {
-  if (out.value.result !== undefined) {
-    return [toDisplayField('result', formatValueFull(out.value.result), 'out')]
-  }
   return Object.entries(out.value).map(([k, v]) => toDisplayField(k, formatValueFull(v), 'out'))
 })
 

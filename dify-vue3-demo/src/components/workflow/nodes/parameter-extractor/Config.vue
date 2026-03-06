@@ -44,11 +44,13 @@
           <div class="parameter-row">
             <el-input v-model="p.name" placeholder="参数名" size="small" :disabled="!canEdit('data.parameters')" class="param-name" @change="emitParameters" />
             <el-select v-model="p.type" placeholder="类型" size="small" :disabled="!canEdit('data.parameters')" class="param-type" @change="emitParameters">
-              <el-option label="string" value="string" />
-              <el-option label="number" value="number" />
-              <el-option label="boolean" value="boolean" />
-              <el-option label="array" value="array" />
-              <el-option label="object" value="object" />
+              <el-option label="String" value="String" />
+              <el-option label="Number" value="Number" />
+              <el-option label="Boolean" value="Boolean" />
+              <el-option label="Array[String]" value="Array[String]" />
+              <el-option label="Array[Number]" value="Array[Number]" />
+              <el-option label="Array[Object]" value="Array[Object]" />
+              <el-option label="Array[Boolean]" value="Array[Boolean]" />
             </el-select>
             <el-button type="danger" link size="small" :disabled="!canEdit('data.parameters')" class="param-remove" @click="removeParameter(idx)">
               <el-icon><Delete /></el-icon>
@@ -125,6 +127,7 @@ import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import { MODEL_META } from '../shared/constants'
+import { normalizeParamType } from './meta'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
 const props = defineProps<{
@@ -170,7 +173,7 @@ watch(
     }
     parametersList.value = params.map((p: any) => ({
       name: p.name ?? '',
-      type: p.type ?? 'string',
+      type: normalizeParamType(p.type ?? 'String'),
       description: p.description ?? ''
     }))
   },
@@ -212,7 +215,7 @@ function emitParameters() {
 
 function addParameter() {
   if (!props.canEdit('data.parameters')) return
-  parametersList.value.push({ name: '', type: 'string', description: '' })
+  parametersList.value.push({ name: '', type: 'String', description: '' })
   emitParameters()
 }
 

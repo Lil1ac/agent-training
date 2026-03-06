@@ -153,8 +153,10 @@ const props = withDefaults(
     variableGroups: VariableGroup[]
     /** 是否为聊天工作流（advanced-chat），为 true 时显示记忆配置 */
     isChatWorkflow?: boolean
+    /** 当前编辑的节点 id，用于上下文来源中排除自身，避免自引用 */
+    nodeId?: string
   }>(),
-  { isChatWorkflow: false }
+  { isChatWorkflow: false, nodeId: '' }
 )
 
 const formData = computed(() => props.formData ?? {})
@@ -212,7 +214,13 @@ function onMemoryWindowSizeChange(val: number) {
   syncFullMemoryToStore()
 }
 const contextSourceOptions = computed(() => {
-  const groups = (props.variableGroups || []).filter((g: VariableGroup) => g.id !== 'sys')
+  const currentId = props.nodeId || ''
+  const groups = (props.variableGroups || []).filter(
+    (g: VariableGroup) =>
+      g.id !== 'sys' &&
+      g.id !== 'context' &&
+      g.id !== currentId
+  )
   const opts: { key: string; label: string }[] = []
   groups.forEach((g: VariableGroup) => {
     (g.options || []).forEach((o: VariableOption) => {

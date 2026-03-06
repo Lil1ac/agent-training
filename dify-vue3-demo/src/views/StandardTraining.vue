@@ -74,7 +74,7 @@
                   <div v-for="(p, i) in inputList" :key="'a-' + i" class="param-row">
                     <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
                     <span class="separator">:</span>
-                    <el-input v-model="p.value" placeholder="Value" class="param-value" />
+                    <el-input v-model="p.value" placeholder="Value" class="param-value" clearable />
                   </div>
                 </div>
                 <div class="compare-input-col">
@@ -82,7 +82,7 @@
                   <div v-for="(p, i) in inputListB" :key="'b-' + i" class="param-row">
                     <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
                     <span class="separator">:</span>
-                    <el-input v-model="p.value" placeholder="Value" class="param-value" />
+                    <el-input v-model="p.value" placeholder="Value" class="param-value" clearable />
                   </div>
                 </div>
               </div>
@@ -675,7 +675,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
 const {
   startNodeHasFileVariable,
   startNodeFileVariableName,
-  syncInputListFromStartNodeVariables
+  buildInputListFromStartNode
 } = useWorkbenchStartNodeInputs()
 
 const hasFileUpload = computed(() => {
@@ -1016,55 +1016,40 @@ const safeHandleEvent = (jsonStr: string) => {
 }
 
 
-const syncInputParamsFromDifyParameters = (parameters: any) => {
+/** 从 Dify parameters 中仅提取变量默认值 Map，不用于决定有哪些变量（变量以开始节点为准） */
+const getDefaultValueMapFromParameters = (parameters: any): Map<string, string> => {
+  const map = new Map<string, string>()
   try {
     const form = Array.isArray(parameters?.user_input_form) ? parameters.user_input_form : []
-    const currentMap = new Map(inputList.value.map(i => [i.key, i.value]))
-
-    const newInputs: InputParam[] = []
     const allowedControlTypes = ['text-input', 'paragraph', 'select'] as const
     for (const item of form) {
       if (!item || typeof item !== 'object') continue
       const [rawControlType] = Object.keys(item)
       if (!allowedControlTypes.includes(rawControlType as any)) continue
-      const controlType = rawControlType as typeof allowedControlTypes[number]
-      const config = (item as any)[controlType]
-      if (!config) continue
-      const variable = config.variable
+      const config = (item as any)[rawControlType]
+      if (!config?.variable) continue
+      const variable = String(config.variable).trim()
       if (!variable) continue
-      if (!isChatWorkflow.value) {
-        const v = (variable || '').toString().toLowerCase().trim()
-        if (v === 'query' || v === 'files' || v === 'input') continue
-      }
-      const defaultValue = config.default ?? ''
-      newInputs.push({
-        key: variable,
-        value: currentMap.get(variable) ?? defaultValue,
-        fixedKey: true,
-        label: config.label,
-        required: Boolean(config.required),
-        controlType,
-        options: Array.isArray(config.options) ? config.options : undefined
-      })
+      map.set(variable, config.default ?? '')
     }
-
-    inputList.value = newInputs
   } catch (e) {
-    console.error('从 Dify parameters 同步参数失败', e)
+    console.warn('从 parameters 提取默认值失败', e)
   }
+  return map
 }
 
 const loadView = async () => {
   if (!currentUserId.value) return
   viewData.value = await standardTrainingApi.getView(currentUserId.value, taskId.value)
 
-  if (viewData.value?.parameters) {
-    syncInputParamsFromDifyParameters(viewData.value.parameters)
-  }
-
   const baseGraph = viewData.value?.state?.graphData || viewData.value?.taskGraphData
   const graphObj = processGraphData(baseGraph)
-  syncInputListFromStartNodeVariables(graphObj, inputList, isChatWorkflow.value)
+  // 实验输入以当前图（教师模板）的开始节点为唯一数据源，修改模板后不会沿用旧的 parameters 列表
+  const valueMap = viewData.value?.parameters
+    ? getDefaultValueMapFromParameters(viewData.value.parameters)
+    : new Map<string, string>()
+  inputList.value = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+
   taskStore.setTaskData(graphObj, undefined, [])
   taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
   syncConversationVariablesFromGraph()

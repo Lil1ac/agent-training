@@ -16,7 +16,7 @@
             <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
               <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
             </el-select>
-            <el-input v-else v-model="param.value" placeholder="Value" class="param-value" />
+            <el-input v-else v-model="param.value" placeholder="Value" class="param-value" clearable />
             <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove" @click="$emit('removeParam', index)">
               <el-icon><Delete /></el-icon>
             </el-button>

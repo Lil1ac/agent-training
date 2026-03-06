@@ -80,8 +80,7 @@ const lastEmitted = ref('')
 const lineHeight = 22
 const padding = 10
 
-/** 插入变量前保存的光标位置（字符偏移），用于点击「插入变量」后焦点离开输入框时仍能在原位置插入 */
-const savedCaretOffset = ref<number | null>(null)
+const savedSelection = ref<{ start: number; end: number } | null>(null)
 
 function buildContent() {
   const el = editRef.value
@@ -123,44 +122,6 @@ function serialize(el: HTMLDivElement): string {
   return s
 }
 
-/** 获取 contenteditable 内当前光标对应的字符偏移（与 serialize 顺序一致：文本按长度、var-chip 按 dataset.var 长度） */
-function getCaretCharacterOffset(el: HTMLDivElement): number | null {
-  const sel = window.getSelection()
-  if (!sel || sel.rangeCount === 0) return null
-  const range = sel.getRangeAt(0)
-  if (!el.contains(range.commonAncestorContainer)) return null
-  let offset = 0
-  const start = range.startContainer
-  const walk = (node: Node): boolean => {
-    if (node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList?.contains('var-chip')) {
-      if (node === start || (node as Node).contains(start)) {
-        return true
-      }
-      offset += ((node as HTMLElement).dataset?.var || '').length
-      return false
-    }
-    if (node === start) {
-      if (node.nodeType === Node.TEXT_NODE) offset += range.startOffset
-      else {
-        for (let i = 0; i < range.startOffset; i++) {
-          offset += nodeLength(node.childNodes[i])
-        }
-      }
-      return true
-    }
-    if (node.nodeType === Node.TEXT_NODE) {
-      offset += (node.textContent || '').length
-      return false
-    }
-    for (let i = 0; i < node.childNodes.length; i++) {
-      if (walk(node.childNodes[i])) return true
-    }
-    return false
-  }
-  walk(el)
-  return offset
-}
-
 function nodeLength(n: Node): number {
   if (n.nodeType === Node.TEXT_NODE) return (n.textContent || '').length
   const el = n as HTMLElement
@@ -168,6 +129,51 @@ function nodeLength(n: Node): number {
   let len = 0
   n.childNodes.forEach((c) => { len += nodeLength(c) })
   return len
+}
+
+/** 计算 DOM 中指定 container+offset 对应的序列化字符偏移 */
+function getOffsetAt(root: HTMLDivElement, container: Node, containerOffset: number): number {
+  let current = 0
+  const walk = (node: Node): boolean => {
+    if (node.nodeType === Node.ELEMENT_NODE && (node as HTMLElement).classList?.contains('var-chip')) {
+      if (node === container || node.contains(container)) {
+        return true
+      }
+      current += ((node as HTMLElement).dataset?.var || '').length
+      return false
+    }
+    if (node === container) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        current += containerOffset
+      } else {
+        for (let i = 0; i < containerOffset; i++) {
+          current += nodeLength(node.childNodes[i])
+        }
+      }
+      return true
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      current += (node.textContent || '').length
+      return false
+    }
+    for (let i = 0; i < node.childNodes.length; i++) {
+      if (walk(node.childNodes[i])) return true
+    }
+    return false
+  }
+  walk(root)
+  return current
+}
+
+/** 获取当前选区对应的序列化字符偏移范围 */
+function getSelectionCharOffsets(el: HTMLDivElement): { start: number; end: number } | null {
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return null
+  const range = sel.getRangeAt(0)
+  if (!el.contains(range.commonAncestorContainer)) return null
+  const start = getOffsetAt(el, range.startContainer, range.startOffset)
+  const end = sel.isCollapsed ? start : getOffsetAt(el, range.endContainer, range.endOffset)
+  return { start, end }
 }
 
 /** 将光标设置到 contenteditable 内指定字符偏移处 */
@@ -358,8 +364,8 @@ function onMousedown(e: MouseEvent) {
 function onBlur() {
   const el = editRef.value
   if (!el) return
-  const offset = getCaretCharacterOffset(el)
-  if (offset != null) savedCaretOffset.value = offset
+  const offsets = getSelectionCharOffsets(el)
+  if (offsets) savedSelection.value = offsets
 }
 
 function onPaste(e: ClipboardEvent) {
@@ -373,44 +379,52 @@ function syncFromValue() {
   buildContent()
 }
 
-/** 在当前光标/选区处插入文本（供父组件「插入变量」调用）；无焦点时使用 blur 前保存的光标位置 */
+/**
+ * 在当前光标位置插入文本。
+ * 策略：直接操作序列化字符串（在光标偏移处拼接），然后重建 DOM 并恢复光标。
+ * 这样无论输入框是否拥有焦点都能正确插入。
+ */
 function insertAtCursor(text: string) {
   const el = editRef.value
   if (!el) return
-  el.focus()
+
+  let start: number
+  let end: number
+
   const sel = window.getSelection()
-  const hasSelectionInInput = sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).commonAncestorContainer)
-  if (hasSelectionInInput) {
-    document.execCommand('insertText', false, text)
-    const value = serialize(el)
-    lastEmitted.value = value
-    emit('update:modelValue', value)
-    nextTick(() => buildContent())
-    savedCaretOffset.value = null
-    return
-  }
-  const saved = savedCaretOffset.value
-  if (saved != null && saved >= 0) {
-    if (setCaretToCharacterOffset(el, saved)) {
-      document.execCommand('insertText', false, text)
-      const value = serialize(el)
-      lastEmitted.value = value
-      emit('update:modelValue', value)
-      nextTick(() => buildContent())
+  const inInput = sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).commonAncestorContainer)
+
+  if (inInput) {
+    const offsets = getSelectionCharOffsets(el)
+    if (offsets) {
+      start = offsets.start
+      end = offsets.end
     } else {
-      const value = (lastEmitted.value || '') + text
-      lastEmitted.value = value
-      emit('update:modelValue', value)
-      nextTick(() => buildContent())
+      start = end = (lastEmitted.value || '').length
     }
-    savedCaretOffset.value = null
-    return
+  } else if (savedSelection.value) {
+    start = savedSelection.value.start
+    end = savedSelection.value.end
+  } else {
+    start = end = (lastEmitted.value || '').length
   }
-  // 无有效选区且无保存位置时追加到末尾
-  const value = (lastEmitted.value || '') + text
-  lastEmitted.value = value
-  emit('update:modelValue', value)
-  nextTick(() => buildContent())
+
+  const currentValue = lastEmitted.value || ''
+  const newValue = currentValue.slice(0, start) + text + currentValue.slice(end)
+  const newCursorPos = start + text.length
+
+  lastEmitted.value = newValue
+  emit('update:modelValue', newValue)
+
+  savedSelection.value = { start: newCursorPos, end: newCursorPos }
+
+  nextTick(() => {
+    buildContent()
+    nextTick(() => {
+      el.focus()
+      setCaretToCharacterOffset(el, newCursorPos)
+    })
+  })
 }
 
 defineExpose({ insertAtCursor })

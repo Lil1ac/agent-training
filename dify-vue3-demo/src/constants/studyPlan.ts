@@ -7,7 +7,11 @@
 export const TASK_TYPE_ORDER = ['基础功能', '知识问答', '插件工具','智能对话', '流程编排', '其他'] as const
 
 /** Tag 展示顺序（教师端多选标签用） */
-export const TAG_ORDER = ['变量', '参数', '提示词', '分支', '循环', '代码', '知识库', '对话', 'Agent', '工具调用', '其他'] as const
+export const TAG_ORDER = [
+  '变量', '参数', '提示词', '分支', '循环', '代码', '知识库', '对话', 'Agent', '工具调用',
+  '条件判断', 'API 调用', '多轮对话', 'RAG', '工作流', '节点', '输入输出', '模板', '上下文', '检索',
+  '推理', '流式输出', '结构化输出', '错误处理', '其他'
+] as const
 
 /** 教师端可选的 tag（多选） */
 export const TAG_OPTIONS: { value: string; label: string }[] = [
@@ -21,6 +25,20 @@ export const TAG_OPTIONS: { value: string; label: string }[] = [
   { value: '对话', label: '对话' },
   { value: 'Agent', label: 'Agent' },
   { value: '工具调用', label: '工具调用' },
+  { value: '条件判断', label: '条件判断' },
+  { value: 'API 调用', label: 'API 调用' },
+  { value: '多轮对话', label: '多轮对话' },
+  { value: 'RAG', label: 'RAG' },
+  { value: '工作流', label: '工作流' },
+  { value: '节点', label: '节点' },
+  { value: '输入输出', label: '输入输出' },
+  { value: '模板', label: '模板' },
+  { value: '上下文', label: '上下文' },
+  { value: '检索', label: '检索' },
+  { value: '推理', label: '推理' },
+  { value: '流式输出', label: '流式输出' },
+  { value: '结构化输出', label: '结构化输出' },
+  { value: '错误处理', label: '错误处理' },
   { value: '其他', label: '其他' }
 ]
 

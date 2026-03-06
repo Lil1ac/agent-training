@@ -94,15 +94,19 @@ type LocalVar = {
   value_selector: [string, string]
 }
 
-/** 将选择器展示的类型（如 String、Array[File]）转为 Dify value_type（如 string、array[file]） */
+/** 将选择器展示的类型（如 String、Array[Number]）转为 Dify value_type（如 string、array[number]） */
 function normalizeValueType(uiType: string | undefined): string {
   if (!uiType || !String(uiType).trim()) return 'string'
-  const t = String(uiType).trim().toLowerCase()
+  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
   if (t === 'number') return 'number'
   if (t === 'boolean') return 'boolean'
   if (t === 'object') return 'object'
   if (t.includes('array') && t.includes('file')) return 'array[file]'
-  if (t.startsWith('array')) return 'array'
+  if (t === 'array[string]') return 'array[string]'
+  if (t === 'array[number]') return 'array[number]'
+  if (t === 'array[object]') return 'array[object]'
+  if (t === 'array[boolean]') return 'array[boolean]'
+  if (t.startsWith('array')) return 'array[string]'
   return 'string'
 }
 

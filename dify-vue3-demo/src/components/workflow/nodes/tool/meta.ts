@@ -18,7 +18,7 @@ export const defaultData = () => ({
   credential_id: null
 })
 
-const OUTPUT_VARS = [{ name: 'result', type: 'Any' }]
+const OUTPUT_VARS = [{ name: 'text', type: 'String' }]
 export function outputVariables(): { name: string; type: string }[] {
   return OUTPUT_VARS
 }

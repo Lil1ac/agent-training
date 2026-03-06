@@ -55,7 +55,7 @@
               <VariableSelector
                 v-model="cond.variable_selector"
                 :source-nodes="sourceNodes"
-                @change="onSelectorChange(caseIndex, condIndex, $event)"
+                @change="(val, variableType) => onSelectorChange(caseIndex, condIndex, val, variableType)"
               />
             </div>
             <div class="field-inline">
@@ -130,6 +130,7 @@ function genId() {
 type LocalCondition = {
   _id: string
   variable_selector: [string, string]
+  varType?: string
   comparison_operator: string
   value: string
 }
@@ -172,6 +173,7 @@ watch(
           variable_selector: Array.isArray(cond.variable_selector) && cond.variable_selector.length >= 2
             ? [String(cond.variable_selector[0]), String(cond.variable_selector[1])]
             : ['', ''],
+          varType: cond.varType,
           comparison_operator: cond.comparison_operator || 'is',
           value: cond.value != null ? String(cond.value) : ''
         }))
@@ -187,10 +189,26 @@ function isValueEmptyOperator(op: string) {
   return op === 'empty' || op === 'not empty' || op === 'null' || op === 'not null' || op === 'exists' || op === 'not exists'
 }
 
+/** 将选择器类型转为 Dify varType（如 string、array[number]） */
+function normalizeVarType(uiType: string | undefined): string {
+  if (!uiType || !String(uiType).trim()) return 'string'
+  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
+  if (t === 'number') return 'number'
+  if (t === 'boolean') return 'boolean'
+  if (t === 'object') return 'object'
+  if (t.includes('array') && t.includes('file')) return 'array[file]'
+  if (t === 'array[string]') return 'array[string]'
+  if (t === 'array[number]') return 'array[number]'
+  if (t === 'array[object]') return 'array[object]'
+  if (t === 'array[boolean]') return 'array[boolean]'
+  if (t.startsWith('array')) return 'array[string]'
+  return 'string'
+}
+
 function toDifyCondition(c: LocalCondition) {
   return {
     id: c._id,
-    varType: 'string',
+    varType: c.varType ?? 'string',
     variable_selector: c.variable_selector,
     comparison_operator: c.comparison_operator || 'is',
     value: isValueEmptyOperator(c.comparison_operator) ? undefined : c.value
@@ -213,6 +231,7 @@ function addCondition(caseIndex: number) {
   list.push({
     _id: genId(),
     variable_selector: ['', ''],
+    varType: 'string',
     comparison_operator: 'is',
     value: ''
   })
@@ -243,9 +262,12 @@ function removeCase(caseIndex: number) {
   emitCases()
 }
 
-function onSelectorChange(caseIndex: number, condIndex: number, val: [string, string]) {
-  casesList.value[caseIndex].conditions[condIndex].variable_selector =
-    Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
+function onSelectorChange(caseIndex: number, condIndex: number, val: [string, string], variableType?: string) {
+  const cond = casesList.value[caseIndex]?.conditions[condIndex]
+  if (cond) {
+    cond.variable_selector = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
+    if (variableType !== undefined) cond.varType = normalizeVarType(variableType)
+  }
   emitCases()
 }
 </script>

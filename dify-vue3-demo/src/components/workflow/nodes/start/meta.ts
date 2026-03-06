@@ -30,19 +30,27 @@ export interface StartOutputOptions {
   difyAppMode?: string
 }
 
+function isChatAppMode(appMode: string | undefined): boolean {
+  return appMode === 'advanced-chat'
+}
+
 /** 输出变量（仅供参考）：仅根据节点实际的 variables 返回。
- *  聊天工作流下 query、files 已归入系统变量（sys），此处不再作为 Start 输出展示，插入变量里只在「系统变量」中出现。 */
+ *  仅当为聊天工作流（difyAppMode === 'advanced-chat'）时，将 query、files 从 Start 输出中排除（归入系统变量 sys）；
+ *  普通工作流下不过滤，Start 的 variables 里若有 query 等会正常出现在变量选择中。 */
 export function outputVariables(
   data: Record<string, any>,
-  _options?: StartOutputOptions
+  options?: StartOutputOptions
 ): { name: string; type: string }[] {
   const fromVars = (data?.variables && Array.isArray(data.variables))
     ? data.variables
         .map((v: any) => ({ name: (v.variable || v.label || '—').trim() || '—', type: (v.type === 'file' || v.type === 'file-list' || v.type === 'file[]') ? 'Array[File]' : 'String' }))
         .filter((x: { name: string }) => x.name !== '')
     : []
-  const chatOnly = new Set(['query', 'files'])
-  const filtered = fromVars.filter((x: { name: string }) => !chatOnly.has(x.name))
+  let filtered = fromVars
+  if (isChatAppMode(options?.difyAppMode)) {
+    const chatOnly = new Set(['query', 'files'])
+    filtered = fromVars.filter((x: { name: string }) => !chatOnly.has(x.name))
+  }
   const seen = new Set<string>()
   return filtered.filter((x: { name: string }) => !seen.has(x.name) && (seen.add(x.name), true))
 }

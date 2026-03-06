@@ -200,12 +200,14 @@
                                 v-model="stepActionForm.nodeType"
                                 filterable
                                 allow-create
-                                placeholder="如 llm、start、end"
+                                placeholder="先选择节点，将自动带出类型"
                                 style="width: 100%"
                                 clearable
+                                :disabled="!!stepActionForm.nodeId"
                               >
                                 <el-option v-for="opt in nodeTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
                               </el-select>
+                              <el-text v-if="stepActionForm.nodeId" type="info" size="small">根据所选节点自动填充，不可修改</el-text>
                             </el-form-item>
                           </template>
 
@@ -287,6 +289,7 @@
                                   type="textarea"
                                   :rows="2"
                                   placeholder="留空不校验"
+                                  clearable
                                 />
                                 <div class="expected-value-actions">
                                   <el-button
@@ -700,6 +703,8 @@ function onAnswerNodeClick(node: { id: string; data?: any; [k: string]: any }) {
   if (!pickMode.value || !node?.id) return
   if (stepActionType.value === 'ADD_NODE') {
     stepActionForm.value.nodeId = String(node.id)
+    const nodeType = (node.data && (node.data.type || node.data.originalType)) || (node as any).type || ''
+    if (nodeType) stepActionForm.value.nodeType = String(nodeType)
     pickMode.value = false
     ElMessage.success(`已选择节点：${node.id}`)
     return

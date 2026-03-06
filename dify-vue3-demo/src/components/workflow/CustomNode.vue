@@ -147,6 +147,11 @@ const { removeNodes } = useVueFlow()
 const { canDeleteNode } = useWorkflowPermission()
 const taskStore = useTaskStore()
 
+const isProtectedNode = computed(() => {
+  const type = props.data?.originalType || props.data?.type
+  return type === 'start' || type === 'end'
+})
+
 const canDeleteByStep = computed(() => {
   if (!props.stepPolicy) return true
   if (props.stepPolicy.allowDeleteNode === undefined) return true
@@ -164,6 +169,7 @@ const isLocked = computed(() => {
 
 /** 标准模式：仅「本步刚添加」的节点可删（在 addedNodes 中）；非标准模式看 canDeleteByStep。显式依赖 addedNodes 保证添加后三点立即出现 */
 const canDelete = computed(() => {
+  if (props.stepPolicy && isProtectedNode.value) return false
   if (props.stepPolicy) {
     const added = taskStore.addedNodes || []
     return added.some((n: any) => n.id === props.id)
@@ -178,6 +184,11 @@ const hasActions = computed(() => {
 })
 
 const onDelete = () => {
+  if (props.stepPolicy && isProtectedNode.value) {
+    ElMessage.warning('模板节点不允许删除')
+    showMenu.value = false
+    return
+  }
   if (props.stepPolicy) {
     removeNodes([props.id])
     showMenu.value = false

@@ -28,7 +28,7 @@
           <ul class="test-cases-list">
             <li v-for="(row, ri) in currentGroup.rows" :key="row.question ?? ri" class="test-case-item">
               <span class="test-case-index">{{ ri + 1 }}</span>
-              <span class="test-case-var-name">{{ row.question }}</span>
+              <span class="test-case-var-name">{{ row.displayLabel || row.question }}</span>
               <span class="test-case-value">{{ row.hint || '—' }}</span>
             </li>
           </ul>
@@ -83,6 +83,10 @@ const displayGroups = computed(() => {
       const rows = Object.entries(inputs)
         .filter(([k]) => k != null && String(k).trim() !== '')
         .map(([question, hint]) => ({ question: question.trim(), hint: String(hint ?? '').trim() }))
+      // 对话工作流：每组可有 query（输入内容），学生端填入时作为聊天输入
+      if (g && Object.prototype.hasOwnProperty.call(g, 'query')) {
+        rows.unshift({ question: 'query', hint: String(g.query ?? '').trim(), displayLabel: '输入内容' })
+      }
       return { rows, expectedOutput: (g?.expectedOutput ?? '').trim() }
     })
   }

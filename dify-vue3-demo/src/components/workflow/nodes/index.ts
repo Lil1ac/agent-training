@@ -195,7 +195,7 @@ const STATIC_OUTPUT_VARS: Record<string, { name: string; type: string }[]> = {
   agent: [{ name: 'text', type: 'String' }],
   'knowledge-retrieval': [{ name: 'result', type: 'Array' }],
   'template-transform': [{ name: 'output', type: 'String' }],
-  tool: [{ name: 'result', type: 'Any' }],
+  tool: [{ name: 'text', type: 'String' }],
   'http-request': [
     { name: 'body', type: 'Any' },
     { name: 'status_code', type: 'Number' }

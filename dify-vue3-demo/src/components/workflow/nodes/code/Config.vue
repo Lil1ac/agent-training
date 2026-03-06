@@ -16,14 +16,19 @@
 
     <div class="section">
       <h4>代码</h4>
-      <el-input
-        v-model="localCode"
-        type="textarea"
-        :rows="10"
-        :disabled="!canEdit('data.code')"
-        placeholder="输入代码片段，可通过 variables 使用上游变量"
-        @change="onCodeChange"
-      />
+      <div class="code-editor-wrap">
+        <codemirror
+          :key="localLanguage"
+          v-model="localCode"
+          placeholder="输入代码片段，可通过 variables 使用上游变量"
+          :style="{ minHeight: '280px' }"
+          :disabled="!canEdit('data.code')"
+          :indent-with-tab="true"
+          :tab-size="4"
+          :extensions="codeEditorExtensions"
+          @update:model-value="onCodeChange"
+        />
+      </div>
       <p class="form-tip">
         代码中可通过变量名直接使用上方「输入变量」中的值；输出需符合 outputs 结构。
       </p>
@@ -65,7 +70,7 @@
             <VariableSelector
               v-model="item.value_selector"
               :source-nodes="sourceNodes"
-              @change="onValueSelectorChange(index, $event)"
+              @change="(val, variableType) => onValueSelectorChange(index, val, variableType)"
             />
           </div>
           <div class="row-actions">
@@ -155,6 +160,11 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { Codemirror } from 'vue-codemirror'
+import { EditorView } from '@codemirror/view'
+import { javascript } from '@codemirror/lang-javascript'
+import { python } from '@codemirror/lang-python'
+import { oneDark } from '@codemirror/theme-one-dark'
 import VariableSelector from '../../VariableSelector.vue'
 
 const props = defineProps<{
@@ -171,6 +181,23 @@ type LocalVar = {
   _id: string
   variable: string
   value_selector: [string, string]
+  value_type?: string
+}
+
+/** 将选择器展示的类型（如 String、Array[Number]）转为 Dify value_type（如 string、array[number]） */
+function normalizeValueType(uiType: string | undefined): string {
+  if (!uiType || !String(uiType).trim()) return 'string'
+  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
+  if (t === 'number') return 'number'
+  if (t === 'boolean') return 'boolean'
+  if (t === 'object') return 'object'
+  if (t.includes('array') && t.includes('file')) return 'array[file]'
+  if (t === 'array[string]') return 'array[string]'
+  if (t === 'array[number]') return 'array[number]'
+  if (t === 'array[object]') return 'array[object]'
+  if (t === 'array[boolean]') return 'array[boolean]'
+  if (t.startsWith('array')) return 'array[string]'
+  return 'string'
 }
 
 type LocalOutput = {
@@ -184,6 +211,11 @@ const outputsList = ref<LocalOutput[]>([])
 
 const formData = computed(() => props.formData ?? {})
 
+const codeEditorExtensions = computed(() => {
+  const lang = localLanguage.value === 'javascript' ? javascript() : python()
+  return [lang, oneDark, EditorView.lineWrapping]
+})
+
 watch(
   formData,
   (fd) => {
@@ -195,7 +227,8 @@ watch(
       variable: String(v.variable ?? ''),
       value_selector: Array.isArray(v.value_selector) && v.value_selector.length >= 2
         ? [String(v.value_selector[0]), String(v.value_selector[1])]
-        : ['', '']
+        : ['', ''],
+      value_type: v.value_type
     }))
     const out = fd.outputs
     if (out && typeof out === 'object' && !Array.isArray(out)) {
@@ -225,7 +258,7 @@ const emitVariables = () => {
   const payload = variables.value.map(v => ({
     variable: v.variable,
     value_selector: Array.isArray(v.value_selector) ? v.value_selector : ['', ''],
-    value_type: 'string'
+    value_type: v.value_type ?? 'string'
   }))
   props.updateField('data.variables', payload)
 }
@@ -235,7 +268,8 @@ const addVariable = () => {
   variables.value.push({
     _id: `${Date.now()}_${variables.value.length}`,
     variable: '',
-    value_selector: ['', '']
+    value_selector: ['', ''],
+    value_type: 'string'
   })
   emitVariables()
 }
@@ -246,8 +280,11 @@ const removeVariable = (index: number) => {
   emitVariables()
 }
 
-const onValueSelectorChange = (index: number, val: [string, string]) => {
-  variables.value[index].value_selector = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
+const onValueSelectorChange = (index: number, val: [string, string], variableType?: string) => {
+  if (variables.value[index]) {
+    variables.value[index].value_selector = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
+    if (variableType !== undefined) variables.value[index].value_type = normalizeValueType(variableType)
+  }
   emitVariables()
 }
 
@@ -262,9 +299,15 @@ function emitOutputs() {
 
 function addOutput() {
   if (!canEdit('data.outputs')) return
+  const existingNames = new Set(outputsList.value.map((o) => (o.name || '').trim()).filter(Boolean))
+  let name = 'result'
+  for (let i = 2; existingNames.has(name); i++) {
+    name = `result_${i}`
+  }
+  existingNames.add(name)
   outputsList.value.push({
     _id: `out_${Date.now()}_${outputsList.value.length}`,
-    name: 'result',
+    name,
     type: 'string'
   })
   emitOutputs()
@@ -351,6 +394,23 @@ function removeOutput(index: number) {
   border-radius: var(--config-section-radius);
   background: var(--config-empty-bg);
   border: 1px dashed var(--config-empty-border);
+}
+
+.code-editor-wrap {
+  max-width: 520px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 13px;
+}
+.code-editor-wrap :deep(.cm-editor) {
+  min-height: 278px;
+  max-width: 100%;
+}
+.code-editor-wrap :deep(.cm-scroller) {
+  font-family: ui-monospace, 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  line-height: 1.5;
+  overflow-x: hidden !important;
 }
 
 .code-node-config :deep(.el-form-item__label) {

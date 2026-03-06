@@ -6,13 +6,15 @@
 import { computed } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
 
+export type InputParamControlType = 'text-input' | 'paragraph' | 'select'
+
 export interface InputParamLike {
   key: string
   value: string
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: string
+  controlType?: InputParamControlType
   options?: string[]
 }
 
@@ -75,7 +77,7 @@ export function useWorkbenchStartNodeInputs() {
         value: currentMap.get(key) ?? (v.default ?? ''),
         fixedKey: true,
         label: (v?.label ?? key).trim(),
-        required: Boolean(v?.required !== false),
+        required: v?.required === true,
         controlType,
         options: Array.isArray(v?.options) ? v.options : undefined
       })
@@ -111,10 +113,44 @@ export function useWorkbenchStartNodeInputs() {
     return newInputs
   }
 
+  /**
+   * 从图的开始节点构建完整输入项列表（InputParamLike[]），作为实验输入的唯一数据源。
+   * 用于标准演练：教师修改模板后，实验输入应完全以当前图的 start 节点为准，避免沿用旧的 parameters。
+   */
+  function buildInputListFromStartNode(
+    graphObj: { nodes?: any[] } | null,
+    valueMap: Map<string, string>,
+    isChatWorkflow: boolean
+  ): InputParamLike[] {
+    if (!graphObj?.nodes || isChatWorkflow) return []
+    const start = graphObj.nodes.find((n: any) => n.data?.type === 'start')
+    if (!start?.data?.variables || !Array.isArray(start.data.variables)) return []
+    const textTypes = ['text-input', 'paragraph', 'select']
+    const list: InputParamLike[] = []
+    for (const v of start.data.variables) {
+      const t = (v?.type ?? '').toString().toLowerCase()
+      if (t === 'file-list' || t === 'file') continue
+      const key = (v?.variable ?? v?.label ?? '').trim()
+      if (!key) continue
+      const controlType = textTypes.includes(t) ? (t as 'text-input' | 'paragraph' | 'select') : 'text-input'
+      list.push({
+        key,
+        value: valueMap.get(key) ?? (v.default ?? ''),
+        fixedKey: true,
+        label: (v?.label ?? key).trim(),
+        required: v?.required === true,
+        controlType,
+        options: Array.isArray(v?.options) ? v.options : undefined
+      })
+    }
+    return list
+  }
+
   return {
     startNodeHasFileVariable,
     startNodeFileVariableName,
     syncInputListFromStartNodeVariables,
-    buildInputParamsFromStartNode
+    buildInputParamsFromStartNode,
+    buildInputListFromStartNode
   }
 }

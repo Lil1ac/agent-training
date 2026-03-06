@@ -21,6 +21,7 @@
             :disabled="!canEdit('data.title')"
             placeholder="节点名称"
             size="default"
+            clearable
             @change="(val: any) => updateField('data.title', val)"
           />
         </el-form-item>
@@ -415,8 +416,15 @@ const changes = computed(() => {
   return taskStore.changedData[props.node.id] || {}
 })
 
+/** 模型相关字段始终可编辑，便于 debug */
+const MODEL_EDIT_PATHS = ['data.model', 'data.agent_parameters.model']
+function isModelPath(p: string) {
+  return MODEL_EDIT_PATHS.some(prefix => p === prefix || p.startsWith(prefix + '.'))
+}
+
 function canEdit(path: string) {
   if (props.readonly || !props.node) return false
+  if (isModelPath(path)) return true
   const nodeId = props.node.id
   const type = props.node.data.type || props.node.data.originalType
   if (props.stepAllowEditNodeIds?.length) {
