@@ -89,7 +89,7 @@ public final class StandardStepValidatorEngine {
 
     private void validateFieldEquals(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
                                      List<StepValidationResultDTO.ValidationErrorDTO> errors) {
-        String nodeId = v.getNodeId();
+        String nodeId = v.getNodeId() != null ? String.valueOf(v.getNodeId()).trim() : null;
         String fieldPath = v.getFieldPath();
         if (nodeId == null || nodeId.isBlank() || fieldPath == null || fieldPath.isBlank()) return;
 
@@ -110,7 +110,10 @@ public final class StandardStepValidatorEngine {
             return;
         }
 
-        if (!isConfigured(kind, actual)) {
+        boolean configured = kind == FieldPathKind.VARIABLES && isVariableAggregatorNode(data)
+            ? isVariableAggregatorVariablesConfigured(data)
+            : isConfigured(kind, actual);
+        if (!configured) {
             String name = GraphDataHelper.getNodeDisplayName(node);
             addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请配置节点「" + name + "」的字段 " + fieldPath));
         }
@@ -226,21 +229,31 @@ public final class StandardStepValidatorEngine {
     }
 
     /**
-     * variables 字段（例如模板转换节点的变量映射）比对：
-     * 仅关心 variable + value_selector，相同集合视为相等，忽略 value_type 等附加字段以及顺序差异。
+     * variables 字段比对，支持两种格式：
+     * 1）变量映射（如模板转换节点）：List of Map，每项含 variable、value_selector；
+     * 2）变量聚合器：List of [nodeId, varKey]，即 List of 两元组。
+     * 相同集合视为相等，忽略顺序。
      */
     private static Set<String> normalizeVariables(Object value) {
         Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
         if (!(raw instanceof List<?> list)) return Set.of();
         Set<String> sig = new HashSet<>();
         for (Object item : list) {
-            if (!(item instanceof Map<?, ?> map)) continue;
-            Object var = map.get("variable");
-            Object selector = map.get("value_selector");
-            String v = var != null ? String.valueOf(var).trim() : "";
-            String sel = selector != null ? String.valueOf(selector).trim() : "";
-            if (v.isEmpty() && sel.isEmpty()) continue;
-            sig.add(v + "|" + sel);
+            Object unwrapped = item instanceof Map ? GraphDataHelper.unwrapDifyFieldValue(item) : item;
+            if (unwrapped instanceof List<?> pair && pair.size() >= 2) {
+                // 变量聚合器格式：[[nodeId, varKey], ...]
+                String nodeId = String.valueOf(pair.get(0)).trim();
+                String varKey = String.valueOf(pair.get(1)).trim();
+                if (nodeId.isEmpty() && varKey.isEmpty()) continue;
+                sig.add(nodeId + "|" + varKey);
+            } else if (unwrapped instanceof Map<?, ?> map) {
+                Object var = map.get("variable");
+                Object selector = map.get("value_selector");
+                String v = var != null ? String.valueOf(var).trim() : "";
+                String sel = selector != null ? String.valueOf(selector).trim() : "";
+                if (v.isEmpty() && sel.isEmpty()) continue;
+                sig.add(v + "|" + sel);
+            }
         }
         return sig;
     }
@@ -251,5 +264,55 @@ public final class StandardStepValidatorEngine {
 
     private static boolean isVariablesConfigured(Object value) {
         return !normalizeVariables(value).isEmpty();
+    }
+
+    /** 是否为变量聚合器节点（data.type === "variable-aggregator"）。 */
+    private static boolean isVariableAggregatorNode(Map<String, Object> data) {
+        if (data == null) return false;
+        Object type = data.get("type");
+        return "variable-aggregator".equals(type != null ? String.valueOf(type).trim() : "");
+    }
+
+    /**
+     * 变量聚合器 DSL：data.variables 为 [[nodeId, varKey], ...]；
+     * 当 group_enabled 时也可用 data.advanced_settings.groups[].variables。
+     * 任一处有至少一对有效 [nodeId, varKey] 即视为已配置。
+     */
+    @SuppressWarnings("unchecked")
+    private static boolean isVariableAggregatorVariablesConfigured(Map<String, Object> data) {
+        if (data == null) return false;
+        Object raw = data.get("variables");
+        if (raw != null && !normalizeVariableAggregatorVariablesList(raw).isEmpty()) return true;
+        Object adv = data.get("advanced_settings");
+        if (!(adv instanceof Map)) return false;
+        Map<String, Object> advMap = (Map<String, Object>) adv;
+        if (!Boolean.TRUE.equals(advMap.get("group_enabled"))) return false;
+        Object groups = advMap.get("groups");
+        if (!(groups instanceof List<?> list)) return false;
+        for (Object g : list) {
+            if (!(g instanceof Map)) continue;
+            Object vars = ((Map<String, Object>) g).get("variables");
+            if (vars != null && !normalizeVariableAggregatorVariablesList(vars).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 将变量聚合器 variables 转为 "nodeId|varKey" 集合。
+     * DSL 格式：[[ "1772293463253", "result" ], [ "1772293465741", "result" ]]。
+     */
+    private static Set<String> normalizeVariableAggregatorVariablesList(Object value) {
+        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
+        if (!(raw instanceof List<?> list)) return Set.of();
+        Set<String> sig = new HashSet<>();
+        for (Object item : list) {
+            Object unwrapped = item instanceof Map<?, ?> ? GraphDataHelper.unwrapDifyFieldValue(item) : item;
+            if (!(unwrapped instanceof List<?> pair) || pair.size() < 2) continue;
+            String nodeId = String.valueOf(pair.get(0)).trim();
+            String varKey = String.valueOf(pair.get(1)).trim();
+            if (nodeId.isEmpty() && varKey.isEmpty()) continue;
+            sig.add(nodeId + "|" + varKey);
+        }
+        return sig;
     }
 }

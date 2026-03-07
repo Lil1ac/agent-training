@@ -286,7 +286,9 @@ const onNodesChange = (changes: any[]) => {
   changes.forEach((change) => {
     if (change.type === 'remove') {
       const isJustAdded = taskStore.addedNodes.some((n: any) => n.id === change.id)
-      if (props.stepPolicy && !isJustAdded && !canDeleteNodes.value) {
+      const isStepTargetNode = props.stepPolicy?.targetNodeId && String(props.stepPolicy.targetNodeId) === String(change.id)
+      const mayDeleteInStep = isJustAdded || (isStepTargetNode && props.stepPolicy?.allowDeleteNode !== false)
+      if (props.stepPolicy && !mayDeleteInStep && !canDeleteNodes.value) {
         ElMessage.warning('本步骤不允许删除节点')
         return
       }

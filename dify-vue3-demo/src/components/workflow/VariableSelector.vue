@@ -68,6 +68,8 @@ const props = defineProps<{
 
 /** 由 PropertyPanel provide，用于 Start 节点仅在聊天工作流时在变量选择中展示 query、files */
 const difyAppModeRef = inject<Ref<string | undefined>>('difyAppMode')
+/** 由 PropertyPanel provide，聊天工作流时的全局变量列表，在变量选择中展示为「全局变量」分组 */
+const conversationVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>> | undefined>('conversationVariables', undefined)
 /** 当前正在编辑的节点，用于迭代内时让迭代节点暴露「当前迭代」item / index */
 const editingNodeRef = inject<Ref<any> | null>('editingNode', null)
 
@@ -135,7 +137,23 @@ const variableGroups = computed(() => {
     }
   })
 
-  // 2. 添加系统变量
+  // 2. 聊天工作流时添加「全局变量」分组
+  const convVars = conversationVariablesRef?.value
+  const isChatFlow = (difyAppModeRef?.value ?? '').toString() === 'advanced-chat'
+  if (isChatFlow && Array.isArray(convVars) && convVars.length > 0) {
+    groups.push({
+      id: 'conversation',
+      label: '全局变量',
+      type: 'conversation',
+      options: convVars.map((v) => ({
+        label: v.name,
+        value: v.name,
+        type: v.value_type || 'String'
+      }))
+    })
+  }
+
+  // 3. 添加系统变量
   groups.push({
     id: 'sys',
     label: 'SYSTEM',
@@ -172,7 +190,8 @@ const selectedNodeName = computed(() => {
   const [nodeId] = props.modelValue || ['', '']
   if (!nodeId) return ''
   if (nodeId === 'sys') return 'SYSTEM'
-  
+  if (nodeId === 'conversation') return '全局变量'
+
   const node = props.sourceNodes.find(n => n.id === nodeId)
   return node ? (node.data.title || node.data.label) : nodeId
 })
@@ -202,9 +221,9 @@ const getIconClass = (type: string) => {
   return 'icon-default'
 }
 
-// 选择处理：modelValue 格式为 [nodeId, variableKey]，系统节点 sys 的 variableKey 应为 query/files 等，不能带 sys. 前缀；change 事件第二参为选中变量的类型（如 String、Array[File]），供父组件同步 value_type
+// 选择处理：modelValue 格式为 [nodeId, variableKey]；sys 的 variableKey 存为 query/files 等（不带 sys. 前缀）；conversation 为全局变量名
 const selectVariable = (nodeId: string, varKey: string, variableType?: string) => {
-  const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey // sys.query -> query
+  const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey
   emit('update:modelValue', [nodeId, key])
   emit('change', [nodeId, key], variableType)
   visible.value = false

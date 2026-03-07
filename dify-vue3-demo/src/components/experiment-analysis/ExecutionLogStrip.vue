@@ -220,6 +220,35 @@
             <div class="exec-detail__card-wrap">
               <IterationStepCard :step="stripItemIterationStepForCard(item)" />
             </div>
+            <div v-if="item.rounds.length > 0" class="exec-detail__loop-inner">
+              <div class="exec-detail__loop-inner-title">迭代内步骤</div>
+              <div class="exec-detail__loop-tabs">
+                <button
+                  v-for="(_, ri) in item.rounds"
+                  :key="ri"
+                  type="button"
+                  class="exec-detail__loop-tab"
+                  :class="{ 'exec-detail__loop-tab--active': getIterationSelectedRound(item.iterationId) === ri }"
+                  @click="setIterationSelectedRound(item.iterationId, ri)"
+                >
+                  第 {{ ri + 1 }} 轮
+                </button>
+              </div>
+              <div class="exec-detail__loop-round-content">
+                <template v-for="(innerNode, si) in (item.rounds[getIterationSelectedRound(item.iterationId)] ?? [])" :key="si">
+                  <div class="exec-detail__round-card-wrap exec-detail__round-card-wrap--inner-step">
+                    <ExecutionDetailCard
+                      :step="nodeToStep(innerNode)"
+                      :step-index="si"
+                      :all-steps="(item.rounds[getIterationSelectedRound(item.iterationId)] ?? []).map(nodeToStep)"
+                      :trace="nodeTrace(innerNode) as import('@/api/types').ExecutionTrace"
+                      :node-config-by-node-id="nodeConfigByNodeId"
+                      :dify-app-mode="props.difyAppMode"
+                    />
+                  </div>
+                </template>
+              </div>
+            </div>
             <div v-if="props.traceId && isStripItemDone(item)" class="exec-detail__rollback-row">
               <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.iterationId)">回溯到此</el-button>
             </div>
@@ -355,6 +384,8 @@ const trackEl = ref<HTMLElement | null>(null)
 const reportModalVisible = ref(false)
 /** 每个循环在 popover 中选中的轮次（loopId -> roundIndex） */
 const loopSelectedRoundMap = ref<Record<string, number>>({})
+/** 每个迭代在 popover 中选中的轮次（iterationId -> roundIndex） */
+const iterationSelectedRoundMap = ref<Record<string, number>>({})
 
 function getLoopSelectedRound(loopId: string): number {
   return loopSelectedRoundMap.value[loopId] ?? 0
@@ -362,6 +393,14 @@ function getLoopSelectedRound(loopId: string): number {
 
 function setLoopSelectedRound(loopId: string, roundIndex: number) {
   loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [loopId]: roundIndex }
+}
+
+function getIterationSelectedRound(iterationId: string): number {
+  return iterationSelectedRoundMap.value[iterationId] ?? 0
+}
+
+function setIterationSelectedRound(iterationId: string, roundIndex: number) {
+  iterationSelectedRoundMap.value = { ...iterationSelectedRoundMap.value, [iterationId]: roundIndex }
 }
 
 /** 生成执行流条目的唯一 key：同节点在循环/迭代不同轮次为不同条目；循环内 node_started 用 r，node_finished 用具体轮次；迭代同理。可传入 overrideIterIndex 以支持缺失时自动分配轮次。 */
@@ -387,6 +426,8 @@ const mergedNodes = computed<MergedNode[]>(() => {
   const order: string[] = []
   /** 迭代步骤缺少 iteration_index 时，按 (nodeId, iterId) 出现顺序自动分配轮次，避免多轮被合并成一轮 */
   const iterIndexAuto = new Map<string, number>()
+  /** 每个迭代已见的最大 iteration_index，用于为 node_started 推断当前轮，使执行流标题能实时显示「第 X 轮」 */
+  const lastSeenIterIndexByIterId = new Map<string, number>()
   /** 按事件顺序推断迭代 body：在 iteration_started 与迭代容器 node_finished 之间的步骤视为该迭代内部（与循环一致，避免运行完成后多出独立节点） */
   let currentIterationId: string | null = null
 
@@ -405,7 +446,10 @@ const mergedNodes = computed<MergedNode[]>(() => {
     const stepNodeType = String(step.node_type ?? '').toLowerCase()
     const isIterationStart = step.event === 'iteration_started' || (step.event === 'node_started' && stepNodeType === 'iteration' && !iterId)
     const isIterationContainerFinish = step.event === 'node_finished' && stepNodeType === 'iteration' && nodeId === currentIterationId
-    if (isIterationStart) currentIterationId = nodeId
+    if (isIterationStart) {
+      currentIterationId = nodeId
+      lastSeenIterIndexByIterId.set(nodeId, 0)
+    }
     if (iterId == null && currentIterationId != null && (nodeId !== currentIterationId || stepNodeType !== 'iteration')) iterId = currentIterationId
 
     let iterIndex = step.iteration_index !== undefined ? Number(step.iteration_index) : (execMeta?.iteration_index != null ? Number(execMeta.iteration_index) : undefined)
@@ -414,6 +458,12 @@ const mergedNodes = computed<MergedNode[]>(() => {
       const next = iterIndexAuto.get(autoKey) ?? 0
       iterIndex = next
       iterIndexAuto.set(autoKey, next + 1)
+    }
+    if (iterId != null && iterIndex === undefined && step.event === 'node_started') {
+      iterIndex = lastSeenIterIndexByIterId.get(iterId) ?? 0
+    }
+    if (iterId != null && iterIndex !== undefined) {
+      lastSeenIterIndexByIterId.set(iterId, iterIndex)
     }
 
     let key = stepKey(step, iterIndex)
@@ -608,6 +658,22 @@ const displayItems = computed<StripItem[]>(() => {
   }
   return items
 })
+
+// 运行中时自动选中当前执行轮，保证迭代卡片内容实时显示且不始终停在第一轮
+watch(
+  displayItems,
+  (items) => {
+    for (const item of items) {
+      if (item.type !== 'iteration' || !item.isRunning || item.rounds.length === 0) continue
+      const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started'))
+      const roundIndex = runningRound >= 0 ? runningRound : Math.max(0, item.rounds.length - 1)
+      if (getIterationSelectedRound(item.iterationId) !== roundIndex) {
+        setIterationSelectedRound(item.iterationId, roundIndex)
+      }
+    }
+  },
+  { deep: true }
+)
 
 function getStripItemKey(item: StripItem): string {
   if (item.type === 'node') return getNodeKey(item.node)

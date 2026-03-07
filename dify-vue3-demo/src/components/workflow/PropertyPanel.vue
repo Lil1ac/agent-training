@@ -203,9 +203,11 @@ const outputVariablesRefList = computed(() =>
 
 const difyAppModeRef = toRef(() => props.difyAppMode)
 const editingNodeRef = toRef(() => props.node)
+const conversationVariablesRef = toRef(() => props.conversationVariables)
 provide('difyAppMode', difyAppModeRef)
 provide('getOutputVariables', getOutputVariables)
 provide('editingNode', editingNodeRef)
+provide('conversationVariables', conversationVariablesRef)
 const { promptVariableGroups } = usePromptVariableGroups(sourceNodes, difyAppModeRef, editingNodeRef)
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */

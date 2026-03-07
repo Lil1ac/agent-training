@@ -280,6 +280,10 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("standard_state_empty_graph", "当前演练图数据为空"));
         }
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode) && request.getConversationVariables() != null && !request.getConversationVariables().isEmpty()) {
+            stateGraph = new LinkedHashMap<>(stateGraph);
+            stateGraph.put("conversation_variables", request.getConversationVariables());
+        }
 
         try {
             consoleDraftSyncService.syncDraft(difyAppId, stateGraph, appMode);

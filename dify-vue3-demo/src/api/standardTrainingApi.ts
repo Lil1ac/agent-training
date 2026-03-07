@@ -23,6 +23,8 @@ export interface RunStandardRequest {
   conversation_id?: string
   /** 聊天工作流：父消息 ID */
   parent_message_id?: string
+  /** 聊天工作流：全局变量列表（含当前值），运行前同步到 Dify */
+  conversation_variables?: Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>
 }
 
 export interface StopRunRequest {

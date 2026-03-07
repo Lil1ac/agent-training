@@ -1263,7 +1263,16 @@ const runStandardChat = async () => {
     inputs: {},
     query,
     conversation_id: conversationId.value ?? undefined,
-    parent_message_id: parentMessageId.value ?? undefined
+    parent_message_id: parentMessageId.value ?? undefined,
+    conversation_variables: isChatWorkflow.value && conversationVariablesList.value.length > 0
+      ? conversationVariablesList.value.map((v) => ({
+          id: v.id,
+          name: v.name,
+          value_type: v.value_type ?? 'string',
+          value: v.value ?? '',
+          description: v.description ?? ''
+        }))
+      : undefined
   }
   const controller = standardTrainingApi.runStandardStream(
     payload,

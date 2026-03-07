@@ -24,5 +24,5 @@ const TYPE_LABEL_MAP: Record<string, string> = {
 
 export function outputVariables(data: Record<string, any>): { name: string; type: string }[] {
   const t = data?.output_type || 'string'
-  return [{ name: 'result', type: TYPE_LABEL_MAP[t] || 'Any' }]
+  return [{ name: 'output', type: TYPE_LABEL_MAP[t] || 'Any' }]
 }

@@ -36,7 +36,7 @@
           <span class="item-label">变量</span>
           <template v-if="isChatWorkflow && conversationVariables?.length">
             <el-select
-              :model-value="item.variable_selector?.[1] ?? ''"
+              :model-value="conversationVarNameForDisplay(item)"
               placeholder="选择全局变量"
               style="flex: 1"
               :disabled="!canEdit('data.items')"
@@ -45,11 +45,11 @@
             >
               <el-option
                 v-for="cv in conversationVariables"
-                :key="cv.id || cv.name"
-                :label="cv.name || cv.id || ''"
-                :value="cv.id || cv.name"
+                :key="cv.name"
+                :label="cv.name || '—'"
+                :value="cv.name"
               >
-                <span>{{ cv.name || cv.id || '—' }}</span>
+                <span>{{ cv.name || '—' }}</span>
                 <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
               </el-option>
             </el-select>
@@ -91,26 +91,15 @@
           <div class="item-row">
             <span class="item-label">赋值内容</span>
             <template v-if="isChatWorkflow">
-              <div v-if="!conversationVariables?.length" class="assigner-chat-empty-hint">请在右侧「全局变量」中先添加变量</div>
-              <el-select
-                v-else
-                :model-value="Array.isArray(item.value) ? (item.value[1] ?? '') : (item.value ?? '')"
-                placeholder="从全局变量选择"
+              <!-- 设置操作：只支持自己打字，不选变量 -->
+              <el-input
+                :model-value="Array.isArray(item.value) ? '' : (item.value ?? '')"
+                placeholder="输入赋值内容"
+                size="small"
                 style="flex: 1"
                 :disabled="!canEdit('data.items')"
-                filterable
-                @update:model-value="(v: string) => setItemValueFromGlobalVar(idx, v)"
-              >
-                <el-option
-                  v-for="cv in conversationVariables"
-                  :key="cv.id || cv.name"
-                  :label="cv.name || cv.id || ''"
-                  :value="cv.id || cv.name"
-                >
-                  <span>{{ cv.name || cv.id || '—' }}</span>
-                  <span class="var-type-tag">{{ cv.value_type || 'string' }}</span>
-                </el-option>
-              </el-select>
+                @update:model-value="(v: string) => setItemField(idx, 'value', v)"
+              />
             </template>
             <template v-else>
               <el-select
@@ -149,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import VariableSelector from '../../VariableSelector.vue'
 import { getOutputVariables } from '../index'
 
@@ -172,9 +161,13 @@ const props = defineProps<{
 
 function normalizeItem(raw: any): Record<string, any> {
   const sel = raw?.variable_selector
-  const selector: [string, string] = Array.isArray(sel) && sel.length >= 2
+  let selector: [string, string] = Array.isArray(sel) && sel.length >= 2
     ? [String(sel[0]), String(sel[1])]
     : ['conversation', '']
+  if (props.isChatWorkflow && selector[0] === 'conversation' && selector[1] && props.conversationVariables?.length) {
+    const cv = props.conversationVariables.find((c) => c.id === selector[1] || c.name === selector[1])
+    if (cv) selector = ['conversation', cv.name]
+  }
   const inputType = raw?.input_type ?? 'constant'
   let value: any = raw?.value ?? ''
   if (inputType === 'variable') {
@@ -208,6 +201,21 @@ function ensureItems(): Record<string, any>[] {
 }
 
 const itemsList = computed(() => ensureItems())
+
+// 加载时若节点里存的是全局变量 id，统一写回为 name，保证序列化 DSL 为 ["conversation","变量名"]
+watch(
+  () => [props.formData?.items, props.conversationVariables] as const,
+  ([items, convVars]) => {
+    if (!props.isChatWorkflow || !Array.isArray(items) || !convVars?.length) return
+    const normalized = items.map((v: any) => normalizeItem(v))
+    const changed = normalized.some((n: any, i: number) => {
+      const a = items[i]?.variable_selector
+      return Array.isArray(a) && a[0] === 'conversation' && a[1] && n.variable_selector[1] !== a[1]
+    })
+    if (changed) props.updateField('data.items', normalized)
+  },
+  { deep: true }
+)
 
 /** 当前赋值项选中的变量是否为数字类型（用于展示 +=、-=、*=、/=） */
 function isNumberType(item: Record<string, any>): boolean {
@@ -267,6 +275,14 @@ function updateItemAt(idx: number, partial: Record<string, any>) {
   if (idx < 0 || idx >= list.length) return
   Object.assign(list[idx], partial)
   writeItems(list)
+}
+
+/** 聊天工作流：variable_selector 第二项应为全局变量 name；若存的是 id 则解析为 name 用于展示与持久化 */
+function conversationVarNameForDisplay(item: Record<string, any>): string {
+  const key = item?.variable_selector?.[1] ?? ''
+  if (!key || !props.conversationVariables?.length) return key
+  const cv = props.conversationVariables.find((c) => c.name === key || c.id === key)
+  return cv ? cv.name : key
 }
 
 function setItemVarName(idx: number, name: string) {

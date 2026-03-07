@@ -650,12 +650,17 @@ const hydrateFormFromTask = () => {
   }
   form.standardStepProtocol = task.value.standardStepProtocol || null
   const raw = (task.value as any).testCases
-  // 新格式：question 为 object（变量Map）；旧格式：question 为字符串（变量名）
+  // 新格式：question 为 object（变量 Map，对话工作流时含 query 为输入内容）；旧格式：question 为字符串（变量名）
   if (Array.isArray(raw) && raw.length > 0 && raw[0]?.question && typeof raw[0].question === 'object') {
-    form.testCaseGroups = raw.map((t: any) => ({
-      inputs: { ...(t.question || {}) },
-      expectedOutput: String(t.hint ?? '').trim()
-    }))
+    form.testCaseGroups = raw.map((t: any) => {
+      const q = t.question || {}
+      const { query: queryVal, ...inputsWithoutQuery } = q
+      return {
+        inputs: { ...inputsWithoutQuery },
+        expectedOutput: String(t.hint ?? '').trim(),
+        query: typeof queryVal === 'string' ? queryVal.trim() : (queryVal != null ? String(queryVal).trim() : '')
+      }
+    })
   } else {
     const inputs: Record<string, string> = {}
     if (Array.isArray(raw)) {
@@ -952,11 +957,12 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
       taskType: form.taskType,
       standardStepProtocol: form.standardStepProtocol || {},
       templateGraph: task.value.templateGraph,
-      // 每组 testCaseGroup 序列化为 { question: {变量Map}, hint: 预期输出 }
-      testCases: (form.testCaseGroups || []).map((g) => ({
-        question: { ...(g.inputs || {}) },
-        hint: (g.expectedOutput ?? '').trim()
-      }))
+      // 每组 testCaseGroup 序列化为 { question: {变量Map, query?}, hint: 预期输出 }，对话工作流的「输入内容」放入 question.query
+      testCases: (form.testCaseGroups || []).map((g) => {
+        const question: Record<string, string> = { ...(g.inputs || {}) }
+        if (g.query != null && String(g.query).trim() !== '') question.query = String(g.query).trim()
+        return { question, hint: (g.expectedOutput ?? '').trim() }
+      })
     }
 
     task.value = await taskManageApi.update(task.value.id, payload)

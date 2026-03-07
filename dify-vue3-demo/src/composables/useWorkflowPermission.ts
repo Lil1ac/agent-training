@@ -55,9 +55,11 @@ export function useWorkflowPermission() {
 
   const canDeleteNode = (nodeId: string): boolean => {
     if (taskStore.stepPolicy) {
-      // 标准模式：本步刚添加的节点（在 addedNodes 中）始终可删，不受 allowDeleteNode 影响；其余节点不可删
+      // 标准模式：本步添加的节点可删——本次会话刚加的（addedNodes）或本步目标节点（targetNodeId，保存后已并入原图）
       const isJustAdded = taskStore.addedNodes.some((n: any) => n.id === nodeId)
       if (isJustAdded) return true
+      const policy = taskStore.stepPolicy
+      if (policy.targetNodeId && String(policy.targetNodeId) === String(nodeId) && policy.allowDeleteNode !== false) return true
       return false
     }
     if (!taskStore.graphConfig) return true

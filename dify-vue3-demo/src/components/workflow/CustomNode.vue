@@ -167,12 +167,15 @@ const isLocked = computed(() => {
   return taskStore.graphConfig?.nodes?.[props.id]?.lockPosition === true
 })
 
-/** 标准模式：仅「本步刚添加」的节点可删（在 addedNodes 中）；非标准模式看 canDeleteByStep。显式依赖 addedNodes 保证添加后三点立即出现 */
+/** 标准模式：本步添加的节点可删——包括本次会话刚加的（addedNodes）或本步目标节点（targetNodeId，保存后已并入原图）；非标准模式看 canDeleteByStep。 */
 const canDelete = computed(() => {
   if (props.stepPolicy && isProtectedNode.value) return false
   if (props.stepPolicy) {
     const added = taskStore.addedNodes || []
-    return added.some((n: any) => n.id === props.id)
+    if (added.some((n: any) => n.id === props.id)) return true
+    const policy = props.stepPolicy
+    if (policy.targetNodeId && String(policy.targetNodeId) === String(props.id) && policy.allowDeleteNode !== false) return true
+    return false
   }
   return canDeleteByStep.value && canDeleteNode(props.id)
 })
