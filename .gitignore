@@ -73,4 +73,7 @@ htmlcov/
 # --- Cursor rules ---
 .cursorrules
 
+# --- Obsidian ---
+.obsidian/
+
 
