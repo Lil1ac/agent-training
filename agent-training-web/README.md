@@ -1,0 +1,125 @@
+# Agent 实训平台 · 前端 (agent-training-web)
+
+「Agent 实训平台」的 Web 前端，基于 Vue 3 + Vite + TypeScript，支持学生端实训与教师端管理。
+
+---
+
+## 一、技术栈
+
+| 类别 | 技术 |
+|------|------|
+| 框架与构建 | Vue 3、Vite 7、TypeScript |
+| 状态与路由 | Pinia、Vue Router 4 |
+| UI 与样式 | Element Plus、Tailwind CSS 4 |
+| 工作流编辑 | Vue Flow（@vue-flow/core） |
+| 图表与可视化 | ECharts、vue-echarts |
+| 代码编辑 | CodeMirror 6、vue-codemirror |
+| 网络与工具 | Axios、marked、DOMPurify、@tsparticles |
+
+---
+
+## 二、功能与路由
+
+### 2.1 学生端（`/learning`）
+
+- **仪表盘** `/learning/dashboard`：实训总览、任务入口。
+- **训练模式选择** `/learning/training/:taskId/mode`：选择「自由实验」或「标准演练」。
+- **工作台** `/learning/training/:taskId/experiment` 或 `.../standard`：Vue Flow 工作流编辑与运行（自由实验 / 标准演练）。
+- **执行追踪** `/learning/execution-trace`：查看自己的运行记录与详情。
+- **我的统计** `/learning/my-statistics`：个人执行统计与可视化。
+
+### 2.2 教师端（`/workspace`，需教师或管理员角色）
+
+- **工作台** `/workspace`：教师仪表盘。
+- **统计** `/workspace/statistics`：执行统计与分析。
+- **任务管理** `/workspace/task-manage`：任务与 Dify 应用配置。
+- **执行管理** `/workspace/execution-manage`：学生执行记录与审计。
+- **用户管理** `/workspace/user-manage`：用户与角色。
+- **审计日志** `/workspace/audit-log`：操作审计。
+
+### 2.3 通用
+
+- **登录** `/login`：登录后按角色跳转学生端或教师端。
+
+---
+
+## 三、项目结构（概要）
+
+```
+agent-training-web/
+├── src/
+│   ├── views/           # 页面组件（仪表盘、工作流、执行、管理页等）
+│   ├── components/      # 通用与业务组件（布局、工作流、实验分析等）
+│   ├── layout/          # 布局（StudentLayout、TeacherLayout、MainLayout）
+│   ├── router/          # 路由定义与守卫
+│   ├── composables/     # 组合式 API（如 useAuth）
+│   ├── App.vue
+│   └── main.ts
+├── package.json
+├── vite.config.*
+└── README.md
+```
+
+---
+
+## 四、环境要求
+
+- **Node.js** 18+
+- **包管理器**：pnpm（推荐）、npm 或 yarn
+
+---
+
+## 五、开发与构建
+
+### 安装依赖
+
+```bash
+pnpm install
+# 或 npm install / yarn install
+```
+
+### 本地开发
+
+```bash
+pnpm dev
+# 或 npm run dev
+```
+
+默认通过 Vite 开发服务器访问（如 `http://localhost:5173`）。请确保后端网关已启动（默认 `http://localhost:8080`），并在需要时配置代理或环境变量指向该地址。
+
+### 构建生产
+
+```bash
+pnpm build
+# 或 npm run build
+```
+
+产物在 `dist/`。
+
+### 预览生产构建
+
+```bash
+pnpm preview
+# 或 npm run preview
+```
+
+---
+
+## 六、与后端对接
+
+- 前端请求统一发往**后端网关**（如 `http://localhost:8080`）。
+- API 前缀一般为 `/api/**`，例如：
+  - 任务：`/api/task/**`
+  - 学生工作流：`/api/student-workflow/**`、`/api/workflow/**`
+  - 标准演练：`/api/standard-training/**`
+  - 执行：`/api/executions/**`、`/api/execution-trace/**`
+  - 用户：`/api/users/**`
+  - 应用管理：`/api/app/**`
+- 登录态与用户信息由前端与后端约定（如 Token、用户信息存 localStorage），路由守卫根据角色跳转学生端或教师端。
+
+---
+
+## 七、相关文档
+
+- 仓库根目录 [README.md](../README.md)：整体项目说明与文档索引。
+- 后端 [agent-training-backend/README.md](../agent-training-backend/README.md)：接口与网关路由说明。
