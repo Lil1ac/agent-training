@@ -35,6 +35,16 @@
     
     <div class="node-body">
       <div class="node-type">{{ nodeTypeLabel }}</div>
+      <!-- LLM：模型徽章 -->
+      <div v-if="normalizedType === 'llm' && llmModelLabel" class="node-model-badge">
+        <el-icon class="node-model-badge-icon"><ChatDotRound /></el-icon>
+        <span>{{ llmModelLabel }}</span>
+      </div>
+      <!-- 模板/Prompt 节点：一行预览（点击节点打开配置） -->
+      <div v-else-if="normalizedType === 'template-transform' && promptPreviewText" class="node-prompt-preview" :title="'点击节点编辑'">
+        <el-icon class="node-prompt-preview-icon"><Document /></el-icon>
+        <span>{{ promptPreviewText }}</span>
+      </div>
       <!-- if-else：画布上仅展示第一行，多行时完整内容放 hover Popover -->
       <template v-if="normalizedType === 'if-else' && ifElseBranchSummary.length">
         <div class="node-desc if-else-branches">
@@ -71,8 +81,8 @@
           </el-popover>
         </div>
       </template>
-      <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover -->
-      <template v-else-if="nodeCardSummaryLines.length">
+      <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover（LLM/template 已用徽章/预览） -->
+      <template v-else-if="nodeCardSummaryLines.length && normalizedType !== 'llm' && normalizedType !== 'template-transform'">
         <div class="node-desc node-card-summary">
           <div class="branch-line">{{ nodeCardSummaryLines[0] }}</div>
           <el-popover v-if="nodeCardSummaryLines.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
@@ -147,7 +157,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
- import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose } from '@element-plus/icons-vue'
+ import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
 import { getIcon, getNodeTypeLabel } from './nodes'
 import { getToolDisplayLabel } from './tools'
 import { ElMessage } from 'element-plus'
@@ -340,6 +350,23 @@ const ifElseBranchSummary = computed(() => {
   return lines
 })
 
+/** LLM 节点：模型名（用于徽章展示），支持 data.model 为字符串或对象 { name } */
+const llmModelLabel = computed(() => {
+  if (normalizedType.value !== 'llm') return ''
+  const m = props.data?.model
+  return (typeof m === 'string' ? m : m?.name) || '未选模型'
+})
+
+/** 模板/Prompt 类节点：前 20 字预览（用于微缩展示） */
+const promptPreviewText = computed(() => {
+  const type = normalizedType.value
+  const d = props.data || {}
+  const raw = type === 'template-transform' ? (d.template ?? '') : (d.prompt ?? d.system_message ?? '')
+  const str = typeof raw === 'string' ? raw.trim() : ''
+  if (str.length <= 24) return str || '点击编辑'
+  return str.slice(0, 24) + '…'
+})
+
 /** 各节点类型画布 card 摘要（返回一行或多行，无摘要时为空数组） */
 const nodeCardSummaryLines = computed((): string[] => {
   const type = normalizedType.value
@@ -363,7 +390,8 @@ const nodeCardSummaryLines = computed((): string[] => {
     }
     case 'llm': {
       const model = d.model
-        return typeof model === 'string' && model ? [model] : []
+      const modelLabel = typeof model === 'string' ? model : model?.name
+      return modelLabel ? [modelLabel] : []
     }
     case 'agent': {
       const ap = d.agent_parameters || {}
@@ -527,30 +555,50 @@ const executionPopoverMeta = computed(() => {
 </script>
 
 <style scoped>
+/* 智能实验室风格：毛玻璃 + 环境光阴影 + 类型荧光边 */
 .custom-node {
-  background: white;
-  border: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.9);
   border-radius: 14px;
   width: 200px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.08),
+    0 2px 4px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
 }
 
 .custom-node:hover {
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  box-shadow:
+    0 12px 20px -4px rgba(0, 0, 0, 0.1),
+    0 6px 10px -3px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
   transform: translateY(-2px);
 }
 
 .custom-node.is-selected {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+  border-color: rgba(59, 130, 246, 0.6);
+  box-shadow:
+    0 8px 16px -2px rgba(0, 0, 0, 0.08),
+    0 0 0 2px rgba(59, 130, 246, 0.25),
+    0 0 20px -4px rgba(59, 130, 246, 0.2);
 }
 
 .custom-node.is-locked {
-  background: #f8fafc;
-  border-color: #e2e8f0;
+  background: rgba(248, 250, 252, 0.85);
+  border-color: rgba(226, 232, 240, 0.9);
 }
+
+/* 类型荧光边（与 header 类型色一致，弱发光） */
+.custom-node .node-header.type-start { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-start) 35%, transparent); }
+.custom-node .node-header.type-end { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-end) 35%, transparent); }
+.custom-node .node-header.type-llm { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--node-type-llm) 40%, transparent); }
+.custom-node .node-header.type-agent { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-agent) 35%, transparent); }
+.custom-node .node-header.type-tool { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-tool) 35%, transparent); }
+.custom-node .node-header.type-knowledge-retrieval { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-knowledge-retrieval) 35%, transparent); }
 
 .node-header {
   padding: 10px 14px;
@@ -558,7 +606,7 @@ const executionPopoverMeta = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: linear-gradient(to bottom, #ffffff, #f8fafc);
+  background: linear-gradient(to bottom, rgba(255,255,255,0.9), rgba(248,250,252,0.85));
   border-radius: 14px 14px 0 0;
   transition: background 0.3s;
 }
@@ -663,7 +711,7 @@ const executionPopoverMeta = computed(() => {
 
 .node-body {
   padding: 14px 16px;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.6);
   border-radius: 0 0 14px 14px;
 }
 
@@ -674,6 +722,40 @@ const executionPopoverMeta = computed(() => {
   letter-spacing: 0.05em;
   margin-bottom: 6px;
   font-weight: 600;
+}
+
+.node-model-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  margin-bottom: 6px;
+  background: color-mix(in srgb, var(--node-type-llm) 18%, transparent);
+  color: var(--node-type-llm);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.node-model-badge-icon {
+  font-size: 12px;
+}
+
+.node-prompt-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-prompt-preview-icon {
+  font-size: 12px;
+  color: var(--node-type-template-transform);
+  flex-shrink: 0;
 }
 
 .node-desc {
@@ -758,21 +840,21 @@ const executionPopoverMeta = computed(() => {
   letter-spacing: 0.01em;
 }
 
-/* 手柄样式（略大便于拖拽） */
+/* 输出插槽：圆角矩形凹槽感，悬停发光 */
 .custom-source-handle {
   width: 20px;
   height: 20px;
-  background: #3b82f6;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
+  background: linear-gradient(145deg, #3b82f6, #2563eb);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 6px;
   right: -10px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: all 0.2s;
-  box-shadow: 0 2px 4px rgba(59, 130, 246, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 6px rgba(59, 130, 246, 0.25);
   z-index: 10;
-  opacity: 0; /* 默认隐藏 */
+  opacity: 0;
 }
 
 /* 多出口节点保证足够高度，出口不重叠 */
@@ -855,17 +937,20 @@ const executionPopoverMeta = computed(() => {
   margin-bottom: 2px;
 }
 
+/* 插槽式连接点：物理凹槽感 + 悬停/选中时发光（吸附提示） */
 .custom-target-handle {
-  width: 12px;
-  height: 12px;
-  background: #cbd5e1;
-  left: -6px;
-  border: 2px solid white;
-  opacity: 0; /* 默认隐藏 */
-  transition: opacity 0.2s;
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(145deg, #e2e8f0, #cbd5e1);
+  left: -7px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transition: opacity 0.2s, box-shadow 0.2s, border-color 0.2s;
 }
 
-/* 悬停或选中时显示手柄 */
+/* 悬停或选中时显示手柄，插槽发光 */
 .custom-node:hover .custom-source-handle,
 .custom-node:hover .custom-target-handle,
 .custom-node.is-selected .custom-source-handle,
@@ -873,9 +958,15 @@ const executionPopoverMeta = computed(() => {
   opacity: 1;
 }
 
+.custom-node:hover .custom-target-handle,
+.custom-node.is-selected .custom-target-handle {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 10px -2px rgba(59, 130, 246, 0.4);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
 .custom-source-handle:hover {
   background: #2563eb;
-  /* 移除宽度高度变化，防止动画过大 */
+  box-shadow: 0 0 12px -2px rgba(59, 130, 246, 0.5), 0 2px 4px rgba(59, 130, 246, 0.2);
 }
 
 .plus-icon {

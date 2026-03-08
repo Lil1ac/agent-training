@@ -112,6 +112,11 @@ const standardTrainingApi = {
     return request.post('/standard-training/run/resume', payload)
   },
 
+  /** 只运行下一个节点：从暂停恢复，执行完下一个节点后再次暂停。结果通过当前调试 SSE 连接推送，多实例部署需会话保持。 */
+  stepNextDebug: (payload: ResumeDebugRequest, timeoutMs = 8000) => {
+    return request.post('/standard-training/run/step-next', payload, { timeout: timeoutMs })
+  },
+
   stopRun: (payload: StopRunRequest) => {
     return request.post('/standard-training/run/stop', payload)
   },

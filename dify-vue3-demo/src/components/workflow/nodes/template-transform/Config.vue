@@ -179,10 +179,14 @@ const onValueSelectorChange = (index: number, val: [string, string], variableTyp
   gap: var(--config-gap-lg);
 }
 
-.section {
+.tt-node-config .section {
   display: flex;
   flex-direction: column;
   gap: var(--config-gap-sm);
+  margin-bottom: var(--config-gap-lg);
+}
+.tt-node-config .section:last-child {
+  margin-bottom: 0;
 }
 
 .section-header {

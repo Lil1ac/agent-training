@@ -189,22 +189,18 @@
             @change="onRerankingEnableChange"
           />
         </el-form-item>
-        <el-form-item v-if="rerankingEnable" label="重排模型 Provider">
-          <el-input
-            v-model="rerankingProvider"
-            placeholder="如 langgenius/tongyi/tongyi"
-            :disabled="!canEdit('data.multiple_retrieval_config.reranking_model.provider')"
-            @change="onRerankingModelChange"
+        <div v-if="rerankingEnable" class="rerank-model-select">
+          <ModelSelectAndConfig
+            :model-id="rerankModelId"
+            :temperature="0"
+            :model-meta="rerankModelMetaForSelect"
+            :open-keys="[]"
+            :disabled="!canEdit('data.multiple_retrieval_config.reranking_model')"
+            :hide-config-collapse="true"
+            select-label="重排模型"
+            @update:model-id="onRerankModelIdChange"
           />
-        </el-form-item>
-        <el-form-item v-if="rerankingEnable" label="重排模型">
-          <el-input
-            v-model="rerankingModel"
-            placeholder="如 gte-rerank"
-            :disabled="!canEdit('data.multiple_retrieval_config.reranking_model.model')"
-            @change="onRerankingModelChange"
-          />
-        </el-form-item>
+        </div>
       </el-form>
     </div>
 
@@ -252,6 +248,8 @@ import knowledgeApi, {
   type SegmentItem
 } from '@/api/knowledgeApi'
 import VariableSelector from '../../VariableSelector.vue'
+import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
+import { RERANK_MODEL_META } from '../shared/constants'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -285,8 +283,6 @@ const selectedDatasetIds = ref<string[]>([])
 const retrievalMode = ref<string>('multiple')
 const multiTopK = ref(4)
 const rerankingEnable = ref(true)
-const rerankingProvider = ref('langgenius/tongyi/tongyi')
-const rerankingModel = ref('gte-rerank')
 const singleTopK = ref(3)
 const scoreThresholdEnabled = ref(false)
 const scoreThreshold = ref(0.5)
@@ -321,9 +317,6 @@ watch(formData, (fd) => {
   const multiCfg = fd.multiple_retrieval_config || {}
   multiTopK.value = multiCfg.top_k ?? 4
   rerankingEnable.value = multiCfg.reranking_enable ?? true
-  const rm = multiCfg.reranking_model || {}
-  rerankingProvider.value = rm.provider ?? 'langgenius/tongyi/tongyi'
-  rerankingModel.value = rm.model ?? 'gte-rerank'
   const singleCfg = fd.single_retrieval_config || {}
   singleTopK.value = singleCfg.top_k ?? 3
   scoreThresholdEnabled.value = singleCfg.score_threshold_enabled ?? false
@@ -369,13 +362,30 @@ function onRerankingEnableChange(val: boolean) {
   props.updateField('data.multiple_retrieval_config.reranking_enable', val)
 }
 
-function onRerankingModelChange() {
+/** 当前重排模型复合 id（provider__model），用于下拉回显 */
+const rerankModelId = computed(() => {
+  const rm = props.formData?.multiple_retrieval_config?.reranking_model
+  if (!rm?.provider || !rm?.model) return ''
+  const id = `${rm.provider}__${rm.model}`
+  return id in RERANK_MODEL_META ? id : ''
+})
+
+/** ModelSelectAndConfig 需要的 modelMeta 形状（仅 label + params） */
+const rerankModelMetaForSelect = computed(() => {
+  const out: Record<string, { label: string; params: string[] }> = {}
+  for (const [id, meta] of Object.entries(RERANK_MODEL_META)) {
+    out[id] = { label: meta.label, params: meta.params ?? [] }
+  }
+  return out
+})
+
+function onRerankModelIdChange(id: string) {
+  if (!id || !(id in RERANK_MODEL_META)) return
+  const meta = RERANK_MODEL_META[id]
   const fd = props.formData
   if (!fd.multiple_retrieval_config) fd.multiple_retrieval_config = {}
-  if (!fd.multiple_retrieval_config.reranking_model) fd.multiple_retrieval_config.reranking_model = {}
-  fd.multiple_retrieval_config.reranking_model.provider = rerankingProvider.value
-  fd.multiple_retrieval_config.reranking_model.model = rerankingModel.value
-  props.updateField('data.multiple_retrieval_config.reranking_model', { ...fd.multiple_retrieval_config.reranking_model })
+  fd.multiple_retrieval_config.reranking_model = { provider: meta.provider, model: meta.model }
+  props.updateField('data.multiple_retrieval_config.reranking_model', { provider: meta.provider, model: meta.model })
 }
 
 function onSingleTopKChange(val: number) {
@@ -506,10 +516,14 @@ function toggleSegmentExpand(segId: string) {
   gap: var(--config-gap-lg);
 }
 
-.section {
+.kr-node-config .section {
   display: flex;
   flex-direction: column;
   gap: var(--config-gap-sm);
+  margin-bottom: var(--config-gap-lg);
+}
+.kr-node-config .section:last-child {
+  margin-bottom: 0;
 }
 
 .section-header {
@@ -543,6 +557,10 @@ function toggleSegmentExpand(segId: string) {
 
 .retrieval-params {
   margin-top: var(--config-gap-xs);
+}
+
+.rerank-model-select {
+  margin-top: var(--config-gap-sm);
 }
 
 .retrieval-params :deep(.el-form-item) {

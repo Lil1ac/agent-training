@@ -96,38 +96,38 @@ function removeOutput(index: number) {
 
 <style scoped>
 .outputs-section {
-  margin-top: 10px;
+  margin-top: var(--config-gap-md);
 }
-.section-header {
+.outputs-section .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--config-gap-sm);
 }
-.section-header h4 {
+.outputs-section .section-header h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
-.variable-item {
-  background: #f8fafc;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 8px;
+.outputs-section .variable-item {
+  background: var(--config-section-bg);
+  padding: var(--config-gap-md);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  margin-bottom: var(--config-gap-sm);
 }
 .variable-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .mt-1 {
-  margin-top: 6px;
+  margin-top: var(--config-gap-sm);
 }
 .empty-tip {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-  padding: 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  padding: var(--config-gap-sm) 0;
 }
 </style>

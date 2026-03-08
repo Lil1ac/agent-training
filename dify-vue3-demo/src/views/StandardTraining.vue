@@ -1,5 +1,20 @@
 <template>
   <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
+    <template #debug-dialog-body>
+      <p class="debug-dialog-hint">不选断点则执行完<strong>第一个节点</strong>后自动暂停，可用「只运行下一个节点」单步执行；也可勾选节点作为断点，执行到该节点后暂停。</p>
+      <div class="debug-breakpoint-list">
+        <el-checkbox
+          v-for="n in graphNodeIdsForDebug"
+          :key="n.id"
+          :model-value="debugRun.breakpoints.value.includes(n.id)"
+          class="debug-node-cb"
+          @update:model-value="(v: boolean) => debugRun.setBreakpoint(n.id, v)"
+        >
+          {{ n.id }} <span v-if="n.title" class="debug-node-title">{{ n.title }}</span>
+        </el-checkbox>
+        <p v-if="graphNodeIdsForDebug.length === 0" class="text-secondary">当前图中无节点，请先完成步骤并保存。</p>
+      </div>
+    </template>
     <template #header-actions>
       <el-tag v-if="viewData?.state?.status" :type="taskStatusTagType" effect="plain" class="header-status-tag">{{ taskStatusLabel }}</el-tag>
       <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
@@ -15,10 +30,7 @@
     </template>
     <template #guide-debug>
       <div class="guide-debug-inner">
-        <p class="guide-debug-hint">执行到所选节点后会暂停，可查看 Observation 再继续。</p>
-        <el-button type="warning" size="small" :disabled="!viewData || !canRun" @click="debugDialogVisible = true">
-          选择断点并调试运行
-        </el-button>
+        <p class="guide-debug-hint">在运行旁点击「选择断点」勾选节点后，点击「调试」开始调试；暂停后可「只运行下一个节点」单步执行。</p>
       </div>
     </template>
     <template #guide-all-completed-extra>
@@ -46,21 +58,12 @@
       />
     </template>
     <template #right-panel>
-      <!-- 右侧：运行与结果（建议输入、调试已移至实验进展） -->
-      <div class="run-panel-wrap">
-        <header class="run-panel-header">
-          <span class="run-panel-header__accent" aria-hidden="true" />
-          <div class="run-panel-header__inner">
-            <h3 class="run-panel-title">运行与结果</h3>
-            <p class="run-panel-desc">填写输入并运行，查看执行结果与对比。</p>
-          </div>
-        </header>
-        <!-- 聊天工作流：使用公共聊天区组件 -->
+      <!-- 聊天工作流：使用公共聊天区组件 -->
       <WorkflowChatPanel
         v-if="isChatWorkflow"
         v-model="chatInput"
         :messages="chatMessages"
-        :loading="runLoading"
+        :loading="runLoadingEffective"
         @send="runStandardChat"
         @stop="stopChatGeneration"
       />
@@ -74,9 +77,11 @@
               :input-list="inputList"
               :last-run-result-text="lastRunResultText"
               :last-run-error="lastRunError"
-              :run-loading="runLoading"
+              :run-loading="runLoadingEffective"
               :stop-loading="stopLoading"
               :can-run="canRun"
+              :show-debug="true"
+              :debug-run-loading="debugRun.runLoading.value"
               :has-file-upload="hasFileUpload"
               :uploaded-file-name="uploadedFileName"
               :file-upload-loading="fileUploadLoading"
@@ -86,7 +91,8 @@
               @run="runStandard"
               @stop="stopRunClick"
               @show-run-result="showRunResultByRunId"
-              @show-prompt="showPromptDialog = true"
+              @open-breakpoints="debugRun.openDialog()"
+              @debug-run="debugRun.startDebugRun()"
               @file-upload="doUploadFile"
               @file-clear="clearUploadedFile"
       />
@@ -110,7 +116,7 @@
                 </div>
               </div>
               <div class="compare-actions">
-                <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="runShadow">运行对比</el-button>
+                <el-button type="primary" :disabled="!canRun" :loading="runLoadingEffective" @click="runShadow">运行对比</el-button>
               </div>
               <div v-if="compareMode && (runLoading || shadowResult)" class="compare-result panel-section result-section">
                 <h4 class="section-title">回答</h4>
@@ -171,7 +177,6 @@
               </div>
             </div>
       </template>
-      </div>
     </template>
     <template #run-history-drawer>
       <RunHistoryDrawerContent
@@ -208,46 +213,8 @@
         </div>
         <template #footer>
           <el-button @click="rollbackDialogVisible = false">取消</el-button>
-          <el-button type="primary" :loading="runLoading" :disabled="!rollbackSnapshot" @click="confirmRollback">重新执行</el-button>
+          <el-button type="primary" :loading="runLoadingEffective" :disabled="!rollbackSnapshot" @click="confirmRollback">重新执行</el-button>
         </template>
-      </el-dialog>
-      <el-dialog v-model="debugDialogVisible" title="调试运行：选择断点节点" width="420px" append-to-body>
-        <p class="debug-dialog-hint">执行到所选节点（如知识检索）后会暂停，可查看 Observation 再点击「继续执行」。</p>
-        <div class="debug-breakpoint-list">
-          <el-checkbox
-            v-for="n in graphNodeIdsForDebug"
-            :key="n.id"
-            :model-value="breakpoints.includes(n.id)"
-            class="debug-node-cb"
-            @update:model-value="(v: boolean) => setBreakpoint(n.id, v)"
-          >
-            {{ n.id }} <span v-if="n.title" class="debug-node-title">{{ n.title }}</span>
-          </el-checkbox>
-          <p v-if="graphNodeIdsForDebug.length === 0" class="text-secondary">当前图中无节点，请先完成步骤并保存。</p>
-        </div>
-        <template #footer>
-          <el-button @click="debugDialogVisible = false">取消</el-button>
-          <el-button type="primary" :disabled="!canRun" @click="startDebugRun">开始调试</el-button>
-        </template>
-      </el-dialog>
-      <el-dialog :model-value="showPromptDialog" title="本次运行 Prompt" width="480px" class="eaw-prompt-dialog" append-to-body @update:model-value="showPromptDialog = $event">
-        <div class="eaw-prompt-body">
-          <div class="eaw-prompt-block">
-            <span class="eaw-prompt-label">输入参数</span>
-            <div class="eaw-prompt-params">
-              <div v-for="(param, index) in inputList" :key="index" class="eaw-prompt-row">
-                <span class="eaw-prompt-key">{{ param.key }}</span>
-                <span class="eaw-prompt-sep">:</span>
-                <span class="eaw-prompt-value">{{ param.value || '(空)' }}</span>
-              </div>
-            </div>
-            <div v-if="inputList.length === 0" class="eaw-prompt-empty">无需参数</div>
-          </div>
-          <div v-if="uploadedFileId" class="eaw-prompt-block">
-            <span class="eaw-prompt-label">已上传文件</span>
-            <span class="eaw-prompt-value">{{ uploadedFileName || uploadedFileId }}</span>
-          </div>
-        </div>
       </el-dialog>
     </template>
   </WorkflowWorkbenchLayout>
@@ -287,6 +254,7 @@ import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
+import { useStandardDebugRun } from '@/composables/useStandardDebugRun'
 import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
@@ -308,6 +276,7 @@ function goToFreeMode() {
 
 const viewData = ref<StandardTrainingView | null>(null)
 const selectedNode = ref<any | null>(null)
+const inspectorAnchor = ref<{ left: number; top: number; width: number; height: number } | null>(null)
 const showGuide = ref(true)
 
 /** 是否为聊天工作流（仅根据 difyAppMode === 'advanced-chat'） */
@@ -610,7 +579,6 @@ watch(
   }
 )
 
-const showPromptDialog = ref(false)
 
 /** 本次运行实时流中的节点执行数据（从 logEntries 的 step 条目按 node_id 取最新），运行中画布节点可实时展示 */
 const liveNodeExecutionByNodeId = computed<Record<string, any>>(() => {
@@ -650,6 +618,17 @@ const nodeConfigByNodeId = computed<Record<string, { code?: string; code_languag
   return map
 })
 
+/** 配置气泡打开时高亮与选中节点相连的边 */
+const highlightEdgeIdsWhenConfigOpen = computed(() => {
+  const node = selectedNode.value
+  if (!node?.id) return [] as string[]
+  const list = taskStore.currentEdges || []
+  return list
+    .filter((e: any) => e.source === node.id || e.target === node.id)
+    .map((e: any) => e.id)
+    .filter(Boolean)
+})
+
 /** 供 WorkflowWorkbenchLayout 复用的统一上下文（与自由模式共用同一布局） */
 const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   hasContent: !!viewData.value,
@@ -663,32 +642,35 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   nodeExecutionByNodeId: nodeExecutionByNodeId.value,
   nodeConfigByNodeId: nodeConfigByNodeId.value,
   focusNodeId: focusNodeId.value,
-  breakpointNodeIds: breakpoints.value,
+  breakpointNodeIds: debugRun.breakpoints.value,
   highlightNodeIds: rollbackDialogVisible.value && rollbackNodeId.value ? [rollbackNodeId.value] : [],
+  highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
   difyAppMode: viewData.value?.difyAppMode ?? undefined,
   stepAllowedNodeTypes: isAllStepsCompleted.value ? [] : stepAllowedNodeTypesForSidebar.value,
   guideSteps: guidedSteps.value,
   guideShowReset: false,
   showGuide,
   selectedNode: selectedNode.value,
+  inspectorAnchor: inspectorAnchor.value,
+  setInspectorAnchor: (rect: { left: number; top: number; width: number; height: number } | null) => { inspectorAnchor.value = rect },
   effectiveLogEntries: effectiveLogEntries.value,
   activeNodeId: activeNodeId.value,
-  pausedAtNodeId: debugPaused.value ? debugPausedNodeId.value : null,
+  pausedAtNodeId: debugRun.isPaused.value ? debugRun.pausedNodeId.value : null,
   detailTraceId: detailTrace.value?.id ?? null,
   trace: detailTrace.value ?? null,
   compareMode: compareMode.value,
   logEntriesA: logEntriesA.value,
   logEntriesB: logEntriesB.value,
-  debugPaused: debugPaused.value,
-  debugPausedObservation: debugPausedObservation.value ?? undefined,
   runHistoryDrawerVisible,
+  debug: debugRun,
   onNodeSelect: handleNodeSelect,
-  clearSelectedNode: () => { selectedNode.value = null },
+  clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
+  onStepClick: (_step: any, _index: number) => { /* 步骤点击时由 Layout 内 focusNodeById 定位并打开检查器 */ },
+  focusNodeById: (nodeId: string) => { layoutRef.value?.focusNodeById?.(nodeId) },
   onStripNodeClick: onStripNodeClick,
   onRollbackToNode: onRollbackToNode,
   onGuideComplete: handleStepComplete,
   onGuideReset: undefined,
-  onResumeDebug: onResumeDebug,
   onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
   conversationVariables: isChatWorkflow.value
     ? {
@@ -802,12 +784,14 @@ const guidedSteps = computed<GuideStep[]>(() => {
     let status: GuideStep['status'] = 'wait'
     if (i < idx) status = 'done'
     else if (i === idx) status = 'active'
+    const targetNodeId = (s as any).validators?.find((v: any) => v.type === 'NODE_EXISTS')?.nodeId ?? (s as any).targetNodeId
     return {
       id: s.stepId || String(i + 1),
       title: s.title,
       guide: s.guide,
       status,
-      canSkip: false
+      canSkip: false,
+      targetNodeId
     }
   })
 })
@@ -818,11 +802,6 @@ const graphNodeIdsForDebug = computed(() => {
   const nodes = obj?.nodes || []
   return nodes.map((n: any) => ({ id: n.id || n.data?.id, title: n.data?.title || n.title || n.type })).filter((n: any) => n.id)
 })
-
-function setBreakpoint(nodeId: string, checked: boolean) {
-  if (checked && !breakpoints.value.includes(nodeId)) breakpoints.value = [...breakpoints.value, nodeId]
-  if (!checked) breakpoints.value = breakpoints.value.filter((id) => id !== nodeId)
-}
 
 const canRun = computed(() => {
   const protocol = viewData.value?.protocol
@@ -991,13 +970,16 @@ const handleReset = async () => {
   }
 }
 
-const debugSessionId = ref<string | null>(null)
-const debugPaused = ref(false)
-const debugPausedNodeId = ref<string | null>(null)
-const debugPausedObservation = ref<any>(null)
-const breakpoints = ref<string[]>([])
-const debugDialogVisible = ref(false)
 const rollbackDialogVisible = ref(false)
+/** 调试运行：由 composable 统一管理状态与行为，此处仅保存「实际发起 runDebugStream」的 runner 供 onStart 调用 */
+const runDebugStreamRunner = ref<((breakpoints: string[]) => void) | null>(null)
+const debugRun = useStandardDebugRun({
+  onStart: (breakpoints) => runDebugStreamRunner.value?.(breakpoints),
+  appendLog,
+  canRun
+})
+/** 普通运行与调试运行共用：任一侧 loading 时按钮均显示加载 */
+const runLoadingEffective = computed(() => runLoading.value || debugRun.runLoading.value)
 const rollbackTraceId = ref<string | null>(null)
 const rollbackNodeId = ref<string | null>(null)
 const rollbackSnapshot = ref<import('@/api/standardTrainingApi').ExecutionSnapshotDTO | null>(null)
@@ -1022,13 +1004,8 @@ const handleSSEEvent = (eventData: any) => {
     setWorkflowRunId: (id) => { lastWorkflowRunId.value = id },
     setConversationId: (id) => { conversationId.value = id },
     setParentMessageId: (id) => { parentMessageId.value = id },
-    onDebugSession: (sessionId) => { debugSessionId.value = sessionId },
+    ...debugRun.getSSEHandlers(),
     onShadowResult: (branchA, branchB) => { shadowResult.value = { branchA, branchB } },
-    onDebugPaused: (nodeId, observation) => {
-      debugPaused.value = true
-      debugPausedNodeId.value = nodeId
-      debugPausedObservation.value = observation
-    },
     onHookWarning: (warnings) => {
       ElMessageBox.alert(warnings.join('\n'), '实验质检提示', {
         type: 'warning',
@@ -1078,17 +1055,49 @@ const getDefaultValueMapFromParameters = (parameters: any): Map<string, string> 
   return map
 }
 
+/** 从 Dify parameters.user_input_form 构建实验输入列表，变量名与发布态 API 一致，避免「X is required in input form」 */
+function buildInputListFromParameters(parameters: any, valueMap: Map<string, string>): Array<{ key: string; value: string; fixedKey?: boolean; label?: string; required?: boolean; controlType?: 'text-input' | 'paragraph' | 'select'; options?: string[] }> {
+  const list: Array<{ key: string; value: string; fixedKey?: boolean; label?: string; required?: boolean; controlType?: 'text-input' | 'paragraph' | 'select'; options?: string[] }> = []
+  const form = Array.isArray(parameters?.user_input_form) ? parameters.user_input_form : []
+  const allowedControlTypes = ['text-input', 'paragraph', 'select'] as const
+  for (const item of form) {
+    if (!item || typeof item !== 'object') continue
+    const rawControlType = Object.keys(item).find((k) => allowedControlTypes.includes(k as any))
+    if (!rawControlType) continue
+    const config = (item as any)[rawControlType]
+    if (!config || typeof config !== 'object') continue
+    const variable = config.variable != null ? String(config.variable).trim() : ''
+    if (!variable) continue
+    const controlType = rawControlType as 'text-input' | 'paragraph' | 'select'
+    list.push({
+      key: variable,
+      value: valueMap.get(variable) ?? config.default ?? '',
+      fixedKey: true,
+      label: (config.label ?? variable).trim(),
+      required: config.required === true,
+      controlType,
+      options: Array.isArray(config.options) ? config.options : undefined
+    })
+  }
+  return list
+}
+
 const loadView = async () => {
   if (!currentUserId.value) return
   viewData.value = await standardTrainingApi.getView(currentUserId.value, taskId.value)
 
   const baseGraph = viewData.value?.state?.graphData || viewData.value?.taskGraphData
   const graphObj = processGraphData(baseGraph)
-  // 实验输入以当前图（教师模板）的开始节点为唯一数据源，修改模板后不会沿用旧的 parameters 列表
   const valueMap = viewData.value?.parameters
     ? getDefaultValueMapFromParameters(viewData.value.parameters)
     : new Map<string, string>()
-  inputList.value = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+  // 优先用 Dify 发布态 parameters.user_input_form 作为输入项来源，保证变量名与 API 一致；无则用图的 Start 节点
+  const fromParams = buildInputListFromParameters(viewData.value?.parameters, valueMap)
+  if (fromParams.length > 0) {
+    inputList.value = fromParams
+  } else {
+    inputList.value = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+  }
 
   taskStore.setTaskData(graphObj, undefined, [])
   taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
@@ -1215,10 +1224,7 @@ const runStandard = async () => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
-  debugSessionId.value = null
-  debugPaused.value = false
-  debugPausedNodeId.value = null
-  debugPausedObservation.value = null
+  debugRun.reset()
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
   clearLogEntries()
@@ -1369,17 +1375,14 @@ const stopRunClick = async () => {
   }
 }
 
-function startDebugRun() {
-  debugDialogVisible.value = false
-  if (!currentUserId.value || !canRun.value) return
-  runLoading.value = true
+runDebugStreamRunner.value = (breakpointsToUse: string[]) => {
+  if (!currentUserId.value || !canRun.value) {
+    debugRun.runLoading.value = false
+    return
+  }
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
-  debugSessionId.value = null
-  debugPaused.value = false
-  debugPausedNodeId.value = null
-  debugPausedObservation.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
   clearLogEntries()
@@ -1387,7 +1390,6 @@ function startDebugRun() {
   lastRunError.value = ''
   activeNodeId.value = null
   focusNodeId.value = null
-  appendLog('开始调试运行（断点: ' + (breakpoints.value.length ? breakpoints.value.join(', ') : '无') + '）...', 'info')
 
   const inputs: Record<string, any> = {}
   inputList.value.forEach(param => {
@@ -1399,7 +1401,7 @@ function startDebugRun() {
   }
 
   const controller = standardTrainingApi.runDebugStream(
-    { userId: currentUserId.value, taskId: taskId.value, inputs, breakpoints: [...breakpoints.value] },
+    { userId: currentUserId.value, taskId: taskId.value, inputs, breakpoints: breakpointsToUse },
     (msg: string) => {
       if (!msg) return
       const parts = msg.split('}{')
@@ -1416,14 +1418,13 @@ function startDebugRun() {
     },
     (err: any) => {
       appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
-      runLoading.value = false
-      debugPaused.value = false
+      debugRun.runLoading.value = false
       runAbortController.value = null
     },
     () => {
-      if (!debugPaused.value) {
+      if (!debugRun.isPaused.value) {
         appendLog('执行完成', 'success')
-        runLoading.value = false
+        debugRun.runLoading.value = false
         runJustFinished.value = true
         setTimeout(() => { runJustFinished.value = false }, 700)
       }
@@ -1431,23 +1432,6 @@ function startDebugRun() {
     }
   )
   runAbortController.value = controller ?? null
-}
-
-async function onResumeDebug() {
-  const sid = debugSessionId.value
-  if (!sid) {
-    ElMessage.warning('无调试会话')
-    return
-  }
-  try {
-    await standardTrainingApi.resumeDebug({ sessionId: sid })
-    debugPaused.value = false
-    debugPausedNodeId.value = null
-    debugPausedObservation.value = null
-    appendLog('已继续执行', 'info')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '继续失败')
-  }
 }
 
 async function onRollbackToNode(nodeId: string) {
@@ -1533,8 +1517,7 @@ function confirmRollback() {
   runLoading.value = true
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
-  debugSessionId.value = null
-  debugPaused.value = false
+  debugRun.reset()
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
   clearLogEntries()
@@ -1637,56 +1620,6 @@ function confirmRollback() {
 }
 .guide-go-free-btn {
   flex-shrink: 0;
-}
-
-.run-panel-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  height: 100%;
-  min-height: 0;
-}
-
-.run-panel-header {
-  flex-shrink: 0;
-  position: relative;
-  padding: 14px 16px 14px 18px;
-  background: var(--auth-surface, #fdfcfa);
-  border: 1px solid var(--auth-border, #e8e4dd);
-  border-radius: 10px;
-  border-left: 3px solid var(--auth-accent, #0d5c54);
-  margin-bottom: 0;
-}
-
-.run-panel-header__accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--auth-accent, #0d5c54);
-  border-radius: 10px 0 0 10px;
-}
-
-.run-panel-header__inner {
-  position: relative;
-  z-index: 0;
-}
-
-.run-panel-title {
-  margin: 0 0 4px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--auth-text, #1c1917);
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-}
-
-.run-panel-desc {
-  margin: 0;
-  font-size: 12px;
-  color: var(--auth-muted, #57534e);
-  line-height: 1.45;
 }
 
 .rollback-panel {
@@ -2020,62 +1953,6 @@ function confirmRollback() {
 
 .floating-actions--top {
   top: 16px;
-}
-
-.eaw-prompt-dialog :deep(.el-dialog__body) {
-  padding: 16px 20px;
-}
-
-.eaw-prompt-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.eaw-prompt-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.eaw-prompt-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.eaw-prompt-params {
-  background: #f8fafc;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  font-size: 13px;
-}
-
-.eaw-prompt-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.eaw-prompt-key {
-  color: #475569;
-  min-width: 90px;
-}
-
-.eaw-prompt-sep {
-  color: #64748b;
-}
-
-.eaw-prompt-value {
-  color: #0f172a;
-  word-break: break-all;
-}
-
-.eaw-prompt-empty {
-  color: #64748b;
 }
 
 </style>

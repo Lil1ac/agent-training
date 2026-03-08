@@ -35,18 +35,12 @@
         :task-id="currentTaskId"
         :dify-app-mode="difyAppMode"
         :conversation-variables="conversationVariablesList"
+        :inline-run-result="inlineRunResultForPanel"
+        :inline-run-loading="experimentRunLoading"
+        @run-test="onRunTestFromPanel"
       />
     </template>
     <template #right-panel>
-      <!-- 右侧：运行与结果（建议输入已移至实验进展） -->
-      <div class="run-panel-wrap">
-        <header class="run-panel-header">
-          <span class="run-panel-header__accent" aria-hidden="true" />
-          <div class="run-panel-header__inner">
-            <h3 class="run-panel-title">运行与结果</h3>
-            <p class="run-panel-desc">填写输入并运行，查看执行结果。</p>
-          </div>
-        </header>
       <!-- 聊天工作流：仅对话区，全局变量通过工具栏「全局变量」打开抽屉管理 -->
       <WorkflowChatPanel
         v-if="isChatWorkflow"
@@ -70,14 +64,12 @@
         editable-params
         :show-stop="false"
         :show-view-result="false"
-        :show-prompt="false"
         @run="runWorkflow"
         @add-param="addInputParam"
         @remove-param="removeInputParam"
         @file-upload="doUploadFile"
         @file-clear="clearUploadedFile"
       />
-      </div>
     </template>
     <template #run-history-drawer>
       <ChatRunHistoryContent
@@ -213,6 +205,7 @@ const resetToTemplateLoading = ref(false)
 
 const studentWorkflow = ref<StudentWorkflow | null>(null)
 const selectedNode = ref(null)
+const inspectorAnchor = ref<{ left: number; top: number; width: number; height: number } | null>(null)
 const showGuide = ref(true)
 /** 自由模式：本地记录的已完成步骤索引（不调校验接口，仅前端标记） */
 const freeModeCompletedSteps = ref<number[]>([])
@@ -350,6 +343,10 @@ const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutio
 const lastRunResultTextStudent = ref('')
 const lastRunError = ref('')
 
+/** 调试 Tab「试一试」触发运行后，将结果回填到配置弹窗内展示 */
+const inlineRunResultForPanel = ref<{ output?: string; error?: string } | null>(null)
+const runTestTriggeredFromPanel = ref(false)
+
 // 运行记录：优先使用 WorkflowWorkbench 注入的，未注入时使用本地 composable
 const localRunHistoryDrawerVisible = ref(false)
 const {
@@ -476,6 +473,17 @@ const nodeConfigByNodeId = computed<Record<string, { code?: string; code_languag
   return map
 })
 
+/** 配置气泡打开时高亮与选中节点相连的边，便于看清数据流 */
+const highlightEdgeIdsWhenConfigOpen = computed(() => {
+  const node = selectedNode.value as { id?: string } | null
+  if (!node?.id) return [] as string[]
+  const list: Array<{ source?: string; target?: string; id?: string }> = taskStore.currentEdges || []
+  return list
+    .filter((e) => e.source === node.id || e.target === node.id)
+    .map((e) => e.id)
+    .filter((id): id is string => Boolean(id))
+})
+
 /** 供 WorkflowWorkbenchLayout 复用的统一上下文（与标准模式共用同一布局） */
 const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   hasContent: !!currentTaskId.value,
@@ -491,6 +499,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   focusNodeId: focusNodeId.value,
   breakpointNodeIds: undefined,
   highlightNodeIds: [],
+  highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
   difyAppMode: currentTask.value?.difyAppMode ?? undefined,
   stepAllowedNodeTypes: undefined,
   guideSteps: taskSteps.value,
@@ -498,6 +507,8 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   guideShowReset: true,
   showGuide,
   selectedNode: selectedNode.value,
+  inspectorAnchor: inspectorAnchor.value,
+  setInspectorAnchor: (rect: { left: number; top: number; width: number; height: number } | null) => { inspectorAnchor.value = rect },
   effectiveLogEntries: effectiveLogEntries.value,
   activeNodeId: activeNodeId.value,
   pausedAtNodeId: null,
@@ -506,16 +517,15 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   compareMode: false,
   logEntriesA: undefined,
   logEntriesB: undefined,
-  debugPaused: false,
-  debugPausedObservation: undefined,
   runHistoryDrawerVisible,
   onNodeSelect: handleNodeSelect,
-  clearSelectedNode: () => { selectedNode.value = null },
+  clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
+  onStepClick: (_step: any, _index: number) => {},
+  focusNodeById: (nodeId: string) => { layoutRef.value?.focusNodeById?.(nodeId) },
   onStripNodeClick: (id: string) => onStripNodeClick(id),
   onRollbackToNode: undefined,
   onGuideComplete: handleStepComplete,
   onGuideReset: handleStepsReset,
-  onResumeDebug: undefined,
   onRunHistoryDrawerOpen,
   conversationVariables: isChatWorkflow.value
     ? {
@@ -535,6 +545,15 @@ function onRunHistoryDrawerOpen() {
 }
 
 const { loading: experimentRunLoading, runStream } = useWorkflowStream()
+
+watch(experimentRunLoading, (loading) => {
+  if (!loading && runTestTriggeredFromPanel.value) {
+    runTestTriggeredFromPanel.value = false
+    inlineRunResultForPanel.value = lastRunError.value
+      ? { error: lastRunError.value }
+      : { output: lastRunResultTextStudent.value || undefined }
+  }
+})
 
 onMounted(async () => {
   if (effectiveTaskId.value) {
@@ -810,6 +829,12 @@ const saveWorkflow = async () => {
   } finally {
     saveLoading.value = false
   }
+}
+
+function onRunTestFromPanel() {
+  runTestTriggeredFromPanel.value = true
+  inlineRunResultForPanel.value = null
+  runWorkflow()
 }
 
 const runWorkflow = async () => {

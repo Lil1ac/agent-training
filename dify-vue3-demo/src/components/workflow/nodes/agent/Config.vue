@@ -486,4 +486,13 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
 .agent-node-config :deep(.el-form-item__content) {
   width: 100%;
 }
+.agent-node-config .section-header {
+  margin-bottom: var(--config-gap-sm);
+}
+.agent-node-config .section-header h4 {
+  margin: 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
+}
 </style>

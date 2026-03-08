@@ -7,10 +7,15 @@
         :model-meta="MODEL_META"
         :open-keys="modelConfigOpenKeys"
         :disabled="!canEdit('data.model.name')"
+        :hide-config-collapse="true"
         @update:model-id="onModelIdChange"
         @update:temperature="onTemperatureChange"
         @update:open-keys="setModelConfigOpenKeys"
       />
+      <div v-if="modelPersonalityText" class="model-personality-card">
+        <span class="model-personality-label">💡 模型特点</span>
+        <p class="model-personality-text">{{ modelPersonalityText }}</p>
+      </div>
     </div>
     <!-- 聊天工作流：记忆（仅开启/关闭 + 窗口大小） -->
     <div v-if="isChatWorkflow" class="memory-section">
@@ -39,7 +44,12 @@
     </div>
     <div class="context-section">
       <div class="section-header">
-        <h4>上下文</h4>
+        <span class="section-title-wrap">
+          <h4>上下文</h4>
+          <el-tooltip content="引用知识库/检索节点的结果，在 Prompt 中通过「插入变量」使用，供 LLM 参考。" placement="top">
+            <el-icon class="inline-help-icon"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </span>
         <el-switch
           v-model="contextEnabled"
           :disabled="!canEdit('data.context.enabled')"
@@ -138,7 +148,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue'
-import { Plus, Delete, CopyDocument, Operation } from '@element-plus/icons-vue'
+import { Plus, Delete, CopyDocument, Operation, QuestionFilled } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
@@ -160,6 +170,12 @@ const props = withDefaults(
 )
 
 const formData = computed(() => props.formData ?? {})
+
+/** 模型性格卡片文案（引导非专业学生选型） */
+const modelPersonalityText = computed(() => {
+  const id = props.formData?.model?.name || ''
+  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality : ''
+})
 
 const contextEnabled = computed({
   get: () => Boolean(props.formData?.context?.enabled),
@@ -403,19 +419,19 @@ function onContextSourceChange(key: string | null) {
 </script>
 
 <style scoped>
-.model-select-and-config {
-  margin-bottom: 8px;
+.llm-node-config .model-select-and-config {
+  margin-bottom: var(--config-gap-md);
 }
 .memory-section,
 .context-section {
-  margin-bottom: 12px;
-  padding: 10px;
-  background: #f8fafc;
-  border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  margin-bottom: var(--config-gap-lg);
+  padding: var(--config-gap-md);
+  background: var(--config-section-bg);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
 }
 .memory-section .section-header {
-  margin-bottom: 8px;
+  margin-bottom: var(--config-gap-sm);
 }
 .memory-window-size-item {
   margin-bottom: var(--config-gap-sm);
@@ -434,21 +450,53 @@ function onContextSourceChange(key: string | null) {
   color: var(--config-label-color);
 }
 .prompt-section {
-  margin-top: var(--config-gap-md);
+  margin-top: var(--config-gap-lg);
+  padding-top: var(--config-gap-md);
+  border-top: 1px solid var(--config-section-border);
 }
-.section-header {
+.llm-node-config .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--config-gap-md);
+  margin-bottom: var(--config-gap-sm);
 }
-.section-header h4 {
+.llm-node-config .section-header h4 {
   margin: 0;
   font-size: var(--config-title-size);
   font-weight: var(--config-title-weight);
   color: var(--config-title-color);
 }
-.form-tip {
+.section-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.inline-help-icon {
+  font-size: 14px;
+  color: var(--config-tip-color);
+  cursor: help;
+}
+.model-personality-card {
+  margin-top: var(--config-gap-sm);
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  border-radius: var(--config-section-radius);
+  border-left: 3px solid var(--el-color-primary);
+}
+.model-personality-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--config-tip-color);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.model-personality-text {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--config-title-color);
+  line-height: 1.45;
+}
+.llm-node-config .form-tip {
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
   margin-bottom: var(--config-gap-sm);

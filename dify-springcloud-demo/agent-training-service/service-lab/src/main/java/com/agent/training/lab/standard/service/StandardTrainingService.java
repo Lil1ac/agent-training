@@ -36,6 +36,11 @@ public interface StandardTrainingService {
     void resumeDebug(UUID sessionId);
 
     /**
+     * 只运行下一个节点：从暂停恢复，执行完下一个 node_finished 后再次暂停。
+     */
+    void stepNextDebug(UUID sessionId);
+
+    /**
      * 停止正在运行的流式任务（调用 Dify POST /workflows/tasks/:task_id/stop）。
      */
     void stopRun(UUID userId, UUID taskId, String difyTaskId);

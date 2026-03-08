@@ -83,6 +83,8 @@ import '@vue-flow/controls/dist/style.css'
 const emit = defineEmits<{
   (e: 'node-select', node: any): void
   (e: 'node-click', node: any): void
+  (e: 'inspector-anchor', rect: { left: number; top: number; width: number; height: number } | null): void
+  (e: 'canvas-click'): void
 }>()
 const props = withDefaults(defineProps<{
   readOnly?: boolean
@@ -97,6 +99,8 @@ const props = withDefaults(defineProps<{
   focusNodeId?: string | null
   breakpointNodeIds?: string[]
   difyAppMode?: string
+  /** 当前选中的节点，用于 zoom/pan 后重算悬浮检查器锚点 */
+  selectedNode?: any
 }>(), {
   readOnly: false,
   stepPolicy: undefined,
@@ -109,7 +113,8 @@ const props = withDefaults(defineProps<{
   draggable: false,
   nodeExecutionByNodeId: () => ({}),
   focusNodeId: null,
-  breakpointNodeIds: () => []
+  breakpointNodeIds: () => [],
+  selectedNode: undefined
 })
 
 const taskStore = useTaskStore()
@@ -122,8 +127,43 @@ function syncViewportToStore() {
     if (vp && typeof vp.x === 'number' && typeof vp.y === 'number' && typeof vp.zoom === 'number') {
       taskStore.setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom })
     }
+    updateInspectorAnchor()
   } catch (_) {}
 }
+
+/** 将节点 flow 坐标转为视口像素坐标（含 Zoom），用于悬浮检查器定位 */
+function computeNodeScreenRect(node: any): { left: number; top: number; width: number; height: number } | null {
+  if (!node?.position || !canvasEl.value) return null
+  try {
+    const vp = getViewport?.()
+    if (!vp || typeof vp.x !== 'number' || typeof vp.y !== 'number' || typeof vp.zoom !== 'number') return null
+    const rect = canvasEl.value.getBoundingClientRect()
+    const zoom = vp.zoom
+    const left = rect.left + node.position.x * zoom + vp.x
+    const top = rect.top + node.position.y * zoom + vp.y
+    const width = typeof node.measured?.width === 'number' ? node.measured.width : (node.style?.width ? parseFloat(String(node.style.width)) : 260)
+    const height = typeof node.measured?.height === 'number' ? node.measured.height : (node.style?.height ? parseFloat(String(node.style.height)) : 90)
+    return {
+      left,
+      top,
+      width: typeof width === 'number' && !Number.isNaN(width) ? width : 260,
+      height: typeof height === 'number' && !Number.isNaN(height) ? height : 90
+    }
+  } catch {
+    return null
+  }
+}
+
+function updateInspectorAnchor() {
+  const node = props.selectedNode
+  if (!node) {
+    emit('inspector-anchor', null)
+    return
+  }
+  const rect = computeNodeScreenRect(node)
+  if (rect) emit('inspector-anchor', rect)
+}
+
 onMounted(() => nextTick(syncViewportToStore))
 
 const nodes = ref<any[]>([])
@@ -133,6 +173,10 @@ const prevNodesRef = ref<any[]>([])
 watch(nodes, (cur, prev) => {
   prevNodesRef.value = prev ?? cur
 }, { flush: 'pre' })
+
+watch(() => props.selectedNode, () => {
+  nextTick(updateInspectorAnchor)
+}, { flush: 'post' })
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
 
@@ -189,6 +233,24 @@ watch(edges, (newEdges) => {
   if (isExternalGraph.value) return
   taskStore.syncEdges(newEdges)
 }, { deep: true })
+
+/** 非外部图时：根据 highlightEdgeIds 为边添加 edge-highlight 样式（配置气泡打开时高亮相连边） */
+watch(
+  () => [props.highlightEdgeIds, edges.value],
+  () => {
+    if (isExternalGraph.value || !edges.value?.length) return
+    const set = new Set((props.highlightEdgeIds || []).map(String))
+    const baseClass = 'edge-data-packet'
+    const next = edges.value.map((e: any) => {
+      const c = (e.class || baseClass).replace(/\s*edge-highlight\s*/g, '').trim()
+      const withHighlight = set.has(String(e.id)) ? `${c} edge-highlight` : c
+      return { ...e, class: withHighlight.trim() }
+    })
+    const same = next.length === edges.value.length && next.every((e: any, i: number) => (e.class || '') === (edges.value[i]?.class || ''))
+    if (!same) edges.value = next
+  },
+  { deep: true, immediate: true }
+)
 
 const isNodeHighlighted = (id: string) =>
   (props.highlightNodeIds || []).some((hid) => String(hid) === String(id))
@@ -639,20 +701,38 @@ watch(
   }
 )
 
+/** 由步骤点击等调用：定位到节点并打开悬浮检查器 */
+function focusNodeById(nodeId: string) {
+  const node = nodes.value.find((n: any) => n.id === nodeId)
+  if (!node) return
+  fitView({ nodes: [nodeId], duration: 400, padding: 0.8 })
+  nextTick(() => {
+    emit('node-select', node)
+    const rect = computeNodeScreenRect(node)
+    if (rect) emit('inspector-anchor', rect)
+  })
+}
+
+defineExpose({ focusNodeById })
+
 const onNodeClick = (event: any) => {
   if (taskStore.skipNextNodeSelect) {
     taskStore.setSkipNextNodeSelect(false)
     return
   }
   const node = event?.node
-  // 调试：选中节点时打印
-  console.log('[WorkflowCanvas] 选中节点', node)
   emit('node-select', node)
   if (node?.id) emit('node-click', node)
+  const rect = computeNodeScreenRect(node)
+  if (rect) emit('inspector-anchor', rect)
 }
 
-const focusCanvas = () => {
+const focusCanvas = (event: MouseEvent) => {
   canvasEl.value?.focus()
+  const target = event?.target as HTMLElement
+  if (target && !target.closest?.('.vue-flow__node')) {
+    emit('canvas-click')
+  }
 }
 
 const onKeyDown = (event: KeyboardEvent) => {
@@ -753,10 +833,13 @@ const onKeyDown = (event: KeyboardEvent) => {
   transition: opacity 0.2s ease;
 }
 
-.workflow-canvas-wrap :deep(.edge-highlight) {
-  stroke: var(--el-color-primary);
-  stroke-width: 3;
-  animation: pulse-edge 1.2s ease-in-out infinite;
+/* 配置气泡打开时：与选中节点相连的边高亮（加粗、主题色、轻微发光） */
+.workflow-canvas-wrap :deep(.vue-flow__edge.edge-highlight path),
+.workflow-canvas-wrap :deep(.edge-highlight path) {
+  stroke: var(--el-color-primary) !important;
+  stroke-width: 2.8 !important;
+  filter: drop-shadow(0 0 4px rgba(0, 181, 120, 0.4));
+  transition: stroke 0.2s ease, stroke-width 0.2s ease;
 }
 
 /* 选中连线时的样式，便于识别可删除（Vue Flow 边路径类名为 .vue-flow__edge-path） */
@@ -775,20 +858,18 @@ const onKeyDown = (event: KeyboardEvent) => {
   }
 }
 
+/* 运行中：数据流动效（光点沿管线流动） */
 .workflow-canvas-wrap.is-running :deep(.edge-data-packet path) {
-  stroke-dasharray: 8 5;
+  stroke-dasharray: 12 8;
   stroke: #3b82f6;
-  stroke-width: 2.2;
-  animation: edge-dash-flow 0.8s linear infinite;
+  stroke-width: 2.5;
+  animation: edge-dash-flow 0.6s linear infinite;
+  filter: drop-shadow(0 0 4px rgba(59, 130, 246, 0.5));
 }
 
 @keyframes edge-dash-flow {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: -13;
-  }
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -20; }
 }
 
 /* 焦点环应用在内部实际节点根元素上，与节点视觉大小一致（避免 Vue Flow 包装器尺寸与内容不一致） */

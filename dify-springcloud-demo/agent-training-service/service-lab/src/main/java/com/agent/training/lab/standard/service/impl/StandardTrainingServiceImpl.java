@@ -29,6 +29,8 @@ import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
 import com.dify.infra.app.workflow.run.dto.StopTaskRequest;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunRequest;
 import com.dify.infra.app.workflow.run.dto.WorkflowStreamEvent;
+import com.dify.infra.app.core.DifyAppApiException;
+import com.dify.infra.app.common.appinfo.dto.AppParametersResponse;
 import com.dify.infra.console.client.DifyWorkflowClient;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.agent.training.lab.common.lock.WorkflowRunLockManager;
@@ -403,7 +405,8 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         @SuppressWarnings("unchecked")
         Object preHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("pre") : null;
         HookResult preResult = hookEngine.applyPreHooks(rawInputs, preHooks);
-        Map<String, Object> effectiveInputs = preResult.getModifiedInputs() != null ? preResult.getModifiedInputs() : rawInputs;
+        Map<String, Object> baseInputs = preResult.getModifiedInputs() != null ? preResult.getModifiedInputs() : rawInputs;
+        final Map<String, Object> effectiveInputs = fillMissingRequiredInputsFromApp(task.getDifyApiKey(), baseInputs);
 
         WorkflowRunRequest runRequest = buildWorkflowRunRequest(userId, effectiveInputs);
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
@@ -414,6 +417,10 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 ? new LinkedHashSet<>(request.getBreakpoints()) : Set.of();
         Sinks.Many<ServerSentEvent<String>> sink = Sinks.many().unicast().onBackpressureBuffer();
         DebugSession session = debugSessionManager.createSession(sessionId, breakpoints, sink);
+        // 未设断点时：首个节点执行完后即暂停，便于用「只运行下一个节点」单步调试
+        if (breakpoints.isEmpty()) {
+            session.setStepNextMode(true);
+        }
 
         ServerSentEvent<String> sessionEvent = buildDebugSessionEvent(sessionId);
         Flux<ServerSentEvent<WorkflowStreamEvent>> difyFlux = difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), runRequest);
@@ -434,6 +441,14 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                                 if ("node_finished".equals(ev != null ? ev.getEvent() : null) && ev != null && ev.getData() != null) {
                                     JsonNode data = ev.getData();
                                     String nodeId = data.has("node_id") ? data.get("node_id").asText(null) : null;
+                                    if (session.isStepNextMode()) {
+                                        session.setCurrentNodeId(nodeId);
+                                        sink.tryEmitNext(strSse);
+                                        sink.tryEmitNext(buildDebugPausedEvent(nodeId, ev.getData()));
+                                        session.setStepNextMode(false);
+                                        session.setState(DebugSession.State.PAUSED);
+                                        return;
+                                    }
                                     if (session.hasBreakpoint(nodeId)) {
                                         session.setCurrentNodeId(nodeId);
                                         sink.tryEmitNext(strSse);
@@ -447,7 +462,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                                 }
                                 sink.tryEmitNext(strSse);
                             },
-                            err -> sink.tryEmitError(err),
+                            err -> {
+                                log.warn("调试流 Dify 调用异常，以 SSE error 事件返回: {}", err.getMessage());
+                                sink.tryEmitNext(buildDebugStreamErrorEvent(err));
+                                sink.tryEmitComplete();
+                            },
                             () -> {
                                 saveExecutionTraceAsync(userId, taskId, effectiveInputs, ctx);
                                 if (session.getState() == DebugSession.State.PAUSED) {
@@ -470,6 +489,54 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         } catch (Exception e) {
             return ServerSentEvent.<String>builder().event("debug_session").data("{\"__debug_session\":true,\"sessionId\":\"" + sessionId + "\"}").build();
         }
+    }
+
+    /**
+     * 调试流中 Dify 报错时发送 SSE error 事件，避免异常冒泡导致 Response 已为 text/event-stream 时全局 ExceptionHandler 写 JSON 失败。
+     */
+    private ServerSentEvent<String> buildDebugStreamErrorEvent(Throwable err) {
+        String message = err.getMessage();
+        if (err instanceof DifyAppApiException) {
+            String body = ((DifyAppApiException) err).getResponseBody();
+            if (body != null && !body.isBlank()) {
+                try {
+                    JsonNode node = objectMapper.readTree(body);
+                    if (node.has("message") && node.get("message").isTextual()) {
+                        message = node.get("message").asText();
+                    }
+                } catch (Exception ignored) { /* 沿用 getMessage */ }
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("message", message != null ? message : "执行失败");
+        try {
+            return ServerSentEvent.<String>builder().event("error").data(objectMapper.writeValueAsString(data)).build();
+        } catch (Exception e) {
+            return ServerSentEvent.<String>builder().event("error").data("{\"message\":\"" + (message != null ? message.replace("\"", "\\\"") : "执行失败") + "\"}").build();
+        }
+    }
+
+    /**
+     * 用 Dify 应用 parameters 的 user_input_form 补全缺失的必填/表单项，避免 Dify 返回 "X is required in input form"。
+     */
+    private Map<String, Object> fillMissingRequiredInputsFromApp(String apiKey, Map<String, Object> inputs) {
+        if (apiKey == null || apiKey.isBlank()) return inputs;
+        Map<String, Object> out = inputs != null ? new LinkedHashMap<>(inputs) : new LinkedHashMap<>();
+        try {
+            AppParametersResponse params = difyAppInfoClient.getParametersBlocking(apiKey);
+            if (params == null || params.getUserInputForm() == null || !params.getUserInputForm().isArray()) return out;
+            for (JsonNode item : params.getUserInputForm()) {
+                if (!item.isObject()) continue;
+                JsonNode var = item.has("variable") ? item.get("variable") : item.get("key");
+                if (var == null || !var.isTextual()) continue;
+                String key = var.asText();
+                if (key == null || key.isBlank()) continue;
+                if (!out.containsKey(key)) out.put(key, "");
+            }
+        } catch (Exception e) {
+            log.debug("获取 Dify 参数补全 inputs 失败，沿用原 inputs: {}", e.getMessage());
+        }
+        return out;
     }
 
     private ServerSentEvent<String> buildDebugPausedEvent(String nodeId, JsonNode data) {
@@ -513,6 +580,20 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         if (session.getState() != DebugSession.State.PAUSED) {
             throw new BusinessException("debug_not_paused", "当前未处于暂停状态");
         }
+        session.setState(DebugSession.State.RUNNING);
+        session.flushBufferToSink();
+        session.completeSinkIfSourceCompleted();
+    }
+
+    @Override
+    public void stepNextDebug(UUID sessionId) {
+        if (sessionId == null) throw new BusinessException("bad_request", "sessionId 不能为空");
+        DebugSession session = debugSessionManager.getSession(sessionId);
+        if (session == null) throw new BusinessException("debug_session_not_found", "调试会话不存在或已过期");
+        if (session.getState() != DebugSession.State.PAUSED) {
+            throw new BusinessException("debug_not_paused", "当前未处于暂停状态");
+        }
+        session.setStepNextMode(true);
         session.setState(DebugSession.State.RUNNING);
         session.flushBufferToSink();
         session.completeSinkIfSourceCompleted();

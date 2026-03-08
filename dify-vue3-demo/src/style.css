@@ -10,6 +10,15 @@ body {
   letter-spacing: 0.01em;
 }
 
+/* 悬浮检查器 z-index 为 9999，确保下拉与弹出层在其之上可点击（如模型选择） */
+.el-select-dropdown {
+  z-index: 10002 !important;
+}
+.el-popper.is-pure.is-light,
+.el-popper[role="tooltip"] {
+  z-index: 10002 !important;
+}
+
 :root {
   --el-color-primary: #00B578; /* 实训系统主题绿 */
   --el-color-success: #00B578;
@@ -142,6 +151,9 @@ body {
   --config-empty-bg: #f8fafc;
   --config-empty-border: #e2e8f0;
 
+  /* 悬浮配置气泡主题色条（与实训主色一致） */
+  --inspector-accent: var(--el-color-primary);
+
   /* Markdown/代码块 */
   --markdown-code-bg: #f1f5f9;
   --markdown-code-radius: 4px;
@@ -172,6 +184,27 @@ body {
   gap: var(--config-gap-sm);
 }
 .node-config-tip {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
+}
+
+/* 节点配置通用区块（与 node-config-section 对齐，供各 Config 复用） */
+.config-section {
+  margin-bottom: var(--config-gap-xl);
+}
+.config-section:last-child {
+  margin-bottom: 0;
+}
+.config-section__title {
+  margin: 0 0 var(--config-gap-sm) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
+  letter-spacing: 0.02em;
+}
+.config-section__tip {
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
   margin: 0 0 var(--config-gap-sm) 0;

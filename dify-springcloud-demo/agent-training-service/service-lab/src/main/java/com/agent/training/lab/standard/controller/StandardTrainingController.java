@@ -117,6 +117,17 @@ public class StandardTrainingController {
     }
 
     /**
+     * 只运行下一个节点：从暂停恢复，执行完下一个节点后再次暂停。
+     */
+    @PostMapping("/run/step-next")
+    public void stepNextDebug(@RequestBody ResumeDebugRequest request) {
+        if (request == null || request.getSessionId() == null) {
+            throw new IllegalArgumentException("sessionId 不能为空");
+        }
+        standardTrainingService.stepNextDebug(request.getSessionId());
+    }
+
+    /**
      * 按执行记录查询快照列表（用于回溯时选择节点）。
      */
     @GetMapping("/snapshots")

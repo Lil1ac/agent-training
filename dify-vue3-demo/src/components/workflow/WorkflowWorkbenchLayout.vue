@@ -1,7 +1,7 @@
 <template>
   <div class="workflow-container" :class="{ 'workflow-workbench-layout': true }">
     <div class="center-content">
-      <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽） -->
+      <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽；调试入口在右侧运行旁） -->
       <div class="workbench-header-bar" v-if="workbench.hasContent">
         <h2 class="current-task-title">{{ workbench.headerTitle }}</h2>
         <div class="header-right">
@@ -55,6 +55,7 @@
                   </div>
                   <div class="canvas-wrapper">
                     <WorkflowCanvas
+                      ref="workflowCanvasRef"
                       :read-only="workbench.canvasReadOnly"
                       :step-policy="workbench.canvasStepPolicy"
                       :current-step="workbench.canvasCurrentStep"
@@ -62,8 +63,12 @@
                       :focus-node-id="workbench.focusNodeId"
                       :breakpoint-node-ids="workbench.breakpointNodeIds ?? []"
                       :highlight-node-ids="workbench.highlightNodeIds ?? []"
+                      :highlight-edge-ids="workbench.highlightEdgeIds ?? []"
                       :dify-app-mode="workbench.difyAppMode"
+                      :selected-node="workbench.selectedNode"
                       @node-select="workbench.onNodeSelect"
+                      @inspector-anchor="workbench.setInspectorAnchor?.($event)"
+                      @canvas-click="onCanvasClick"
                     />
                   </div>
                   <!-- 共用：步骤引导面板（可含建议输入、调试 Tab 与全部完成后 CTA） -->
@@ -75,6 +80,7 @@
                     :show-reset="workbench.guideShowReset ?? false"
                     @complete="workbench.onGuideComplete"
                     @reset="workbench.onGuideReset"
+                    @step-click="onStepClick"
                   >
                     <template v-if="$slots['guide-suggested-input']" #suggested-input>
                       <slot name="guide-suggested-input" />
@@ -86,29 +92,45 @@
                       <slot name="guide-all-completed-extra" />
                     </template>
                   </TaskGuidePanel>
-                  <!-- 共用：属性抽屉 -->
-                  <transition name="slide-fade">
-                    <div v-if="workbench.selectedNode" class="floating-drawer">
-                      <header class="drawer-header">
-                        <span class="drawer-header-title">
-                          <el-icon class="drawer-header-icon"><Setting /></el-icon>
-                          属性配置
-                        </span>
-                        <el-icon class="close-btn" aria-label="关闭" @click="workbench.clearSelectedNode"><Close /></el-icon>
-                      </header>
-                      <div class="drawer-content">
-                        <slot name="property-panel" :node="workbench.selectedNode" :dify-app-mode="workbench.difyAppMode" />
+                  <!-- 共用：悬浮检查器（Teleport 到 body，zoom 跟随节点） -->
+                  <Teleport to="body">
+                    <transition name="slide-fade">
+                      <div
+                        v-if="workbench.selectedNode && workbench.inspectorAnchor"
+                        class="floating-inspector"
+                        :style="floatingInspectorStyle"
+                      >
+                        <header class="drawer-header">
+                          <span class="drawer-header-accent" aria-hidden="true" />
+                          <div class="drawer-header-inner">
+                            <div class="drawer-header-text">
+                              <span class="drawer-header-title">
+                                <el-icon class="drawer-header-icon"><Setting /></el-icon>
+                                节点配置
+                              </span>
+                              <span class="drawer-header-subtitle">智能体编排 · 节点属性</span>
+                            </div>
+                            <el-icon class="close-btn" aria-label="关闭" @click="workbench.clearSelectedNode"><Close /></el-icon>
+                          </div>
+                        </header>
+                        <div class="drawer-content">
+                          <slot name="property-panel" :node="workbench.selectedNode" :dify-app-mode="workbench.difyAppMode" />
+                        </div>
                       </div>
-                    </div>
-                  </transition>
+                    </transition>
+                  </Teleport>
                 </div>
               </div>
             </div>
-            <!-- 标准模式独有：调试暂停条 -->
-            <div v-if="workbench.debugPaused" class="debug-paused-bar">
-              <span class="debug-paused-label">等待确认</span>
-              <span v-if="workbench.debugPausedObservation" class="debug-paused-hint">可查看上方 Observation 后点击继续</span>
-              <el-button type="primary" size="small" @click="workbench.onResumeDebug">继续执行</el-button>
+            <!-- 标准模式独有：调试暂停条（仅当真正暂停时显示，使用解包后的 ref 值） -->
+            <div v-if="workbench.debug && debugIsPaused" class="debug-paused-bar">
+              <span class="debug-paused-label">调试已暂停</span>
+              <span v-if="debugPausedNodeId || debugPausedNodeTitle" class="debug-paused-node">
+                当前节点：{{ debugPausedNodeTitle || debugPausedNodeId }}
+              </span>
+              <span v-if="debugPausedObservation != null" class="debug-paused-hint">当前节点输出见下方执行流 / 结果区</span>
+              <el-button type="primary" size="small" :loading="debugStepNextLoading" @click="workbench.debug.stepNextDebug()">只运行下一个节点</el-button>
+              <el-button type="primary" size="small" @click="workbench.debug.resumeDebug()">继续执行</el-button>
             </div>
             <!-- 共用：执行流条（两模式同一套，运行中高亮与点击联动） -->
             <div class="execution-log-strip-wrap" v-if="!workbench.compareMode">
@@ -150,9 +172,18 @@
               </div>
             </template>
           </div>
-          <!-- 共用：右侧面板插槽（标准=输入+运行+结果+对比，自由=对话或输入+运行+结果） -->
+          <!-- 共用：右侧面板（标题在布局内统一，内容由各模式插槽提供） -->
           <aside ref="runPanelRef" class="run-panel run-panel--right">
-            <slot name="right-panel" />
+            <div class="run-panel-wrap">
+              <header class="run-panel-header">
+                <span class="run-panel-header__accent" aria-hidden="true" />
+                <div class="run-panel-header__inner">
+                  <h3 class="run-panel-title">运行与结果</h3>
+                  <p class="run-panel-desc">填写输入并运行，查看执行结果。</p>
+                </div>
+              </header>
+              <slot name="right-panel" />
+            </div>
           </aside>
         </div>
       </div>
@@ -194,7 +225,19 @@
         @change="workbench.conversationVariables.touch()"
       />
     </div>
-    <!-- 各模式自己的弹窗（回溯、调试、Prompt 等） -->
+    <!-- 共用：调试对话框（仅当用户点击「选择断点并调试运行」时渲染并显示，避免随任务切换误弹） -->
+    <el-dialog
+      v-if="workbench.debug && debugDialogVisible"
+      :model-value="true"
+      title="选择断点"
+      width="420px"
+      append-to-body
+      class="workbench-debug-dialog"
+      @update:model-value="workbench.debug.setDialogVisible($event)"
+    >
+      <slot name="debug-dialog-body" />
+    </el-dialog>
+    <!-- 各模式自己的弹窗（回溯、Prompt 等） -->
     <slot name="dialogs" />
   </div>
 </template>
@@ -244,6 +287,8 @@ export interface WorkbenchLayoutContext {
   focusNodeId: string | null
   breakpointNodeIds?: string[]
   highlightNodeIds?: string[]
+  /** 配置气泡打开时高亮的边 id 列表（与选中节点相连的边），画布上会加粗/发光 */
+  highlightEdgeIds?: string[]
   /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
   difyAppMode?: string
   stepAllowedNodeTypes?: string[]
@@ -263,8 +308,8 @@ export interface WorkbenchLayoutContext {
   compareMode?: boolean
   logEntriesA?: any[]
   logEntriesB?: any[]
-  debugPaused?: boolean
-  debugPausedObservation?: string
+  /** 标准模式：调试运行状态与操作（由 useStandardDebugRun 提供） */
+  debug?: import('@/composables/useStandardDebugRun').StandardDebugRunWorkbench
   /** Ref 以便布局内 v-model 可写 */
   runHistoryDrawerVisible: import('vue').Ref<boolean>
   onNodeSelect: (node: any) => void
@@ -273,10 +318,17 @@ export interface WorkbenchLayoutContext {
   onRollbackToNode?: (nodeId: string) => void
   onGuideComplete: (step?: any, index?: number) => void
   onGuideReset?: () => void
-  onResumeDebug?: () => void
   onRunHistoryDrawerOpen: () => void
   /** 聊天工作流时由两模式注入，供布局渲染全局变量按钮与抽屉 */
   conversationVariables?: ConversationVariablesContext
+  /** 悬浮检查器锚点（视口坐标 px），由 Canvas 在 node-click 及 zoom/move 后写入 */
+  inspectorAnchor?: { left: number; top: number; width: number; height: number } | null
+  /** 设置悬浮检查器锚点 */
+  setInspectorAnchor?: (rect: { left: number; top: number; width: number; height: number } | null) => void
+  /** 步骤被点击时（画布定位到该步骤关联节点并打开检查器） */
+  onStepClick?: (step: any, index: number) => void
+  /** 聚焦到指定节点（定位 + 选中 + 打开检查器） */
+  focusNodeById?: (nodeId: string) => void
 }
 
 import { computed, ref, unref } from 'vue'
@@ -284,10 +336,30 @@ import { computed, ref, unref } from 'vue'
 const props = defineProps<{ workbench: WorkbenchLayoutContext }>()
 const workbench = computed(() => props.workbench)
 const runPanelRef = ref<HTMLElement | null>(null)
-defineExpose({ runPanelRef })
+const workflowCanvasRef = ref<InstanceType<typeof WorkflowCanvas> | null>(null)
+
+function focusNodeById(nodeId: string) {
+  workflowCanvasRef.value?.focusNodeById?.(nodeId)
+}
+
+function onStepClick(step: any, index: number) {
+  const nodeId = step?.targetNodeId ?? step?.target_node_id
+  if (nodeId) focusNodeById(nodeId)
+  props.workbench.onStepClick?.(step, index)
+}
+
+defineExpose({ runPanelRef, focusNodeById })
 
 const showGuideValue = computed(() => unref(props.workbench.showGuide))
 const drawerVisibleValue = computed(() => unref(props.workbench.runHistoryDrawerVisible))
+/** 调试断点弹窗是否显示（解包 ref，避免在子组件模板中 Ref 对象被当 truthy 导致一进画布就弹窗） */
+const debugDialogVisible = computed(() => !!unref(props.workbench.debug?.dialogVisible))
+/** 以下为 workbench.debug 的 ref 解包，避免在子组件中 Ref 被当 truthy 导致一进画布就显示「调试已暂停」等错误状态 */
+const debugIsPaused = computed(() => !!unref(props.workbench.debug?.isPaused))
+const debugPausedNodeId = computed(() => unref(props.workbench.debug?.pausedNodeId) ?? null)
+const debugPausedNodeTitle = computed(() => unref(props.workbench.debug?.pausedNodeTitle) ?? undefined)
+const debugPausedObservation = computed(() => unref(props.workbench.debug?.pausedObservation))
+const debugStepNextLoading = computed(() => !!unref(props.workbench.debug?.stepNextLoading))
 const globalVarsDrawerVisible = computed({
   get: () => props.workbench.conversationVariables?.drawerVisible?.value ?? false,
   set: (v: boolean) => props.workbench.conversationVariables?.setDrawerVisible?.(v)
@@ -303,6 +375,34 @@ function setShowGuide(v: boolean) {
   const s = (props.workbench as { showGuide?: { value?: boolean } }).showGuide
   if (s && typeof s === 'object' && 'value' in s) (s as { value: boolean }).value = v
 }
+
+/** 气泡宽度收窄，减少对画布的遮挡；右侧留出空间时画布会避让 */
+const INSPECTOR_WIDTH = 320
+const INSPECTOR_GAP = 12
+
+function onCanvasClick() {
+  props.workbench.clearSelectedNode?.()
+  props.workbench.setInspectorAnchor?.(null)
+}
+
+const floatingInspectorStyle = computed(() => {
+  const anchor = props.workbench.inspectorAnchor ?? null
+  if (!anchor || typeof anchor !== 'object' || !('left' in anchor)) return {}
+  const right = anchor.left + anchor.width + INSPECTOR_GAP
+  const top = anchor.top
+  const maxLeft = typeof window !== 'undefined' ? window.innerWidth - INSPECTOR_WIDTH - 16 : 0
+  const left = Math.min(right, Math.max(16, maxLeft))
+  const maxTop = typeof window !== 'undefined' ? window.innerHeight - 120 : 0
+  const clampedTop = Math.max(8, Math.min(top, maxTop))
+  return {
+    position: 'fixed' as const,
+    left: `${left}px`,
+    top: `${clampedTop}px`,
+    width: `${INSPECTOR_WIDTH}px`,
+    maxHeight: 'min(600px, 70vh)',
+    zIndex: 9999
+  }
+})
 </script>
 
 <style scoped>
@@ -340,6 +440,10 @@ function setShowGuide(v: boolean) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.header-debug-dropdown {
+  margin-right: 4px;
 }
 
 .current-task-title {
@@ -388,6 +492,57 @@ function setShowGuide(v: boolean) {
 .run-panel--right {
   overflow-y: auto;
   overflow-x: hidden;
+  padding: 16px;
+  gap: 16px;
+}
+
+.run-panel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.run-panel-header {
+  flex-shrink: 0;
+  position: relative;
+  padding: 14px 16px 14px 18px;
+  background: var(--free-surface, #fdfcfa);
+  border: 1px solid var(--free-border, #e8e4dd);
+  border-radius: 10px;
+  border-left: 3px solid var(--free-accent, #0d5c54);
+}
+
+.run-panel-header__accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--free-accent, #0d5c54);
+  border-radius: 10px 0 0 10px;
+}
+
+.run-panel-header__inner {
+  position: relative;
+  z-index: 0;
+}
+
+.run-panel-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--free-text, #1c1917);
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.run-panel-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--free-muted, #57534e);
+  line-height: 1.45;
 }
 
 .execution-log-strip-wrap {
@@ -488,29 +643,53 @@ function setShowGuide(v: boolean) {
   gap: 6px;
 }
 
-.floating-drawer {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 380px;
-  max-width: 92%;
-  min-width: 280px;
-  background: var(--config-panel-bg, #fff);
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.06);
-  z-index: 10;
+.floating-inspector {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  border-radius: 12px;
+  border: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  max-height: min(600px, 70vh);
 }
 
 .drawer-header {
   flex-shrink: 0;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+}
+
+.drawer-header-accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--inspector-accent, var(--el-color-primary, #00b578));
+  border-radius: 12px 0 0 0;
+}
+
+.drawer-header-inner {
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--config-panel-border, #e8ecf0);
-  background: var(--config-panel-bg, #fff);
+  padding: 14px 20px 14px 20px;
+  min-width: 0;
+}
+
+.drawer-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .drawer-header-title {
@@ -520,6 +699,12 @@ function setShowGuide(v: boolean) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.drawer-header-subtitle {
+  font-size: 11px;
+  color: var(--config-tip-color, #64748b);
+  letter-spacing: 0.02em;
 }
 
 .drawer-header-icon {
@@ -541,11 +726,12 @@ function setShowGuide(v: boolean) {
   background: var(--config-section-bg, #fafbfc);
 }
 
-.drawer-content {
+.floating-inspector .drawer-content {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 .debug-paused-bar {
@@ -561,6 +747,12 @@ function setShowGuide(v: boolean) {
 .debug-paused-label {
   font-weight: 600;
   color: #92400e;
+}
+
+.debug-paused-node {
+  font-size: 12px;
+  color: #92400e;
+  margin-right: 4px;
 }
 
 .debug-paused-hint {

@@ -1,75 +1,105 @@
 <template>
-  <div class="property-panel" v-if="node">
-    <header class="panel-header">
-      <div class="panel-header-row">
-        <span class="panel-node-type-label">当前节点</span>
-        <el-tag size="small" class="panel-node-type" effect="plain">{{ node.data.originalType || node.data.type }}</el-tag>
-      </div>
-      <div v-if="difyAppMode" class="panel-header-mode">
-        <span class="panel-header-mode__label">应用模式</span>
-        <el-tag size="small" :type="isChatFromMode ? 'primary' : 'success'" effect="plain">
-          {{ isChatFromMode ? '聊天工作流' : '工作流' }}
+  <div class="property-panel property-panel--floating" v-if="node">
+    <!-- 顶部身份区：节点类型 + 模式 tag，实训提示 -->
+    <div class="panel-identity" :style="identityTypeStyle">
+      <div class="panel-identity-row">
+        <span class="panel-identity__type-badge">{{ nodeTypeLabel }}</span>
+        <el-tag v-if="difyAppMode" size="small" :type="isChatFromMode ? 'primary' : 'success'" effect="plain">
+          {{ isChatFromMode ? '聊天' : '工作流' }}
         </el-tag>
       </div>
-    </header>
+      <p v-if="showIdentityHint" class="panel-identity__hint">配置该节点在流程中的行为与参数</p>
+    </div>
 
     <div ref="panelContentRef" class="panel-content">
-      <el-form label-position="top" class="config-form">
-        <el-form-item label="节点名称" class="config-form-item">
-          <el-input
-            v-model="formData.title"
-            :disabled="!canEdit('data.title')"
-            placeholder="节点名称"
-            size="default"
-            clearable
-            @change="(val: any) => updateField('data.title', val)"
-          />
-        </el-form-item>
-
-        <component
-          v-if="configComponent"
-          :is="configComponent"
-          :form-data="formDataForConfig"
-          :update-field="updateField"
-          :can-edit="canEdit"
-          :source-nodes="sourceNodes"
-          :iteration-child-nodes="iterationChildNodes"
-          :task-id="taskId"
-          :node-id="node?.id"
-          :variable-groups="currentVariableGroups"
-          :is-chat-workflow="isChatFromMode"
-          :conversation-variables="conversationVariables"
-        />
-
-        <!-- 底部折叠区：输出变量与本次修改默认折叠 -->
-        <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse">
-          <el-collapse-item v-if="outputVariablesRefList.length > 0" name="output-vars" class="panel-collapse-item">
-            <template #title>
-              <span class="output-vars-title">
-                <el-icon><Document /></el-icon>
-                <span>输出变量 <em class="ref-tip">（仅供参考）</em></span>
-              </span>
-            </template>
-            <div class="output-vars-list">
-              <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
-                <span class="var-name">{{ item.name }}</span>
-                <span v-if="item.type" class="var-type">{{ item.type }}</span>
-              </div>
+      <el-tabs v-model="activeTab" class="config-tabs" type="border-card">
+        <el-tab-pane name="basic" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><Setting /></el-icon> 基础</span>
+          </template>
+          <el-form label-position="top" class="config-form">
+            <el-form-item label="节点名称" class="config-form-item">
+              <el-input
+                v-model="formData.title"
+                :disabled="!canEdit('data.title')"
+                placeholder="节点名称"
+                size="default"
+                clearable
+                @change="(val: any) => updateField('data.title', val)"
+              />
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane name="logic" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><EditPen /></el-icon> 逻辑 / Prompt</span>
+          </template>
+          <el-form v-if="configComponent" label-position="top" class="config-form">
+            <div class="panel-section-body">
+              <component
+                :is="configComponent"
+                :form-data="formDataForConfig"
+                :update-field="updateField"
+                :can-edit="canEdit"
+                :source-nodes="sourceNodes"
+                :iteration-child-nodes="iterationChildNodes"
+                :task-id="taskId"
+                :node-id="node?.id"
+                :variable-groups="currentVariableGroups"
+                :is-chat-workflow="isChatFromMode"
+                :conversation-variables="conversationVariables"
+              />
             </div>
-          </el-collapse-item>
-          <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
-            <template #title>
-              <span class="changes-summary-title">
-                <el-icon><EditPen /></el-icon>
-                <span>本次修改</span>
-              </span>
-            </template>
-            <ul class="changes-list">
-              <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
-            </ul>
-          </el-collapse-item>
-        </el-collapse>
-      </el-form>
+          </el-form>
+          <p v-else class="config-tab-empty">该节点无额外逻辑配置</p>
+        </el-tab-pane>
+        <el-tab-pane name="debug" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><VideoPlay /></el-icon> 调试</span>
+          </template>
+          <div class="panel-debug-content">
+            <slot name="run-test" :node="node">
+              <div class="run-test-inline">
+                <el-button type="primary" size="default" :loading="inlineRunLoading" @click="$emit('run-test', node)">
+                  <el-icon><VideoPlay /></el-icon>
+                  试一试 (Run Test)
+                </el-button>
+                <div v-if="inlineRunResult" class="run-test-result">
+                  <div v-if="inlineRunResult.error" class="run-test-error">{{ inlineRunResult.error }}</div>
+                  <div v-else-if="inlineRunResult.output" class="run-test-output">{{ inlineRunResult.output }}</div>
+                </div>
+              </div>
+            </slot>
+            <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse">
+              <el-collapse-item v-if="outputVariablesRefList.length > 0" name="output-vars" class="panel-collapse-item">
+                <template #title>
+                  <span class="output-vars-title">
+                    <el-icon><Document /></el-icon>
+                    <span>输出变量</span>
+                  </span>
+                </template>
+                <div class="output-vars-list">
+                  <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
+                    <span class="var-name">{{ item.name }}</span>
+                    <span v-if="item.type" class="var-type">{{ item.type }}</span>
+                  </div>
+                </div>
+              </el-collapse-item>
+              <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
+                <template #title>
+                  <span class="changes-summary-title">
+                    <el-icon><EditPen /></el-icon>
+                    <span>本次修改</span>
+                  </span>
+                </template>
+                <ul class="changes-list">
+                  <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
+                </ul>
+              </el-collapse-item>
+            </el-collapse>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </div>
   </div>
   <div v-else class="empty-panel">
@@ -80,7 +110,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, toRef, provide, nextTick } from 'vue'
-import { Document, EditPen, Select } from '@element-plus/icons-vue'
+import { Document, EditPen, Select, Setting, VideoPlay } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
@@ -99,7 +129,13 @@ const props = defineProps<{
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
+  /** 调试 Tab 内「试一试」按钮点击后，由父组件传入的运行结果（弹窗内原地展示） */
+  inlineRunResult?: { output?: string; error?: string } | null
+  /** 试一试请求中的 loading 状态 */
+  inlineRunLoading?: boolean
 }>()
+
+const emit = defineEmits<{ (e: 'run-test', node: any): void }>()
 
 const taskStore = useTaskStore()
 const { canEditField } = useWorkflowPermission()
@@ -109,6 +145,8 @@ const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
 
 const formData = ref<any>({})
 const panelContentRef = ref<HTMLElement | null>(null)
+/** 配置标签页：基础 / 逻辑·Prompt / 调试 */
+const activeTab = ref<string>('basic')
 /** 底部折叠区默认折叠（输出变量、本次修改） */
 const collapseActiveNames = ref<string[]>([])
 /** 传给子配置组件的为同一 reactive 对象，子组件内对 tools 等数组的 push 才能触发视图更新 */
@@ -116,6 +154,42 @@ const formDataForConfig = computed(() => formData.value)
 
 const currentType = computed(() => (formData.value.type || formData.value.originalType || '').toLowerCase().replace(/_/g, '-'))
 const isLLMNode = computed(() => currentType.value === 'llm')
+
+/** 节点类型展示文案（身份区标签） */
+const nodeTypeLabel = computed(() => {
+  const raw = props.node?.data?.originalType || props.node?.data?.type || currentType.value || ''
+  const t = String(raw).toLowerCase().replace(/_/g, '-')
+  const labels: Record<string, string> = {
+    start: '开始',
+    end: '结束',
+    llm: 'LLM',
+    agent: 'Agent',
+    'knowledge-retrieval': '知识检索',
+    'template-transform': '模板转换',
+    tool: '工具',
+    code: '代码',
+    'http-request': 'HTTP 请求',
+    'if-else': '条件分支',
+    'question-classifier': '问题分类',
+    'variable-aggregator': '变量聚合',
+    assigner: '变量赋值',
+    loop: '循环',
+    iteration: '迭代',
+    'parameter-extractor': '参数提取',
+    'document-extractor': '文档提取',
+    'list-operator': '列表操作',
+    answer: '回答'
+  }
+  return labels[t] || raw || '节点'
+})
+
+/** 身份区类型色（用于左侧色条/徽章），复用 --node-type-* */
+const identityTypeStyle = computed(() => ({
+  '--panel-type-color': `var(--node-type-${currentType.value}, var(--node-type-generic))`
+}))
+
+/** 悬浮气泡内是否显示实训提示文案 */
+const showIdentityHint = computed(() => !!props.node)
 const configComponent = computed(() => getConfigComponent(currentType.value))
 const currentVariableGroups = computed(() => {
   if (isLLMNode.value) return llmVariableGroups.value
@@ -497,41 +571,40 @@ function updateField(path: string, value: any) {
   min-width: 0;
 }
 
-.panel-header {
+.property-panel--floating .panel-content {
+  padding: var(--config-gap-md) var(--config-gap-lg);
+}
+
+/* 顶部身份区：节点类型 + 模式 tag + 实训提示 */
+.panel-identity {
   flex-shrink: 0;
-  padding: var(--config-gap-lg) var(--config-gap-xl);
+  padding: var(--config-gap-md) var(--config-gap-lg);
   border-bottom: 1px solid var(--config-panel-border);
   background: var(--config-panel-bg);
 }
 
-.panel-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--config-gap-md);
-}
-
-.panel-node-type-label {
-  font-size: var(--config-label-size);
-  color: var(--config-tip-color);
-}
-
-.panel-node-type {
-  font-size: 11px;
-  color: var(--config-tip-color);
-  border-color: var(--config-section-border);
-}
-
-.panel-header-mode {
-  margin-top: var(--config-gap-sm);
+.panel-identity-row {
   display: flex;
   align-items: center;
   gap: var(--config-gap-sm);
+  flex-wrap: wrap;
 }
 
-.panel-header-mode__label {
-  font-size: var(--config-label-size);
+.panel-identity__type-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--panel-type-color, var(--config-title-color));
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-type-color, var(--node-type-generic)) 12%, transparent);
+  border-left: 3px solid var(--panel-type-color, var(--node-type-generic));
+}
+
+.panel-identity__hint {
+  margin: var(--config-gap-sm) 0 0;
+  font-size: var(--config-tip-size);
   color: var(--config-tip-color);
+  line-height: 1.4;
 }
 
 .panel-content {
@@ -539,6 +612,96 @@ function updateField(path: string, value: any) {
   padding: var(--config-gap-lg) var(--config-gap-xl);
   overflow-y: auto;
   min-height: 0;
+}
+
+.property-panel--floating .panel-content {
+  padding: var(--config-gap-md) var(--config-gap-lg);
+}
+
+/* 标签页：基础 / 逻辑·Prompt / 调试 */
+.config-tabs {
+  border: none;
+  box-shadow: none;
+  --el-tabs-header-height: 40px;
+}
+.config-tabs :deep(.el-tabs__header) {
+  margin: 0 0 var(--config-gap-md);
+  border-bottom: 1px solid var(--config-section-border);
+  background: transparent;
+}
+.config-tabs :deep(.el-tabs__nav-wrap) { margin: 0; }
+.config-tabs :deep(.el-tabs__item) { font-size: 12px; padding: 0 12px; }
+.config-tabs :deep(.el-tabs__item.is-active) { color: var(--el-color-primary); font-weight: 600; }
+.config-tabs :deep(.el-tabs__item .el-icon) { margin-right: 4px; vertical-align: middle; }
+.config-tabs :deep(.el-tabs__content) { overflow: visible; padding: 0; }
+.config-tabs :deep(.el-tabs__panel) { padding: 0; }
+.tab-label { display: inline-flex; align-items: center; }
+.config-tab-empty {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0;
+  padding: var(--config-gap-md) 0;
+}
+.panel-debug-content { padding-top: 0; }
+.panel-debug-content .panel-bottom-collapse { margin-top: var(--config-gap-sm); }
+
+.run-test-inline { margin-bottom: var(--config-gap-md); }
+.run-test-inline .el-button { width: 100%; }
+.run-test-result {
+  margin-top: var(--config-gap-md);
+  padding: var(--config-gap-md);
+  background: var(--config-section-bg);
+  border-radius: var(--config-section-radius);
+  border: 1px solid var(--config-section-border);
+  font-size: 12px;
+  max-height: 160px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.run-test-error { color: var(--el-color-danger); }
+.run-test-output { color: var(--config-title-color); line-height: 1.5; }
+
+/* 区块通用 */
+.panel-section {
+  margin-bottom: var(--config-gap-xl);
+  position: relative;
+}
+
+.panel-section:last-of-type {
+  margin-bottom: 0;
+}
+
+.panel-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--config-title-color);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: var(--config-gap-sm);
+}
+
+.panel-section--basic {
+  padding-top: 0;
+}
+
+.panel-section--main {
+  padding-top: var(--config-gap-sm);
+  border-top: 1px solid var(--config-section-border);
+}
+
+.panel-section--main .panel-section-title {
+  margin-left: 0;
+}
+
+.panel-section-body {
+  margin-left: 0;
+}
+
+.panel-section--footer {
+  margin-top: var(--config-gap-lg);
+  padding-top: var(--config-gap-md);
+  border-top: 1px solid var(--config-section-border);
 }
 
 .config-form :deep(.el-form-item) {
@@ -554,13 +717,23 @@ function updateField(path: string, value: any) {
 }
 
 .panel-bottom-collapse {
-  margin-top: var(--config-gap-xl);
-  border-top: 1px solid var(--config-section-border);
+  border-top: none;
+  margin-top: 0;
+}
+
+.panel-section--footer .panel-bottom-collapse {
+  border-top: none;
 }
 .panel-bottom-collapse :deep(.el-collapse-item__header) {
-  font-size: var(--config-title-size);
-  color: var(--config-title-color);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--config-tip-color);
   padding-left: 0;
+}
+
+.panel-section--footer .panel-bottom-collapse :deep(.el-collapse-item__header) {
+  font-size: 12px;
+  color: var(--config-tip-color);
 }
 .panel-bottom-collapse :deep(.el-collapse-item__wrap) {
   border-bottom: none;
@@ -670,7 +843,7 @@ function updateField(path: string, value: any) {
 }
 
 @media (max-width: 768px) {
-  .panel-header,
+  .panel-identity,
   .panel-content {
     padding-left: var(--config-gap-md);
     padding-right: var(--config-gap-md);

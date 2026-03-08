@@ -40,9 +40,10 @@
 
     <div class="panel-actions">
       <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
+      <el-button v-if="showDebug" type="warning" plain :disabled="!canRun" :loading="debugRunLoading" @click="$emit('debug-run')">调试</el-button>
       <el-button v-if="showStop" type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
       <el-button v-if="showViewResult && lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
-      <el-button v-if="showPrompt" link type="primary" size="small" class="prompt-btn" @click="$emit('show-prompt')">查看本次运行 Prompt</el-button>
+      <el-button v-if="showDebug" link type="primary" size="small" class="breakpoints-link" @click="$emit('open-breakpoints')">选择断点</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
@@ -105,10 +106,13 @@ const props = withDefaults(
     canRun?: boolean
     /** 自由模式：可编辑 Key、添加/删除参数 */
     editableParams?: boolean
-    /** 是否显示停止、查看结果、Prompt 按钮（标准模式 true，自由模式可精简） */
+    /** 是否显示停止、查看结果（标准模式 true，自由模式可精简） */
     showStop?: boolean
     showViewResult?: boolean
-    showPrompt?: boolean
+    /** 标准演练：是否显示「选择断点」「调试」按钮 */
+    showDebug?: boolean
+    /** 标准演练调试运行中时由上层传入，用于调试按钮 loading */
+    debugRunLoading?: boolean
     hasFileUpload?: boolean
     uploadedFileName?: string
     /** 文件上传中状态，用于公共文件上传组件 */
@@ -129,7 +133,8 @@ const props = withDefaults(
     editableParams: false,
     showStop: true,
     showViewResult: true,
-    showPrompt: true,
+    showDebug: false,
+    debugRunLoading: false,
     hasFileUpload: false,
     uploadedFileName: '',
     fileUploadLoading: false,
@@ -145,7 +150,8 @@ defineEmits<{
   (e: 'run'): void
   (e: 'stop'): void
   (e: 'show-run-result', runId: string): void
-  (e: 'show-prompt'): void
+  (e: 'open-breakpoints'): void
+  (e: 'debug-run'): void
   (e: 'addParam'): void
   (e: 'removeParam', index: number): void
   (e: 'file-upload', file: File): void
@@ -314,7 +320,7 @@ const lastRunThinkParts = computed(() => {
   flex-wrap: wrap;
 }
 
-.prompt-btn {
+.breakpoints-link {
   margin-left: auto;
 }
 

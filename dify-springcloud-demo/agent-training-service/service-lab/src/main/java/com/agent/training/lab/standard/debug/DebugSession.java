@@ -29,6 +29,8 @@ public class DebugSession {
     private final Sinks.Many<ServerSentEvent<String>> sink;
     /** Dify 上游流已结束，但处于 PAUSED 时未向客户端 emitComplete，需在 resume 后补发 */
     private volatile boolean sourceCompleted;
+    /** 仅执行下一个节点：resume 后遇到下一个 node_finished 即再次暂停 */
+    private volatile boolean stepNextMode;
 
     public DebugSession(UUID sessionId, Set<String> breakpoints, Sinks.Many<ServerSentEvent<String>> sink) {
         this.sessionId = sessionId;
@@ -96,5 +98,13 @@ public class DebugSession {
 
     public Sinks.Many<ServerSentEvent<String>> getSink() {
         return sink;
+    }
+
+    public boolean isStepNextMode() {
+        return stepNextMode;
+    }
+
+    public void setStepNextMode(boolean stepNextMode) {
+        this.stepNextMode = stepNextMode;
     }
 }

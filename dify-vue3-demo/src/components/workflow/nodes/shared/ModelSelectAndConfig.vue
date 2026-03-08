@@ -1,6 +1,6 @@
 <template>
   <div class="model-select-and-config">
-    <el-form-item label="模型选择" required>
+    <el-form-item :label="selectLabel" required>
       <el-select
         :model-value="modelId"
         placeholder="选择模型"
@@ -12,7 +12,7 @@
         <el-option v-for="(meta, id) in modelMeta" :key="id" :label="meta.label" :value="id" />
       </el-select>
     </el-form-item>
-    <el-collapse :model-value="openKeys" class="model-config-collapse" @update:model-value="$emit('update:openKeys', $event)">
+    <el-collapse v-if="!hideConfigCollapse" :model-value="openKeys" class="model-config-collapse" @update:model-value="$emit('update:openKeys', $event)">
       <el-collapse-item name="config">
         <template #title>
           <span class="model-config-title"><el-icon><Setting /></el-icon> {{ configTitle }}</span>
@@ -51,9 +51,14 @@ const props = withDefaults(
     modelMeta: Record<string, { label: string; params: string[] }>
     openKeys: string[]
     disabled?: boolean
+    /** 为 true 时不渲染模型配置折叠区（温度等），仅显示模型选择下拉；逻辑与代码保留 */
+    hideConfigCollapse?: boolean
+    /** 表单项标签，默认「模型选择」 */
+    selectLabel?: string
   }>(),
-  { disabled: false }
+  { disabled: false, hideConfigCollapse: false, selectLabel: '模型选择' }
 )
+const selectLabel = computed(() => props.selectLabel ?? '模型选择')
 
 defineEmits<{
   (e: 'update:modelId', v: string): void

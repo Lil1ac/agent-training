@@ -318,7 +318,11 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
   }
   if (event === 'message_end') return
   if (event === 'error') {
-    appendLog(`执行出错: ${JSON.stringify(data ?? eventData)}`, 'error')
+    const payload = data ?? eventData
+    const msg = payload && typeof payload === 'object' && typeof payload.message === 'string'
+      ? payload.message
+      : (payload != null ? JSON.stringify(payload) : '未知错误')
+    appendLog(`执行出错: ${msg}`, 'error')
     return
   }
   if (event === 'tts_message') {

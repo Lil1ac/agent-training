@@ -164,6 +164,8 @@ export interface GuideStep {
   guide: string
   status: 'wait' | 'active' | 'done'
   canSkip?: boolean
+  /** 关联节点 ID，步骤点击时用于定位画布并打开检查器 */
+  targetNodeId?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -181,6 +183,7 @@ const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
   (e: 'complete', step: GuideStep, index: number): void
   (e: 'reset'): void
+  (e: 'step-click', step: GuideStep, index: number): void
 }>()
 
 const slots = useSlots()
@@ -210,6 +213,8 @@ const allStepsCompleted = computed(() => {
 // 方法
 
 const toggleStep = (index: number) => {
+  const step = props.steps?.[index]
+  if (step) emit('step-click', step, index)
   const i = expandedSteps.value.indexOf(index)
   if (i > -1) {
     expandedSteps.value.splice(i, 1)
