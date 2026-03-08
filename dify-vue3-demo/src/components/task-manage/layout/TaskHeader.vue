@@ -2,12 +2,10 @@
   <div class="task-header">
     <div class="task-header__info">
       <div class="task-header__row">
-        <div class="task-header__title">{{ appName }}</div>
-        <el-tag v-if="task" size="small" :type="statusTagType">{{ statusText }}</el-tag>
-        <el-tag v-if="isDirty" size="small" type="warning">未保存</el-tag>
-        <span class="task-header__meta-inline">
-          App ID: {{ appIdText }} · 发布: {{ publishedAtText }}
-        </span>
+        <span class="task-header__title">{{ appName }}</span>
+        <el-tag v-if="task" size="small" :type="statusTagType" class="task-header__tag">{{ statusText }}</el-tag>
+        <el-tag v-if="isDirty" size="small" type="warning" class="task-header__tag">未保存</el-tag>
+        <span class="task-header__meta">App {{ appIdText }} · {{ publishedAtText }}</span>
       </div>
       <el-tooltip v-if="task" placement="bottom">
         <template #content>
@@ -102,53 +100,55 @@ const publishedAtText = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: var(--el-border-radius-base);
-  box-shadow: var(--card-shadow);
-  border-left: 3px solid var(--el-color-primary);
+  padding: 6px 12px;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--card-border, #e2e8f0);
+  border-radius: 8px;
+  border-left: 3px solid var(--el-color-primary, #00b578);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .task-header:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
 .task-header__info {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .task-header__row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex-wrap: wrap;
 }
 
 .task-header__title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-color);
+  color: var(--text-color, #0f172a);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 280px;
-  letter-spacing: 0.02em;
+  max-width: 220px;
 }
 
-.task-header__meta-inline {
-  font-size: 12px;
-  color: var(--text-color-secondary);
+.task-header__tag {
+  flex-shrink: 0;
+}
+
+.task-header__meta {
+  font-size: 11px;
+  color: var(--text-color-secondary, #64748b);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 260px;
+  max-width: 200px;
 }
 
 .task-header__hint {

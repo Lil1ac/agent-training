@@ -66,7 +66,7 @@
                       @node-select="workbench.onNodeSelect"
                     />
                   </div>
-                  <!-- 共用：步骤引导面板 -->
+                  <!-- 共用：步骤引导面板（可含建议输入、调试 Tab 与全部完成后 CTA） -->
                   <TaskGuidePanel
                     :show="showGuideValue"
                     @update:show="setShowGuide"
@@ -75,7 +75,17 @@
                     :show-reset="workbench.guideShowReset ?? false"
                     @complete="workbench.onGuideComplete"
                     @reset="workbench.onGuideReset"
-                  />
+                  >
+                    <template v-if="$slots['guide-suggested-input']" #suggested-input>
+                      <slot name="guide-suggested-input" />
+                    </template>
+                    <template v-if="$slots['guide-debug']" #debug>
+                      <slot name="guide-debug" />
+                    </template>
+                    <template v-if="$slots['guide-all-completed-extra']" #all-completed-extra>
+                      <slot name="guide-all-completed-extra" />
+                    </template>
+                  </TaskGuidePanel>
                   <!-- 共用：属性抽屉 -->
                   <transition name="slide-fade">
                     <div v-if="workbench.selectedNode" class="floating-drawer">

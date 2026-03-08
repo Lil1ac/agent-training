@@ -3,7 +3,7 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.dify.demo</groupId>
-        <artifactId>dify-springcloud-demo</artifactId>
+        <artifactId>agent-training-backend</artifactId>
         <version>0.0.1-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>

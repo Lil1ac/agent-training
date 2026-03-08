@@ -47,7 +47,7 @@ const isImmersive = computed(() => {
 const currentRouteName = computed(() => {
   const nameMap: Record<string, string> = {
     'learning-dashboard': '实训首页',
-    'learning-student-workflow': '浸入式实训工作台',
+    'learning-student-workflow': '实训工作台',
     'learning-training-mode': '选择演练模式',
     'learning-training-standard': '标准演练工作台',
     'learning-training-experiment': '自由实验工作台',
@@ -59,11 +59,30 @@ const currentRouteName = computed(() => {
 </script>
 
 <style scoped>
+/* 学生端设计变量：与登录/实训首页一致，供子页面与组件继承 */
 .pilot-layout {
+  --student-bg: #f5f2ed;
+  --student-card: #fdfcfa;
+  --student-border: #e8e4dd;
+  --student-text: #1c1917;
+  --student-muted: #57534e;
+  --student-accent: #0d5c54;
+  --student-font-title: 'Instrument Serif', Georgia, serif;
+  --student-font-body: 'Fira Sans', system-ui, sans-serif;
+  --panel-bg: #f5f2ed;
+  --panel-surface: #fdfcfa;
+  --panel-border: #e8e4dd;
+  --panel-text: #1c1917;
+  --panel-muted: #57534e;
+  --panel-accent: #0d5c54;
+  --panel-accent-light: rgba(13, 92, 84, 0.12);
+  --panel-hover: #ebe7e0;
+  --panel-radius: 12px;
+  --panel-radius-sm: 8px;
   display: flex;
   height: 100vh;
-  background-color: #f5f7fa;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--student-bg);
+  font-family: var(--student-font-body);
 }
 
 .pilot-main {
@@ -76,8 +95,8 @@ const currentRouteName = computed(() => {
 
 .pilot-header {
   height: 64px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #eef0f5;
+  background: var(--student-card);
+  border-bottom: 1px solid var(--student-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -86,9 +105,10 @@ const currentRouteName = computed(() => {
 }
 
 .page-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #1a1a1a;
+  font-family: var(--student-font-title);
+  font-size: 1.125rem;
+  font-weight: 400;
+  color: var(--student-text);
 }
 
 .header-actions {
@@ -100,10 +120,11 @@ const currentRouteName = computed(() => {
 .search-bar {
   display: flex;
   align-items: center;
-  background-color: #f5f7fa;
+  background: var(--student-bg);
   padding: 8px 16px;
   border-radius: 20px;
-  color: #909399;
+  border: 1px solid var(--student-border);
+  color: var(--student-muted);
 }
 
 .search-bar input {
@@ -112,19 +133,19 @@ const currentRouteName = computed(() => {
   outline: none;
   margin-left: 8px;
   font-size: 14px;
-  color: #606266;
+  color: var(--student-text);
   width: 200px;
 }
 
 .action-icon {
   font-size: 20px;
-  color: #606266;
+  color: var(--student-muted);
   cursor: pointer;
-  transition: color 0.2s;
+  transition: color 0.2s ease;
 }
 
 .action-icon:hover {
-  color: #00B578;
+  color: var(--student-accent);
 }
 
 .content-wrapper {

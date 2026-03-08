@@ -2,10 +2,14 @@
   <aside class="unified-sidebar">
     <!-- Logo 区域 -->
     <div class="sidebar-header">
-      <div class="logo-wrapper">
-        <img src="@/assets/vue.svg" alt="Logo" class="logo-icon" />
+      <div class="logo-wrapper" aria-hidden="true">
+        <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5L12 2Z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
       </div>
-      <h1 class="app-title">AI Agent Pilot</h1>
+      <h1 class="app-title">Agent 实训平台</h1>
     </div>
 
     <!-- 导航菜单 -->
@@ -22,7 +26,7 @@
         <span class="nav-label">实训首页</span>
       </div>
 
-      <!-- 浸入式实训 (折叠菜单) -->
+      <!-- 实训工作台 (折叠菜单) -->
       <div class="nav-group">
         <div 
           class="nav-item group-header" 
@@ -32,7 +36,7 @@
           <div class="nav-icon-wrapper">
             <el-icon><Monitor /></el-icon>
           </div>
-          <span class="nav-label">浸入式实训</span>
+          <span class="nav-label">实训工作台</span>
           <el-icon class="arrow-icon"><ArrowDown /></el-icon>
         </div>
 
@@ -304,11 +308,13 @@ const leave = (el: Element) => {
   align-items: center;
   justify-content: center;
   margin-right: 12px;
+  color: #0d5c54;
 }
 
 .logo-icon {
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
 }
 
 .app-title {

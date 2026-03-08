@@ -51,7 +51,7 @@ const isTaskManage = computed(() => {
 const currentRouteName = computed(() => {
   const nameMap: Record<string, string> = {
     'dashboard': '实训首页',
-    'student-workflow': '浸入式实训工作台',
+    'student-workflow': '实训工作台',
     'training-mode': '选择演练模式',
     'training-standard': '标准演练工作台',
     'training-experiment': '自由实验工作台',

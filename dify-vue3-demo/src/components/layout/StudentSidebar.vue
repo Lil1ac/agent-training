@@ -1,10 +1,14 @@
 <template>
   <aside class="unified-sidebar">
     <div class="sidebar-header">
-      <div class="logo-wrapper">
-        <img src="@/assets/vue.svg" alt="Logo" class="logo-icon" />
+      <div class="logo-wrapper" aria-hidden="true">
+        <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5L12 2Z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
       </div>
-      <h1 class="app-title">AI Agent Pilot</h1>
+      <h1 class="app-title">Agent 实训平台</h1>
     </div>
 
     <nav class="nav-menu custom-scrollbar">
@@ -28,7 +32,7 @@
           <div class="nav-icon-wrapper">
             <el-icon><Monitor /></el-icon>
           </div>
-          <span class="nav-label">浸入式实训</span>
+          <span class="nav-label">实训工作台</span>
           <el-icon class="arrow-icon"><ArrowDown /></el-icon>
         </div>
 
@@ -89,17 +93,19 @@
         <span class="nav-label">我的统计</span>
       </div>
 
-      <!-- 教师/管理员：切回教师端 -->
-      <div
-        v-if="isTeacher"
-        class="nav-item nav-item--workspace"
-        @click="navigateTo('/workspace')"
-      >
-        <div class="nav-icon-wrapper">
-          <el-icon><OfficeBuilding /></el-icon>
+      <!-- 教师/管理员：切回教师端（与上方用分隔线隔开，行高与其它项一致，保证选中框居中） -->
+      <template v-if="isTeacher">
+        <div class="nav-divider" aria-hidden="true" />
+        <div
+          class="nav-item nav-item--role-switch"
+          @click="navigateTo('/workspace')"
+        >
+          <div class="nav-icon-wrapper">
+            <el-icon><OfficeBuilding /></el-icon>
+          </div>
+          <span class="nav-label">教师工作台</span>
         </div>
-        <span class="nav-label">教师工作台</span>
-      </div>
+      </template>
     </nav>
 
     <div class="sidebar-footer">
@@ -240,13 +246,13 @@ const leave = (el: Element) => {
   width: 240px;
   height: 100vh;
   max-height: 100vh;
-  background-color: #ffffff;
+  background: var(--student-card, #fdfcfa);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #eef0f5;
-  color: #606266;
+  border-right: 1px solid var(--student-border, #e8e4dd);
+  color: var(--student-muted, #57534e);
   flex-shrink: 0;
-  transition: all 0.3s ease;
+  transition: border-color 0.2s ease;
   z-index: 100;
   overflow: hidden;
 }
@@ -258,7 +264,7 @@ const leave = (el: Element) => {
   display: flex;
   align-items: center;
   padding: 0 20px;
-  border-bottom: 1px solid #eef0f5;
+  border-bottom: 1px solid var(--student-border, #e8e4dd);
 }
 
 .logo-wrapper {
@@ -268,19 +274,22 @@ const leave = (el: Element) => {
   align-items: center;
   justify-content: center;
   margin-right: 12px;
+  color: var(--student-accent, #0d5c54);
 }
 
 .logo-icon {
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
 }
 
 .app-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #303133;
+  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--student-text, #1c1917);
   margin: 0;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.02em;
 }
 
 .nav-menu {
@@ -309,36 +318,42 @@ const leave = (el: Element) => {
 .nav-item {
   display: flex;
   align-items: center;
+  min-height: 44px;
   height: 44px;
   padding: 0 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  color: #606266;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  color: var(--student-muted, #57534e);
   position: relative;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .nav-item:hover {
-  background-color: #f0f9f6;
-  color: #303133;
+  background: var(--panel-hover, #ebe7e0);
+  color: var(--student-text, #1c1917);
 }
 
 .nav-item.active {
-  background-color: #e6f7f1;
-  color: #00B578;
+  background: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
+  color: var(--student-accent, #0d5c54);
 }
 
-.nav-item--workspace {
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid #eef0f5;
-  color: #1890ff;
+.nav-divider {
+  height: 0;
+  margin: 12px 0 4px;
+  border-top: 1px solid var(--student-border, #e8e4dd);
+  flex-shrink: 0;
 }
 
-.nav-item--workspace:hover {
-  background-color: #e6f7ff;
-  color: #1890ff;
+.nav-item--role-switch {
+  color: var(--student-accent, #0d5c54);
+}
+
+.nav-item--role-switch:hover {
+  background: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
+  color: var(--student-accent, #0d5c54);
 }
 
 .nav-icon-wrapper {
@@ -383,7 +398,7 @@ const leave = (el: Element) => {
   top: 0;
   bottom: 0;
   width: 1px;
-  background-color: #eef0f5;
+  background: var(--student-border, #e8e4dd);
 }
 
 .task-group {
@@ -392,7 +407,7 @@ const leave = (el: Element) => {
 
 .group-label {
   font-size: 11px;
-  color: #909399;
+  color: var(--student-muted, #57534e);
   padding: 4px 12px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -406,20 +421,20 @@ const leave = (el: Element) => {
   padding: 0 12px 0 24px;
   cursor: pointer;
   border-radius: 6px;
-  color: #606266;
-  transition: all 0.2s;
+  color: var(--student-muted, #57534e);
+  transition: background-color 0.2s ease, color 0.2s ease;
   position: relative;
   margin-top: 2px;
 }
 
 .sub-nav-item:hover {
-  color: #303133;
-  background-color: #f0f9f6;
+  color: var(--student-text, #1c1917);
+  background: var(--panel-hover, #ebe7e0);
 }
 
 .sub-nav-item.active {
-  color: #00B578;
-  background-color: #e6f7f1;
+  color: var(--student-accent, #0d5c54);
+  background: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
 }
 
 .dot-indicator {
@@ -449,21 +464,21 @@ const leave = (el: Element) => {
   padding: 20px;
   display: flex;
   justify-content: center;
-  color: #909399;
+  color: var(--student-muted, #57534e);
 }
 
 .empty-state {
   padding: 12px;
   font-size: 12px;
-  color: #909399;
+  color: var(--student-muted, #57534e);
   text-align: center;
 }
 
 .sidebar-footer {
   flex-shrink: 0;
   padding: 16px;
-  border-top: 1px solid #eef0f5;
-  background-color: #ffffff;
+  border-top: 1px solid var(--student-border, #e8e4dd);
+  background: var(--student-card, #fdfcfa);
 }
 
 .user-profile {
@@ -471,20 +486,20 @@ const leave = (el: Element) => {
   align-items: center;
   padding: 8px;
   border-radius: 8px;
-  background-color: #f5f7fa;
-  transition: background-color 0.2s;
+  background: var(--student-bg, #f5f2ed);
+  transition: background-color 0.2s ease;
 }
 
 .user-profile:hover {
-  background-color: #eef0f5;
+  background: var(--panel-hover, #ebe7e0);
 }
 
 .avatar {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #00B578, #26c28d);
-  color: white;
+  background: linear-gradient(135deg, #0d5c54, #0a4942);
+  color: #faf8f5;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -501,7 +516,7 @@ const leave = (el: Element) => {
 .username {
   font-size: 13px;
   font-weight: 500;
-  color: #303133;
+  color: var(--student-text, #1c1917);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,17 +524,17 @@ const leave = (el: Element) => {
 
 .role {
   font-size: 11px;
-  color: #909399;
+  color: var(--student-muted, #57534e);
 }
 
 .logout-btn {
-  color: #909399;
+  color: var(--student-muted, #57534e);
   cursor: pointer;
   padding: 6px;
-  transition: color 0.2s;
+  transition: color 0.2s ease;
 }
 
 .logout-btn:hover {
-  color: #FF4D4F;
+  color: #b91c1c;
 }
 </style>

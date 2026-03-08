@@ -1,5 +1,6 @@
 package com.agent.training.execution.controller;
 
+import com.agent.training.common.annotation.Audited;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
@@ -13,9 +14,14 @@ import com.agent.training.execution.service.ExecutionService;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
@@ -138,6 +144,72 @@ public class ExecutionTraceController {
             @RequestParam("userId") UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId) {
         return executionService.getBadCaseStatsByUser(userId, taskId);
+    }
+
+    /**
+     * 教师端：分页查询执行记录。userId 可选（不传则查全部）；taskId、status、keyword、feedback、executionMode 可选。
+     */
+    @GetMapping("/teacher/executions")
+    public ExecutionTraceListResponse getTeacherExecutions(
+            @RequestParam(value = "userId", required = false) UUID userId,
+            @RequestParam(value = "taskId", required = false) UUID taskId,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "feedback", required = false) String feedback,
+            @RequestParam(value = "executionMode", required = false) String executionMode,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, executionMode, page, size);
+    }
+
+    /**
+     * 教师端：导出执行记录报表（CSV）。参数同 teacher/executions，最多导出 5000 条。
+     */
+    @Audited(action = "export_report", summary = "导出执行记录报表")
+    @GetMapping("/teacher/report/export")
+    public ResponseEntity<byte[]> exportReport(
+            @RequestParam(value = "userId", required = false) UUID userId,
+            @RequestParam(value = "taskId", required = false) UUID taskId,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "feedback", required = false) String feedback,
+            @RequestParam(value = "executionMode", required = false) String executionMode) {
+        int maxExport = 5000;
+        ExecutionTraceListResponse data = executionService.listByUserAndTask(
+                userId, taskId, status, keyword, feedback, executionMode, 1, maxExport);
+        String csv = buildCsv(data.getList());
+        byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
+        String filename = "execution-report-" + LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) + ".csv";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
+
+    private static String escapeCsv(String s) {
+        if (s == null) return "";
+        if (s.contains(",") || s.contains("\"") || s.contains("\n")) {
+            return "\"" + s.replace("\"", "\"\"") + "\"";
+        }
+        return s;
+    }
+
+    private static String buildCsv(List<ExecutionTraceDTO> list) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("id,userId,taskId,runId,status,executionMode,durationMs,createdAt\n");
+        for (ExecutionTraceDTO dto : list) {
+            sb.append(escapeCsv(dto.getId() != null ? dto.getId().toString() : ""))
+                    .append(",").append(escapeCsv(dto.getUserId() != null ? dto.getUserId().toString() : ""))
+                    .append(",").append(escapeCsv(dto.getTaskId() != null ? dto.getTaskId().toString() : ""))
+                    .append(",").append(escapeCsv(dto.getRunId()))
+                    .append(",").append(escapeCsv(dto.getStatus()))
+                    .append(",").append(escapeCsv(dto.getExecutionMode()))
+                    .append(",").append(dto.getDurationMs() != null ? dto.getDurationMs() : "")
+                    .append(",").append(escapeCsv(dto.getCreatedAt() != null ? dto.getCreatedAt().toString() : ""))
+                    .append("\n");
+        }
+        return sb.toString();
     }
 
     /**

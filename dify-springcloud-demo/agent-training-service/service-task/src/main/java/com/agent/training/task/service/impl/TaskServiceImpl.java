@@ -1,12 +1,15 @@
 package com.agent.training.task.service.impl;
 
+import com.agent.training.common.model.PageResult;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.mapper.TaskRepositoryMapper;
 import com.agent.training.task.service.TaskService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +23,21 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
         return list(new LambdaQueryWrapper<TaskRepository>()
                 .orderByAsc(TaskRepository::getSortOrder)
                 .orderByAsc(TaskRepository::getId));
+    }
+
+    @Override
+    public PageResult<TaskRepository> getTaskPage(int page, int pageSize, String keyword) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, Math.min(pageSize, 100));
+        LambdaQueryWrapper<TaskRepository> q = new LambdaQueryWrapper<TaskRepository>()
+                .orderByAsc(TaskRepository::getSortOrder)
+                .orderByAsc(TaskRepository::getId);
+        if (StringUtils.hasText(keyword)) {
+            q.like(TaskRepository::getName, keyword.trim());
+        }
+        Page<TaskRepository> pageParam = new Page<>(safePage, safeSize);
+        Page<TaskRepository> result = page(pageParam, q);
+        return new PageResult<>(result.getRecords(), result.getTotal(), (int) result.getCurrent(), (int) result.getSize());
     }
 
     @Override

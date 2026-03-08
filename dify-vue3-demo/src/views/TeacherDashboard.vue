@@ -55,9 +55,16 @@
         </router-link>
       </nav>
 
-      <!-- 近 7 日执行趋势 -->
+      <!-- 近 N 日执行趋势 -->
       <section class="section trend-section" aria-labelledby="trend-title">
-        <h3 id="trend-title" class="section-title">近 7 日执行趋势</h3>
+        <div class="section-head">
+          <h3 id="trend-title" class="section-title">执行趋势</h3>
+          <el-select v-model="trendDays" size="small" style="width: 100px" @change="loadOverview">
+            <el-option label="近 7 日" :value="7" />
+            <el-option label="近 14 日" :value="14" />
+            <el-option label="近 30 日" :value="30" />
+          </el-select>
+        </div>
         <div class="chart-wrapper">
           <v-chart
             v-if="overview?.dailyStats?.length"
@@ -157,6 +164,7 @@ use([CanvasRenderer, LineChart, TooltipComponent, GridComponent])
 const { user } = useAuth()
 const loading = ref(true)
 const overview = ref<TeacherOverviewResponse | null>(null)
+const trendDays = ref(7)
 
 /** 用于拖拽排序的已发布任务列表（与 overview 同步，拖拽时仅改本地顺序） */
 const orderList = ref<TaskOverviewItem[]>([])
@@ -201,7 +209,7 @@ async function saveOrder() {
   try {
     await taskManageApi.updateOrder(ids)
     ElMessage.success('顺序已保存')
-    overview.value = await executionTraceApi.getTeacherOverview(7)
+    overview.value = await executionTraceApi.getTeacherOverview(trendDays.value)
     syncOrderListFromOverview()
   } catch (e: any) {
     ElMessage.error(e?.message || '保存顺序失败')
@@ -242,16 +250,19 @@ const trendChartOption = computed(() => {
   }
 })
 
-onMounted(async () => {
+async function loadOverview() {
+  loading.value = true
   try {
-    overview.value = await executionTraceApi.getTeacherOverview(7)
+    overview.value = await executionTraceApi.getTeacherOverview(trendDays.value)
     syncOrderListFromOverview()
   } catch (e) {
     console.error('加载教师工作台概览失败', e)
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadOverview)
 </script>
 
 <style scoped>
@@ -421,6 +432,17 @@ onMounted(async () => {
 /* 区块通用 */
 .section {
   margin-bottom: 32px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.section-head .section-title {
+  margin: 0;
 }
 
 .section-title {

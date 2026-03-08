@@ -35,28 +35,52 @@
     
     <div class="node-body">
       <div class="node-type">{{ nodeTypeLabel }}</div>
-      <!-- if-else：画布上展示分支摘要 -->
+      <!-- if-else：画布上仅展示第一行，多行时完整内容放 hover Popover -->
       <template v-if="normalizedType === 'if-else' && ifElseBranchSummary.length">
         <div class="node-desc if-else-branches">
-          <div v-for="(line, i) in ifElseBranchSummary" :key="i" class="branch-line">{{ line }}</div>
+          <div class="branch-line">{{ ifElseBranchSummary[0] }}</div>
+          <el-popover v-if="ifElseBranchSummary.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
+            <template #reference>
+              <span class="summary-detail-trigger" title="查看详情">…</span>
+            </template>
+            <div v-for="(line, i) in ifElseBranchSummary" :key="i" class="branch-line">{{ line }}</div>
+          </el-popover>
         </div>
       </template>
-      <!-- question-classifier：画布上展示分类列表 -->
+      <!-- question-classifier：画布上仅展示第一行，多行时完整内容放 hover Popover -->
       <template v-else-if="normalizedType === 'question-classifier' && questionClassifierSummary.length">
         <div class="node-desc if-else-branches">
-          <div v-for="(name, i) in questionClassifierSummary" :key="i" class="branch-line">{{ name }}</div>
+          <div class="branch-line">{{ questionClassifierSummary[0] }}</div>
+          <el-popover v-if="questionClassifierSummary.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
+            <template #reference>
+              <span class="summary-detail-trigger" title="查看详情">…</span>
+            </template>
+            <div v-for="(name, i) in questionClassifierSummary" :key="i" class="branch-line">{{ name }}</div>
+          </el-popover>
         </div>
       </template>
-      <!-- 变量赋值/assigner：在循环内时展示 ∞循环/变量 摘要（与 Dify 一致） -->
+      <!-- 变量赋值/assigner：在循环内时仅展示第一行，多行时完整内容放 hover Popover -->
       <template v-else-if="normalizedType === 'assigner' && assignerInLoopSummary.length">
         <div class="node-desc assigner-loop-summary">
-          <div v-for="(line, i) in assignerInLoopSummary" :key="i" class="assigner-loop-line">{{ line }}</div>
+          <div class="assigner-loop-line">{{ assignerInLoopSummary[0] }}</div>
+          <el-popover v-if="assignerInLoopSummary.length > 1" placement="top" :width="280" trigger="hover" popper-class="node-summary-detail-popover">
+            <template #reference>
+              <span class="summary-detail-trigger" title="查看详情">…</span>
+            </template>
+            <div v-for="(line, i) in assignerInLoopSummary" :key="i" class="assigner-loop-line">{{ line }}</div>
+          </el-popover>
         </div>
       </template>
-      <!-- 各节点类型画布 card 摘要（start/end/llm/agent/code/http 等） -->
+      <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover -->
       <template v-else-if="nodeCardSummaryLines.length">
         <div class="node-desc node-card-summary">
-          <div v-for="(line, i) in nodeCardSummaryLines" :key="i" class="branch-line">{{ line }}</div>
+          <div class="branch-line">{{ nodeCardSummaryLines[0] }}</div>
+          <el-popover v-if="nodeCardSummaryLines.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
+            <template #reference>
+              <span class="summary-detail-trigger" title="查看详情">…</span>
+            </template>
+            <div v-for="(line, i) in nodeCardSummaryLines" :key="i" class="branch-line">{{ line }}</div>
+          </el-popover>
         </div>
       </template>
       <div v-else-if="data.desc" class="node-desc">{{ data.desc }}</div>
@@ -506,7 +530,7 @@ const executionPopoverMeta = computed(() => {
 .custom-node {
   background: white;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 14px;
   width: 200px;
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -535,38 +559,38 @@ const executionPopoverMeta = computed(() => {
   align-items: center;
   gap: 8px;
   background: linear-gradient(to bottom, #ffffff, #f8fafc);
-  border-radius: 12px 12px 0 0;
+  border-radius: 14px 14px 0 0;
   transition: background 0.3s;
 }
 
-/* 节点类型主题色（与 style.css / 执行流 / 卡片统一，左侧色条 + 头部渐变） */
+/* 节点类型主题色（与 style.css / 执行流 / 卡片统一，左侧色条 + 头部渐变，略提高白色占比使更柔和） */
 .node-header[class*="type-"] { border-left: 3px solid var(--node-type-generic); }
-.node-header.type-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 14%, #fff), color-mix(in srgb, var(--node-type-start) 8%, #fff)); color: var(--node-type-start); border-left-color: var(--node-type-start); }
-.node-header.type-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 12%, #fff), color-mix(in srgb, var(--node-type-end) 6%, #fff)); color: var(--node-type-end); border-left-color: var(--node-type-end); }
-.node-header.type-llm { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 14%, #fff), color-mix(in srgb, var(--node-type-llm) 8%, #fff)); color: var(--node-type-llm); border-left-color: var(--node-type-llm); }
-.node-header.type-agent { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 14%, #fff), color-mix(in srgb, var(--node-type-agent) 8%, #fff)); color: var(--node-type-agent); border-left-color: var(--node-type-agent); }
-.node-header.type-tool { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 14%, #fff), color-mix(in srgb, var(--node-type-tool) 8%, #fff)); color: var(--node-type-tool); border-left-color: var(--node-type-tool); }
-.node-header.type-knowledge-retrieval { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-knowledge-retrieval) 14%, #fff), color-mix(in srgb, var(--node-type-knowledge-retrieval) 8%, #fff)); color: var(--node-type-knowledge-retrieval); border-left-color: var(--node-type-knowledge-retrieval); }
-.node-header.type-template-transform { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 14%, #fff), color-mix(in srgb, var(--node-type-template-transform) 8%, #fff)); color: var(--node-type-template-transform); border-left-color: var(--node-type-template-transform); }
-.node-header.type-if-else { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 14%, #fff), color-mix(in srgb, var(--node-type-if-else) 8%, #fff)); color: var(--node-type-if-else); border-left-color: var(--node-type-if-else); }
-.node-header.type-code { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 14%, #fff), color-mix(in srgb, var(--node-type-code) 8%, #fff)); color: var(--node-type-code); border-left-color: var(--node-type-code); }
-.node-header.type-http-request { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 14%, #fff), color-mix(in srgb, var(--node-type-http-request) 8%, #fff)); color: var(--node-type-http-request); border-left-color: var(--node-type-http-request); }
-.node-header.type-question-classifier { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 14%, #fff), color-mix(in srgb, var(--node-type-question-classifier) 8%, #fff)); color: var(--node-type-question-classifier); border-left-color: var(--node-type-question-classifier); }
-.node-header.type-variable-aggregator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 14%, #fff), color-mix(in srgb, var(--node-type-variable-aggregator) 8%, #fff)); color: var(--node-type-variable-aggregator); border-left-color: var(--node-type-variable-aggregator); }
-.node-header.type-variable-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-assigner) 14%, #fff), color-mix(in srgb, var(--node-type-variable-assigner) 8%, #fff)); color: var(--node-type-variable-assigner); border-left-color: var(--node-type-variable-assigner); }
-.node-header.type-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 14%, #fff), color-mix(in srgb, var(--node-type-assigner) 8%, #fff)); color: var(--node-type-assigner); border-left-color: var(--node-type-assigner); }
-.node-header.type-loop { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 14%, #fff), color-mix(in srgb, var(--node-type-loop) 8%, #fff)); color: var(--node-type-loop); border-left-color: var(--node-type-loop); }
-.node-header.type-loop-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-start) 14%, #fff), color-mix(in srgb, var(--node-type-loop-start) 8%, #fff)); color: var(--node-type-loop-start); border-left-color: var(--node-type-loop-start); }
-.node-header.type-loop-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-end) 14%, #fff), color-mix(in srgb, var(--node-type-loop-end) 8%, #fff)); color: var(--node-type-loop-end); border-left-color: var(--node-type-loop-end); }
-.node-header.type-iteration { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 14%, #fff), color-mix(in srgb, var(--node-type-iteration) 8%, #fff)); color: var(--node-type-iteration); border-left-color: var(--node-type-iteration); }
-.node-header.type-iteration-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration-start) 14%, #fff), color-mix(in srgb, var(--node-type-iteration-start) 8%, #fff)); color: var(--node-type-iteration-start); border-left-color: var(--node-type-iteration-start); }
-.node-header.type-parameter-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-parameter-extractor) 8%, #fff)); color: var(--node-type-parameter-extractor); border-left-color: var(--node-type-parameter-extractor); }
-.node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-document-extractor) 8%, #fff)); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
-.node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 14%, #fff), color-mix(in srgb, var(--node-type-list-operator) 8%, #fff)); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
-.node-header.type-human-input { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-human-input) 14%, #fff), color-mix(in srgb, var(--node-type-human-input) 8%, #fff)); color: var(--node-type-human-input); border-left-color: var(--node-type-human-input); }
-.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 18%, #fff), color-mix(in srgb, var(--node-type-answer) 10%, #fff)); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); }
+.node-header.type-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 10%, #fff), color-mix(in srgb, var(--node-type-start) 6%, #fff)); color: var(--node-type-start); border-left-color: var(--node-type-start); }
+.node-header.type-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 10%, #fff), color-mix(in srgb, var(--node-type-end) 6%, #fff)); color: var(--node-type-end); border-left-color: var(--node-type-end); }
+.node-header.type-llm { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 10%, #fff), color-mix(in srgb, var(--node-type-llm) 6%, #fff)); color: var(--node-type-llm); border-left-color: var(--node-type-llm); }
+.node-header.type-agent { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 10%, #fff), color-mix(in srgb, var(--node-type-agent) 6%, #fff)); color: var(--node-type-agent); border-left-color: var(--node-type-agent); }
+.node-header.type-tool { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 10%, #fff), color-mix(in srgb, var(--node-type-tool) 6%, #fff)); color: var(--node-type-tool); border-left-color: var(--node-type-tool); }
+.node-header.type-knowledge-retrieval { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-knowledge-retrieval) 10%, #fff), color-mix(in srgb, var(--node-type-knowledge-retrieval) 6%, #fff)); color: var(--node-type-knowledge-retrieval); border-left-color: var(--node-type-knowledge-retrieval); }
+.node-header.type-template-transform { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 10%, #fff), color-mix(in srgb, var(--node-type-template-transform) 6%, #fff)); color: var(--node-type-template-transform); border-left-color: var(--node-type-template-transform); }
+.node-header.type-if-else { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 10%, #fff), color-mix(in srgb, var(--node-type-if-else) 6%, #fff)); color: var(--node-type-if-else); border-left-color: var(--node-type-if-else); }
+.node-header.type-code { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 10%, #fff), color-mix(in srgb, var(--node-type-code) 6%, #fff)); color: var(--node-type-code); border-left-color: var(--node-type-code); }
+.node-header.type-http-request { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 10%, #fff), color-mix(in srgb, var(--node-type-http-request) 6%, #fff)); color: var(--node-type-http-request); border-left-color: var(--node-type-http-request); }
+.node-header.type-question-classifier { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 10%, #fff), color-mix(in srgb, var(--node-type-question-classifier) 6%, #fff)); color: var(--node-type-question-classifier); border-left-color: var(--node-type-question-classifier); }
+.node-header.type-variable-aggregator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 10%, #fff), color-mix(in srgb, var(--node-type-variable-aggregator) 6%, #fff)); color: var(--node-type-variable-aggregator); border-left-color: var(--node-type-variable-aggregator); }
+.node-header.type-variable-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-assigner) 10%, #fff), color-mix(in srgb, var(--node-type-variable-assigner) 6%, #fff)); color: var(--node-type-variable-assigner); border-left-color: var(--node-type-variable-assigner); }
+.node-header.type-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 10%, #fff), color-mix(in srgb, var(--node-type-assigner) 6%, #fff)); color: var(--node-type-assigner); border-left-color: var(--node-type-assigner); }
+.node-header.type-loop { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 10%, #fff), color-mix(in srgb, var(--node-type-loop) 6%, #fff)); color: var(--node-type-loop); border-left-color: var(--node-type-loop); }
+.node-header.type-loop-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-start) 10%, #fff), color-mix(in srgb, var(--node-type-loop-start) 6%, #fff)); color: var(--node-type-loop-start); border-left-color: var(--node-type-loop-start); }
+.node-header.type-loop-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-end) 10%, #fff), color-mix(in srgb, var(--node-type-loop-end) 6%, #fff)); color: var(--node-type-loop-end); border-left-color: var(--node-type-loop-end); }
+.node-header.type-iteration { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 10%, #fff), color-mix(in srgb, var(--node-type-iteration) 6%, #fff)); color: var(--node-type-iteration); border-left-color: var(--node-type-iteration); }
+.node-header.type-iteration-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration-start) 10%, #fff), color-mix(in srgb, var(--node-type-iteration-start) 6%, #fff)); color: var(--node-type-iteration-start); border-left-color: var(--node-type-iteration-start); }
+.node-header.type-parameter-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 10%, #fff), color-mix(in srgb, var(--node-type-parameter-extractor) 6%, #fff)); color: var(--node-type-parameter-extractor); border-left-color: var(--node-type-parameter-extractor); }
+.node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 10%, #fff), color-mix(in srgb, var(--node-type-document-extractor) 6%, #fff)); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
+.node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 10%, #fff), color-mix(in srgb, var(--node-type-list-operator) 6%, #fff)); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
+.node-header.type-human-input { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-human-input) 10%, #fff), color-mix(in srgb, var(--node-type-human-input) 6%, #fff)); color: var(--node-type-human-input); border-left-color: var(--node-type-human-input); }
+.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, #fff), color-mix(in srgb, var(--node-type-answer) 8%, #fff)); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); }
 .custom-node .node-header.type-answer .node-title { color: var(--node-type-answer); }
-.node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 12%, #fff), color-mix(in srgb, var(--node-type-generic) 6%, #fff)); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
+.node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 10%, #fff), color-mix(in srgb, var(--node-type-generic) 6%, #fff)); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
 
 .node-breakpoint-dot {
   width: 8px;
@@ -638,9 +662,9 @@ const executionPopoverMeta = computed(() => {
 }
 
 .node-body {
-  padding: 12px 14px;
+  padding: 14px 16px;
   background: #ffffff;
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 14px 14px;
 }
 
 .node-type {
@@ -734,14 +758,14 @@ const executionPopoverMeta = computed(() => {
   letter-spacing: 0.01em;
 }
 
-/* 手柄样式 */
+/* 手柄样式（略大便于拖拽） */
 .custom-source-handle {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   background: #3b82f6;
   border: 2px solid #ffffff;
   border-radius: 50%;
-  right: -8px;
+  right: -10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -762,7 +786,7 @@ const executionPopoverMeta = computed(() => {
 /* if-else handle：top 由内联样式直接指定，不受容器布局影响 */
 .if-else-handle {
   transform: translateY(-50%);
-  right: -8px;
+  right: -10px;
   top: 50%; /* 被内联样式覆盖 */
 }
 .custom-node:hover .if-else-handle,
@@ -792,6 +816,17 @@ const executionPopoverMeta = computed(() => {
   white-space: nowrap;
   line-height: 1.6;
 }
+.summary-detail-trigger {
+  margin-left: 4px;
+  font-size: 12px;
+  color: #94a3b8;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.summary-detail-trigger:hover {
+  color: #64748b;
+}
+
 .if-else-branches,
 .node-card-summary {
   margin-top: 6px;
@@ -821,10 +856,10 @@ const executionPopoverMeta = computed(() => {
 }
 
 .custom-target-handle {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   background: #cbd5e1;
-  left: -5px;
+  left: -6px;
   border: 2px solid white;
   opacity: 0; /* 默认隐藏 */
   transition: opacity 0.2s;
@@ -937,5 +972,12 @@ const executionPopoverMeta = computed(() => {
 .custom-node-exec-popover .popover-meta {
   font-size: 11px;
   color: #94a3b8;
+}
+.node-summary-detail-popover .branch-line,
+.node-summary-detail-popover .assigner-loop-line {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+  padding: 2px 0;
 }
 </style>

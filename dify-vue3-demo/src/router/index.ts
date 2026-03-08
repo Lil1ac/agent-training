@@ -9,6 +9,9 @@ import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
 import MyExecutionStatistics from '@/views/MyExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
 import TeacherDashboard from '@/views/TeacherDashboard.vue'
+import ExecutionManage from '@/views/ExecutionManage.vue'
+import UserManage from '@/views/UserManage.vue'
+import AuditLog from '@/views/AuditLog.vue'
 import Login from '@/views/Login.vue'
 
 const STORAGE_KEY_USER = 'custom_user'
@@ -105,6 +108,25 @@ const routes: Array<RouteRecordRaw> = [
         path: 'task-manage',
         name: 'workspace-task-manage',
         component: TaskManage
+      },
+      {
+        path: 'execution-manage',
+        name: 'workspace-execution-manage',
+        component: ExecutionManage
+      },
+      {
+        path: 'user-manage',
+        name: 'workspace-user-manage',
+        component: UserManage
+      },
+      {
+        path: 'report',
+        redirect: { name: 'workspace-execution-manage' }
+      },
+      {
+        path: 'audit-log',
+        name: 'workspace-audit-log',
+        component: AuditLog
       }
     ]
   }

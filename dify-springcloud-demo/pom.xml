@@ -10,11 +10,11 @@
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.dify.demo</groupId>
-    <artifactId>dify-springcloud-demo</artifactId>
+    <artifactId>agent-training-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>dify-springcloud-demo</name>
-    <description>Demo project for Spring Cloud with DIFY</description>
+    <name>agent-training-backend</name>
+    <description>Agent 实训平台后端（Spring Cloud）</description>
     <modules>
         <module>agent-training-common</module>
         <module>agent-training-infrastructure</module>

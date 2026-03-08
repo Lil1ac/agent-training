@@ -1,60 +1,59 @@
 <template>
-  <div v-if="displayGroups.length > 0" class="task-test-cases-panel">
-    <div class="panel-header">
-      <el-icon class="panel-icon"><Document /></el-icon>
-      <span class="panel-title">建议输入</span>
-      <span class="panel-counter">{{ currentIndex + 1 }} / {{ displayGroups.length }}</span>
-    </div>
-    <div class="test-case-carousel">
-      <el-button
-        type="default"
-        circle
-        size="small"
-        class="carousel-arrow carousel-arrow-left"
-        :disabled="currentIndex <= 0"
-        @click="prev"
-      >
-        <el-icon><ArrowLeft /></el-icon>
-      </el-button>
-      <div class="test-case-group-wrap">
-        <div class="test-case-group">
-          <div class="test-case-group-header">
-            <span class="test-case-group-title">第 {{ currentIndex + 1 }} 组</span>
-            <el-button type="primary" link size="small" class="fill-group-btn" @click="fillGroupInputs(currentIndex)">
-              <el-icon><EditPen /></el-icon>
-              填入
-            </el-button>
-          </div>
-          <ul class="test-cases-list">
-            <li v-for="(row, ri) in currentGroup.rows" :key="row.question ?? ri" class="test-case-item">
-              <span class="test-case-index">{{ ri + 1 }}</span>
-              <span class="test-case-var-name">{{ row.displayLabel || row.question }}</span>
-              <span class="test-case-value">{{ row.hint || '—' }}</span>
-            </li>
-          </ul>
-          <div v-if="currentGroup.expectedOutput != null && String(currentGroup.expectedOutput).trim() !== ''" class="test-case-expected">
-            <span class="test-case-expected-label">预期输出</span>
-            <div class="test-case-expected-text">{{ currentGroup.expectedOutput }}</div>
-          </div>
-        </div>
+  <div v-if="displayGroups.length > 0" class="suggested-input suggested-input--guide">
+    <div class="suggested-input__bar">
+      <span class="suggested-input__group-label">第 {{ currentIndex + 1 }} 组</span>
+      <div class="suggested-input__nav">
+        <button
+          type="button"
+          class="suggested-input__nav-btn"
+          :disabled="currentIndex <= 0"
+          aria-label="上一组"
+          @click="prev"
+        >
+          ‹
+        </button>
+        <span class="suggested-input__nav-counter">{{ currentIndex + 1 }} / {{ displayGroups.length }}</span>
+        <button
+          type="button"
+          class="suggested-input__nav-btn"
+          :disabled="currentIndex >= displayGroups.length - 1"
+          aria-label="下一组"
+          @click="next"
+        >
+          ›
+        </button>
       </div>
-      <el-button
-        type="default"
-        circle
-        size="small"
-        class="carousel-arrow carousel-arrow-right"
-        :disabled="currentIndex >= displayGroups.length - 1"
-        @click="next"
+      <button
+        type="button"
+        class="suggested-input__fill-btn"
+        @click="fillGroupInputs(currentIndex)"
       >
-        <el-icon><ArrowRight /></el-icon>
-      </el-button>
+        填入
+      </button>
+    </div>
+
+    <div class="suggested-input__body">
+      <div
+        v-for="(row, ri) in currentGroup.rows"
+        :key="row.question ?? ri"
+        class="suggested-input__row"
+      >
+        <span class="suggested-input__key">{{ row.displayLabel || row.question }}</span>
+        <span class="suggested-input__value">{{ row.hint || '—' }}</span>
+      </div>
+
+      <template v-if="currentGroup.expectedOutput != null && String(currentGroup.expectedOutput).trim() !== ''">
+        <div class="suggested-input__expected">
+          <span class="suggested-input__expected-label">预期</span>
+          <div class="suggested-input__expected-text">{{ currentGroup.expectedOutput }}</div>
+        </div>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { Document, EditPen, ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import type { TaskTestCase, TaskTestCaseGroup } from '@/types/Task'
 
 const props = withDefaults(
@@ -83,7 +82,6 @@ const displayGroups = computed(() => {
       const rows = Object.entries(inputs)
         .filter(([k]) => k != null && String(k).trim() !== '')
         .map(([question, hint]) => ({ question: question.trim(), hint: String(hint ?? '').trim() }))
-      // 对话工作流：每组可有 query（输入内容），学生端填入时作为聊天输入
       if (g && Object.prototype.hasOwnProperty.call(g, 'query')) {
         rows.unshift({ question: 'query', hint: String(g.query ?? '').trim(), displayLabel: '输入内容' })
       }
@@ -92,7 +90,6 @@ const displayGroups = computed(() => {
   }
   const list = props.testCases
   if (!list || !Array.isArray(list) || list.length === 0) return []
-  // 新格式：question 为 object（变量Map），每条 testCase 即是一个组
   if (list[0]?.question != null && typeof list[0].question === 'object') {
     return list.map((t) => {
       const inputs = t.question && typeof t.question === 'object' ? t.question as Record<string, string> : {}
@@ -102,7 +99,6 @@ const displayGroups = computed(() => {
       return { rows, expectedOutput: String(t.hint ?? '').trim() }
     }).filter((g) => g.rows.length > 0 || g.expectedOutput !== '')
   }
-  // 旧格式：question 为字符串（变量名），hint 为建议值，合为一组
   const rows = list
     .filter((t) => t?.question != null && String(t.question).trim() !== '')
     .map((t) => ({ question: String(t.question).trim(), hint: String(t.hint ?? '').trim() }))
@@ -139,184 +135,156 @@ function fillGroupInputs(groupIndex: number) {
 </script>
 
 <style scoped>
-.task-test-cases-panel {
-  flex-shrink: 0;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  padding: 8px 12px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  max-height: 200px;
+/* 与实验进展面板同套变量，嵌入步骤区风格 */
+.suggested-input--guide {
+  --si-accent: var(--guide-accent, #0d9668);
+  --si-bg: var(--guide-bg, #faf9f7);
+  --si-surface: var(--guide-surface, #fff);
+  --si-border: var(--guide-border, #e8e6e2);
+  --si-text: var(--guide-text, #2c2a26);
+  --si-muted: var(--guide-text-muted, #6b6560);
+}
+
+.suggested-input {
   display: flex;
   flex-direction: column;
+  gap: 10px;
   min-height: 0;
 }
 
-.task-test-cases-panel:hover {
-  box-shadow: var(--card-shadow-hover);
-  border-color: var(--primary-border);
-}
-
-.panel-header {
+.suggested-input__bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
-.panel-counter {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-}
-
-.test-case-carousel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 0;
-  flex: 1;
-}
-
-.carousel-arrow {
-  flex-shrink: 0;
-}
-
-.carousel-arrow-left {
-  margin-right: 0;
-}
-.carousel-arrow-right {
-  margin-left: 0;
-}
-
-.test-case-group-wrap {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-}
-
-.test-case-group {
-  padding: 8px 10px;
-  background: var(--bg-color);
-  border: 1px solid var(--card-border);
-  border-radius: 6px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.test-case-group-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  flex-shrink: 0;
-}
-
-.test-case-group-title {
+.suggested-input__group-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-color);
-}
-
-.fill-group-btn {
-  flex-shrink: 0;
-}
-
-.test-case-expected {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--card-border);
-  flex-shrink: 0;
-}
-
-.test-case-expected-label {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-color-secondary);
-  margin-bottom: 4px;
-}
-
-.test-case-expected-text {
-  font-size: 12px;
-  color: var(--text-color);
-  line-height: 1.4;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 48px;
-  overflow-y: auto;
-}
-
-.panel-icon {
-  font-size: 14px;
-  color: var(--el-color-primary);
-}
-
-.panel-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-color);
+  color: var(--si-text);
   letter-spacing: 0.02em;
 }
 
-.test-cases-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.suggested-input__nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.suggested-input__nav-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--si-muted);
+  background: var(--si-surface);
+  border: 1px solid var(--si-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.suggested-input__nav-btn:hover:not(:disabled) {
+  color: var(--si-accent);
+  border-color: var(--si-accent);
+  background: rgba(13, 150, 104, 0.06);
+}
+
+.suggested-input__nav-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.suggested-input__nav-counter {
+  font-size: 11px;
+  color: var(--si-muted);
+  min-width: 2ch;
+  text-align: center;
+}
+
+.suggested-input__fill-btn {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  background: var(--si-accent);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.suggested-input__fill-btn:hover {
+  background: #0b7a54;
+}
+
+.suggested-input__fill-btn:active {
+  opacity: 0.92;
+}
+
+.suggested-input__body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.test-case-item {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  background: var(--bg-color);
-  border: 1px solid var(--card-border);
-  border-radius: 4px;
-  transition: border-color 0.2s ease;
+/* 每行与步骤区 step-guide-text 同风格：白底、细边框、圆角 */
+.suggested-input__row {
+  padding: 8px 10px;
+  background: var(--si-surface);
+  border: 1px solid var(--si-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.test-case-var-name {
+.suggested-input__key {
   font-size: 11px;
-  font-weight: 500;
-  color: var(--text-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.test-case-value {
-  font-size: 11px;
-  color: var(--text-color-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.test-case-index {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
   font-weight: 600;
-  color: var(--el-color-primary);
-  background: var(--primary-light);
-  border-radius: 4px;
+  color: var(--si-muted);
+  letter-spacing: 0.01em;
 }
 
-.fill-group-btn :deep(.el-icon) {
+.suggested-input__value {
   font-size: 12px;
+  color: var(--si-text);
+  line-height: 1.4;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.suggested-input__expected {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--si-border);
+}
+
+.suggested-input__expected-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--si-muted);
+  margin-bottom: 4px;
+}
+
+.suggested-input__expected-text {
+  padding: 8px 10px;
+  background: var(--si-surface);
+  border: 1px solid var(--si-border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--si-text);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 72px;
+  overflow-y: auto;
 }
 </style>

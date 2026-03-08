@@ -3,6 +3,15 @@
     <template #header-actions>
       <el-button type="primary" plain :disabled="!studentWorkflow?.id" @click="layoutRef?.runPanelRef?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })">运行</el-button>
       <el-button type="default" plain :disabled="!currentTaskId" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+      <el-button type="info" plain :disabled="!currentTaskId" @click="goToStandardMode">返回标准演练</el-button>
+    </template>
+    <template #guide-suggested-input>
+      <TaskTestCasesPanel
+        :test-case-groups="testCaseGroups"
+        :test-cases="testCases"
+        :expected-output="currentTask?.expectedOutput ?? ''"
+        @fillInputs="fillTestInputs"
+      />
     </template>
     <template #toolbar>
       <el-button-group>
@@ -29,12 +38,15 @@
       />
     </template>
     <template #right-panel>
-      <TaskTestCasesPanel
-        :test-case-groups="testCaseGroups"
-        :test-cases="testCases"
-        :expected-output="currentTask?.expectedOutput ?? ''"
-        @fillInputs="fillTestInputs"
-      />
+      <!-- 右侧：运行与结果（建议输入已移至实验进展） -->
+      <div class="run-panel-wrap">
+        <header class="run-panel-header">
+          <span class="run-panel-header__accent" aria-hidden="true" />
+          <div class="run-panel-header__inner">
+            <h3 class="run-panel-title">运行与结果</h3>
+            <p class="run-panel-desc">填写输入并运行，查看执行结果。</p>
+          </div>
+        </header>
       <!-- 聊天工作流：仅对话区，全局变量通过工具栏「全局变量」打开抽屉管理 -->
       <WorkflowChatPanel
         v-if="isChatWorkflow"
@@ -65,6 +77,7 @@
         @file-upload="doUploadFile"
         @file-clear="clearUploadedFile"
       />
+      </div>
     </template>
     <template #run-history-drawer>
       <ChatRunHistoryContent
@@ -115,7 +128,7 @@
  */
 import { ref, reactive, onMounted, computed, watch, nextTick, inject } from 'vue'
 import type { Ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import taskApi from '@/api/taskApi'
@@ -148,9 +161,17 @@ import { processDifySSEEvent } from '@/utils/difySSE'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
+const router = useRouter()
 const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id || '')
 const taskStore = useTaskStore()
+
+/** 返回同一任务的标准演练 */
+function goToStandardMode() {
+  const id = currentTaskId.value
+  if (!id) return
+  router.push({ name: 'learning-training-standard', params: { taskId: id } })
+}
 
 /** 由 WorkflowWorkbench 注入：当前任务、运行记录等，未注入时使用本地状态 */
 const injectedTask = inject<Ref<Task | null>>('workbenchTask')
@@ -1080,6 +1101,55 @@ const handleStepsReset = () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.run-panel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.run-panel-header {
+  flex-shrink: 0;
+  position: relative;
+  padding: 14px 16px 14px 18px;
+  background: var(--free-surface, #fdfcfa);
+  border: 1px solid var(--free-border, #e8e4dd);
+  border-radius: 10px;
+  border-left: 3px solid var(--free-accent, #0d5c54);
+}
+
+.run-panel-header__accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--free-accent, #0d5c54);
+  border-radius: 10px 0 0 10px;
+}
+
+.run-panel-header__inner {
+  position: relative;
+  z-index: 0;
+}
+
+.run-panel-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--free-text, #1c1917);
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.run-panel-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--free-muted, #57534e);
+  line-height: 1.45;
 }
 
 .run-panel {

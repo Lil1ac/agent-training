@@ -29,16 +29,27 @@
             <span>加载中...</span>
           </div>
           <div v-else-if="task" class="task-bar__body">
-            <span class="task-bar__name">{{ task.name || '—' }}</span>
-            <span class="task-bar__sep" aria-hidden="true">·</span>
-            <span
-              class="task-bar__difficulty"
-              :class="'task-bar__difficulty--' + difficultyClass(task.difficulty)"
-            >
-              {{ difficultyLabel(task.difficulty) }}
-            </span>
-            <span v-if="task.taskType" class="task-bar__sep" aria-hidden="true">·</span>
-            <span v-if="task.taskType" class="task-bar__type">{{ task.taskType }}</span>
+            <div class="task-bar__row">
+              <span class="task-bar__name">{{ task.name || '—' }}</span>
+              <span class="task-bar__sep" aria-hidden="true">·</span>
+              <span
+                class="task-bar__difficulty"
+                :class="'task-bar__difficulty--' + difficultyClass(task.difficulty)"
+              >
+                {{ difficultyLabel(task.difficulty) }}
+              </span>
+              <span v-if="task.taskType" class="task-bar__sep" aria-hidden="true">·</span>
+              <span v-if="task.taskType" class="task-bar__type">{{ task.taskType }}</span>
+            </div>
+            <div v-if="taskTags.length > 0" class="task-bar__tags">
+              <span
+                v-for="tag in taskTags"
+                :key="tag"
+                class="task-bar__tag"
+              >
+                {{ tag }}
+              </span>
+            </div>
           </div>
         </section>
 
@@ -172,6 +183,13 @@ watch(taskId, (id) => loadTask(id), { immediate: false })
 const taskIdTag = computed(() => {
   const text = String(taskId.value || '')
   return text.length <= 12 ? text : text.slice(0, 12) + '…'
+})
+
+/** 任务标签，用于模式选择页展示 */
+const taskTags = computed(() => {
+  const t = task.value?.tags
+  if (!t || !Array.isArray(t)) return []
+  return t.filter((s) => s != null && String(s).trim()).map((s) => String(s).trim())
 })
 
 const canGo = computed(() => !!taskId.value)
@@ -315,9 +333,30 @@ function goExperiment() {
 
 .task-bar__body {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-bar__row {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 8px;
+}
+
+.task-bar__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.task-bar__tag {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(13, 92, 84, 0.12);
+  color: var(--panel-accent, #0d5c54);
+  border: 1px solid rgba(13, 92, 84, 0.25);
 }
 
 .task-bar__name {
@@ -486,8 +525,9 @@ function goExperiment() {
 /* 右栏：标题 + 卡片 */
 .mode-hero__title {
   margin: 0 0 6px;
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
+  font-size: 1.125rem;
+  font-weight: 400;
   color: var(--panel-text);
 }
 
@@ -516,12 +556,12 @@ function goExperiment() {
 
 .mode-card:hover:not(.mode-card--disabled) {
   border-color: var(--panel-accent);
-  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.12);
+  box-shadow: 0 4px 12px rgba(13, 92, 84, 0.15);
 }
 
 .mode-card--experiment:hover:not(.mode-card--disabled) {
-  border-color: #22c55e;
-  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.12);
+  border-color: #b45309;
+  box-shadow: 0 4px 12px rgba(180, 83, 9, 0.12);
 }
 
 .mode-card--disabled {
@@ -532,7 +572,7 @@ function goExperiment() {
 .mode-card:focus-visible {
   outline: none;
   border-color: var(--panel-accent);
-  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.25);
+  box-shadow: 0 0 0 2px rgba(13, 92, 84, 0.25);
 }
 
 .mode-card__accent {
@@ -544,11 +584,11 @@ function goExperiment() {
 }
 
 .mode-card__accent--standard {
-  background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  background: linear-gradient(90deg, #0d5c54, #0f766e);
 }
 
 .mode-card__accent--experiment {
-  background: linear-gradient(90deg, #22c55e, #4ade80);
+  background: linear-gradient(90deg, #b45309, #d97706);
 }
 
 .mode-card__head {
@@ -569,13 +609,13 @@ function goExperiment() {
 }
 
 .mode-card__icon--standard {
-  background: rgba(14, 165, 233, 0.12);
-  color: #0369a1;
+  background: rgba(13, 92, 84, 0.12);
+  color: #0d5c54;
 }
 
 .mode-card__icon--experiment {
-  background: rgba(34, 197, 94, 0.12);
-  color: #15803d;
+  background: rgba(180, 83, 9, 0.12);
+  color: #b45309;
 }
 
 .mode-card__meta {
@@ -606,8 +646,8 @@ function goExperiment() {
 }
 
 .mode-card__tag--open {
-  background: rgba(34, 197, 94, 0.15);
-  color: #15803d;
+  background: rgba(180, 83, 9, 0.15);
+  color: #b45309;
 }
 
 .mode-card__desc {

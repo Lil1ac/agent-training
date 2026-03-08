@@ -1,15 +1,40 @@
 <!--
-  实训首页（LeetCode 风格）：核心看板、学习计划专题折叠、任务行（难度/通过率/状态）、
-  能力雷达、今日目标、待优化案例、近期运行异常、实训活跃度热力图。
-  路由：/learning/dashboard
+  实训首页：核心看板、学习计划专题折叠、任务行、能力雷达、待优化与近期异常、实训活跃度热力图。
+  路由：/learning/dashboard。视觉与登录页统一：暖色中性、Instrument Serif + Fira Sans、深青绿强调。
 -->
 <template>
   <div class="dashboard-page" role="main" aria-label="实训首页">
+    <div class="dashboard-accent" aria-hidden="true"></div>
     <div class="dashboard-container">
-      <div class="dashboard-header">
-        <h1 class="greeting">您好, {{ user?.username || 'Student' }}</h1>
-        <p class="sub-greeting">您已完成基础 Agent 开发环境配置，可以开始构建您的智能体应用</p>
-        <!-- 快捷入口 -->
+      <div class="dashboard-header dash-anim" style="--anim-order: 0">
+        <div class="header-top">
+          <div class="header-text">
+            <h1 class="greeting">{{ user?.username || 'Student' }}，你好</h1>
+            <p class="sub-greeting">从下方学习计划选择任务开始练习，或查看执行记录与统计。</p>
+          </div>
+          <div class="header-cta">
+            <el-button
+              v-if="todayGoalTask"
+              type="primary"
+              size="large"
+              class="main-cta"
+              @click="enterTraining(todayGoalTask)"
+            >
+              <el-icon class="cta-icon"><VideoPlay /></el-icon>
+              开始今日实训
+            </el-button>
+            <el-button
+              v-else-if="levelTasks.length > 0"
+              type="primary"
+              size="large"
+              class="main-cta"
+              @click="goToFirstTask"
+            >
+              <el-icon class="cta-icon"><VideoPlay /></el-icon>
+              开始实训
+            </el-button>
+          </div>
+        </div>
         <div class="quick-entries">
           <a
             class="quick-entry"
@@ -29,35 +54,34 @@
             <el-icon class="quick-entry-icon"><DataBoard /></el-icon>
             <span>我的统计</span>
           </a>
-          <template v-if="isTeacher">
-            <a
-              class="quick-entry"
-              href="#"
-              @click.prevent="router.push({ name: 'workspace-statistics' })"
-              aria-label="执行统计"
-            >
-              <el-icon class="quick-entry-icon"><DataAnalysis /></el-icon>
-              <span>执行统计</span>
+          <el-dropdown v-if="isTeacher" trigger="click" @command="handleQuickCommand">
+            <a class="quick-entry quick-entry-more" href="#" @click.prevent aria-label="更多入口">
+              <el-icon class="quick-entry-icon"><MoreFilled /></el-icon>
+              <span>更多</span>
+              <el-icon class="quick-entry-arrow"><ArrowDown /></el-icon>
             </a>
-            <a
-              class="quick-entry"
-              href="#"
-              @click.prevent="router.push({ name: 'workspace-task-manage' })"
-              aria-label="任务配置"
-            >
-              <el-icon class="quick-entry-icon"><Setting /></el-icon>
-              <span>任务配置</span>
-            </a>
-          </template>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="workspace-statistics">
+                  <el-icon><DataAnalysis /></el-icon>
+                  执行统计
+                </el-dropdown-item>
+                <el-dropdown-item command="workspace-task-manage">
+                  <el-icon><Setting /></el-icon>
+                  任务配置
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </div>
 
       <!-- 一、核心看板层 -->
-      <div class="stats-row">
+      <div class="stats-row dash-anim" style="--anim-order: 1">
         <div class="stat-card" tabindex="0" role="region" aria-label="今日实验">
           <div class="stat-content">
             <div class="stat-number">{{ dashboardStats?.todayCount ?? 0 }}</div>
-            <div class="stat-label">今日实验 (Today's Runs)</div>
+            <div class="stat-label">今日实验</div>
             <div class="stat-trend" v-if="dashboardStats && dashboardStats.totalCount > 0">
               <span class="trend-text">总 {{ dashboardStats.totalCount }} 次</span>
             </div>
@@ -69,7 +93,7 @@
         <div class="stat-card" tabindex="0" role="region" aria-label="调优成功率">
           <div class="stat-content">
             <div class="stat-number">{{ successRateText }}</div>
-            <div class="stat-label">调优成功率 (Avg. Success Rate)</div>
+            <div class="stat-label">调优成功率</div>
           </div>
           <div class="stat-icon icon-success">
             <el-icon><Check /></el-icon>
@@ -78,7 +102,7 @@
         <div class="stat-card" tabindex="0" role="region" aria-label="满意任务数">
           <div class="stat-content">
             <div class="stat-number">{{ dashboardStats?.satisfiedCount ?? 0 }}</div>
-            <div class="stat-label">满意任务数 (Satisfied Runs)</div>
+            <div class="stat-label">满意任务数</div>
             <div class="stat-trend" v-if="dashboardStats && dashboardStats.totalCount > 0">
               <span class="trend-text">共 {{ dashboardStats.totalCount }} 次实验</span>
             </div>
@@ -91,13 +115,92 @@
 
       <div class="dashboard-layout">
         <!-- 左侧 60%：学习计划专题折叠 + 任务行 -->
-        <div class="main-panel">
+        <div class="main-panel dash-anim" style="--anim-order: 2">
           <div class="chart-card study-plan-card">
-            <h3 class="card-title">实训专题 · 学习计划</h3>
-            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务，从左侧浸入式实训选择任务开始练习" :image-size="60" class="study-plan-empty" />
+            <div class="study-plan-head">
+              <div class="card-title-row">
+                <h3 class="card-title">实训专题 · 学习计划</h3>
+                <div v-if="topicsWithTasksFiltered.length > 0" class="card-actions">
+                <button
+                  type="button"
+                  class="text-btn"
+                  @click="expandAllTopics"
+                >
+                  全部展开
+                </button>
+                <span class="card-actions-sep">|</span>
+                <button
+                  type="button"
+                  class="text-btn"
+                  @click="collapseAllTopics"
+                >
+                  全部折叠
+                </button>
+              </div>
+              </div>
+            <p v-if="levelTasks.length > 0" class="study-plan-desc">按专题查看任务，点击任务进入演练</p>
+            </div>
+            <!-- 筛选与排序 -->
+            <div v-if="levelTasks.length > 0" class="study-plan-filters">
+              <el-input
+                v-model="studyPlanSearch"
+                placeholder="搜索任务名"
+                clearable
+                class="filter-search"
+                :prefix-icon="Search"
+              />
+              <el-select
+                v-model="studyPlanDifficulty"
+                placeholder="难度"
+                clearable
+                class="filter-difficulty"
+              >
+                <el-option
+                  v-for="opt in DIFFICULTY_OPTIONS"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+              <el-select
+                v-model="studyPlanTags"
+                placeholder="标签"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                clearable
+                class="filter-tags"
+              >
+                <el-option
+                  v-for="opt in TAG_OPTIONS"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+              <el-select
+                v-model="studyPlanSort"
+                class="filter-sort"
+              >
+                <el-option
+                  v-for="opt in studyPlanSortOptions"
+                  :key="opt.value"
+                  :label="opt.label"
+                  :value="opt.value"
+                />
+              </el-select>
+              <div class="filter-group-toggle">
+                <el-radio-group v-model="studyPlanGroupByTopic" size="small">
+                  <el-radio-button :value="true">分专题</el-radio-button>
+                  <el-radio-button :value="false">不分专题</el-radio-button>
+                </el-radio-group>
+              </div>
+            </div>
+            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务，从左侧实训工作台选择任务开始练习" :image-size="60" class="study-plan-empty" />
+            <el-empty v-else-if="topicsWithTasksFiltered.length === 0" description="没有匹配的任务，试试调整筛选条件" :image-size="50" class="study-plan-empty" />
             <template v-else>
               <div
-                v-for="topic in topicsWithTasks"
+                v-for="topic in topicsWithTasksFiltered"
                 :key="topic.id"
                 class="study-plan-section"
                 :class="{ 'is-expanded': expandedTopicIds.includes(topic.id) }"
@@ -143,8 +246,8 @@
           </div>
         </div>
 
-        <!-- 右侧 40%：能力雷达、今日目标、待优化、Bad Case -->
-        <div class="right-panel">
+        <!-- 右侧 40%：能力雷达、需要关注 -->
+        <div class="right-panel dash-anim" style="--anim-order: 3">
           <!-- 能力评估 · 五维雷达 -->
           <div class="chart-card radar-card">
             <h3 class="card-title">能力评估 · 五维雷达</h3>
@@ -154,49 +257,35 @@
             </div>
           </div>
 
-          <!-- 今日目标 -->
-          <div class="chart-card today-goal-card">
-            <h3 class="card-title">今日目标</h3>
-            <div v-if="todayGoalTask" class="today-goal-body">
-              <p class="today-goal-name">{{ todayGoalTask.name }}</p>
-              <el-button type="primary" size="small" @click="enterTraining(todayGoalTask)">
-                去完成
-              </el-button>
+          <!-- 需要关注：待优化 + 近期异常 合并 -->
+          <div v-if="needOptimizationTasks.length > 0 || recentBadTraces.length > 0" class="chart-card need-attention-card">
+            <div class="need-attention-head">
+              <h3 class="card-title">需要关注</h3>
+              <p class="need-attention-desc">成功率偏低或近期异常，建议优先处理</p>
             </div>
-            <el-empty v-else description="暂无推荐任务" :image-size="50" />
-          </div>
-
-          <!-- 待优化案例（成功率 &lt; 80%） -->
-          <div v-if="needOptimizationTasks.length > 0" class="chart-card need-optimize-card">
-            <h3 class="card-title">待优化案例</h3>
-            <p class="card-desc">以下任务运行成功率低于 80%，建议调优</p>
-            <div class="need-optimize-list">
-              <div
-                v-for="t in needOptimizationTasks"
-                :key="t.task.id"
-                class="need-optimize-item"
-                tabindex="0"
-                role="button"
-                @click="enterTraining(t.task)"
-                @keydown.enter.prevent="enterTraining(t.task)"
-                @keydown.space.prevent="enterTraining(t.task)"
-              >
-                <span class="need-optimize-name">{{ t.task.name }}</span>
-                <span class="need-optimize-rate">{{ t.passRateText }}</span>
+            <div v-if="needOptimizationTasks.length > 0" class="need-attention-block">
+              <p class="need-attention-subtitle">成功率低于 80%</p>
+              <div class="need-optimize-list">
+                <div
+                  v-for="t in needOptimizationTasks"
+                  :key="t.task.id"
+                  class="need-optimize-item"
+                  tabindex="0"
+                  role="button"
+                  @click="enterTraining(t.task)"
+                  @keydown.enter.prevent="enterTraining(t.task)"
+                  @keydown.space.prevent="enterTraining(t.task)"
+                >
+                  <span class="need-optimize-name">{{ t.task.name }}</span>
+                  <span class="need-optimize-rate">{{ t.passRateText }}</span>
+                </div>
               </div>
             </div>
-          </div>
-
-          <!-- Bad Case 统计：近期 5 条运行异常 -->
-          <div class="chart-card bad-case-card">
-            <h3 class="card-title">近期运行异常</h3>
-            <div class="recent-snapshot">
-              <template v-if="recentBadTraces.length === 0">
-                <el-empty description="暂无异常记录" :image-size="50" />
-              </template>
-              <template v-else>
+            <div v-if="recentBadTraces.length > 0" class="need-attention-block">
+              <p class="need-attention-subtitle">近期运行异常</p>
+              <div class="recent-snapshot">
                 <div
-                  v-for="t in recentBadTraces"
+                  v-for="t in recentBadTraces.slice(0, 3)"
                   :key="t.id"
                   class="recent-item"
                   tabindex="0"
@@ -215,17 +304,61 @@
                     <span class="recent-status-text">{{ traceStatusLabel(t.status) }}</span>
                   </div>
                 </div>
-              </template>
+              </div>
+              <a
+                v-if="recentBadTraces.length > 0"
+                class="view-all-link"
+                href="#"
+                @click.prevent="router.push({ name: 'learning-execution-trace' })"
+              >
+                查看全部执行记录
+              </a>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 底部：实训活跃度热力图 -->
-      <div class="heatmap-section">
-        <div class="chart-card heatmap-card">
-          <h3 class="card-title">实训活跃度</h3>
-          <ContributionHeatmap :daily-stats="dailyStats" />
+      <!-- 底部：最近执行 -->
+      <div class="recent-runs-section dash-anim" style="--anim-order: 4">
+        <div class="chart-card recent-runs-card">
+          <div class="recent-runs-head">
+            <h3 class="card-title">最近执行</h3>
+            <p v-if="currentUserId && recentTraces.length > 0" class="recent-runs-desc">点击某条可查看该次运行详情</p>
+          </div>
+          <template v-if="!currentUserId">
+            <p class="recent-runs-empty">登录后查看最近执行记录</p>
+          </template>
+          <template v-else-if="recentTraces.length === 0">
+            <p class="recent-runs-empty">暂无执行记录，完成实验后将在此展示</p>
+          </template>
+          <template v-else>
+            <div class="recent-runs-list">
+              <div
+                v-for="t in recentTraces"
+                :key="t.id"
+                class="recent-run-item"
+                tabindex="0"
+                role="button"
+                :aria-label="`${getTaskName(t.taskId)}，${traceStatusLabel(t.status)}，${formatTimeAgo(t.createdAt)}`"
+                @click="goToTaskWithTrace(t.taskId, t.id)"
+                @keydown.enter.prevent="goToTaskWithTrace(t.taskId, t.id)"
+                @keydown.space.prevent="goToTaskWithTrace(t.taskId, t.id)"
+              >
+                <StatusDot :status="t.status" class="recent-run-dot" />
+                <div class="recent-run-body">
+                  <span class="recent-run-task">{{ getTaskName(t.taskId) }}</span>
+                  <span class="recent-run-meta">{{ formatTimeAgo(t.createdAt) }} · {{ traceStatusLabel(t.status) }}</span>
+                </div>
+              </div>
+            </div>
+            <a
+              class="recent-runs-link"
+              href="#"
+              @click.prevent="router.push({ name: 'learning-execution-trace' })"
+            >
+              查看全部执行记录
+            </a>
+          </template>
         </div>
       </div>
     </div>
@@ -236,23 +369,25 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Check, Star, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight } from '@element-plus/icons-vue'
+import { Timer, Check, Star, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight, VideoPlay, MoreFilled, ArrowDown, Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import studentWorkflowApi from '@/api/studentWorkflowApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import standardTrainingApi from '@/api/standardTrainingApi'
-import type { DashboardStatsResponse, DailyStatItem } from '@/api/executionTraceApi'
+import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, StudentWorkflow, ExecutionTrace } from '@/api/types'
 import { traceStatusLabel } from '@/utils/executionTraceFormat'
 import { ElMessage } from 'element-plus'
 import StatusDot from '@/components/common/StatusDot.vue'
-import ContributionHeatmap from '@/components/dashboard/ContributionHeatmap.vue'
 import {
   getTopicsByTaskType,
   taskBelongsToTaskType,
   getDifficultyLabel,
-  getDifficultyClass
+  getDifficultyClass,
+  taskHasTag,
+  TAG_OPTIONS,
+  DIFFICULTY_OPTIONS
 } from '@/constants/studyPlan'
 
 import { use } from 'echarts/core'
@@ -282,8 +417,21 @@ const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSt
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 /** 学习计划专题展开状态 */
 const expandedTopicIds = ref<string[]>([])
-/** 每日执行次数（热力图） */
-const dailyStats = ref<DailyStatItem[]>([])
+
+/** 学习计划筛选与排序 */
+const studyPlanGroupByTopic = ref(true)
+const studyPlanSort = ref<'default' | 'difficulty-asc' | 'difficulty-desc' | 'progress' | 'name'>('default')
+const studyPlanDifficulty = ref('')
+const studyPlanTags = ref<string[]>([])
+const studyPlanSearch = ref('')
+
+const studyPlanSortOptions = [
+  { label: '默认顺序', value: 'default' },
+  { label: '难度从易到难', value: 'difficulty-asc' },
+  { label: '难度从难到易', value: 'difficulty-desc' },
+  { label: '未完成优先', value: 'progress' },
+  { label: '名称 A-Z', value: 'name' }
+]
 
 function toggleTopic(topicId: string) {
   const idx = expandedTopicIds.value.indexOf(topicId)
@@ -292,6 +440,14 @@ function toggleTopic(topicId: string) {
   } else {
     expandedTopicIds.value = [...expandedTopicIds.value, topicId]
   }
+}
+
+function expandAllTopics() {
+  expandedTopicIds.value = topicsWithTasksFiltered.value.map(t => t.id)
+}
+
+function collapseAllTopics() {
+  expandedTopicIds.value = []
 }
 
 interface LevelTask extends Task {
@@ -399,6 +555,67 @@ const topicsWithTasks = computed(() => {
   })
 })
 
+/** 难度排序权重：简单=0 中等=1 困难=2 */
+function difficultySortKey(d: string | undefined): number {
+  if (d === '简单') return 0
+  if (d === '困难') return 2
+  return 1
+}
+
+/** 应用筛选与排序后的任务列表 */
+const filteredLevelTasks = computed((): LevelTask[] => {
+  let list = [...levelTasks.value]
+  const kw = studyPlanSearch.value.trim().toLowerCase()
+  const diff = studyPlanDifficulty.value
+  const tags = studyPlanTags.value
+
+  if (kw) {
+    list = list.filter(t => (t.name || '').toLowerCase().includes(kw))
+  }
+  if (diff) {
+    list = list.filter(t => (t.difficulty || '') === diff)
+  }
+  if (tags.length > 0) {
+    list = list.filter(t => tags.some(tag => taskHasTag(t, tag)))
+  }
+
+  const order = studyPlanSort.value
+  if (order === 'difficulty-asc') {
+    list = [...list].sort((a, b) => difficultySortKey(a.difficulty) - difficultySortKey(b.difficulty))
+  } else if (order === 'difficulty-desc') {
+    list = [...list].sort((a, b) => difficultySortKey(b.difficulty) - difficultySortKey(a.difficulty))
+  } else if (order === 'progress') {
+    list = [...list].sort((a, b) => (a.progress ?? 0) - (b.progress ?? 0))
+  } else if (order === 'name') {
+    list = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-CN'))
+  }
+  return list
+})
+
+/** 学习计划展示：分专题或不分专题（全部任务一条列表） */
+const topicsWithTasksFiltered = computed(() => {
+  const list = filteredLevelTasks.value
+  if (list.length === 0) return []
+
+  if (studyPlanGroupByTopic.value) {
+    const topics = getTopicsByTaskType(list)
+    return topics.map(topic => {
+      const tasksInTopic = list.filter(t => taskBelongsToTaskType(t, topic.id))
+      const completedCount = tasksInTopic.filter(t => (t as LevelTask).progress === 100).length
+      const rows = tasksInTopic.map(t => buildTaskRow(t as LevelTask))
+      return {
+        id: topic.id,
+        title: topic.title,
+        tasks: rows,
+        completedCount
+      }
+    })
+  }
+  const rows = list.map(t => buildTaskRow(t))
+  const completedCount = list.filter(t => t.progress === 100).length
+  return [{ id: '_all', title: '全部任务', tasks: rows, completedCount }]
+})
+
 /** 待优化：成功率 < 80% 且至少运行过 1 次 */
 const needOptimizationTasks = computed(() => {
   const list: { task: LevelTask; passRateText: string }[] = []
@@ -457,6 +674,21 @@ function goToTaskWithTrace(taskId: string, traceId: string) {
   router.push({ name: 'learning-training-standard', params: { taskId }, query: { traceId } })
 }
 
+function goToFirstTask() {
+  for (const topic of topicsWithTasks.value) {
+    const first = topic.tasks[0]?.task
+    if (first) {
+      enterTraining(first)
+      return
+    }
+  }
+}
+
+function handleQuickCommand(command: string) {
+  if (command === 'workspace-statistics') router.push({ name: 'workspace-statistics' })
+  else if (command === 'workspace-task-manage') router.push({ name: 'workspace-task-manage' })
+}
+
 // 五维雷达：Prompt 编写、逻辑拆解、成本控制、异常处理、输出质量
 const radarOption = computed(() => {
   const stats = dashboardStats.value
@@ -489,9 +721,9 @@ const radarOption = computed(() => {
     tooltip: {},
     radar: {
       indicator: indicators,
-      splitArea: { areaStyle: { color: ['rgba(0, 181, 120, 0.06)', 'rgba(0, 181, 120, 0.02)'] } },
-      axisLine: { lineStyle: { color: '#e8ecf0' } },
-      splitLine: { lineStyle: { color: '#e8ecf0' } }
+      splitArea: { areaStyle: { color: ['rgba(13, 92, 84, 0.06)', 'rgba(13, 92, 84, 0.02)'] } },
+      axisLine: { lineStyle: { color: '#e8e4dd' } },
+      splitLine: { lineStyle: { color: '#e8e4dd' } }
     },
     series: [
       {
@@ -500,9 +732,9 @@ const radarOption = computed(() => {
           {
             value: values,
             name: '能力',
-            areaStyle: { color: 'rgba(0, 181, 120, 0.25)' },
-            lineStyle: { color: '#00B578' },
-            itemStyle: { color: '#00B578' }
+            areaStyle: { color: 'rgba(13, 92, 84, 0.22)' },
+            lineStyle: { color: '#0d5c54' },
+            itemStyle: { color: '#0d5c54' }
           }
         ]
       }
@@ -526,17 +758,14 @@ async function fetchData() {
       lastRunByTaskId.value = new Map()
       taskStatsMap.value = new Map()
       stepProgressByTaskId.value = new Map()
-      dailyStats.value = []
       return
     }
 
-    const [stats, traceRes, dailyRes] = await Promise.all([
+    const [stats, traceRes] = await Promise.all([
       executionTraceApi.getDashboardStats({ userId: currentUserId.value }),
-      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 }),
-      executionTraceApi.getDashboardStatsDaily({ userId: currentUserId.value, days: 180 })
+      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 })
     ])
     dashboardStats.value = stats
-    dailyStats.value = dailyRes ?? []
     const traceList = traceRes?.list ?? []
     recentTracesFull.value = traceList
     recentTraces.value = traceList.slice(0, 5)
@@ -582,14 +811,20 @@ async function fetchData() {
 }
 
 watch(
-  topicsWithTasks,
+  topicsWithTasksFiltered,
   (topics) => {
-    if (topics.length > 0 && expandedTopicIds.value.length === 0) {
-      expandedTopicIds.value = [topics[0].id]
+    if (topics.length > 0) {
+      expandedTopicIds.value = topics.map(t => t.id)
     }
   },
   { immediate: true }
 )
+
+watch(studyPlanGroupByTopic, (byTopic) => {
+  if (!byTopic && topicsWithTasksFiltered.value.length > 0) {
+    expandedTopicIds.value = ['_all']
+  }
+})
 
 onMounted(() => {
   fetchData()
@@ -598,38 +833,125 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-page {
-  --dash-bg: var(--bg-color, #F5F3FF);
-  --dash-card: var(--card-bg, #ffffff);
-  --dash-text: var(--text-color, #1E1B4B);
-  --dash-muted: var(--text-color-secondary, #5c6b7a);
-  --dash-border: var(--card-border, #e8ecf0);
-  --dash-primary: var(--el-color-primary, #00B578);
-  --dash-radius: 16px;
+  --dash-bg: #f5f2ed;
+  --dash-card: #fdfcfa;
+  --dash-text: #1c1917;
+  --dash-muted: #57534e;
+  --dash-border: #e8e4dd;
+  --dash-primary: #0d5c54;
+  --dash-primary-hover: #0a4942;
+  --dash-radius: 12px;
+  --dash-font-title: 'Instrument Serif', Georgia, serif;
+  --dash-font-body: 'Fira Sans', system-ui, sans-serif;
   min-height: 100vh;
   background: var(--dash-bg);
+  font-family: var(--dash-font-body);
+  position: relative;
+}
+
+.dashboard-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--dash-primary);
+  z-index: 0;
 }
 
 .dashboard-container {
-  max-width: 1400px;
+  position: relative;
+  z-index: 1;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 12px;
-  font-family: var(--font-body, 'Fira Sans', 'DM Sans', system-ui, sans-serif);
+  padding: 28px 24px;
+}
+
+/* 入场动效 */
+.dash-anim {
+  opacity: 0;
+  animation: dashFadeIn 0.35s ease forwards;
+  animation-delay: calc(var(--anim-order, 0) * 0.08s);
+}
+
+@keyframes dashFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-anim {
+    animation: none;
+    opacity: 1;
+  }
 }
 
 .dashboard-header {
   margin-bottom: 24px;
 }
 
+.header-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.header-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.header-cta {
+  flex-shrink: 0;
+}
+
+.main-cta {
+  font-family: var(--dash-font-body);
+  font-weight: 600;
+  background: var(--dash-primary) !important;
+  border-color: var(--dash-primary) !important;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.main-cta:hover {
+  background: var(--dash-primary-hover) !important;
+  border-color: var(--dash-primary-hover) !important;
+  box-shadow: 0 6px 20px rgba(13, 92, 84, 0.25);
+}
+
+.main-cta:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+.cta-icon {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
 .greeting {
-  font-size: 24px;
-  font-weight: 700;
+  font-family: var(--dash-font-title);
+  font-size: 1.5rem;
+  font-weight: 400;
   color: var(--dash-text);
-  margin-bottom: 8px;
+  margin: 0 0 6px 0;
+  letter-spacing: 0.02em;
 }
 
 .sub-greeting {
-  font-size: 14px;
+  font-size: 0.9375rem;
   color: var(--dash-muted);
+  margin: 0;
+  line-height: 1.5;
 }
 
 .quick-entries {
@@ -656,17 +978,28 @@ onMounted(() => {
 
 .quick-entry:hover {
   background: var(--dash-bg);
-  border-color: var(--el-color-primary, #00B578);
-  color: var(--el-color-primary, #00B578);
+  border-color: var(--dash-primary);
+  color: var(--dash-primary);
 }
 
 .quick-entry:focus-visible {
-  outline: 2px solid var(--el-color-primary, #00B578);
+  outline: 2px solid var(--dash-primary);
   outline-offset: 2px;
 }
 
 .quick-entry-icon {
   font-size: 18px;
+}
+
+.quick-entry-more {
+  display: inline-flex;
+  align-items: center;
+}
+
+.quick-entry-arrow {
+  font-size: 12px;
+  margin-left: 4px;
+  opacity: 0.8;
 }
 
 /* 核心看板卡片 */
@@ -685,13 +1018,13 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--dash-border);
-  box-shadow: var(--card-shadow, 0 2px 12px rgba(0, 0, 0, 0.04));
+  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
   transition: box-shadow 0.2s ease;
   cursor: default;
 }
 
 .stat-card:hover {
-  box-shadow: var(--card-shadow-hover, 0 8px 24px rgba(0, 0, 0, 0.06));
+  box-shadow: 0 6px 20px rgba(28, 25, 23, 0.06);
 }
 
 .stat-content {
@@ -728,18 +1061,18 @@ onMounted(() => {
 }
 
 .icon-today {
-  background: #e6f4ff;
-  color: #1677ff;
+  background: rgba(13, 92, 84, 0.1);
+  color: var(--dash-primary);
 }
 
 .icon-success {
-  background: var(--primary-light, rgba(0, 181, 120, 0.08));
-  color: var(--el-color-primary, #00B578);
+  background: rgba(13, 92, 84, 0.1);
+  color: var(--dash-primary);
 }
 
 .icon-satisfied {
-  background: #fff7e6;
-  color: #fa8c16;
+  background: rgba(180, 83, 9, 0.12);
+  color: #b45309;
 }
 
 .dashboard-layout {
@@ -768,19 +1101,151 @@ onMounted(() => {
   border-radius: var(--dash-radius);
   padding: 24px;
   border: 1px solid var(--dash-border);
-  box-shadow: var(--card-shadow, 0 2px 12px rgba(0, 0, 0, 0.04));
+  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
   transition: box-shadow 0.2s ease;
 }
 
 .chart-card:hover {
-  box-shadow: var(--card-shadow-hover, 0 8px 24px rgba(0, 0, 0, 0.06));
+  box-shadow: 0 6px 20px rgba(28, 25, 23, 0.06);
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
 .card-title {
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--dash-font-title);
+  font-size: 1.0625rem;
+  font-weight: 400;
   color: var(--dash-text);
-  margin-bottom: 20px;
+  margin: 0;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-actions-sep {
+  color: var(--dash-border);
+  font-size: 12px;
+  user-select: none;
+}
+
+.text-btn {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--dash-primary);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.text-btn:hover {
+  color: var(--dash-text);
+}
+
+.text-btn:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* 学习计划筛选栏：与整体设计统一 */
+.study-plan-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--dash-border);
+}
+
+.study-plan-filters .filter-search {
+  width: 160px;
+}
+
+.study-plan-filters .filter-difficulty {
+  width: 100px;
+}
+
+.study-plan-filters .filter-tags {
+  min-width: 120px;
+  max-width: 200px;
+}
+
+.study-plan-filters .filter-sort {
+  width: 140px;
+}
+
+.study-plan-filters .filter-group-toggle {
+  margin-left: auto;
+}
+
+/* 筛选输入框：暖色边框、聚焦主色 */
+.study-plan-filters :deep(.el-input__wrapper) {
+  background: var(--dash-card);
+  border: 1px solid var(--dash-border);
+  border-radius: 10px;
+  box-shadow: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.study-plan-filters :deep(.el-input__wrapper:hover) {
+  border-color: #c9c4bb;
+}
+
+.study-plan-filters :deep(.el-input__wrapper.is-focus) {
+  border-color: var(--dash-primary);
+  box-shadow: 0 0 0 2px rgba(13, 92, 84, 0.12);
+}
+
+.study-plan-filters :deep(.el-input__inner) {
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  color: var(--dash-text);
+}
+
+.study-plan-filters :deep(.el-input__inner::placeholder),
+.study-plan-filters :deep(.el-select .el-input__inner::placeholder) {
+  color: var(--dash-muted);
+}
+
+/* 分专题单选：主色选中、无布局抖动 */
+.study-plan-filters .filter-group-toggle :deep(.el-radio-button__inner) {
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  border-color: var(--dash-border);
+  background: var(--dash-card);
+  color: var(--dash-text);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.study-plan-filters .filter-group-toggle :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background: var(--dash-primary);
+  border-color: var(--dash-primary);
+  color: #fff;
+  box-shadow: none;
+}
+
+.study-plan-filters .filter-group-toggle :deep(.el-radio-button:first-child .el-radio-button__inner) {
+  border-radius: 10px 0 0 10px;
+}
+
+.study-plan-filters .filter-group-toggle :deep(.el-radio-button:last-child .el-radio-button__inner) {
+  border-radius: 0 10px 10px 0;
+}
+
+.study-plan-filters .filter-group-toggle :deep(.el-radio-button__inner:hover) {
+  color: var(--dash-primary);
 }
 
 /* 学习计划专题 */
@@ -788,8 +1253,30 @@ onMounted(() => {
   flex: 1;
 }
 
+.study-plan-head {
+  margin-bottom: 6px;
+}
+
+.study-plan-head .card-title-row {
+  margin-bottom: 4px;
+}
+
+.study-plan-desc {
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
 .study-plan-empty {
-  padding: 24px;
+  padding: 28px 24px;
+  font-family: var(--dash-font-body);
+}
+
+.study-plan-empty :deep(.el-empty__description) {
+  font-size: 0.8125rem;
+  color: var(--dash-muted);
 }
 
 .study-plan-section {
@@ -810,15 +1297,20 @@ onMounted(() => {
   padding: 12px 14px;
   cursor: pointer;
   background: var(--dash-card);
-  transition: background-color 0.2s ease;
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .study-plan-section-header:hover {
   background: var(--dash-bg);
 }
 
+.study-plan-section.is-expanded .study-plan-section-header {
+  border-bottom-color: var(--dash-border);
+}
+
 .study-plan-section-header:focus-visible {
-  outline: 2px solid var(--el-color-primary, #00B578);
+  outline: 2px solid var(--dash-primary);
   outline-offset: -2px;
 }
 
@@ -826,52 +1318,66 @@ onMounted(() => {
   font-size: 14px;
   color: var(--dash-muted);
   transition: transform 0.2s ease;
+  flex-shrink: 0;
 }
 
 .study-plan-section.is-expanded .section-chevron {
   transform: rotate(90deg);
+  color: var(--dash-primary);
 }
 
 .section-title {
   flex: 1;
-  font-size: 14px;
+  font-family: var(--dash-font-body);
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--dash-text);
+  min-width: 0;
 }
 
 .section-progress {
-  font-size: 12px;
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
   color: var(--dash-muted);
+  flex-shrink: 0;
 }
 
 .study-plan-section-body {
-  padding: 0 14px 12px;
-  border-top: 1px solid var(--dash-border);
+  padding: 10px 14px 14px;
+  border-top: none;
   background: var(--dash-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .task-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dash-border);
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  background: var(--dash-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .task-row:hover {
-  background: var(--dash-card);
+  background: var(--dash-bg);
+  border-color: rgba(13, 92, 84, 0.35);
 }
 
 .task-row:focus-visible {
-  outline: 2px solid var(--el-color-primary, #00B578);
-  outline-offset: -2px;
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
 }
 
 .task-row-index {
-  width: 20px;
-  font-size: 12px;
+  width: 22px;
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--dash-muted);
   flex-shrink: 0;
 }
@@ -886,7 +1392,7 @@ onMounted(() => {
 
 .task-row-status .el-icon {
   font-size: 16px;
-  color: #00B578;
+  color: var(--dash-primary);
 }
 
 .task-row-status-dot {
@@ -895,14 +1401,16 @@ onMounted(() => {
   border-radius: 50%;
 }
 
-.task-row-status.status-solved .task-row-status-dot { background: #00B578; }
-.task-row-status.status-attempted .task-row-status-dot { background: #FF9900; }
-.task-row-status.status-submitted .task-row-status-dot { background: #00B578; }
-.task-row-status.status-pending .task-row-status-dot { background: #c9cdd4; }
+.task-row-status.status-solved .task-row-status-dot { background: var(--dash-primary); }
+.task-row-status.status-attempted .task-row-status-dot { background: #b45309; }
+.task-row-status.status-submitted .task-row-status-dot { background: var(--dash-primary); }
+.task-row-status.status-pending .task-row-status-dot { background: #a8a29e; }
 
 .task-row-name {
   flex: 1;
-  font-size: 13px;
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--dash-text);
   min-width: 0;
   overflow: hidden;
@@ -911,56 +1419,96 @@ onMounted(() => {
 }
 
 .task-row-difficulty {
-  font-size: 11px;
+  font-family: var(--dash-font-body);
+  font-size: 0.6875rem;
+  font-weight: 600;
   padding: 2px 6px;
   border-radius: 4px;
   flex-shrink: 0;
 }
 
 .task-row-difficulty.is-easy {
-  background: rgba(0, 181, 120, 0.12);
-  color: #00B578;
+  background: rgba(13, 92, 84, 0.12);
+  color: var(--dash-primary);
 }
 
 .task-row-difficulty.is-medium {
-  background: rgba(255, 153, 0, 0.12);
-  color: #d48806;
+  background: rgba(180, 83, 9, 0.12);
+  color: #b45309;
 }
 
 .task-row-difficulty.is-hard {
-  background: rgba(255, 77, 79, 0.12);
-  color: #cf1322;
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
 }
 
 .task-row-rate {
-  font-size: 12px;
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
   color: var(--dash-muted);
-  min-width: 32px;
+  min-width: 36px;
   text-align: right;
 }
 
-/* 今日目标 */
-.today-goal-card .card-title {
-  margin-bottom: 12px;
+/* 需要关注（待优化 + 近期异常 合并） */
+.need-attention-card {
 }
 
-.today-goal-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.need-attention-head {
+  margin-bottom: 14px;
 }
 
-.today-goal-name {
-  font-size: 14px;
-  color: var(--dash-text);
-  margin: 0;
+.need-attention-head .card-title {
+  margin-bottom: 4px;
 }
 
-/* 待优化案例 */
-.card-desc {
-  font-size: 12px;
+.need-attention-desc {
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
   color: var(--dash-muted);
-  margin: -8px 0 12px;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.need-attention-block {
+  margin-top: 18px;
+}
+
+.need-attention-block:first-of-type {
+  margin-top: 0;
+}
+
+.need-attention-subtitle {
+  font-family: var(--dash-font-body);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--dash-muted);
+  margin: 0 0 8px 0;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.view-all-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--dash-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+.view-all-link:hover {
+  color: var(--dash-primary-hover);
+  text-decoration: underline;
+}
+
+.view-all-link:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .need-optimize-list {
@@ -973,23 +1521,28 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dash-border);
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  background: var(--dash-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .need-optimize-item:hover {
   background: var(--dash-bg);
+  border-color: rgba(13, 92, 84, 0.35);
 }
 
 .need-optimize-item:focus-visible {
-  outline: 2px solid var(--el-color-primary, #00B578);
-  outline-offset: -2px;
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
 }
 
 .need-optimize-name {
-  font-size: 13px;
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--dash-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -997,18 +1550,183 @@ onMounted(() => {
 }
 
 .need-optimize-rate {
-  font-size: 12px;
-  color: var(--el-color-danger, #f56c6c);
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b91c1c;
   flex-shrink: 0;
+  margin-left: 8px;
 }
 
-/* 热力图区域 */
-.heatmap-section {
+/* 需要关注 · 近期异常列表 */
+.recent-snapshot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.need-attention-card .recent-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dash-border);
+  cursor: pointer;
+  background: var(--dash-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.need-attention-card .recent-item:hover {
+  background: var(--dash-bg);
+  border-color: rgba(13, 92, 84, 0.35);
+}
+
+.need-attention-card .recent-item:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+.need-attention-card .recent-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.need-attention-card .recent-task-name {
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--dash-text);
+}
+
+.need-attention-card .recent-time {
+  font-size: 0.6875rem;
+  color: var(--dash-muted);
+}
+
+.need-attention-card .recent-status-text {
+  font-size: 0.6875rem;
+  color: var(--dash-muted);
+}
+
+.card-desc {
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+  margin: -8px 0 12px 0;
+}
+
+/* 最近执行（底部） */
+.recent-runs-section {
   margin-top: 24px;
 }
 
-.heatmap-card .card-title {
-  margin-bottom: 12px;
+.recent-runs-card {
+}
+
+.recent-runs-head {
+  margin-bottom: 14px;
+}
+
+.recent-runs-head .card-title {
+  margin-bottom: 4px;
+}
+
+.recent-runs-desc {
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.recent-runs-empty {
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  color: var(--dash-muted);
+  margin: 0;
+}
+
+.recent-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recent-run-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--dash-border);
+  cursor: pointer;
+  background: var(--dash-card);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.recent-run-item:hover {
+  background: var(--dash-bg);
+  border-color: rgba(13, 92, 84, 0.35);
+}
+
+.recent-run-item:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+.recent-run-dot {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.recent-run-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recent-run-task {
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--dash-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-run-meta {
+  font-family: var(--dash-font-body);
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+}
+
+.recent-runs-link {
+  display: inline-block;
+  margin-top: 14px;
+  font-family: var(--dash-font-body);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--dash-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+.recent-runs-link:hover {
+  color: var(--dash-primary-hover);
+  text-decoration: underline;
+}
+
+.recent-runs-link:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .chart-wrapper {
@@ -1042,8 +1760,8 @@ onMounted(() => {
 }
 
 .dot--pending { background: var(--dash-muted); }
-.dot--ongoing { background: var(--el-color-warning, #FF9900); }
-.dot--completed { background: var(--el-color-primary, #00B578); }
+.dot--ongoing { background: #b45309; }
+.dot--completed { background: var(--dash-primary); }
 
 .radar-wrapper {
   height: 250px;
@@ -1072,7 +1790,7 @@ onMounted(() => {
 
 .recent-item:focus-visible,
 .stat-card:focus-within {
-  outline: 2px solid var(--el-color-primary, #00B578);
+  outline: 2px solid var(--dash-primary);
   outline-offset: 2px;
 }
 
@@ -1127,11 +1845,26 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+  .dashboard-container {
+    padding: 16px;
+  }
+  .header-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .header-cta .main-cta {
+    width: 100%;
+  }
   .stats-row {
     flex-direction: column;
   }
   .quick-entries {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .card-title-row {
     flex-direction: column;
+    align-items: flex-start;
   }
 }
 </style>

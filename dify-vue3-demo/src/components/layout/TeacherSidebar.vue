@@ -1,13 +1,18 @@
 <template>
   <aside class="unified-sidebar">
     <div class="sidebar-header">
-      <div class="logo-wrapper">
-        <img src="@/assets/vue.svg" alt="Logo" class="logo-icon" />
+      <div class="logo-wrapper" aria-hidden="true">
+        <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5L12 2Z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
       </div>
-      <h1 class="app-title">AI Agent Pilot</h1>
+      <h1 class="app-title">Agent 实训平台</h1>
     </div>
 
     <nav class="nav-menu custom-scrollbar">
+      <!-- 1. 工作台 -->
       <div
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-dashboard' }"
@@ -19,17 +24,7 @@
         <span class="nav-label">教师工作台</span>
       </div>
 
-      <div
-        class="nav-item"
-        :class="{ active: currentRouteName === 'workspace-statistics' }"
-        @click="navigateTo('/workspace/statistics')"
-      >
-        <div class="nav-icon-wrapper">
-          <el-icon><DataAnalysis /></el-icon>
-        </div>
-        <span class="nav-label">执行统计</span>
-      </div>
-
+      <!-- 2. 业务管理：任务 → 执行记录 → 用户 -->
       <div
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-task-manage' }"
@@ -41,7 +36,55 @@
         <span class="nav-label">任务配置</span>
       </div>
 
-      <div class="nav-item student-entry" @click="navigateTo('/learning/dashboard')">
+      <div
+        class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-execution-manage' }"
+        @click="navigateTo('/workspace/execution-manage')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><List /></el-icon>
+        </div>
+        <span class="nav-label">执行记录与报表</span>
+      </div>
+
+      <div
+        class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-user-manage' }"
+        @click="navigateTo('/workspace/user-manage')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><User /></el-icon>
+        </div>
+        <span class="nav-label">用户管理</span>
+      </div>
+
+      <!-- 3. 数据与统计 -->
+      <div
+        class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-statistics' }"
+        @click="navigateTo('/workspace/statistics')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><DataAnalysis /></el-icon>
+        </div>
+        <span class="nav-label">执行统计</span>
+      </div>
+
+      <!-- 4. 系统：审计 -->
+      <div
+        class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-audit-log' }"
+        @click="navigateTo('/workspace/audit-log')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><Document /></el-icon>
+        </div>
+        <span class="nav-label">操作审计</span>
+      </div>
+
+      <!-- 5. 学生端入口（与上方用分隔线隔开，但行高与其它项一致，保证选中框居中） -->
+      <div class="nav-divider" aria-hidden="true" />
+      <div class="nav-item nav-item--role-switch" @click="navigateTo('/learning/dashboard')">
         <div class="nav-icon-wrapper">
           <el-icon><Monitor /></el-icon>
         </div>
@@ -67,7 +110,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { OfficeBuilding, DataAnalysis, EditPen, Monitor, SwitchButton } from '@element-plus/icons-vue'
+import { OfficeBuilding, DataAnalysis, EditPen, List, User, Document, Monitor, SwitchButton } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
 
 const router = useRouter()
@@ -114,11 +157,13 @@ const navigateTo = (path: string) => {
   align-items: center;
   justify-content: center;
   margin-right: 12px;
+  color: #0d5c54;
 }
 
 .logo-icon {
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
 }
 
 .app-title {
@@ -143,6 +188,7 @@ const navigateTo = (path: string) => {
 .nav-item {
   display: flex;
   align-items: center;
+  min-height: 44px;
   height: 44px;
   padding: 0 12px;
   border-radius: 8px;
@@ -151,6 +197,7 @@ const navigateTo = (path: string) => {
   color: #606266;
   position: relative;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .nav-item:hover {
@@ -163,10 +210,15 @@ const navigateTo = (path: string) => {
   color: #00B578;
 }
 
-.nav-item.student-entry {
-  margin-top: 8px;
+.nav-divider {
+  height: 0;
+  margin: 12px 0 4px;
   border-top: 1px solid #eef0f5;
-  padding-top: 12px;
+  flex-shrink: 0;
+}
+
+.nav-item--role-switch {
+  /* 与其它 nav-item 同高同内边距，选中框能正中心包围文字 */
 }
 
 .nav-icon-wrapper {

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -33,6 +34,10 @@ public class GlobalResponseAdvice implements ResponseBodyAdvice<Object> {
         
         // 如果返回值已经是 ApiResponse 类型，则跳过包装
         if (returnType.getParameterType().equals(ApiResponse.class)) {
+            return false;
+        }
+        // ResponseEntity（如文件下载）不包装，避免 ClassCastException
+        if (returnType.getParameterType().equals(ResponseEntity.class)) {
             return false;
         }
         

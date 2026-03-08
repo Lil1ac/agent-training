@@ -265,8 +265,8 @@ const tuningCurveOption = computed(() => {
     xAxis: { type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
     yAxis: [{ type: 'value', name: '耗时(ms)' }, { type: 'value', name: 'Token' }],
     series: [
-      { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: '#0ea5e9' } },
-      { name: 'Token（单位任务成本）', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: '#00B578' } }
+      { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: '#0d5c54' } },
+      { name: 'Token（单位任务成本）', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: '#b45309' } }
     ]
   }
 })
@@ -311,9 +311,9 @@ const statusPieData = computed(() => {
   const stopped = s?.stoppedCount ?? 0
   if (succeeded + failed + stopped === 0) return []
   return [
-    { value: succeeded, name: '成功', itemStyle: { color: '#00B578' } },
-    { value: failed, name: '失败', itemStyle: { color: '#ff4d4f' } },
-    { value: stopped, name: '停止', itemStyle: { color: '#94a3b8' } }
+    { value: succeeded, name: '成功', itemStyle: { color: '#0d5c54' } },
+    { value: failed, name: '失败', itemStyle: { color: '#b91c1c' } },
+    { value: stopped, name: '停止', itemStyle: { color: '#a8a29e' } }
   ].filter(d => d.value > 0)
 })
 
@@ -326,7 +326,7 @@ const lineOption = computed(() => {
     grid: { left: '3%', right: '4%', bottom: '5%', top: '8%', containLabel: true },
     xAxis: { type: 'category', data: dates, boundaryGap: false },
     yAxis: { type: 'value' },
-    series: [{ name: '执行次数', type: 'line', data: counts, smooth: true, itemStyle: { color: '#00B578' }, areaStyle: { color: 'rgba(0, 181, 120, 0.2)' } }]
+    series: [{ name: '执行次数', type: 'line', data: counts, smooth: true, itemStyle: { color: '#0d5c54' }, areaStyle: { color: 'rgba(13, 92, 84, 0.2)' } }]
   }
 })
 
@@ -351,8 +351,8 @@ const modePieData = computed(() => {
   const e = statsByMode.value.experiment
   if (s + e === 0) return []
   return [
-    { value: s, name: '标准演练', itemStyle: { color: '#00B578' } },
-    { value: e, name: '自由实验', itemStyle: { color: '#0ea5e9' } }
+    { value: s, name: '标准演练', itemStyle: { color: '#0d5c54' } },
+    { value: e, name: '自由实验', itemStyle: { color: '#b45309' } }
   ].filter(d => d.value > 0)
 })
 
@@ -376,7 +376,7 @@ const taskSuccessRateBarOption = computed(() => {
     grid: { left: '15%', right: '10%', bottom: '5%', top: '5%', containLabel: true },
     xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
     yAxis: { type: 'category', data: data.map((d) => d.name).reverse(), axisLabel: { overflow: 'truncate', width: 140 } },
-    series: [{ type: 'bar', data: data.map((d) => d.value).reverse(), itemStyle: { color: '#00B578' }, barMaxWidth: 28 }]
+    series: [{ type: 'bar', data: data.map((d) => d.value).reverse(), itemStyle: { color: '#0d5c54' }, barMaxWidth: 28 }]
   }
 })
 
@@ -409,14 +409,14 @@ const radarOption = computed(() => {
     tooltip: {},
     radar: {
       indicator: indicators,
-      splitArea: { areaStyle: { color: ['rgba(0, 181, 120, 0.06)', 'rgba(0, 181, 120, 0.02)'] } },
-      axisLine: { lineStyle: { color: '#e8ecf0' } },
-      splitLine: { lineStyle: { color: '#e8ecf0' } }
+      splitArea: { areaStyle: { color: ['rgba(13, 92, 84, 0.06)', 'rgba(13, 92, 84, 0.02)'] } },
+      axisLine: { lineStyle: { color: '#e8e4dd' } },
+      splitLine: { lineStyle: { color: '#e8e4dd' } }
     },
     series: [
       {
         type: 'radar',
-        data: [{ value: values, name: '能力', areaStyle: { color: 'rgba(0, 181, 120, 0.25)' }, lineStyle: { color: '#00B578' }, itemStyle: { color: '#00B578' } }]
+        data: [{ value: values, name: '能力', areaStyle: { color: 'rgba(13, 92, 84, 0.22)' }, lineStyle: { color: '#0d5c54' }, itemStyle: { color: '#0d5c54' } }]
       }
     ]
   }
@@ -540,29 +540,30 @@ onMounted(() => loadData())
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background-color: #f8fafc;
+  background: var(--panel-bg, #f5f2ed);
 }
 
 .glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: var(--panel-surface, #fdfcfa);
+  border-radius: 12px;
+  border: 1px solid var(--panel-border, #e8e4dd);
   padding: 18px 20px;
   margin-bottom: 20px;
+  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
 }
 
 .stats-header .page-title {
   margin: 0 0 6px;
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
+  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
+  font-size: 1.125rem;
+  font-weight: 400;
+  color: var(--panel-text, #1c1917);
 }
 
 .stats-header .page-desc {
   margin: 0 0 0;
-  font-size: 13px;
-  color: #475569;
+  font-size: 0.8125rem;
+  color: var(--panel-muted, #57534e);
 }
 
 .stats-body {
@@ -579,23 +580,23 @@ onMounted(() => loadData())
 }
 
 .kpi-card {
-  background: var(--card-bg, #fff);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 12px;
   padding: 18px;
-  border: 1px solid var(--card-border, #e8ecf0);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--panel-border, #e8e4dd);
+  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
 }
 
 .kpi-value {
   font-size: 22px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--panel-text, #1c1917);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 .kpi-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   margin-top: 4px;
 }
 
@@ -607,11 +608,11 @@ onMounted(() => loadData())
 }
 
 .chart-card {
-  background: var(--card-bg, #fff);
-  border-radius: 14px;
+  background: var(--panel-surface, #fdfcfa);
+  border-radius: 12px;
   padding: 20px;
-  border: 1px solid var(--card-border, #e8ecf0);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--panel-border, #e8e4dd);
+  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
 }
 
 .chart-card--wide {
@@ -624,15 +625,16 @@ onMounted(() => loadData())
 
 .chart-title {
   margin: 0 0 6px;
-  font-size: 14px;
-  font-weight: 600;
-  color: #0f172a;
+  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--panel-text, #1c1917);
 }
 
 .chart-desc {
   margin: 0 0 12px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
 }
 
 .chart-wrapper,
@@ -655,9 +657,10 @@ onMounted(() => loadData())
 
 .section-title {
   margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #0f172a;
+  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--panel-text, #1c1917);
 }
 
 .recent-section {
@@ -676,15 +679,15 @@ onMounted(() => loadData())
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  background: var(--card-bg, #fff);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 10px;
-  border: 1px solid var(--card-border, #e8ecf0);
+  border: 1px solid var(--panel-border, #e8e4dd);
   cursor: pointer;
   font-size: 13px;
 }
 
 .recent-item:hover {
-  background: #f1f5f9;
+  background: var(--panel-hover, #ebe7e0);
 }
 
 .recent-dot {
@@ -694,20 +697,20 @@ onMounted(() => loadData())
 }
 
 .recent-dot.status-success {
-  background: #00B578;
+  background: var(--student-accent, #0d5c54);
 }
 
 .recent-dot.status-failed {
-  background: #ff4d4f;
+  background: #b91c1c;
 }
 
 .recent-dot.status-default {
-  background: #94a3b8;
+  background: var(--panel-muted, #a8a29e);
 }
 
 .recent-run {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   min-width: 72px;
 }
 
@@ -716,11 +719,11 @@ onMounted(() => loadData())
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #0f172a;
+  color: var(--panel-text, #1c1917);
 }
 
 .recent-meta {
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   font-size: 12px;
 }
 
@@ -745,10 +748,10 @@ onMounted(() => loadData())
 }
 
 .quality-card {
-  background: var(--card-bg, #fff);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 12px;
   padding: 16px 20px;
-  border: 1px solid var(--card-border, #e8ecf0);
+  border: 1px solid var(--panel-border, #e8e4dd);
   min-width: 160px;
 }
 
@@ -756,12 +759,12 @@ onMounted(() => loadData())
   display: block;
   font-size: 20px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--panel-text, #1c1917);
 }
 
 .quality-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   margin-top: 4px;
 }
 
@@ -779,7 +782,7 @@ onMounted(() => loadData())
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid var(--card-border, #e8ecf0);
+  border: 1px solid var(--panel-border, #e8e4dd);
   font-size: 13px;
 }
 
@@ -788,7 +791,7 @@ onMounted(() => loadData())
 }
 
 .explore-item.clickable:hover {
-  background: #f1f5f9;
+  background: var(--panel-hover, #ebe7e0);
 }
 
 .explore-name {
@@ -798,11 +801,11 @@ onMounted(() => loadData())
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
-  color: #0f172a;
+  color: var(--panel-text, #1c1917);
 }
 
 .explore-count {
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   font-size: 12px;
 }
 
@@ -823,9 +826,9 @@ onMounted(() => loadData())
   white-space: nowrap;
 }
 
-.explore-last.status-success { color: #00B578; }
-.explore-last.status-failed { color: #ff4d4f; }
-.explore-last.status-default { color: #94a3b8; }
+.explore-last.status-success { color: var(--student-accent, #0d5c54); }
+.explore-last.status-failed { color: #b91c1c; }
+.explore-last.status-default { color: var(--panel-muted, #a8a29e); }
 
 .bad-case-list {
   display: flex;
@@ -844,16 +847,16 @@ onMounted(() => loadData())
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  background: var(--card-bg, #fff);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 8px;
-  border: 1px solid var(--card-border, #e8ecf0);
+  border: 1px solid var(--panel-border, #e8e4dd);
   font-size: 13px;
 }
 
 .bad-case-label {
   flex: 1;
   min-width: 0;
-  color: #0f172a;
+  color: var(--panel-text, #1c1917);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -861,7 +864,7 @@ onMounted(() => loadData())
 }
 .bad-case-count {
   flex-shrink: 0;
-  color: #64748b;
+  color: var(--panel-muted, #57534e);
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 

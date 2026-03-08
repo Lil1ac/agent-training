@@ -42,17 +42,31 @@ const currentRouteName = computed(() => {
   const nameMap: Record<string, string> = {
     'workspace-dashboard': '教师工作台',
     'workspace-statistics': '执行统计',
-    'workspace-task-manage': '任务配置'
+    'workspace-task-manage': '任务配置',
+    'workspace-execution-manage': '执行记录与报表',
+    'workspace-user-manage': '用户管理',
+    'workspace-audit-log': '操作审计'
   }
   return nameMap[route.name as string] || (route.name as string)
 })
 </script>
 
 <style scoped>
+/* 教师后台设计系统变量（与 design-system/MASTER.md 一致） */
 .pilot-layout {
+  --teacher-primary: #00B578;
+  --teacher-primary-hover: #009963;
+  --teacher-text: #1a1a1a;
+  --teacher-muted: #606266;
+  --teacher-border: #eef0f5;
+  --teacher-bg: #f5f7fa;
+  --teacher-card: #ffffff;
+  --teacher-radius: 8px;
+  --teacher-transition: 0.2s ease;
+
   display: flex;
   height: 100vh;
-  background-color: #f5f7fa;
+  background-color: var(--teacher-bg);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -66,8 +80,8 @@ const currentRouteName = computed(() => {
 
 .pilot-header {
   height: 64px;
-  background-color: #ffffff;
-  border-bottom: 1px solid #eef0f5;
+  background-color: var(--teacher-card);
+  border-bottom: 1px solid var(--teacher-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -78,7 +92,7 @@ const currentRouteName = computed(() => {
 .page-title {
   font-size: 18px;
   font-weight: 600;
-  color: #1a1a1a;
+  color: var(--teacher-text);
 }
 
 .header-actions {
@@ -90,10 +104,10 @@ const currentRouteName = computed(() => {
 .search-bar {
   display: flex;
   align-items: center;
-  background-color: #f5f7fa;
+  background-color: var(--teacher-bg);
   padding: 8px 16px;
   border-radius: 20px;
-  color: #909399;
+  color: var(--teacher-muted);
 }
 
 .search-bar input {
@@ -102,19 +116,19 @@ const currentRouteName = computed(() => {
   outline: none;
   margin-left: 8px;
   font-size: 14px;
-  color: #606266;
+  color: var(--teacher-muted);
   width: 200px;
 }
 
 .action-icon {
   font-size: 20px;
-  color: #606266;
+  color: var(--teacher-muted);
   cursor: pointer;
-  transition: color 0.2s;
+  transition: color var(--teacher-transition);
 }
 
 .action-icon:hover {
-  color: #00B578;
+  color: var(--teacher-primary);
 }
 
 .content-wrapper {

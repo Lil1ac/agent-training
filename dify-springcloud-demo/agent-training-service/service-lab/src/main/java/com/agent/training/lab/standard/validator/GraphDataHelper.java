@@ -63,7 +63,7 @@ public final class GraphDataHelper {
         if (label != null && !String.valueOf(label).isBlank()) return String.valueOf(label).trim();
         String type = getNodeType(node);
         if (type != null && !type.isBlank()) return type;
-        return getNodeId(node);
+        return "该节点";
     }
 
     public static Map<String, Map<String, Object>> indexNodesById(Map<String, Object> graphData) {

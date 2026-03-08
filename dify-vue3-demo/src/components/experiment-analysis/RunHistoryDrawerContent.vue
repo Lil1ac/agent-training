@@ -140,16 +140,16 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 
 <style scoped>
 .run-history-drawer-content {
-  --eaw-bg: var(--panel-bg);
-  --eaw-card: var(--panel-surface);
-  --eaw-card-solid: var(--panel-hover);
-  --eaw-border: var(--panel-border);
-  --eaw-text: var(--panel-text);
-  --eaw-muted: var(--panel-muted);
-  --eaw-accent: var(--panel-accent);
-  --eaw-accent-light: var(--panel-accent-light);
-  --eaw-radius: var(--panel-radius);
-  --eaw-radius-sm: var(--panel-radius-sm);
+  --eaw-bg: var(--panel-bg, #f5f2ed);
+  --eaw-card: var(--panel-surface, #fdfcfa);
+  --eaw-card-solid: var(--panel-hover, #ebe7e0);
+  --eaw-border: var(--panel-border, #e8e4dd);
+  --eaw-text: var(--panel-text, #1c1917);
+  --eaw-muted: var(--panel-muted, #57534e);
+  --eaw-accent: var(--panel-accent, #0d5c54);
+  --eaw-accent-light: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
+  --eaw-radius: var(--panel-radius, 12px);
+  --eaw-radius-sm: var(--panel-radius-sm, 8px);
   height: 100%;
   min-height: 0;
   display: flex;
@@ -217,7 +217,7 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 }
 
 .eaw-trace-row:hover {
-  background: #f1f5f9;
+  background: var(--eaw-card-solid);
 }
 
 .eaw-trace-row.selected {
@@ -247,16 +247,16 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 }
 
 .eaw-dot--succeeded {
-  background: var(--status-success-color);
+  background: var(--eaw-accent);
 }
 
 .eaw-dot--failed,
 .eaw-dot--stopped {
-  background: #ef4444;
+  background: #b91c1c;
 }
 
 .eaw-dot--running {
-  background: var(--status-running-color);
+  background: #b45309;
 }
 
 .eaw-trace-preview {
@@ -420,11 +420,19 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 .eaw-detail-placeholder {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  color: var(--placeholder-color);
-  font-size: var(--placeholder-font-size);
+  gap: 8px;
+  padding: 32px 24px;
+  color: var(--eaw-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.eaw-detail-placeholder p {
+  margin: 0;
+  line-height: 1.5;
 }
 
 .eaw-compare-panels-wrap {
@@ -441,7 +449,7 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
   gap: 16px;
   padding: 10px 12px;
   background: var(--eaw-accent-light);
-  border: 1px solid rgba(14, 165, 233, 0.3);
+  border: 1px solid rgba(13, 92, 84, 0.25);
   border-radius: var(--eaw-radius);
   margin-top: 8px;
 }

@@ -28,6 +28,14 @@ service.interceptors.request.use(
     if (customToken) {
       config.headers.Authorization = `Bearer ${customToken}`
     }
+    // 教师端审计：携带当前用户 ID（供后端写操作审计）
+    try {
+      const userStr = localStorage.getItem('custom_user')
+      const user = userStr ? JSON.parse(userStr) : null
+      if (user?.id) {
+        config.headers['X-User-Id'] = user.id
+      }
+    } catch (_) {}
 
     return config
   },
@@ -41,6 +49,10 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
+    // 文件下载等 blob 响应直接返回 data
+    if (response.config.responseType === 'blob') {
+      return response.data
+    }
     const res = response.data
     
     // 如果是 status: "error" 或者 code 不是 200

@@ -5,23 +5,69 @@
     :class="{ collapsed: !show, 'is-dragging': isDragging }"
     :style="panelStyle"
   >
-    <!-- 头部 -->
-    <div class="guide-header" @click="togglePanel" @mousedown.stop="startDrag">
+    <!-- 头部：展开时横条；折叠时悬浮球 -->
+    <div
+      class="guide-header"
+      :title="show ? '' : '展开实验进展'"
+      @click="togglePanel"
+      @mousedown.stop="startDrag"
+    >
+      <span class="guide-header-accent" aria-hidden="true" />
       <div class="header-title">
-        <el-icon><Notebook /></el-icon>
-        <span v-if="show">实验进展</span>
+        <span class="header-icon-wrap">
+          <el-icon><Notebook /></el-icon>
+        </span>
+        <span v-if="show" class="header-label">实验进展</span>
       </div>
-      <div class="header-actions">
-        <el-icon class="toggle-icon">
-          <ArrowRight v-if="!show" />
-          <ArrowDown v-else />
+      <div v-if="show" class="header-actions">
+        <el-icon class="toggle-icon" aria-hidden="true">
+          <ArrowDown />
         </el-icon>
       </div>
     </div>
 
+    <!-- Tab：步骤 | 建议输入 | 调试（有插槽时显示） -->
+    <div v-if="show && (hasSuggestedInputSlot || hasDebugSlot)" class="guide-tabs">
+      <button
+        type="button"
+        class="guide-tab"
+        :class="{ active: activeTab === 'steps' }"
+        @click="activeTab = 'steps'"
+      >
+        步骤
+      </button>
+      <button
+        v-if="hasSuggestedInputSlot"
+        type="button"
+        class="guide-tab"
+        :class="{ active: activeTab === 'suggested' }"
+        @click="activeTab = 'suggested'"
+      >
+        建议输入
+      </button>
+      <button
+        v-if="hasDebugSlot"
+        type="button"
+        class="guide-tab"
+        :class="{ active: activeTab === 'debug' }"
+        @click="activeTab = 'debug'"
+      >
+        调试
+      </button>
+    </div>
+
     <!-- 内容区域 -->
     <div v-if="show" class="guide-content custom-scrollbar">
-      <div v-if="steps && steps.length > 0" class="step-list">
+      <!-- Tab：建议输入 -->
+      <div v-if="activeTab === 'suggested' && hasSuggestedInputSlot" class="guide-tab-content">
+        <slot name="suggested-input" />
+      </div>
+      <!-- Tab：调试 -->
+      <div v-else-if="activeTab === 'debug' && hasDebugSlot" class="guide-tab-content">
+        <slot name="debug" />
+      </div>
+      <!-- Tab：步骤 -->
+      <div v-else-if="steps && steps.length > 0" class="step-list">
         <div 
           v-for="(step, index) in steps" 
           :key="index" 
@@ -32,82 +78,84 @@
             'is-wait': step.status === 'wait'
           }"
         >
-          <!-- 步骤连接线 -->
-          <div class="step-connector" v-if="index < steps.length - 1"></div>
+          <div class="step-connector" v-if="index < steps.length - 1" aria-hidden="true" />
 
-          <!-- 步骤标题栏 -->
           <div class="step-header" @click="toggleStep(index)">
-            <div class="step-icon">
-              <el-icon v-if="step.status === 'done'"><CircleCheckFilled /></el-icon>
-              <el-icon v-else-if="step.status === 'active'"><VideoPlay /></el-icon>
-              <el-icon v-else><Clock /></el-icon>
+            <div class="step-marker" :class="'step-marker--' + step.status">
+              <template v-if="step.status === 'done'">
+                <el-icon class="step-marker-icon"><CircleCheckFilled /></el-icon>
+              </template>
+              <template v-else>
+                <span class="step-num">{{ index + 1 }}</span>
+              </template>
             </div>
             <div class="step-title-row">
               <span class="step-title">{{ step.title }}</span>
-              <el-tag 
-                size="small" 
-                :type="step.status === 'done' ? 'success' : (step.status === 'active' ? 'primary' : 'info')"
-                effect="plain"
-                class="status-tag"
-              >
+              <span class="status-pill" :class="'status-pill--' + step.status">
                 {{ getStatusText(step.status) }}
-              </el-tag>
+              </span>
             </div>
-            <el-icon class="expand-icon" :class="{ 'is-expanded': expandedSteps.includes(index) }">
+            <el-icon class="expand-icon" :class="{ 'is-expanded': expandedSteps.includes(index) }" aria-hidden="true">
               <ArrowRight />
             </el-icon>
           </div>
 
-          <!-- 步骤详情 -->
-          <div v-show="expandedSteps.includes(index)" class="step-body">
-            <div class="step-guide-text">
-              {{ step.guide }}
+          <transition name="step-body">
+            <div v-show="expandedSteps.includes(index)" class="step-body">
+              <div class="step-guide-text">
+                {{ step.guide }}
+              </div>
+              <div v-if="allowComplete" class="step-actions-row">
+                <button 
+                  v-if="step.status !== 'done'"
+                  type="button"
+                  class="action-btn"
+                  @click.stop="handleComplete(step, index)"
+                >
+                  <el-icon><Check /></el-icon>
+                  <span>{{ step.canSkip ? '跳过' : '标记为完成' }}</span>
+                </button>
+                <span v-else class="completed-text">
+                  <el-icon><CircleCheck /></el-icon>
+                  <span>已完成</span>
+                </span>
+              </div>
             </div>
-            
-            <!-- 仅标准模式展示「标记为完成」；自由模式为只读引导，不展示操作 -->
-            <div v-if="allowComplete" class="step-actions-row">
-              <el-button 
-                v-if="step.status !== 'done'"
-                type="primary" 
-                size="small" 
-                @click.stop="handleComplete(step, index)"
-                class="action-btn"
-              >
-                <el-icon><Check /></el-icon>
-                {{ step.canSkip ? '跳过' : '标记为完成' }}
-              </el-button>
-              <span v-else class="completed-text">
-                <el-icon><CircleCheck /></el-icon> 已完成
-              </span>
-            </div>
+          </transition>
+        </div>
+
+        <div v-if="allowComplete && allStepsCompleted" class="all-completed-msg">
+          <div class="all-completed-icon" aria-hidden="true">
+            <el-icon><CircleCheckFilled /></el-icon>
+          </div>
+          <p class="all-completed-text">所有步骤已完成</p>
+          <div class="all-completed-actions">
+            <button v-if="showReset" type="button" class="reset-btn" @click="$emit('reset')">
+              <el-icon><Refresh /></el-icon>
+              <span>重设</span>
+            </button>
+            <slot name="all-completed-extra" />
           </div>
         </div>
-        
-        <div v-if="allowComplete && allStepsCompleted" class="all-completed-msg">
-          <el-icon class="success-icon"><CircleCheckFilled /></el-icon>
-          <p>您已完成所有的实验步骤</p>
-          <el-button v-if="showReset" text bg size="small" @click="$emit('reset')">
-            <el-icon><Refresh /></el-icon> 重设
-          </el-button>
-        </div>
         <div v-else-if="!allowComplete && steps && steps.length > 0" class="guide-readonly-hint">
-          <el-icon><InfoFilled /></el-icon>
+          <el-icon class="hint-icon" aria-hidden="true"><InfoFilled /></el-icon>
           <span>步骤仅作参考，自由实验无需标记完成。</span>
         </div>
       </div>
-      
+
       <div v-else class="empty-guide">
-        暂无详细步骤
+        <span class="empty-guide-dash">—</span>
+        <span>暂无详细步骤</span>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed } from 'vue'
+import { ref, reactive, watch, computed, useSlots } from 'vue'
 import { 
   Notebook, ArrowRight, ArrowDown, Check, CircleCheckFilled, 
-  VideoPlay, Clock, CircleCheck, Refresh, InfoFilled 
+  CircleCheck, Refresh, InfoFilled 
 } from '@element-plus/icons-vue'
 
 export interface GuideStep {
@@ -134,6 +182,13 @@ const emit = defineEmits<{
   (e: 'complete', step: GuideStep, index: number): void
   (e: 'reset'): void
 }>()
+
+const slots = useSlots()
+const hasSuggestedInputSlot = computed(() => !!slots['suggested-input'])
+const hasDebugSlot = computed(() => !!slots['debug'])
+
+/** 当前 Tab：steps | suggested | debug */
+const activeTab = ref<'steps' | 'suggested' | 'debug'>('steps')
 
 // 状态
 const panelRef = ref<HTMLElement | null>(null)
@@ -246,20 +301,31 @@ const togglePanel = () => {
 </script>
 
 <style scoped>
+/* 面板：实验室清单风格，暖灰底 + 主色强调 */
 .guide-panel {
+  --guide-accent: var(--el-color-primary, #00b578);
+  --guide-bg: #faf9f7;
+  --guide-surface: #fff;
+  --guide-border: #e8e6e2;
+  --guide-text: #2c2a26;
+  --guide-text-muted: #6b6560;
+  --guide-done: #0d9668;
+  --guide-active-bg: rgba(0, 181, 120, 0.08);
   position: absolute;
   width: 320px;
-  max-height: 600px;
+  max-height: 560px;
   z-index: 25;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: var(--guide-surface);
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--guide-border);
   display: flex;
   flex-direction: column;
-  transition: width 0.3s, height 0.3s, border-radius 0.3s;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
   overflow: hidden;
+}
+
+.guide-panel:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--guide-border);
 }
 
 .guide-panel.is-dragging {
@@ -268,132 +334,273 @@ const togglePanel = () => {
   cursor: grabbing;
 }
 
+/* 折叠态：悬浮球 */
 .guide-panel.collapsed {
-  width: auto;
-  min-width: auto;
-  height: 40px;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  border-radius: 50%;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
+.guide-panel.collapsed:hover {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.12),
+    0 0 0 1px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transform: scale(1.05);
+}
+
+.guide-panel.collapsed:active {
+  transform: scale(0.98);
+}
+
+/* 头部：展开时横条，折叠时占满球体 */
 .guide-header {
-  padding: 12px 16px;
-  background: rgba(248, 250, 252, 0.8);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  position: relative;
+  padding: 10px 14px 10px 12px;
+  background: var(--guide-bg);
+  border-bottom: 1px solid var(--guide-border);
   display: flex;
   justify-content: space-between;
   align-items: center;
   cursor: grab;
   user-select: none;
-  height: 100%;
+  min-height: 40px;
   box-sizing: border-box;
 }
 
 .guide-panel.collapsed .guide-header {
-  padding: 0 12px;
+  padding: 0;
   background: transparent;
   border-bottom: none;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
 }
 
 .guide-header:active {
   cursor: grabbing;
 }
 
+.guide-header-accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--guide-accent);
+  border-radius: 10px 0 0 0;
+}
+
+.guide-panel.collapsed .guide-header-accent {
+  display: none;
+}
+
 .header-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  color: #1e293b;
+  padding-left: 6px;
+}
+
+.guide-panel.collapsed .header-title {
+  padding: 0;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.header-icon-wrap {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--guide-surface);
+  border: 1px solid var(--guide-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--guide-accent);
   font-size: 14px;
+}
+
+.guide-panel.collapsed .header-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(145deg, #fff 0%, #f5f5f2 100%);
+  color: var(--guide-accent);
+  font-size: 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.header-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--guide-text);
+  letter-spacing: 0.02em;
 }
 
 .toggle-icon {
   font-size: 14px;
-  color: #64748b;
-  cursor: pointer;
+  color: var(--guide-text-muted);
+  transition: color 0.15s ease;
 }
 
+.guide-header:hover .toggle-icon {
+  color: var(--guide-text);
+}
+
+/* Tab 栏 */
+.guide-tabs {
+  display: flex;
+  gap: 0;
+  padding: 0 10px;
+  background: var(--guide-bg);
+  border-bottom: 1px solid var(--guide-border);
+  flex-shrink: 0;
+}
+
+.guide-tab {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--guide-text-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.guide-tab:hover {
+  color: var(--guide-text);
+}
+
+.guide-tab.active {
+  color: var(--guide-accent);
+  border-bottom-color: var(--guide-accent);
+}
+
+.guide-tab-content {
+  padding: 12px 14px 16px;
+  min-height: 80px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+/* 内容区 */
 .guide-content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
-  background: white;
+  padding: 12px 14px 16px;
+  background: var(--guide-bg);
 }
 
-/* 步骤列表样式 */
 .step-list {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
 }
 
 .step-item {
   position: relative;
-  padding-bottom: 16px;
+  padding-bottom: 6px;
 }
 
 .step-item:last-child {
   padding-bottom: 0;
 }
 
-/* 连接线样式 */
+/* 步骤间连接线：待办虚线，已完成实线 */
 .step-connector {
   position: absolute;
-  left: 14px;
-  top: 32px;
-  bottom: -4px;
-  width: 2px;
-  background: #e2e8f0;
+  left: 13px;
+  top: 28px;
+  bottom: 2px;
+  width: 1.5px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--guide-border) 0,
+    var(--guide-border) 4px,
+    transparent 4px,
+    transparent 8px
+  );
   z-index: 0;
 }
 
 .step-item.is-done .step-connector {
-  background: #10b981;
+  background: var(--guide-done);
+  opacity: 0.5;
 }
 
-/* 标题样式 */
+.step-item.is-active .step-connector {
+  background: var(--guide-border);
+}
+
+/* 步骤行：数字/勾 + 标题 + 状态丸 */
 .step-header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   cursor: pointer;
   position: relative;
   z-index: 1;
-  padding: 4px 0;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 6px;
+  transition: background 0.15s ease;
 }
 
-.step-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+.step-header:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.step-marker {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f1f5f9;
-  color: #94a3b8;
-  border: 2px solid white;
-  box-shadow: 0 0 0 1px #e2e8f0;
   flex-shrink: 0;
-  transition: all 0.3s;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--guide-text-muted);
+  background: var(--guide-surface);
+  border: 1px solid var(--guide-border);
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
-.step-item.is-active .step-icon {
-  background: #eff6ff;
-  color: #3b82f6;
-  box-shadow: 0 0 0 1px #3b82f6;
+.step-marker--active {
+  background: var(--guide-active-bg);
+  border-color: var(--guide-accent);
+  color: var(--guide-accent);
 }
 
-.step-item.is-done .step-icon {
-  background: #ecfdf5;
-  color: #10b981;
-  box-shadow: 0 0 0 1px #10b981;
+.step-marker--done {
+  background: rgba(13, 150, 104, 0.12);
+  border-color: var(--guide-done);
+  color: var(--guide-done);
+}
+
+.step-marker-icon {
+  font-size: 14px;
+}
+
+.step-num {
+  line-height: 1;
 }
 
 .step-title-row {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -401,50 +608,82 @@ const togglePanel = () => {
 }
 
 .step-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
-  color: #334155;
+  color: var(--guide-text);
+  line-height: 1.35;
 }
 
 .step-item.is-active .step-title {
-  color: #1e293b;
   font-weight: 600;
 }
 
 .step-item.is-done .step-title {
-  color: #64748b;
+  color: var(--guide-text-muted);
   text-decoration: line-through;
 }
 
-.status-tag {
-  transform: scale(0.9);
+.status-pill {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.01em;
+}
+
+.status-pill--wait {
+  background: var(--guide-surface);
+  color: var(--guide-text-muted);
+  border: 1px solid var(--guide-border);
+}
+
+.status-pill--active {
+  background: var(--guide-active-bg);
+  color: var(--guide-accent);
+}
+
+.status-pill--done {
+  background: rgba(13, 150, 104, 0.12);
+  color: var(--guide-done);
 }
 
 .expand-icon {
   font-size: 12px;
-  color: #94a3b8;
-  transition: transform 0.2s;
+  color: var(--guide-text-muted);
+  transition: transform 0.2s ease, color 0.15s ease;
 }
 
 .expand-icon.is-expanded {
   transform: rotate(90deg);
 }
 
-/* 内容样式 */
+/* 步骤展开内容 */
+.step-body-enter-active,
+.step-body-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.step-body-enter-from,
+.step-body-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 .step-body {
-  margin-left: 42px;
-  padding-top: 8px;
+  margin-left: 36px;
+  padding: 8px 0 12px;
   font-size: 13px;
 }
 
 .step-guide-text {
-  color: #475569;
-  line-height: 1.6;
-  background: #f8fafc;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #f1f5f9;
-  margin-bottom: 12px;
+  color: var(--guide-text-muted);
+  line-height: 1.55;
+  background: var(--guide-surface);
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--guide-border);
+  margin-bottom: 10px;
 }
 
 .step-actions-row {
@@ -453,61 +692,134 @@ const togglePanel = () => {
 }
 
 .action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  background: var(--guide-accent);
+  border: none;
   border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.action-btn:hover {
+  background: var(--guide-done);
+}
+
+.action-btn:active {
+  opacity: 0.9;
 }
 
 .completed-text {
-  color: #10b981;
-  font-size: 12px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  color: var(--guide-done);
+  font-weight: 500;
 }
 
-/* 空状态和完成状态 */
+.completed-text .el-icon {
+  font-size: 14px;
+}
+
+/* 只读提示 */
 .guide-readonly-hint {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-top: 12px;
   padding: 10px 12px;
-  background: #f1f5f9;
-  border-radius: 8px;
-  color: #64748b;
-  font-size: 13px;
+  background: var(--guide-surface);
+  border: 1px solid var(--guide-border);
+  border-radius: 6px;
+  color: var(--guide-text-muted);
+  font-size: 12px;
 }
 
-.guide-readonly-hint .el-icon {
-  font-size: 16px;
-  color: #94a3b8;
+.guide-readonly-hint .hint-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  color: var(--guide-text-muted);
 }
 
+/* 空状态 */
 .empty-guide {
-  text-align: center;
-  color: #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 12px;
+  color: var(--guide-text-muted);
   font-size: 13px;
-  padding: 20px 0;
 }
 
+.empty-guide-dash {
+  font-size: 18px;
+  color: var(--guide-border);
+}
+
+/* 全部完成区块 */
 .all-completed-msg {
   text-align: center;
-  padding: 30px 10px;
-  background: #f0fdf4;
-  border-radius: 12px;
-  border: 1px dashed #86efac;
-  margin-top: 20px;
+  padding: 20px 12px;
+  margin-top: 12px;
+  background: var(--guide-surface);
+  border: 1px solid var(--guide-border);
+  border-radius: 8px;
 }
 
-.all-completed-msg .success-icon {
-  font-size: 32px;
-  color: #10b981;
-  margin-bottom: 8px;
+.all-completed-icon {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: rgba(13, 150, 104, 0.12);
+  color: var(--guide-done);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
 }
 
-.all-completed-msg p {
-  margin: 0 0 12px 0;
-  color: #166534;
-  font-weight: 500;
+.all-completed-text {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--guide-text);
+}
+
+.all-completed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+
+.reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--guide-text-muted);
+  background: transparent;
+  border: 1px solid var(--guide-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.reset-btn:hover {
+  background: var(--guide-bg);
+  color: var(--guide-text);
+  border-color: var(--guide-text-muted);
 }
 </style>

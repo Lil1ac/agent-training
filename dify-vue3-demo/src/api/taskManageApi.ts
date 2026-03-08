@@ -5,12 +5,25 @@ export interface FromAppTaskRequest {
   difyAppId: string
 }
 
+export interface TaskListPageResult {
+  items: Task[]
+  total: number
+  page: number
+  pageSize: number
+}
+
 const taskManageApi = {
   listAll: async () => {
     return request.get<any, Task[]>('/task/manage/list')
   },
+  listPage: async (params: { page: number; pageSize: number; keyword?: string }) => {
+    return request.get<any, TaskListPageResult>('/task/manage/list-page', { params })
+  },
   getById: async (id: string) => {
     return request.get<any, Task>(`/task/manage/${id}`)
+  },
+  delete: async (id: string) => {
+    return request.delete<void>(`/task/manage/${id}`)
   },
   fromApp: async (payload: FromAppTaskRequest) => {
     return request.post<any, Task>('/task/manage/from-app', payload)

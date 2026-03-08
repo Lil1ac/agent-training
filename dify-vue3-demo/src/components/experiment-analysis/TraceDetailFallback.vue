@@ -52,10 +52,7 @@
         </div>
       </section>
       <section v-if="detailThinkHtml" class="eaw-waterfall-block eaw-waterfall-think">
-        <h4 class="eaw-waterfall-title">
-          <span class="eaw-think-icon" title="模型推理">🧠</span>
-          思考链
-        </h4>
+        <h4 class="eaw-waterfall-title">思考链</h4>
         <div class="eaw-detail-think markdown-body" v-html="detailThinkHtml" />
       </section>
       <section class="eaw-waterfall-block eaw-waterfall-output">
@@ -151,12 +148,20 @@ const detailCost = computed(() => {
 </script>
 
 <style scoped>
+/* 实训系统风格：与 ExecutionDetailPanel 一致 */
 .trace-detail-fallback {
+  --fallback-bg: var(--panel-bg, #f5f2ed);
+  --fallback-surface: var(--panel-surface, #fdfcfa);
+  --fallback-border: var(--panel-border, #e8e4dd);
+  --fallback-text: var(--panel-text, #1c1917);
+  --fallback-muted: var(--panel-muted, #57534e);
+  --fallback-accent: var(--panel-accent, #0d5c54);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--fallback-bg);
 }
 
 .eaw-detail-board-header {
@@ -164,29 +169,31 @@ const detailCost = computed(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--panel-border);
-  margin-bottom: 12px;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fallback-border);
+  background: var(--fallback-surface);
+  border-left: 3px solid var(--fallback-accent);
 }
 
 .eaw-bad-case-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 0;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--panel-border);
+  padding: 10px 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--fallback-border);
+  background: var(--fallback-surface);
 }
-.eaw-bad-case-label { font-size: 12px; color: var(--panel-muted); }
+.eaw-bad-case-label { font-size: 12px; color: var(--fallback-muted); }
 .eaw-bad-case-select { min-width: 140px; }
 
 .eaw-detail-stats {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   font-size: 13px;
-  color: var(--panel-text);
+  color: var(--fallback-text);
 }
 
 .eaw-detail-stat {
@@ -195,7 +202,7 @@ const detailCost = computed(() => {
 
 .eaw-task-name {
   font-weight: 500;
-  max-width: 180px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -204,7 +211,7 @@ const detailCost = computed(() => {
 .eaw-detail-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .eaw-waterfall {
@@ -212,22 +219,23 @@ const detailCost = computed(() => {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  padding: 14px 16px;
 }
 
 .eaw-waterfall-block {
-  padding: 12px 14px;
-  background: var(--panel-hover);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--panel-radius-sm);
+  padding: 14px 16px;
+  background: var(--fallback-surface);
+  border: 1px solid var(--fallback-border);
+  border-radius: 10px;
+  border-left: 3px solid var(--fallback-accent);
 }
 
 .eaw-waterfall-title {
   margin: 0 0 10px;
-  font-size: var(--section-title-font-size);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--section-title-color);
-  text-transform: uppercase;
+  color: var(--fallback-text);
   letter-spacing: 0.03em;
 }
 
@@ -235,27 +243,34 @@ const detailCost = computed(() => {
   max-height: 200px;
   overflow-y: auto;
   padding: 12px 14px;
-  background: var(--think-bg);
-  border-radius: 6px;
-  border-left: 4px solid var(--think-border);
+  background: rgba(13, 92, 84, 0.06);
+  border-radius: 8px;
+  border-left: 3px solid var(--fallback-accent);
 }
 
 .eaw-detail-var {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   font-size: 12px;
+}
+
+.eaw-detail-var:last-child {
+  margin-bottom: 0;
 }
 
 .eaw-detail-var-key {
   display: block;
   font-weight: 600;
-  color: var(--panel-muted);
+  color: var(--fallback-muted);
   margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
 }
 
 .eaw-detail-var-val {
   word-break: break-word;
   white-space: pre-wrap;
-  color: var(--panel-text);
+  color: var(--fallback-text);
+  line-height: 1.5;
 }
 
 .eaw-detail-var--block .eaw-detail-var-val {
@@ -265,7 +280,7 @@ const detailCost = computed(() => {
 }
 
 .eaw-detail-empty {
-  color: var(--panel-muted);
+  color: var(--fallback-muted);
   font-size: 12px;
 }
 
@@ -281,15 +296,15 @@ const detailCost = computed(() => {
 }
 
 .eaw-dot--succeeded {
-  background: var(--status-success-color);
+  background: var(--fallback-accent);
 }
 
 .eaw-dot--failed,
 .eaw-dot--stopped {
-  background: #ef4444;
+  background: #b91c1c;
 }
 
 .eaw-dot--running {
-  background: var(--status-running-color);
+  background: #b45309;
 }
 </style>

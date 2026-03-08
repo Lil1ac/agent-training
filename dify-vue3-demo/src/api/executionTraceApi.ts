@@ -107,6 +107,19 @@ const executionTraceApi = {
     return request.get<any, Array<{ tag: string; count: number }>>('/execution-trace/dashboard-stats/bad-case', { params })
   },
 
+  /** 教师端：分页查询执行记录。userId 可选（不传查全部）；taskId/status/keyword/feedback/executionMode 可选 */
+  getTeacherExecutions: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; feedback?: string; executionMode?: string; page?: number; size?: number }) => {
+    return request.get<any, ExecutionTraceListResponse>('/execution-trace/teacher/executions', { params })
+  },
+
+  /** 教师端：导出执行记录报表（CSV），参数同 getTeacherExecutions，返回 blob */
+  exportReport: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; feedback?: string; executionMode?: string }) => {
+    return request.get('/execution-trace/teacher/report/export', {
+      params,
+      responseType: 'blob'
+    })
+  },
+
   /** 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表 */
   getTeacherOverview: (days?: number) => {
     return request.get<any, TeacherOverviewResponse>('/execution-trace/teacher/overview', { params: { days: days ?? 7 } })

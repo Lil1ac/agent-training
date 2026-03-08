@@ -46,6 +46,10 @@ spring:
           uri: lb://agent-service-user
           predicates:
             - Path=/api/users/**
+        - id: audit-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/api/audit/**
       globalcors:
         corsConfigurations:
           '[/**]':

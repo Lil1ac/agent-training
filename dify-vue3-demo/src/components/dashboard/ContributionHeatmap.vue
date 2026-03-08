@@ -1,5 +1,5 @@
 <!--
-  GitHub 风格实训活跃度热力图：按日展示执行次数。
+  实训活跃度热力图：按日展示执行次数，GitHub 风格。
   数据：dailyStats[] { date: 'yyyy-MM-dd', count, ... }
 -->
 <template>
@@ -13,20 +13,14 @@
       <span class="legend-cell level-4" />
       <span class="legend-label">多</span>
     </div>
-    <div class="heatmap-grid">
+    <div class="heatmap-grid" aria-hidden="true">
       <div
-        v-for="(week, wi) in gridWeeks"
-        :key="wi"
-        class="heatmap-week"
-      >
-        <div
-          v-for="(day, di) in week"
-          :key="di"
-          class="heatmap-cell"
-          :class="`level-${day.level}`"
-          :title="`${day.date}：${day.count} 次`"
-        />
-      </div>
+        v-for="(cell, idx) in gridCells"
+        :key="idx"
+        class="heatmap-cell"
+        :class="`level-${cell.level}`"
+        :title="`${cell.date}：${cell.count} 次`"
+      />
     </div>
   </div>
 </template>
@@ -66,8 +60,8 @@ const countByDate = computed(() => {
 function formatLocalDate(date: Date): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
 }
 
 const maxCount = computed(() => {
@@ -88,25 +82,23 @@ function levelForCount(count: number): number {
   return 4
 }
 
-/** 每列为一周（从旧到新），每行为星期几 0=Sun..6=Sat；使用本地日期与后端 yyyy-MM-dd 对齐 */
-const gridWeeks = computed(() => {
+/** 扁平化网格：从左到右为周（旧→新），每列从上到下为周日～周六，共 weeks*7 个格子 */
+const gridCells = computed(() => {
   const weeks = props.weeks
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  const grid: Array<Array<{ date: string; count: number; level: number }>> = []
+  const cells: Array<{ date: string; count: number; level: number }> = []
   for (let w = 0; w < weeks; w++) {
-    const week: Array<{ date: string; count: number; level: number }> = []
     for (let dow = 0; dow < DAYS_PER_WEEK; dow++) {
       const dayOffset = (weeks - 1 - w) * 7 + (6 - dow)
       const date = new Date(today)
       date.setDate(date.getDate() - dayOffset)
       const dateStr = formatLocalDate(date)
       const count = countByDate.value.get(dateStr) ?? 0
-      week.push({ date: dateStr, count, level: levelForCount(count) })
+      cells.push({ date: dateStr, count, level: levelForCount(count) })
     }
-    grid.push(week)
   }
-  return grid
+  return cells
 })
 
 const ariaLabel = computed(() => {
@@ -117,8 +109,15 @@ const ariaLabel = computed(() => {
 
 <style scoped>
 .contribution-heatmap {
+  --heatmap-empty: var(--heatmap-empty, #e8ecf0);
+  --heatmap-level-1: var(--heatmap-level-1, #b8e6d5);
+  --heatmap-level-2: var(--heatmap-level-2, #6dd4b4);
+  --heatmap-level-3: var(--heatmap-level-3, #2eb88a);
+  --heatmap-level-4: var(--heatmap-level-4, #00B578);
   font-size: 12px;
   color: var(--text-color-secondary, #5c6b7a);
+  min-width: 225px;
+  min-height: 120px;
 }
 
 .heatmap-legend {
@@ -137,44 +136,37 @@ const ariaLabel = computed(() => {
   width: 12px;
   height: 12px;
   border-radius: 2px;
+  flex-shrink: 0;
 }
 
+.legend-cell.level-0 { background: var(--heatmap-empty); }
+.legend-cell.level-1 { background: var(--heatmap-level-1); }
+.legend-cell.level-2 { background: var(--heatmap-level-2); }
+.legend-cell.level-3 { background: var(--heatmap-level-3); }
+.legend-cell.level-4 { background: var(--heatmap-level-4); }
+
+/* 固定网格：12 列 x 7 行，格子尺寸固定，保证始终可见 */
 .heatmap-grid {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(12, 14px);
+  grid-template-rows: repeat(7, 14px);
   gap: 3px;
-  flex-wrap: nowrap;
-}
-
-.heatmap-week {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  width: min-content;
+  min-width: calc(12 * 14px + 11 * 3px);
+  min-height: calc(7 * 14px + 6 * 3px);
 }
 
 .heatmap-cell {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 2px;
-  background: var(--heatmap-empty, #ebedf0);
+  background: var(--heatmap-empty);
+  flex-shrink: 0;
 }
 
-.heatmap-cell.level-0 {
-  background: var(--heatmap-empty, #ebedf0);
-}
-
-.heatmap-cell.level-1 {
-  background: #9be9a8;
-}
-
-.heatmap-cell.level-2 {
-  background: #40c463;
-}
-
-.heatmap-cell.level-3 {
-  background: #30a14e;
-}
-
-.heatmap-cell.level-4 {
-  background: #216e39;
-}
+.heatmap-cell.level-0 { background: var(--heatmap-empty); }
+.heatmap-cell.level-1 { background: var(--heatmap-level-1); }
+.heatmap-cell.level-2 { background: var(--heatmap-level-2); }
+.heatmap-cell.level-3 { background: var(--heatmap-level-3); }
+.heatmap-cell.level-4 { background: var(--heatmap-level-4); }
 </style>

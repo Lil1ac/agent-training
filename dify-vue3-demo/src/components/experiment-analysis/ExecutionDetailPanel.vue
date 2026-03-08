@@ -267,12 +267,21 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 </script>
 
 <style scoped>
+/* 实训系统风格：暖色中性 + 深青绿强调，与 StudentLayout / 实验进展一致 */
 .execution-detail-panel {
+  --edp-bg: var(--panel-bg, #f5f2ed);
+  --edp-surface: var(--panel-surface, #fdfcfa);
+  --edp-border: var(--panel-border, #e8e4dd);
+  --edp-text: var(--panel-text, #1c1917);
+  --edp-muted: var(--panel-muted, #57534e);
+  --edp-accent: var(--panel-accent, #0d5c54);
+  --edp-accent-light: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
+  --edp-hover: var(--panel-hover, #ebe7e0);
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--panel-bg);
+  background: var(--edp-bg);
 }
 
 .edp-header {
@@ -280,16 +289,17 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--panel-border);
-  background: var(--panel-surface);
+  border-bottom: 1px solid var(--edp-border);
+  background: var(--edp-surface);
+  border-left: 3px solid var(--edp-accent);
 }
 
 .edp-stats {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   flex-wrap: wrap;
 }
 
@@ -300,16 +310,17 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-stat-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  color: var(--panel-muted);
+  color: var(--edp-muted);
   text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .edp-stat-value {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: var(--panel-text);
+  color: var(--edp-text);
 }
 
 .edp-task-name {
@@ -326,7 +337,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 
 .edp-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .edp-bad-case-row {
@@ -334,10 +345,10 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  background: var(--panel-surface);
-  border-bottom: 1px solid var(--panel-border);
+  background: var(--edp-surface);
+  border-bottom: 1px solid var(--edp-border);
 }
-.edp-bad-case-label { font-size: 12px; color: var(--panel-muted); }
+.edp-bad-case-label { font-size: 12px; color: var(--edp-muted); }
 .edp-bad-case-select { min-width: 140px; }
 
 .edp-tabs {
@@ -348,14 +359,40 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   overflow: hidden;
 }
 
+.edp-tabs :deep(.el-tabs__header) {
+  margin: 0 16px;
+  border-bottom: 1px solid var(--edp-border);
+}
+
+.edp-tabs :deep(.el-tabs__item) {
+  font-size: 13px;
+  color: var(--edp-muted);
+}
+
+.edp-tabs :deep(.el-tabs__item.is-active) {
+  color: var(--edp-accent);
+  font-weight: 600;
+}
+
+.edp-tabs :deep(.el-tabs__active-bar) {
+  background: var(--edp-accent);
+}
+
 .edp-tabs :deep(.el-tabs__content) {
   flex: 1;
-  overflow: auto;
+  overflow: hidden;
   min-height: 0;
+}
+
+.edp-tabs :deep(.el-tabs__body) {
+  height: 100%;
 }
 
 .edp-tabs :deep(.el-tab-pane) {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .edp-body {
@@ -363,34 +400,39 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   min-height: 0;
   display: grid;
   grid-template-columns: 160px 1fr;
+  grid-template-rows: 1fr;
   gap: 0;
   overflow: hidden;
 }
 
+/* 左侧步骤列表：独立滚动，不与右侧联动 */
 .edp-timeline {
-  padding: 12px 8px;
+  padding: 10px 8px;
   overflow-y: auto;
-  border-right: 1px solid var(--panel-border);
-  background: var(--panel-surface);
+  overflow-x: hidden;
+  min-height: 0;
+  border-right: 1px solid var(--edp-border);
+  background: var(--edp-surface);
 }
 
 .edp-timeline-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 12px;
   margin-bottom: 2px;
+  transition: background 0.15s ease;
 }
 
 .edp-timeline-item:hover {
-  background: var(--panel-hover);
+  background: var(--edp-hover);
 }
 
 .edp-timeline-item.active {
-  background: var(--panel-accent-light);
+  background: var(--edp-accent-light);
 }
 
 .edp-timeline-dot {
@@ -401,54 +443,58 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-dot--success {
-  background: var(--status-success-color);
+  background: var(--edp-accent);
 }
 
 .edp-dot--failed {
-  background: #ef4444;
+  background: #b91c1c;
 }
 
 .edp-dot--default {
-  background: var(--status-default-color);
+  background: var(--edp-muted);
 }
 
 .edp-timeline-title {
-  color: var(--panel-text);
+  color: var(--edp-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 右侧详情：独立滚动，点击左侧时仅此区域滚动跳转 */
 .edp-cards {
   overflow-y: auto;
-  padding: 12px 16px;
+  overflow-x: hidden;
+  min-height: 0;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  background: var(--edp-bg);
 }
 
 .edp-card-section {
-  scroll-margin-top: 12px;
+  scroll-margin-top: 14px;
 }
 
 .edp-card-section--loop {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .edp-loop-inner {
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--panel-border);
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--edp-border);
 }
 
 .edp-loop-inner-title {
   font-size: 11px;
-  font-weight: 700;
-  color: var(--panel-muted);
+  font-weight: 600;
+  color: var(--edp-muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   margin-bottom: 10px;
 }
 
@@ -463,22 +509,22 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--panel-muted);
-  background: var(--panel-surface);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
+  color: var(--edp-muted);
+  background: var(--edp-surface);
+  border: 1px solid var(--edp-border);
+  border-radius: 8px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .edp-loop-tab:hover {
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--edp-hover);
+  color: var(--edp-text);
 }
 
 .edp-loop-tab--active {
-  background: #0369a1;
-  border-color: #0369a1;
+  background: var(--edp-accent);
+  border-color: var(--edp-accent);
   color: #fff;
 }
 

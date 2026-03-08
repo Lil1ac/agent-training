@@ -2,9 +2,29 @@
   <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
     <template #header-actions>
       <el-tag v-if="viewData?.state?.status" :type="taskStatusTagType" effect="plain" class="header-status-tag">{{ taskStatusLabel }}</el-tag>
-      <el-button type="info" plain :disabled="!viewData" @click="onRunExperimentClick">运行</el-button>
-      <el-button type="warning" plain :disabled="!viewData || !canRun" @click="debugDialogVisible = true">调试运行</el-button>
       <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+      <el-button type="success" plain @click="goToFreeMode">进入自由实验</el-button>
+    </template>
+    <template #guide-suggested-input>
+      <TaskTestCasesPanel
+        :test-case-groups="(viewData as any)?.testCaseGroups ?? []"
+        :test-cases="viewData?.testCases ?? []"
+        :expected-output="(viewData as any)?.expectedOutput ?? ''"
+        @fillInputs="fillTestInputs"
+      />
+    </template>
+    <template #guide-debug>
+      <div class="guide-debug-inner">
+        <p class="guide-debug-hint">执行到所选节点后会暂停，可查看 Observation 再继续。</p>
+        <el-button type="warning" size="small" :disabled="!viewData || !canRun" @click="debugDialogVisible = true">
+          选择断点并调试运行
+        </el-button>
+      </div>
+    </template>
+    <template #guide-all-completed-extra>
+      <el-button type="primary" size="small" class="guide-go-free-btn" @click="goToFreeMode">
+        进入自由实验
+      </el-button>
     </template>
     <template #toolbar>
       <el-button-group>
@@ -26,13 +46,16 @@
       />
     </template>
     <template #right-panel>
-      <TaskTestCasesPanel
-        :test-case-groups="(viewData as any)?.testCaseGroups ?? []"
-        :test-cases="viewData?.testCases ?? []"
-        :expected-output="(viewData as any)?.expectedOutput ?? ''"
-        @fillInputs="fillTestInputs"
-      />
-      <!-- 聊天工作流：使用公共聊天区组件 -->
+      <!-- 右侧：运行与结果（建议输入、调试已移至实验进展） -->
+      <div class="run-panel-wrap">
+        <header class="run-panel-header">
+          <span class="run-panel-header__accent" aria-hidden="true" />
+          <div class="run-panel-header__inner">
+            <h3 class="run-panel-title">运行与结果</h3>
+            <p class="run-panel-desc">填写输入并运行，查看执行结果与对比。</p>
+          </div>
+        </header>
+        <!-- 聊天工作流：使用公共聊天区组件 -->
       <WorkflowChatPanel
         v-if="isChatWorkflow"
         v-model="chatInput"
@@ -148,6 +171,7 @@
               </div>
             </div>
       </template>
+      </div>
     </template>
     <template #run-history-drawer>
       <RunHistoryDrawerContent
@@ -236,7 +260,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch, inject } from 'vue'
 import type { Ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
 import standardTrainingApi from '@/api/standardTrainingApi'
@@ -267,12 +291,20 @@ import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difyS
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
+const router = useRouter()
 const { user } = useAuth()
 const taskStore = useTaskStore()
 
 /** 支持由 WorkflowWorkbench 传入 taskId，否则用路由参数 */
 const taskId = computed(() => (props.taskId || route.params.taskId || '') as string)
 const currentUserId = computed(() => user.value?.id || '')
+
+/** 进入同一任务的自由实验 */
+function goToFreeMode() {
+  const id = taskId.value
+  if (!id) return
+  router.push({ name: 'learning-training-experiment', params: { taskId: id } })
+}
 
 const viewData = ref<StandardTrainingView | null>(null)
 const selectedNode = ref<any | null>(null)
@@ -843,6 +875,14 @@ const isAllStepsCompleted = computed(() => {
   return canRun.value
 })
 
+// 标准模式全部完成后仅提示，不自动跳转；用户可点击「进入自由实验」
+const didCompleteToastRef = ref(false)
+watch(isAllStepsCompleted, (completed) => {
+  if (!completed || !taskId.value || didCompleteToastRef.value) return
+  didCompleteToastRef.value = true
+  ElMessage.success({ message: '标准演练已完成', duration: 2000 })
+}, { flush: 'post' })
+
 const effectiveStepPolicy = computed(() => {
   if (isAllStepsCompleted.value) {
     return {
@@ -1162,14 +1202,6 @@ const completeStep = async () => {
 
 const handleStepComplete = async () => {
   await completeStep()
-}
-
-function onRunExperimentClick() {
-  if (!canRun.value) {
-    ElMessage.warning('请先完成所有步骤')
-    return
-  }
-  layoutRef.value?.runPanelRef?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
 }
 
 const runStandard = async () => {
@@ -1594,6 +1626,69 @@ function confirmRollback() {
   font-size: 13px;
 }
 
+.guide-debug-inner {
+  padding: 4px 0;
+}
+.guide-debug-hint {
+  font-size: 12px;
+  color: var(--guide-text-muted, #6b6560);
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+.guide-go-free-btn {
+  flex-shrink: 0;
+}
+
+.run-panel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.run-panel-header {
+  flex-shrink: 0;
+  position: relative;
+  padding: 14px 16px 14px 18px;
+  background: var(--auth-surface, #fdfcfa);
+  border: 1px solid var(--auth-border, #e8e4dd);
+  border-radius: 10px;
+  border-left: 3px solid var(--auth-accent, #0d5c54);
+  margin-bottom: 0;
+}
+
+.run-panel-header__accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--auth-accent, #0d5c54);
+  border-radius: 10px 0 0 10px;
+}
+
+.run-panel-header__inner {
+  position: relative;
+  z-index: 0;
+}
+
+.run-panel-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--auth-text, #1c1917);
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+.run-panel-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--auth-muted, #57534e);
+  line-height: 1.45;
+}
+
 .rollback-panel {
   max-height: 360px;
   overflow-y: auto;
@@ -1611,8 +1706,11 @@ function confirmRollback() {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 10px 14px;
   font-size: 13px;
+  background: var(--auth-surface, #fdfcfa);
+  border: 1px solid var(--auth-border, #e8e4dd);
+  border-radius: 8px;
 }
 .compare-run-box {
   display: flex;

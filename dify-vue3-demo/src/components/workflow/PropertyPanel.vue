@@ -13,7 +13,7 @@
       </div>
     </header>
 
-    <div class="panel-content">
+    <div ref="panelContentRef" class="panel-content">
       <el-form label-position="top" class="config-form">
         <el-form-item label="节点名称" class="config-form-item">
           <el-input
@@ -41,29 +41,34 @@
           :conversation-variables="conversationVariables"
         />
 
-        <!-- 非结束节点：底部输出变量仅供参考（结束节点在 EndNodeConfig 里可配置） -->
-        <section v-if="outputVariablesRefList.length > 0" class="output-vars-ref">
-          <h3 class="output-vars-title">
-            <el-icon><Document /></el-icon>
-            <span>输出变量 <em class="ref-tip">（仅供参考）</em></span>
-          </h3>
-          <div class="output-vars-list">
-            <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
-              <span class="var-name">{{ item.name }}</span>
-              <span v-if="item.type" class="var-type">{{ item.type }}</span>
+        <!-- 底部折叠区：输出变量与本次修改默认折叠 -->
+        <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse">
+          <el-collapse-item v-if="outputVariablesRefList.length > 0" name="output-vars" class="panel-collapse-item">
+            <template #title>
+              <span class="output-vars-title">
+                <el-icon><Document /></el-icon>
+                <span>输出变量 <em class="ref-tip">（仅供参考）</em></span>
+              </span>
+            </template>
+            <div class="output-vars-list">
+              <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
+                <span class="var-name">{{ item.name }}</span>
+                <span v-if="item.type" class="var-type">{{ item.type }}</span>
+              </div>
             </div>
-          </div>
-        </section>
-
-        <section v-if="!readonly && Object.keys(changes).length > 0" class="changes-summary">
-          <h3 class="changes-summary-title">
-            <el-icon><EditPen /></el-icon>
-            <span>本次修改</span>
-          </h3>
-          <ul class="changes-list">
-            <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
-          </ul>
-        </section>
+          </el-collapse-item>
+          <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
+            <template #title>
+              <span class="changes-summary-title">
+                <el-icon><EditPen /></el-icon>
+                <span>本次修改</span>
+              </span>
+            </template>
+            <ul class="changes-list">
+              <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
+            </ul>
+          </el-collapse-item>
+        </el-collapse>
       </el-form>
     </div>
   </div>
@@ -74,7 +79,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed, toRef, provide } from 'vue'
+import { ref, reactive, watch, computed, toRef, provide, nextTick } from 'vue'
 import { Document, EditPen, Select } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
@@ -103,6 +108,9 @@ const { canEditField } = useWorkflowPermission()
 const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
 
 const formData = ref<any>({})
+const panelContentRef = ref<HTMLElement | null>(null)
+/** 底部折叠区默认折叠（输出变量、本次修改） */
+const collapseActiveNames = ref<string[]>([])
 /** 传给子配置组件的为同一 reactive 对象，子组件内对 tools 等数组的 push 才能触发视图更新 */
 const formDataForConfig = computed(() => formData.value)
 
@@ -406,6 +414,10 @@ watch(
       if (currentType.value === 'answer') {
         if (formData.value.answer == null) formData.value.answer = ''
       }
+
+      nextTick(() => {
+        panelContentRef.value?.scrollTo?.(0, 0)
+      })
     } else {
       formData.value = {}
     }
@@ -541,14 +553,24 @@ function updateField(path: string, value: any) {
   padding-bottom: var(--config-gap-xs);
 }
 
-.output-vars-ref {
+.panel-bottom-collapse {
   margin-top: var(--config-gap-xl);
-  padding-top: var(--config-gap-lg);
   border-top: 1px solid var(--config-section-border);
+}
+.panel-bottom-collapse :deep(.el-collapse-item__header) {
+  font-size: var(--config-title-size);
+  color: var(--config-title-color);
+  padding-left: 0;
+}
+.panel-bottom-collapse :deep(.el-collapse-item__wrap) {
+  border-bottom: none;
+}
+.panel-bottom-collapse :deep(.el-collapse-item__content) {
+  padding: var(--config-gap-sm) 0 var(--config-gap-md) 0;
 }
 
 .output-vars-title {
-  margin: 0 0 var(--config-gap-md) 0;
+  margin: 0;
   font-size: var(--config-title-size);
   font-weight: var(--config-title-weight);
   color: var(--config-title-color);
@@ -560,7 +582,7 @@ function updateField(path: string, value: any) {
   font-size: 14px;
   color: var(--config-label-color);
 }
-.output-vars-ref .ref-tip {
+.output-vars-title .ref-tip {
   font-weight: 400;
   font-style: normal;
   color: var(--config-tip-color);

@@ -17,4 +17,5 @@
 
 ## 项目结构
 
-- `dify-vue3-demo/` — 基于 Vue3 的前端示例，对接 Dify API。
+- `dify-vue3-demo/` — 前端项目 **agent-training-web**（Vue3），产品名「Agent 实训平台」。
+- `dify-springcloud-demo/` — 后端项目 **agent-training-backend**（Spring Cloud）。

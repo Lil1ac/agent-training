@@ -38,7 +38,7 @@
         @move-end="syncViewportToStore"
         @zoom-end="syncViewportToStore"
       >
-        <Background pattern-color="#aaa" :gap="16" :size="1" />
+        <Background variant="lines" :gap="20" :size="1" pattern-color="#e2e8f0" />
         <Controls />
         <template #node-custom="nodeProps">
           <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
@@ -203,9 +203,10 @@ watch(
       return
     }
     const { nodes: n, edges: e } = difyToVueFlow(g)
+    const highlightIds = props.highlightNodeIds || []
     nodes.value = n.map((node: any) => ({
       ...node,
-      class: isNodeHighlighted(node.id) ? 'node-highlight' : ''
+      class: isNodeHighlighted(node.id) ? 'node-highlight' : (highlightIds.length ? 'node-dimmed' : '')
     }))
     const highlightSet = new Set((props.highlightEdgeIds || []).map(String))
     edges.value = e.map((edge: any) => ({
@@ -740,6 +741,16 @@ const onKeyDown = (event: KeyboardEvent) => {
   outline-offset: 2px;
   border-radius: 12px;
   transition: outline-color 0.2s ease;
+}
+
+/* 当前步骤高亮时，非高亮节点弱化 */
+.workflow-canvas-wrap :deep(.node-dimmed .custom-node),
+.workflow-canvas-wrap :deep(.node-dimmed .loop-container-node),
+.workflow-canvas-wrap :deep(.node-dimmed .loop-start-node),
+.workflow-canvas-wrap :deep(.node-dimmed .iteration-container-node),
+.workflow-canvas-wrap :deep(.node-dimmed .iteration-start-node) {
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
 }
 
 .workflow-canvas-wrap :deep(.edge-highlight) {

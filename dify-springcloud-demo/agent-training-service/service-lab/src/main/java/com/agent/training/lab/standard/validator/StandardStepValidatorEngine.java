@@ -82,8 +82,8 @@ public final class StandardStepValidatorEngine {
         Map<String, Map<String, Object>> index = GraphDataHelper.indexNodesById(graphData);
         String srcName = GraphDataHelper.getNodeDisplayName(index.get(sourceNodeId));
         String tgtName = GraphDataHelper.getNodeDisplayName(index.get(targetNodeId));
-        if (srcName == null) srcName = sourceNodeId;
-        if (tgtName == null) tgtName = targetNodeId;
+        if (srcName == null) srcName = "源节点";
+        if (tgtName == null) tgtName = "目标节点";
         addError(errors, v, "EDGE_EXISTS", null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName));
     }
 
@@ -95,7 +95,7 @@ public final class StandardStepValidatorEngine {
 
         Map<String, Object> node = GraphDataHelper.getNodeById(graphData, nodeId);
         if (node == null) {
-            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请配置该节点的字段 " + fieldPath + "（节点 ID 须与答案一致）"));
+            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请添加本步要求的节点并配置字段 " + fieldPath));
             return;
         }
         Map<String, Object> data = GraphDataHelper.getNodeData(node);

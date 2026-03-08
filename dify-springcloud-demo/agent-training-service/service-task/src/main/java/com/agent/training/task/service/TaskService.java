@@ -1,7 +1,8 @@
 package com.agent.training.task.service;
 
-import com.baomidou.mybatisplus.extension.service.IService;
+import com.agent.training.common.model.PageResult;
 import com.agent.training.task.entity.TaskRepository;
+import com.baomidou.mybatisplus.extension.service.IService;
 
 import java.util.List;
 import java.util.UUID;
@@ -12,6 +13,15 @@ public interface TaskService extends IService<TaskRepository> {
      * @return 任务列表
      */
     List<TaskRepository> getAllTasks();
+
+    /**
+     * 分页查询任务（按名称关键词模糊搜索）
+     * @param page 页码，从 1 开始
+     * @param pageSize 每页条数
+     * @param keyword 任务名称关键词，为空则不过滤
+     * @return 分页结果
+     */
+    PageResult<TaskRepository> getTaskPage(int page, int pageSize, String keyword);
 
     /**
      * 根据ID获取任务
