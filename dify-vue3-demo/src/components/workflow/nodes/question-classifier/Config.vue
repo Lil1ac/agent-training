@@ -11,17 +11,22 @@
       />
     </div>
 
-    <div class="section">
+    <div class="section model-select-section">
       <ModelSelectAndConfig
         :model-id="formData.model?.name || ''"
         :temperature="formData.model?.completion_params?.temperature ?? 0.7"
         :model-meta="MODEL_META"
         :open-keys="modelOpenKeys"
         :disabled="!canEdit('data.model')"
+        :hide-config-collapse="true"
         @update:model-id="onModelIdChange"
         @update:temperature="onTemperatureChange"
         @update:open-keys="modelOpenKeys = $event"
       />
+      <div v-if="modelPersonalityText" class="model-personality-card">
+        <span class="model-personality-label">💡 模型特点</span>
+        <p class="model-personality-text">{{ modelPersonalityText }}</p>
+      </div>
     </div>
 
     <div class="section">
@@ -98,7 +103,13 @@ const modelOpenKeys = ref<string[]>([])
 
 const formData = computed(() => props.formData ?? {})
 
-const queryVariableSelector = computed(() => {
+/** 模型性格卡片文案（与 LLM 节点一致） */
+const modelPersonalityText = computed(() => {
+  const id = props.formData?.model?.name || ''
+  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
+})
+
+const queryVariableSelector = computed<[string, string]>(() => {
   const sel = formData.value.query_variable_selector
   if (!Array.isArray(sel) || sel.length < 2) return ['', '']
   const nodeId = String(sel[0])
@@ -179,6 +190,29 @@ function emitInstruction() {
 }
 .section {
   margin-bottom: 0;
+}
+.model-select-section {
+  margin-bottom: var(--config-gap-md, 12px);
+}
+.model-personality-card {
+  margin-top: var(--config-gap-sm, 8px);
+  padding: var(--config-gap-sm, 8px) var(--config-gap-md, 12px);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  border-radius: var(--config-section-radius, 8px);
+  border-left: 3px solid var(--el-color-primary);
+}
+.model-personality-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--config-tip-color, #64748b);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.model-personality-text {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--config-title-color, #0f172a);
+  line-height: 1.45;
 }
 .section-header {
   display: flex;

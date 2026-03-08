@@ -20,10 +20,15 @@
         :model-meta="MODEL_META"
         :open-keys="modelConfigOpenKeys"
         :disabled="!canEdit('data.agent_parameters.model')"
+        :hide-config-collapse="true"
         @update:model-id="onAgentModelChange"
         @update:temperature="onAgentModelTemperatureChange"
         @update:open-keys="setModelConfigOpenKeys"
       />
+      <div v-if="agentModelPersonalityText" class="model-personality-card">
+        <span class="model-personality-label">💡 模型特点</span>
+        <p class="model-personality-text">{{ agentModelPersonalityText }}</p>
+      </div>
     </div>
     <el-form-item label="工具列表" required>
       <div class="agent-tools-section">
@@ -230,6 +235,12 @@ const agentModelTemperature = computed({
   }
 })
 
+/** 模型性格卡片文案（与 LLM 节点一致，引导选型） */
+const agentModelPersonalityText = computed(() => {
+  const id = agentModelName.value || ''
+  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
+})
+
 const agentToolsList = computed(() => {
   const p = props.formData?.agent_parameters?.tools
   if (!p?.value || !Array.isArray(p.value)) return []
@@ -412,6 +423,26 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
 <style scoped>
 .model-select-and-config {
   margin-bottom: var(--config-gap-md);
+}
+.model-personality-card {
+  margin-top: var(--config-gap-sm);
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  border-radius: var(--config-section-radius);
+  border-left: 3px solid var(--el-color-primary);
+}
+.model-personality-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--config-tip-color);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.model-personality-text {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--config-title-color);
+  line-height: 1.45;
 }
 .section-header {
   display: flex;
