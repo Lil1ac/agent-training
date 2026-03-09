@@ -34,17 +34,17 @@
     5.  **Execute**: 同步成功后，调用 Dify `run` 接口执行工作流。
 
 ### 2.3 双模式执行语义（教学系统专用）
-系统围绕 Task 提供两种执行模式，底层执行语义不同，但共享同一套工作流模型与 TaskConfig（GraphConfig + allowedNodes）。
+系统围绕 Task 提供两种执行模式，**均为动态工作流**（学生编辑的图即运行时的图），共享同一套工作流模型与 TaskConfig（GraphConfig + allowedNodes），并共用 **App 池**。
 
+*   **App 池（应用池）**：Dify 应用不再按学生固定绑定；运行时从 `workflow_app_pool` 按需分配（按工作流 / 聊天工作流等 `app_mode`），用毕释放，供自由实验与标准演练共用。
 *   **自由实验模式 (EXPERIMENT)**:
-    *   **一学生一 App**：每个学生在 `users.dify_app_id` 绑定专属 Dify App，同一个学生跨 Task 复用同一 App。
-    *   **Draft + Run**：执行前将数据库中的学生工作流同步为该 App 的 Draft，然后立即运行 Draft。
+    *   **动态工作流 + App 池**：从池中分配 App → 将数据库中的学生工作流同步为该 App 的 Draft → 立即运行 Draft → 执行完毕释放回池。
     *   **运行互斥**：同一学生同一时间只允许运行一次（后端 Redis 锁 + 前端按钮禁用）。
 *   **标准演练模式 (STANDARD)**:
-    *   **教学状态机**：学生的 STANDARD 进度存放在 `student_standard_state`，其中 `graph_data` 仅用于教学校验，不参与真实执行。
-    *   **发布态运行**：运行时只调用“老师发布的 Dify App”（发布态 run/parameters），不使用学生草稿，不使用 Draft。
-    *   **执行审计关联**：STANDARD 运行写入 `execution_trace.standard_state_id`（EXPERIMENT 仍使用 `workflow_id`）。
-    *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。
+    *   **动态工作流 + App 池**：同样从池中分配 App，将学生当前 `student_standard_state.graph_data` 同步为 Draft 后执行，用毕释放；即 STANDARD 也运行学生编辑的图，并非仅“发布态固定 App”。
+    *   **教学状态机**：STANDARD 进度存放在 `student_standard_state`（含 `graph_data`、步骤进度、协议版本等），用于步骤校验与审计。
+    *   **执行审计关联**：STANDARD 运行写入 `execution_trace.standard_state_id`（EXPERIMENT 使用 `workflow_id`）。
+    *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。发布态 API（API Key）用于调试/对比等独立场景。
 
 ## 3. 分层架构规范 (Layered Architecture Standard)
 
@@ -53,9 +53,9 @@
 ### 3.1 对象定义
 | 对象类型 | 缩写 | 存放位置 | 职责 | 示例 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Persistent Object** | **PO (Entity)** | `service-workflow/.../entity` | 数据库表的一对一映射，**严禁**流出 Service 层。 | `StudentWorkflow` |
+| **Persistent Object** | **PO (Entity)** | `service-lab/.../entity`（工作流、进度、池等） | 数据库表的一对一映射，**严禁**流出 Service 层。 | `StudentWorkflow`、`WorkflowAppPool` |
 | **Data Transfer Object** | **DTO** | `agent-training-api` | 服务间调用的标准契约，可用于 Controller 的入参和出参。 | `StudentWorkflowDTO` |
-| **View Object** | **VO** | `service-workflow/.../vo` | (可选) 仅用于特定 UI 展示需求，本架构中尽量直接复用 DTO。 | `StudentWorkflowVO` |
+| **View Object** | **VO** | (可选) `service-lab/.../vo` | 仅用于特定 UI 展示需求，本架构中尽量直接复用 DTO。 | `StudentWorkflowVO` |
 
 ### 3.2 数据流向
 *   **Request**: `Controller` 接收 DTO -> 转换为 Entity -> 调用 `Service`。
@@ -119,17 +119,18 @@ sequenceDiagram
 
     Note over FE, Dify: 执行阶段 (Execution Phase)
     alt EXPERIMENT 自由实验模式
-        FE->>CTL: POST /student-workflow/execute/stream
-        CTL->>SVC: executeStudentWorkflowStream(DTO)
-        SVC->>DB: Get Graph Data
-        SVC->>Dify: Sync Draft (Student App)
-        SVC->>Dify: Run Draft (SSE)
+        FE->>CTL: POST /student-workflow/execute/stream 或经 Lab 统一入口
+        CTL->>SVC: 从 App 池分配 App → Get Graph Data
+        SVC->>Dify: Sync Draft → Run Draft (SSE)
+        SVC->>SVC: 释放 App 回池
         Dify-->>SVC: Stream
     else STANDARD 标准演练模式
         FE->>CTL: POST /standard-training/run/stream
         CTL->>SVC: runStream(userId, taskId, inputs)
+        SVC->>SVC: 从 App 池分配 App
         SVC->>DB: Load student_standard_state & Step Protocol
-        SVC->>Dify: Run Published App (SSE)
+        SVC->>Dify: Sync Draft (state graph_data) + Run Draft (SSE)
+        SVC->>SVC: 释放 App 回池
         Dify-->>SVC: Stream
     end
     SVC->>DB: Save Execution Trace (executionMode)
@@ -138,29 +139,22 @@ sequenceDiagram
 
 ## 6. 关键代码实现
 
-### 6.1 StudentWorkflowServiceImpl.java（EXPERIMENT）
-废弃了 `mergeWorkflow`，采用直接保存逻辑。在 EXPERIMENT 的执行链路中实现了 Sync-Before-Run。
+### 6.1 EXPERIMENT 执行链路（service-lab）
+废弃了 `mergeWorkflow`，采用全量透传保存。EXPERIMENT 执行时：从 App 池分配 `difyAppId`（`WorkflowAppPoolService.allocate`）→ 同步学生工作流为 Draft（Sync-Before-Run）→ 执行 → 释放回池（`release`）。核心逻辑在 `LabWorkflowServiceImpl`、`LabWorkflowExecutionService` 与 FreeMode 相关类中。
 
 ```java
-// 执行逻辑
-@Override
-public StudentWorkflowRunDTO executeStudentWorkflow(StudentWorkflowRunDTO runDTO) {
-    // ...
-    // 1. 获取最新 Hash
-    DifyWorkflowDraftDTO currentDraft = difyWorkflowClient.getWorkflowDraft(difyAppId);
-    // 2. 注入 Hash 并同步
-    syncDTO.setHash(currentDraft.getHash());
-    difyWorkflowClient.syncWorkflowDraft(difyAppId, syncDTO);
-    // 3. 执行
-    DifyWorkflowResponse response = difyWorkflowClient.runWorkflow(difyAppId, request);
-    // 4. 审计并转换
-    ExecutionTraceDTO trace = saveTrace(response);
-    return converter.convert(trace, StudentWorkflowRunDTO.class);
-}
+// 执行逻辑概要：difyAppId 来自 App 池分配
+// 1. 从池分配
+String difyAppId = workflowAppPoolService.allocate(userId, appMode);
+// 2. 同步草稿并执行（Sync-Before-Run）
+consoleDraftSyncService.syncDraft(difyAppId, graph, appMode);
+DifyWorkflowRunResponse response = difyWorkflowClient.runWorkflow(difyAppId, request);
+// 3. 释放回池（在 doFinally 中）
+workflowAppPoolService.release(difyAppId);
 ```
 
 ### 6.2 StandardTrainingService（STANDARD）
-STANDARD 模式由独立服务 `service-standard-training` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤、以及调用发布态 App 运行并写入审计。
+STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于调试/对比等场景。
 
 ## 7. 前端规范 (NodeSidebar)
 前端 `NodeSidebar.vue` 定义的 `defaultData` 必须严格符合 Dify 节点结构，以保证直接保存的数据是合法的。

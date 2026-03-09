@@ -172,17 +172,18 @@
               </div>
             </template>
           </div>
-          <!-- 共用：右侧面板（标题在布局内统一，内容由各模式插槽提供） -->
+          <!-- 共用：右侧面板（运行与结果） -->
           <aside ref="runPanelRef" class="run-panel run-panel--right">
             <div class="run-panel-wrap">
               <header class="run-panel-header">
-                <span class="run-panel-header__accent" aria-hidden="true" />
                 <div class="run-panel-header__inner">
-                  <h3 class="run-panel-title">运行与结果</h3>
-                  <p class="run-panel-desc">填写输入并运行，查看执行结果。</p>
+                  <h2 class="run-panel-title">运行与结果</h2>
+                  <p class="run-panel-desc">填写入参后执行工作流，下方查看输出与思考过程。</p>
                 </div>
               </header>
-              <slot name="right-panel" />
+              <div class="run-panel-body">
+                <slot name="right-panel" />
+              </div>
             </div>
           </aside>
         </div>
@@ -478,12 +479,18 @@ const floatingInspectorStyle = computed(() => {
   overflow: hidden;
 }
 
+/* 右侧面板：运行与结果（工具感、暖灰、单色强调） */
 .run-panel {
   flex-shrink: 0;
   width: 420px;
   min-width: 320px;
-  background: #f8fafc;
-  border-left: 1px solid #e2e8f0;
+  --run-panel-bg: #f6f5f2;
+  --run-panel-border: #e4e0d9;
+  --run-panel-accent: #0c5c54;
+  --run-panel-text: #252320;
+  --run-panel-muted: #6b6560;
+  background: var(--run-panel-bg);
+  border-left: 1px solid var(--run-panel-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -492,57 +499,53 @@ const floatingInspectorStyle = computed(() => {
 .run-panel--right {
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 16px;
-  gap: 16px;
+  padding: 20px 18px;
 }
 
 .run-panel-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   height: 100%;
   min-height: 0;
 }
 
 .run-panel-header {
   flex-shrink: 0;
-  position: relative;
-  padding: 14px 16px 14px 18px;
-  background: var(--free-surface, #fdfcfa);
-  border: 1px solid var(--free-border, #e8e4dd);
-  border-radius: 10px;
-  border-left: 3px solid var(--free-accent, #0d5c54);
-}
-
-.run-panel-header__accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--free-accent, #0d5c54);
-  border-radius: 10px 0 0 10px;
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--run-panel-accent);
 }
 
 .run-panel-header__inner {
-  position: relative;
-  z-index: 0;
+  padding-left: 2px;
 }
 
 .run-panel-title {
-  margin: 0 0 4px;
-  font-size: 14px;
+  margin: 0 0 6px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--free-text, #1c1917);
-  letter-spacing: 0.02em;
-  line-height: 1.3;
+  color: var(--run-panel-text);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
 }
 
 .run-panel-desc {
   margin: 0;
   font-size: 12px;
-  color: var(--free-muted, #57534e);
-  line-height: 1.45;
+  color: var(--run-panel-muted);
+  line-height: 1.5;
+}
+
+.run-panel-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.run-panel-body > * {
+  min-height: 0;
 }
 
 .execution-log-strip-wrap {

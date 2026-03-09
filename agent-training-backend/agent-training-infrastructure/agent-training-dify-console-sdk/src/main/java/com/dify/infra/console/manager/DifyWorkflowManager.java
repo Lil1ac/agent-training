@@ -7,6 +7,7 @@ import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.dify.infra.console.api.DifyWorkflowDraftFeign;
 import com.dify.infra.console.api.DifyWorkflowRunFeign;
 import com.dify.infra.console.config.DifyAuthExchangeFilterFunction;
+import com.dify.infra.console.support.AuthRefreshedException;
 import com.dify.infra.console.support.RetryOnAuthRefresh;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,8 @@ public class DifyWorkflowManager {
         try {
             log.info("获取工作流草稿 - App ID: {}", appId);
             return draftFeign.getWorkflowDraft(appId);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("获取工作流草稿失败: {}", e.getMessage(), e);
             throw new RuntimeException("获取工作流草稿失败: " + e.getMessage());
@@ -72,6 +75,8 @@ public class DifyWorkflowManager {
         try {
             log.info("同步工作流草稿 - App ID: {}, 草稿参数: {}", appId, workflowDraftParams);
             return draftFeign.syncWorkflowDraft(appId, workflowDraftParams);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("同步工作流草稿失败: {}", e.getMessage(), e);
             throw new RuntimeException("同步工作流草稿失败: " + e.getMessage());
@@ -123,6 +128,8 @@ public class DifyWorkflowManager {
          try {
             log.info("执行工作流草稿 - App ID: {}, Request: {}", appId, request);
             return runFeign.runWorkflowDraft(appId, request);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("执行工作流草稿失败: {}", e.getMessage(), e);
             throw new RuntimeException("执行工作流草稿失败: " + e.getMessage());

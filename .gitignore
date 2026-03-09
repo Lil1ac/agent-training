@@ -76,4 +76,9 @@ htmlcov/
 # --- Obsidian ---
 .obsidian/
 
+# --- Cursor ---
+.cursor/
+.cursorrules
+.cursorindexingignore
+.cursorrules
 

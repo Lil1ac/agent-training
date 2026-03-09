@@ -1,8 +1,8 @@
 package com.dify.infra.console.config;
 
 import com.dify.infra.console.manager.DifyAuthManager;
+import com.dify.infra.console.support.AuthRefreshedException;
 import feign.Response;
-import feign.RetryableException;
 import feign.codec.ErrorDecoder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,15 +24,9 @@ public class DifyFeignErrorDecoder implements ErrorDecoder {
             try {
                 // 同步刷新认证信息
                 authManager.handleAuthExpired();
-                // 抛出 RetryableException 触发重试
-                // 参数：message, httpMethod, date, cause
-                return new RetryableException(
-                        response.status(),
-                        "401 Unauthorized - Auth info refreshed",
-                        response.request().httpMethod(),
-                        (java.util.Date) null,
-                        response.request()
-                );
+                // 抛出自定义异常，由 RetryOnAuthRefreshAspect 重新调用方法（新请求会带新 Cookie/CSRF）
+                // 不使用 RetryableException，否则 Feign 会用同一份 Request 重试，仍带旧认证
+                return new AuthRefreshedException("401 Unauthorized - Auth info refreshed, retry with new auth");
             } catch (Exception e) {
                 log.error("Failed to refresh auth info during 401 handling.", e);
                 // 如果刷新失败，降级为默认处理（抛出 FeignException.Unauthorized）

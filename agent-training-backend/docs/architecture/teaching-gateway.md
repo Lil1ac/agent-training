@@ -1,6 +1,6 @@
 # 教学网关架构设计 (Teaching Gateway Architecture)
 
-> **与保存/执行策略的关系**：**学生工作流保存**已采用**全量透传**（前端提交完整 Dify DSL，后端直接落库，不做合并），详见 [workflow-architecture.md](workflow-architecture.md)。本文中的 **WorkflowAdapter.mergeWorkflow（底色涂抹 + 差异覆盖）** 适用于：需要“任务底图 + 学生差异”的**教学校验**或**标准演练（STANDARD）** 等场景；**EXPERIMENT 模式下的保存**不再使用 merge，执行前采用“执行前即时同步”（Sync-Before-Run）。
+> **与保存/执行策略的关系**：**学生工作流保存**已采用**全量透传**（前端提交完整 Dify DSL，后端直接落库，不做合并），详见 [workflow-architecture.md](workflow-architecture.md)。**自由实验与标准演练**均采用**动态工作流 + App 池**（分配 → 同步草稿 → 执行 → 释放）。本文中的 **WorkflowAdapter.mergeWorkflow（底色涂抹 + 差异覆盖）** 适用于：需要“任务底图 + 学生差异”的**教学校验**或历史兼容等场景，非常规运行主路径。
 
 ## 1. 概述
 教学网关旨在 Dify 引擎之上构建一层“受控”的教学环境，实现老师下发半成品任务、学生进行有限配置的闭环。通过“底色涂抹 + 差异覆盖”策略（在需要底图+差异校验的场景），确保学生只能在老师划定的安全范围内进行创新。

@@ -1,6 +1,7 @@
 package com.dify.infra.console.manager;
 
 import com.dify.infra.console.api.DifyAppFeign;
+import com.dify.infra.console.support.AuthRefreshedException;
 import com.dify.infra.console.support.RetryOnAuthRefresh;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,8 @@ public class DifyAppManager {
         log.debug("获取Dify应用列表 page={}, limit={}", page, limit);
         try {
             return appFeign.getApps(page, limit);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("获取Dify应用列表失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to get Dify apps: " + e.getMessage());
@@ -44,6 +47,8 @@ public class DifyAppManager {
         log.info("创建Dify应用: {}", requestBody);
         try {
             return appFeign.createApp(requestBody);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("创建Dify应用失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to create Dify app: " + e.getMessage());
@@ -60,6 +65,8 @@ public class DifyAppManager {
         log.info("为应用 {} 创建API密钥: {}", appId, requestBody);
         try {
             return appFeign.createAppApiKey(appId, requestBody);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("创建应用API密钥失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to create app API key: " + e.getMessage());
@@ -75,6 +82,8 @@ public class DifyAppManager {
         log.info("删除Dify应用: {}", appId);
         try {
             return appFeign.deleteApp(appId);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("删除Dify应用失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to delete Dify app: " + e.getMessage());

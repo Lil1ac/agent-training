@@ -3,6 +3,7 @@ package com.dify.infra.console.manager;
 import com.dify.infra.console.api.DifyWorkflowRunFeign;
 import com.dify.infra.console.model.DifyWorkflowRun;
 import com.dify.infra.console.response.DifyWorkflowRunListResponse;
+import com.dify.infra.console.support.AuthRefreshedException;
 import com.dify.infra.console.support.RetryOnAuthRefresh;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,8 @@ public class DifyRunManager {
         try {
             log.info("获取工作流执行结果 (Console API) - AppId: {}, RunId: {}", appId, runId);
             return runFeign.getWorkflowRun(appId, runId);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("获取工作流执行结果失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to get workflow run: " + e.getMessage());
@@ -44,6 +47,8 @@ public class DifyRunManager {
         try {
             log.info("获取工作流执行列表 - AppId: {}, Page: {}, Limit: {}", appId, page, limit);
             return runFeign.getWorkflowRuns(appId, page, limit, keyword);
+        } catch (AuthRefreshedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("获取工作流执行列表失败: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to get workflow runs: " + e.getMessage());

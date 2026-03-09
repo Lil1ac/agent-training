@@ -19,7 +19,7 @@
     - `agent-training-dify-console-sdk`：Console API（Cookie/CSRF），应用 CRUD、草稿、Draft Run
     - `agent-training-dify-published-sdk`：发布态 Service API（API Key），Workflow 运行、文件、AppInfo
   - `agent-training-api`：服务间 API 定义（Feign Client、DTO）
-  - `agent-training-service`：6 个微服务（gateway、user、task、workflow、execution、standard-training）
+  - `agent-training-service`：6 个微服务（gateway、user、task、lab、execution、dify-admin）
 - **预期收益**：模块边界清晰、复用性高、易维护、易扩展、便于协作。
 
 ## 2. 重构过程
@@ -59,12 +59,12 @@ agent-training-backend/
 │   └── agent-training-dify-published-sdk/ # com.dify.infra.app（WebClient + API Key）
 ├── agent-training-api/            # 服务间 API、DTO、Feign Client
 ├── agent-training-service/
-│   ├── service-gateway/            # 8080，路由 /api/app、/api/task、/api/student-workflow 等
+│   ├── service-gateway/            # 8080，路由 /api/app、/api/task、/api/student-workflow、/api/standard-training 等
 │   ├── service-user/               # 8086
 │   ├── service-task/               # 8081，应用管理、任务仓库
-│   ├── service-workflow/           # 8084，学生工作流（EXPERIMENT）
-│   ├── service-standard-training/  # 8087，标准演练（STANDARD）
-│   └── service-execution/          # 8083，执行审计
+│   ├── service-lab/                # 8084，学生工作流、自由实验（EXPERIMENT）、标准演练（STANDARD）、App 池
+│   ├── service-execution/          # 8083，执行审计
+│   └── service-dify-admin/         # 8088，Dify 控制台能力（应用 CRUD、知识库等）
 └── pom.xml
 ```
 

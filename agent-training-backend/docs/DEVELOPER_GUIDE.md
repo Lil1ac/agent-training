@@ -32,8 +32,8 @@
 - **原则**：业务层只依赖 Client 层，不直接依赖 Feign 或内部 Manager
 
 ##### Step 4: 业务层调用
-- **Console 能力（应用 CRUD、草稿、Console 执行）**：在 `service-task`、`service-workflow` 等中注入 `DifyAppClient`、`DifyWorkflowClient`
-- **发布态执行（STANDARD 模式、API Key 调用）**：注入 `DifyAppWorkflowClient`、`DifyAppInfoClient`（包 `com.dify.infra.app.*`）
+- **Console 能力（应用 CRUD、草稿、Console 执行）**：在 `service-task`、`service-lab` 等中注入 `DifyAppClient`、`DifyWorkflowClient`；自由实验与标准演练均通过 App 池分配实例后同步草稿并执行。
+- **发布态执行（调试/对比等、API Key 调用）**：在 `service-lab` 中注入 `DifyAppWorkflowClient`、`DifyAppInfoClient`（包 `com.dify.infra.app.*`），用于调试、对比等场景。
 - **示例**：
   ```java
   // 应用管理（service-task）
@@ -41,7 +41,7 @@
   private DifyAppClient difyAppClient;
   List<DifyApp> list = difyAppClient.getAppList();
 
-  // 发布态运行（service-standard-training）
+  // 发布态运行（service-lab 内调试/对比等）
   @Autowired
   private DifyAppWorkflowClient difyAppWorkflowClient;
   Flux<ServerSentEvent<WorkflowStreamEvent>> stream = difyAppWorkflowClient.runWorkflowStream(appApiKey, request);
@@ -305,10 +305,10 @@
 
 ```
 agent-training-service (各微服务)
-├── service-task、service-workflow 等
+├── service-task、service-lab、service-execution、service-user、service-dify-admin 等
 │   └── 依赖 agent-training-api、agent-training-common
-│   └── 依赖 agent-training-dify-console-sdk（DifyAppClient, DifyWorkflowClient）
-│   └── service-standard-training 另依赖 agent-training-dify-published-sdk（DifyAppWorkflowClient, DifyAppInfoClient）
+│   └── 依赖 agent-training-dify-console-sdk（DifyAppClient, DifyWorkflowClient）；App 池与动态工作流在 service-lab
+│   └── service-lab 另依赖 agent-training-dify-published-sdk（DifyAppWorkflowClient, DifyAppInfoClient，用于调试/对比等）
 ├── agent-training-infrastructure
 │   ├── agent-training-dify-console-sdk（Feign + Redis 认证）
 │   └── agent-training-dify-published-sdk（WebClient + API Key）

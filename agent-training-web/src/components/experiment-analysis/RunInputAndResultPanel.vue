@@ -197,37 +197,35 @@ const lastRunThinkParts = computed(() => {
 .run-input-result-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   min-height: 0;
-  padding: 12px;
+  padding: 0;
   overflow-x: hidden;
   max-width: 100%;
   box-sizing: border-box;
 }
 
-/* 沉浸式输入盒：背景加深，与回答区拉开距离 */
 .panel-input-box {
   flex-shrink: 0;
-  background: linear-gradient(145deg, #e8ecf4 0%, #dde3ed 100%);
-  border: 1px solid #c8d0df;
-  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e4e0d9;
+  border-radius: 8px;
   padding: 14px 16px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
 }
 
 .input-box-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .input-box-title {
   font-size: 11px;
-  font-weight: 700;
-  color: #475569;
+  font-weight: 600;
+  color: #6b6560;
   margin: 0;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
@@ -266,12 +264,12 @@ const lastRunThinkParts = computed(() => {
 }
 
 .separator {
-  color: #64748b;
+  color: #6b6560;
   font-weight: 500;
 }
 
 .empty-params {
-  color: #64748b;
+  color: #6b6560;
   font-size: 12px;
   padding: 6px 0;
 }
@@ -279,7 +277,7 @@ const lastRunThinkParts = computed(() => {
 .input-label {
   font-size: 11px;
   font-weight: 500;
-  color: #64748b;
+  color: #6b6560;
   margin-bottom: 4px;
   display: block;
 }
@@ -287,9 +285,9 @@ const lastRunThinkParts = computed(() => {
 .file-upload-section {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(148, 163, 184, 0.4);
-  background: rgba(255, 255, 255, 0.6);
-  border-radius: 10px;
+  border-top: 1px solid #e4e0d9;
+  background: #faf9f7;
+  border-radius: 6px;
   padding: 12px 14px;
 }
 
@@ -302,13 +300,13 @@ const lastRunThinkParts = computed(() => {
 
 .file-upload-icon {
   font-size: 16px;
-  color: var(--el-color-primary);
+  color: #0c5c54;
 }
 
 .file-upload-label {
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: #252320;
   letter-spacing: 0.02em;
 }
 
@@ -331,42 +329,37 @@ const lastRunThinkParts = computed(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--result-section-bg);
-  border: 1px solid var(--result-section-border);
-  border-radius: var(--result-section-radius);
-  padding: 14px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  transition: box-shadow 0.5s ease, border-color 0.5s ease;
+  background: #fdfcfa;
+  border: 1px solid #e4e0d9;
+  border-radius: 8px;
+  padding: 16px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .result-section.result-just-finished {
-  animation: result-fly-in 0.6s ease-out;
+  animation: result-fly-in 0.5s ease-out;
 }
 
 @keyframes result-fly-in {
   0% {
-    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3);
-    border-color: #6ee7b7;
-    transform: translateY(4px);
-  }
-  50% {
-    transform: translateY(-1px);
+    border-color: #0c5c54;
+    box-shadow: 0 0 0 2px rgba(12, 92, 84, 0.15);
   }
   100% {
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-    border-color: var(--result-section-border);
-    transform: translateY(0);
+    border-color: #e4e0d9;
+    box-shadow: none;
   }
 }
 
 .result-section .section-title {
   margin: 0 0 12px;
-  font-size: var(--section-title-font-size);
-  font-weight: 700;
-  color: var(--section-title-color);
+  font-size: 11px;
+  font-weight: 600;
+  color: #252320;
   padding-bottom: 8px;
-  border-bottom: 2px solid var(--section-title-border);
-  letter-spacing: -0.01em;
+  border-bottom: 1px solid #e4e0d9;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .result-content {
@@ -399,7 +392,6 @@ const lastRunThinkParts = computed(() => {
   margin-bottom: 12px;
 }
 
-/* 用户输入 / 检索到的知识：与 legend 对应，有内容才展示 */
 .result-context-blocks {
   margin-bottom: 14px;
   display: flex;
@@ -409,51 +401,51 @@ const lastRunThinkParts = computed(() => {
 
 .result-context-block {
   padding: 10px 12px;
-  border-radius: 8px;
-  border-left: 4px solid transparent;
+  border-radius: 6px;
+  border-left: 3px solid transparent;
 }
 
 .result-context-block--user {
-  background: var(--context-user-bg);
-  border-left-color: var(--context-user-border);
+  background: #f0f5f4;
+  border-left-color: #0c5c54;
 }
 
 .result-context-block--knowledge {
-  background: var(--context-knowledge-bg);
-  border-left-color: var(--context-knowledge-border);
+  background: #f5f4f2;
+  border-left-color: #6b6560;
 }
 
 .result-context-block__label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b6560;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 6px;
 }
 
 .result-context-block__dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   display: inline-block;
 }
 
 .result-context-block__dot--user {
-  background: var(--context-user-border);
+  background: #0c5c54;
 }
 
 .result-context-block__dot--knowledge {
-  background: var(--context-knowledge-border);
+  background: #6b6560;
 }
 
 .result-context-block__content {
   font-size: 13px;
   line-height: 1.5;
-  color: #1e293b;
+  color: #252320;
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 120px;
@@ -462,7 +454,7 @@ const lastRunThinkParts = computed(() => {
 
 .result-context-legend-desc {
   font-size: 11px;
-  color: #64748b;
+  color: #6b6560;
   margin: 4px 0 0;
 }
 
@@ -480,9 +472,9 @@ const lastRunThinkParts = computed(() => {
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__header) {
-  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  border: 1px solid #ddd6fe;
-  border-radius: 10px;
+  background: #f0f5f4;
+  border: 1px solid #d4e5e2;
+  border-radius: 6px;
   padding: 10px 14px;
   font-size: 13px;
   height: auto;
@@ -490,10 +482,10 @@ const lastRunThinkParts = computed(() => {
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__wrap) {
-  border: 1px solid #e9d5ff;
+  border: 1px solid #d4e5e2;
   border-top: none;
-  border-radius: 0 0 10px 10px;
-  background: #faf5ff;
+  border-radius: 0 0 6px 6px;
+  background: #faf9f7;
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__content) {
@@ -516,8 +508,8 @@ const lastRunThinkParts = computed(() => {
 }
 
 .think-evolution-title {
-  font-weight: 700;
-  color: #5b21b6;
+  font-weight: 600;
+  color: #0c5c54;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -530,7 +522,7 @@ const lastRunThinkParts = computed(() => {
 .think-collapse-hint {
   margin-left: 10px;
   font-size: 11px;
-  color: #7c3aed;
+  color: #6b6560;
   font-weight: 400;
 }
 
@@ -542,10 +534,10 @@ const lastRunThinkParts = computed(() => {
   margin-bottom: 12px;
   padding: 8px 12px;
   background: #fff;
-  border-radius: 8px;
-  border: 1px solid #e9d5ff;
+  border-radius: 6px;
+  border: 1px solid #e4e0d9;
   font-size: 11px;
-  color: #6b7280;
+  color: #6b6560;
 }
 
 .legend-item {
@@ -555,17 +547,17 @@ const lastRunThinkParts = computed(() => {
 }
 
 .legend-item i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
 }
 
 .legend-item--user i {
-  background: #10b981;
+  background: #0c5c54;
 }
 
 .legend-item--knowledge i {
-  background: #0ea5e9;
+  background: #6b6560;
 }
 
 .legend-desc {
@@ -612,20 +604,20 @@ const lastRunThinkParts = computed(() => {
 
 .result-body :deep(pre) {
   padding: 12px 14px;
-  background: var(--markdown-code-bg);
-  border-radius: var(--markdown-code-radius);
+  background: #f6f5f2;
+  border-radius: 4px;
   overflow-x: auto;
   font-size: 13px;
-  border-left: 3px solid var(--context-user-border);
+  border-left: 3px solid #0c5c54;
   max-width: 100%;
   box-sizing: border-box;
 }
 
 .result-body :deep(code) {
   font-size: 13px;
-  background: var(--markdown-code-bg);
+  background: #f6f5f2;
   padding: 2px 6px;
-  border-radius: var(--markdown-code-radius);
+  border-radius: 4px;
 }
 
 .result-error {
@@ -638,8 +630,8 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-placeholder {
-  color: var(--result-placeholder-color);
-  font-size: var(--placeholder-font-size);
+  color: #6b6560;
+  font-size: 13px;
   padding: 12px 0;
 }
 </style>

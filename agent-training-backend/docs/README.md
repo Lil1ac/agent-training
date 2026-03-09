@@ -8,7 +8,7 @@
 |------|------|
 | [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) | 开发手册：新功能添加流程、规范检查点、Facade/Client 使用、分页/日志/异常、IDE/Maven、测试与部署、常见问题、核心类与配置 |
 | [API_DOCS.md](API_DOCS.md) | 动态创建 Dify 应用与 API Key 的 HTTP API 说明（网关路径、请求/响应示例） |
-| [difyapp-sdk.md](difyapp-sdk.md) | 发布态 SDK（`com.dify.infra.app`）使用说明：Workflow 运行、文件上传、AppInfo 等 |
+| [DIFY-app-api/java-dify-app-sdk.md](DIFY-app-api/java-dify-app-sdk.md) | 发布态 SDK（`com.dify.infra.app`）使用说明：Workflow 运行、文件上传、AppInfo 等 |
 
 ## 二、架构设计
 
@@ -28,7 +28,7 @@
 |------|------|
 | [DIFY_WORKFLOW_DSL_ANALYSIS.md](DIFY_WORKFLOW_DSL_ANALYSIS.md) | Dify 工作流 DSL 分析 |
 | [DIFY_API_ANALYSIS.md](DIFY_API_ANALYSIS.md) | Dify API 分析 |
-| [difyappapi.md](difyappapi.md) | 发布态 Workflow/文件/parameters 等 API 说明（原始接口文档） |
+| [DIFY-app-api/](DIFY-app-api/) | 发布态 Workflow/文件/parameters 等 API 说明（DIFY工作流API、聊天工作流API、知识库API 等） |
 
 ## 四、历史与迁移
 
@@ -45,4 +45,4 @@
 
 ---
 
-**推荐阅读顺序**：新人先看 [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) 与 [ARCH_PRINCIPLES.md](architecture/ARCH_PRINCIPLES.md)，再按需查阅 [workflow-architecture](architecture/workflow-architecture.md)、[API_DOCS](API_DOCS.md) 和 [difyapp-sdk](difyapp-sdk.md)。
+**推荐阅读顺序**：新人先看 [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) 与 [ARCH_PRINCIPLES.md](architecture/ARCH_PRINCIPLES.md)，再按需查阅 [workflow-architecture](architecture/workflow-architecture.md)、[API_DOCS](API_DOCS.md) 和 [DIFY-app-api/java-dify-app-sdk.md](DIFY-app-api/java-dify-app-sdk.md)。

@@ -33,7 +33,7 @@
   private DifyAppClient difyAppClient;
   List<DifyApp> appList = difyAppClient.getAppList();
 
-  // 发布态运行
+  // 发布态运行（调试/对比等，service-lab）
   @Autowired
   private DifyAppWorkflowClient difyAppWorkflowClient;
   Flux<ServerSentEvent<WorkflowStreamEvent>> stream = difyAppWorkflowClient.runWorkflowStream(apiKey, request);
