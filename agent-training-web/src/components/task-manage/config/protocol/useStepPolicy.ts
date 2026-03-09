@@ -297,15 +297,22 @@ export function useStepPolicy(
     const validators: any[] = []
     let targetNodeId: string | undefined
 
+    const normType = (t: string | undefined) => (t || '').toLowerCase().replace(/_/g, '-')
     for (const action of stepActions.value) {
       if (action.type === 'ADD_NODE') {
         const nodeId = action.nodeId || ''
         if (!nodeId) continue
+        const addNode = nodesForSelect.value.find((n) => n.id === nodeId)
+        const addNodeName =
+          addNode?.title ||
+          addNode?.data?.title ||
+          WORKFLOW_NODE_LABEL_MAP[normType(action.nodeType)] ||
+          '本步要求的节点'
         validators.push({
           type: 'NODE_EXISTS',
           nodeId,
           nodeType: action.nodeType || undefined,
-          message: `请添加节点 ${nodeId}`
+          message: `请添加节点「${addNodeName}」`
         })
         if (!targetNodeId) {
           targetNodeId = nodeId
@@ -314,11 +321,25 @@ export function useStepPolicy(
         const sourceNodeId = action.sourceNodeId || ''
         const targetNodeIdForEdge = action.targetNodeId || ''
         if (!sourceNodeId || !targetNodeIdForEdge) continue
+        const sourceNode = nodesForSelect.value.find((n) => n.id === sourceNodeId)
+        const targetNode = nodesForSelect.value.find((n) => n.id === targetNodeIdForEdge)
+        const sourceName =
+          sourceNode?.title ||
+          sourceNode?.data?.title ||
+          WORKFLOW_NODE_LABEL_MAP[normType(sourceNode?.data?.type)] ||
+          '源节点'
+        const targetName =
+          targetNode?.title ||
+          targetNode?.data?.title ||
+          WORKFLOW_NODE_LABEL_MAP[normType(targetNode?.data?.type)] ||
+          '目标节点'
         validators.push({
           type: 'EDGE_EXISTS',
           sourceNodeId,
           targetNodeId: targetNodeIdForEdge,
-          message: `请连接 ${sourceNodeId} → ${targetNodeIdForEdge}`
+          sourceNodeType: normType(sourceNode?.data?.type) || undefined,
+          targetNodeType: normType(targetNode?.data?.type) || undefined,
+          message: `请连接「${sourceName}」→「${targetName}」`
         })
         policy.allowConnect.push({ sourceNodeId, targetNodeId: targetNodeIdForEdge })
       } else if (action.type === 'CONFIGURE_FIELD') {
@@ -329,14 +350,20 @@ export function useStepPolicy(
         const nodeType = node?.data?.type || node?.data?.originalType || ''
         const pathsForEdit = getPathsForEdit(fieldPath, nodeType)
         const fieldLabel = getLabelForPath(fieldPath, nodeType)
+        const nodeDisplayName =
+          node?.title ||
+          node?.data?.title ||
+          WORKFLOW_NODE_LABEL_MAP[normType(nodeType)] ||
+          '该节点'
         const message = fieldLabel
-          ? `请配置节点 ${fieldNodeId} 的「${fieldLabel}」`
-          : `请配置节点 ${fieldNodeId} 的字段 ${fieldPath}`
+          ? `请配置节点「${nodeDisplayName}」的「${fieldLabel}」`
+          : `请配置节点「${nodeDisplayName}」的字段 ${fieldPath}`
         const equalsTo = parseEqualsTo(action.equalsToText || '')
         const validator: any = {
           type: 'FIELD_EQUALS',
           nodeId: fieldNodeId,
           fieldPath,
+          nodeType: normType(nodeType) || undefined,
           message
         }
         if (equalsTo !== undefined) validator.equalsTo = equalsTo

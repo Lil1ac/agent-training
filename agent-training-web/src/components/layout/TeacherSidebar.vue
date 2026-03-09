@@ -49,6 +49,17 @@
 
       <div
         class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-student-task-progress' }"
+        @click="navigateTo('/workspace/student-task-progress')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><DataBoard /></el-icon>
+        </div>
+        <span class="nav-label">学生任务进度</span>
+      </div>
+
+      <div
+        class="nav-item"
         :class="{ active: currentRouteName === 'workspace-user-manage' }"
         @click="navigateTo('/workspace/user-manage')"
       >
@@ -110,7 +121,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { OfficeBuilding, DataAnalysis, EditPen, List, User, Document, Monitor, SwitchButton } from '@element-plus/icons-vue'
+import { OfficeBuilding, DataAnalysis, DataBoard, EditPen, List, User, Document, Monitor, SwitchButton } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
 
 const router = useRouter()

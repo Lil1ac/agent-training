@@ -61,6 +61,9 @@ public class StandardStepProtocolDTO {
         private String nodeId;
         private String sourceNodeId;
         private String targetNodeId;
+        /** EDGE_EXISTS 时用于展示：源/目标节点类型，便于前端展示「请连接「LLM」→「知识库检索」」 */
+        private String sourceNodeType;
+        private String targetNodeType;
     }
 }
 

@@ -5,12 +5,11 @@
         :model-id="formData.model?.name || ''"
         :temperature="formData.model?.completion_params?.temperature ?? 0.7"
         :model-meta="MODEL_META"
-        :open-keys="modelConfigOpenKeys"
+        :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model.name')"
-        :hide-config-collapse="true"
         @update:model-id="onModelIdChange"
         @update:temperature="onTemperatureChange"
-        @update:open-keys="setModelConfigOpenKeys"
+        @update:completion-params="onCompletionParamsChange"
       />
       <div v-if="modelPersonalityText" class="model-personality-card">
         <span class="model-personality-label">💡 模型特点</span>
@@ -152,7 +151,7 @@ import { Plus, Delete, CopyDocument, Operation, QuestionFilled } from '@element-
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
-import { MODEL_META } from '../shared/constants'
+import { MODEL_META } from '@/config/defaultModel'
 import type { VariableGroup, VariableOption } from '../../composables/usePromptVariableGroups'
 
 const props = withDefaults(
@@ -260,7 +259,6 @@ watch(
   { immediate: true }
 )
 
-const modelConfigOpenKeys = ref<string[]>([])
 const variablePopoverVisibleByIndex = reactive<Record<number, boolean>>({})
 const activeVariablePopoverIdx = ref<number | null>(null)
 
@@ -385,8 +383,12 @@ function onTemperatureChange(val: number) {
   props.updateField('data.model.completion_params.temperature', val)
 }
 
-function setModelConfigOpenKeys(v: string[]) {
-  modelConfigOpenKeys.value = v
+function onCompletionParamsChange(params: Record<string, number | boolean | undefined>) {
+  const data = props.formData
+  if (!data?.model) return
+  if (!data.model.completion_params) data.model.completion_params = {}
+  Object.assign(data.model.completion_params, params)
+  props.updateField('data.model.completion_params', data.model.completion_params)
 }
 
 function onContextEnabledChange(val: boolean) {

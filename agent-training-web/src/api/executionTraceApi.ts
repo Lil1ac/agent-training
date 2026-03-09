@@ -50,6 +50,18 @@ export interface TeacherOverviewResponse {
   tasks: TaskOverviewItem[]
 }
 
+/** 教师端：按 (userId, taskId) 维度的执行汇总 */
+export interface StudentTaskSummaryItem {
+  userId: string
+  taskId: string
+  runCount: number
+  succeededCount: number
+  failedCount: number
+  stoppedCount: number
+  lastRunStatus: string | null
+  lastRunAt: string | null
+}
+
 // 执行跟踪相关API
 const executionTraceApi = {
   /** 分页查询执行记录，userId 必填，taskId/keyword/status/feedback/executionMode 可选 */
@@ -123,6 +135,11 @@ const executionTraceApi = {
   /** 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表 */
   getTeacherOverview: (days?: number) => {
     return request.get<any, TeacherOverviewResponse>('/execution-trace/teacher/overview', { params: { days: days ?? 7 } })
+  },
+
+  /** 教师端：按 (userId, taskId) 聚合执行汇总，用于「学生×任务」进度视图 */
+  getTeacherStudentTaskSummary: (params?: { taskId?: string }) => {
+    return request.get<any, StudentTaskSummaryItem[]>('/execution-trace/teacher/student-task-summary', { params })
   }
 }
 

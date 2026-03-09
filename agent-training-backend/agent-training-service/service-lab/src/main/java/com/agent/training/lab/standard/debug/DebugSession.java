@@ -11,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 单次调试运行会话：持有 Sink（用于向客户端推送 SSE）、状态、断点与缓冲事件。
+ * 所有状态读写通过 synchronized 保证线程安全（Dify 回调线程 vs resume/stepNext 的 Servlet 线程）。
  */
 public class DebugSession {
 
@@ -27,10 +28,9 @@ public class DebugSession {
     private volatile String currentNodeId;
     private final List<ServerSentEvent<String>> bufferedEvents = new CopyOnWriteArrayList<>();
     private final Sinks.Many<ServerSentEvent<String>> sink;
-    /** Dify 上游流已结束，但处于 PAUSED 时未向客户端 emitComplete，需在 resume 后补发 */
     private volatile boolean sourceCompleted;
-    /** 仅执行下一个节点：resume 后遇到下一个 node_finished 即再次暂停 */
     private volatile boolean stepNextMode;
+    private volatile String skipBreakpointForNodeId;
 
     public DebugSession(UUID sessionId, Set<String> breakpoints, Sinks.Many<ServerSentEvent<String>> sink) {
         this.sessionId = sessionId;
@@ -38,36 +38,15 @@ public class DebugSession {
         this.sink = sink;
     }
 
-    public UUID getSessionId() {
-        return sessionId;
-    }
-
-    public State getState() {
-        return state;
-    }
-
-    public void setState(State state) {
-        this.state = state;
-    }
-
-    public String getCurrentNodeId() {
-        return currentNodeId;
-    }
-
-    public void setCurrentNodeId(String currentNodeId) {
-        this.currentNodeId = currentNodeId;
-    }
-
-    public Set<String> getBreakpoints() {
-        return breakpoints;
-    }
+    public UUID getSessionId() { return sessionId; }
+    public State getState() { return state; }
+    public void setState(State state) { this.state = state; }
+    public String getCurrentNodeId() { return currentNodeId; }
+    public void setCurrentNodeId(String currentNodeId) { this.currentNodeId = currentNodeId; }
+    public Set<String> getBreakpoints() { return breakpoints; }
 
     public boolean hasBreakpoint(String nodeId) {
         return nodeId != null && breakpoints.contains(nodeId);
-    }
-
-    public List<ServerSentEvent<String>> getBufferedEvents() {
-        return new ArrayList<>(bufferedEvents);
     }
 
     public void bufferEvent(ServerSentEvent<String> event) {
@@ -81,30 +60,24 @@ public class DebugSession {
         bufferedEvents.clear();
     }
 
-    public boolean isSourceCompleted() {
-        return sourceCompleted;
+    public List<ServerSentEvent<String>> drainBuffer() {
+        List<ServerSentEvent<String>> drained = new ArrayList<>(bufferedEvents);
+        bufferedEvents.clear();
+        return drained;
     }
 
-    public void setSourceCompleted(boolean sourceCompleted) {
-        this.sourceCompleted = sourceCompleted;
-    }
+    public boolean isSourceCompleted() { return sourceCompleted; }
+    public void setSourceCompleted(boolean sourceCompleted) { this.sourceCompleted = sourceCompleted; }
 
-    /** 若上游已结束，在 flush 后向客户端发送 complete，避免流一直不结束 */
     public void completeSinkIfSourceCompleted() {
         if (sourceCompleted) {
             sink.tryEmitComplete();
         }
     }
 
-    public Sinks.Many<ServerSentEvent<String>> getSink() {
-        return sink;
-    }
-
-    public boolean isStepNextMode() {
-        return stepNextMode;
-    }
-
-    public void setStepNextMode(boolean stepNextMode) {
-        this.stepNextMode = stepNextMode;
-    }
+    public Sinks.Many<ServerSentEvent<String>> getSink() { return sink; }
+    public boolean isStepNextMode() { return stepNextMode; }
+    public void setStepNextMode(boolean stepNextMode) { this.stepNextMode = stepNextMode; }
+    public String getSkipBreakpointForNodeId() { return skipBreakpointForNodeId; }
+    public void setSkipBreakpointForNodeId(String nodeId) { this.skipBreakpointForNodeId = nodeId; }
 }

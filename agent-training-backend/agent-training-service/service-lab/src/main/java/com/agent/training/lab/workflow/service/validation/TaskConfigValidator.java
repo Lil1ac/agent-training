@@ -20,6 +20,8 @@ public class TaskConfigValidator {
     private static final Set<String> IMPLICIT_ALLOWED_NODE_TYPES = Set.of("start", "end");
     private static final String NODE_TYPE_ANSWER = "answer";
     private static final String APP_MODE_CHATFLOW = "advanced-chat";
+    /** 节点名称字段路径，始终允许学生修改，不参与锁定 */
+    private static final String NODE_TITLE_PATH = "data.title";
 
     public void validate(TaskDTO task, Map<String, Object> studentGraphWrapper) {
         if (task == null) {
@@ -170,6 +172,9 @@ public class TaskConfigValidator {
         allPaths.addAll(templateLeaf.keySet());
 
         for (String path : allPaths) {
+            if (NODE_TITLE_PATH.equals(path) || path.startsWith(NODE_TITLE_PATH + ".")) {
+                continue;
+            }
             Object a = studentLeaf.get(path);
             Object b = templateLeaf.get(path);
             if (!Objects.equals(a, b) && !isPathAllowed(path, editableFields)) {

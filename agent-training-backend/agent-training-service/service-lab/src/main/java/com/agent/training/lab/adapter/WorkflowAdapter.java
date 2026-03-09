@@ -21,6 +21,8 @@ public class WorkflowAdapter {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final Pattern VARIABLE_PATTERN = Pattern.compile("\\{\\{#([a-zA-Z0-9_\\-]+)\\..*?#\\}\\}");
+    /** 节点名称字段路径，始终允许学生修改并参与合并，不依赖 editableFields */
+    private static final String NODE_TITLE_PATH = "data.title";
 
     public String mergeWorkflow(Map<String, Object> templateGraph, String studentJson, GraphConfigDTO config) {
         log.info("=== 开始执行工作流合并 (Workflow Merge) ===");
@@ -228,17 +230,20 @@ public class WorkflowAdapter {
 
         log.debug("节点 {} (类型: {}) 可编辑字段: {}", nodeId, nodeType, editableFields);
 
-        if (editableFields == null || editableFields.isEmpty()) {
-            return;
-        }
-
-        for (String fieldPath : editableFields) {
-            JsonNode sValue = getNodeByPath(sNode, fieldPath);
-            if (sValue != null && !sValue.isMissingNode()) {
-                validateVariableReferences(sValue, validNodeIds);
-                setFieldByPath(tNode, fieldPath, sValue);
-                log.info("节点 {} 字段更新: {} -> {}", nodeId, fieldPath, sValue.toString());
+        if (editableFields != null && !editableFields.isEmpty()) {
+            for (String fieldPath : editableFields) {
+                JsonNode sValue = getNodeByPath(sNode, fieldPath);
+                if (sValue != null && !sValue.isMissingNode()) {
+                    validateVariableReferences(sValue, validNodeIds);
+                    setFieldByPath(tNode, fieldPath, sValue);
+                    log.info("节点 {} 字段更新: {} -> {}", nodeId, fieldPath, sValue.toString());
+                }
             }
+        }
+        JsonNode sTitle = getNodeByPath(sNode, NODE_TITLE_PATH);
+        if (sTitle != null && !sTitle.isMissingNode()) {
+            setFieldByPath(tNode, NODE_TITLE_PATH, sTitle);
+            log.debug("节点 {} 名称始终可编辑，已合并: {}", nodeId, sTitle.asText(""));
         }
     }
 

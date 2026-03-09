@@ -18,6 +18,18 @@ export default defineConfig({
         ws: false,
         headers: {
           Connection: 'keep-alive'
+        },
+        configure: (proxy, _options) => {
+          proxy.on('proxyRes', (proxyRes, req, _res) => {
+            const ct = proxyRes.headers['content-type'] || ''
+            if (ct.includes('text/event-stream')) {
+              proxyRes.headers['cache-control'] = 'no-cache, no-store, no-transform'
+              proxyRes.headers['x-accel-buffering'] = 'no'
+              delete proxyRes.headers['content-encoding']
+              delete proxyRes.headers['content-length']
+              delete proxyRes.headers['transfer-encoding']
+            }
+          })
         }
       }
     }

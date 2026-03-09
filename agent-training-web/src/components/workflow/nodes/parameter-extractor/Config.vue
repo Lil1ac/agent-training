@@ -16,13 +16,13 @@
         :model-id="formData.model?.name || ''"
         :temperature="formData.model?.completion_params?.temperature ?? 0.7"
         :model-meta="MODEL_META"
-        :open-keys="modelOpenKeys"
+        :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model')"
-        :hide-config-collapse="true"
         @update:model-id="onModelIdChange"
         @update:temperature="onTemperatureChange"
-        @update:open-keys="modelOpenKeys = $event"
+        @update:completion-params="onCompletionParamsChange"
       />
+      <p class="form-tip form-tip--model">模型参数（含最大生成长度/token）可在「配置参数」中设置。</p>
       <div v-if="modelPersonalityText" class="model-personality-card">
         <span class="model-personality-label">💡 模型特点</span>
         <p class="model-personality-text">{{ modelPersonalityText }}</p>
@@ -131,7 +131,7 @@ import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
-import { MODEL_META } from '../shared/constants'
+import { MODEL_META, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 import { normalizeParamType } from './meta'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
@@ -143,7 +143,6 @@ const props = defineProps<{
   variableGroups?: VariableGroup[]
 }>()
 
-const modelOpenKeys = ref<string[]>([])
 const insertVarPopoverVisible = ref(false)
 const variableGroups = computed(() => props.variableGroups ?? [])
 
@@ -155,7 +154,7 @@ const modelPersonalityText = computed(() => {
   return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
 })
 
-const queryVariableSelector = computed(() => {
+const queryVariableSelector = computed<[string, string]>(() => {
   const q = formData.value.query
   if (Array.isArray(q) && q.length >= 2) {
     let nodeId = String(q[0]), varKey = String(q[1])
@@ -208,7 +207,7 @@ function onModelIdChange(id: string) {
   const m = { ...(formData.value.model || {}), name: id }
   if (!m.provider) m.provider = formData.value.model?.provider || ''
   if (!m.mode) m.mode = 'chat'
-  if (!m.completion_params) m.completion_params = { temperature: 0.7 }
+  m.completion_params = { ...DEFAULT_COMPLETION_PARAMS, ...(m.completion_params || {}) }
   props.updateField('data.model', m)
 }
 
@@ -216,6 +215,13 @@ function onTemperatureChange(t: number) {
   const m = { ...(formData.value.model || {}) }
   if (!m.completion_params) m.completion_params = {}
   m.completion_params = { ...m.completion_params, temperature: t }
+  props.updateField('data.model', m)
+}
+
+function onCompletionParamsChange(params: Record<string, number | boolean | undefined>) {
+  const m = { ...(formData.value.model || {}) }
+  if (!m.completion_params) m.completion_params = {}
+  Object.assign(m.completion_params, params)
   props.updateField('data.model', m)
 }
 
@@ -264,6 +270,10 @@ function onInsertVariable(nodeId: string, varKey: string) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   margin: 0 0 10px 0;
+}
+.form-tip--model {
+  margin-top: 4px;
+  margin-bottom: 8px;
 }
 .section {
   margin-bottom: 16px;

@@ -115,8 +115,10 @@ export interface DifySSEHandlers {
   onDebugSession?: (sessionId: string) => void
   /** 标准演练：影子对比结果 */
   onShadowResult?: (branchA: any, branchB: any) => void
-  /** 标准演练：调试暂停 */
+  /** 标准演练：调试暂停（后端会发 debug_paused；若未收到，前端可根据 node_started 兜底） */
   onDebugPaused?: (nodeId: string | null, observation: string | null) => void
+  /** 标准演练：node_started 时若节点在断点列表则触发暂停 UI（兜底，确保断点节点一进入就显示暂停） */
+  onDebugNodeStarted?: (nodeId: string, data: Record<string, any>) => void
   /** 标准演练：Hook 质检警告（可弹框） */
   onHookWarning?: (warnings: string[]) => void
   /** 聊天工作流：设置 conversation_id */
@@ -144,7 +146,9 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     return
   }
   if (eventData?.__debug_paused === true) {
-    handlers.onDebugPaused?.(eventData.node_id ?? null, eventData.observation ?? null)
+    const nodeId = eventData.node_id ?? null
+    const observation = eventData.observation ?? (eventData.title != null ? { title: eventData.title } : null)
+    handlers.onDebugPaused?.(nodeId, observation)
     appendLog('已暂停，等待确认后继续', 'warning')
     return
   }
@@ -181,6 +185,8 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     return
   }
   if (event === 'node_started') {
+    const nodeId = data?.node_id
+    if (nodeId && handlers.onDebugNodeStarted) handlers.onDebugNodeStarted(nodeId, data ?? {})
     appendLog(`执行节点: ${data?.title || data?.node_type || '未知'}`, 'info')
     pushEntry(stepFromNodeEvent('node_started', data ?? {}, at))
     return

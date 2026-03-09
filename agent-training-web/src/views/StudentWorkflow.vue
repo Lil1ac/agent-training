@@ -35,9 +35,6 @@
         :task-id="currentTaskId"
         :dify-app-mode="difyAppMode"
         :conversation-variables="conversationVariablesList"
-        :inline-run-result="inlineRunResultForPanel"
-        :inline-run-loading="experimentRunLoading"
-        @run-test="onRunTestFromPanel"
       />
     </template>
     <template #right-panel>
@@ -343,10 +340,6 @@ const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutio
 const lastRunResultTextStudent = ref('')
 const lastRunError = ref('')
 
-/** 调试 Tab「试一试」触发运行后，将结果回填到配置弹窗内展示 */
-const inlineRunResultForPanel = ref<{ output?: string; error?: string } | null>(null)
-const runTestTriggeredFromPanel = ref(false)
-
 // 运行记录：优先使用 WorkflowWorkbench 注入的，未注入时使用本地 composable
 const localRunHistoryDrawerVisible = ref(false)
 const {
@@ -527,6 +520,11 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   onGuideComplete: handleStepComplete,
   onGuideReset: handleStepsReset,
   onRunHistoryDrawerOpen,
+  taskDescription: currentTask.value?.description ?? '',
+  guideAllCompleted:
+    taskSteps.value.length === 0
+      ? true
+      : taskSteps.value.every((s: { status?: string }) => s.status === 'done'),
   conversationVariables: isChatWorkflow.value
     ? {
         list: conversationVariablesList,
@@ -545,15 +543,6 @@ function onRunHistoryDrawerOpen() {
 }
 
 const { loading: experimentRunLoading, runStream } = useWorkflowStream()
-
-watch(experimentRunLoading, (loading) => {
-  if (!loading && runTestTriggeredFromPanel.value) {
-    runTestTriggeredFromPanel.value = false
-    inlineRunResultForPanel.value = lastRunError.value
-      ? { error: lastRunError.value }
-      : { output: lastRunResultTextStudent.value || undefined }
-  }
-})
 
 onMounted(async () => {
   if (effectiveTaskId.value) {
@@ -829,12 +818,6 @@ const saveWorkflow = async () => {
   } finally {
     saveLoading.value = false
   }
-}
-
-function onRunTestFromPanel() {
-  runTestTriggeredFromPanel.value = true
-  inlineRunResultForPanel.value = null
-  runWorkflow()
 }
 
 const runWorkflow = async () => {

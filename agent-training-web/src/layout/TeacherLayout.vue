@@ -44,6 +44,7 @@ const currentRouteName = computed(() => {
     'workspace-statistics': '执行统计',
     'workspace-task-manage': '任务配置',
     'workspace-execution-manage': '执行记录与报表',
+    'workspace-student-task-progress': '学生任务进度',
     'workspace-user-manage': '用户管理',
     'workspace-audit-log': '操作审计'
   }

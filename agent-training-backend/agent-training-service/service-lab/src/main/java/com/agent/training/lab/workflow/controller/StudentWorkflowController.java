@@ -5,6 +5,7 @@ import com.agent.training.lab.workflow.service.StudentWorkflowService;
 import com.agent.training.workflow.dto.StudentWorkflowChatRunDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
 import com.agent.training.workflow.dto.StudentWorkflowRunDTO;
+import com.agent.training.workflow.dto.TeacherProgressItem;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -29,6 +30,23 @@ public class StudentWorkflowController {
                                                        @RequestParam(required = false) UUID taskId) {
         UUID uuidUserId = userId != null ? UUID.fromString(userId) : null;
         return studentWorkflowService.getStudentWorkflowList(uuidUserId, taskId);
+    }
+
+    /**
+     * 教师端：获取所有学生×任务进度列表（仅进度状态，不含 graphData）。taskId 可选。
+     */
+    @GetMapping("/teacher/progress-list")
+    public List<TeacherProgressItem> getTeacherProgressList(
+            @RequestParam(required = false) UUID taskId) {
+        List<StudentWorkflowDTO> list = studentWorkflowService.getStudentWorkflowList(null, taskId);
+        return list.stream()
+                .map(dto -> new TeacherProgressItem(
+                        dto.getUserId(),
+                        dto.getTaskId(),
+                        dto.getStatus(),
+                        dto.getLastRunId()
+                ))
+                .toList();
     }
 
     @GetMapping("/query")

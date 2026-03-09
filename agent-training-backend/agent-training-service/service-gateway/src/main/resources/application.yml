@@ -24,6 +24,9 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/api/standard-training/**
+          filters:
+            - AddResponseHeader=X-Accel-Buffering, no
+            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
         - id: training-workflow-alias
           uri: lb://agent-service-lab
           predicates:

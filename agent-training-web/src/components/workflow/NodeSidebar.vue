@@ -44,9 +44,9 @@ const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = 
   { category: 'llm', label: 'LLM 与智能体', types: ['llm', 'agent'] },
   { category: 'retrieval', label: '知识检索', types: ['knowledge-retrieval'] },
   { category: 'branch', label: '逻辑与分支', types: ['if-else', 'question-classifier'] },
+  { category: 'loop', label: '循环与迭代', types: ['loop', 'iteration'] },
   { category: 'data', label: '数据处理', types: ['template-transform', 'code', 'variable-aggregator', 'assigner', 'parameter-extractor', 'document-extractor', 'list-operator'] },
   { category: 'tool-request', label: '工具与请求', types: ['tool', 'http-request'] },
-  { category: 'loop', label: '循环与迭代', types: ['loop', 'iteration'] },
   { category: 'answer', label: '对话终点', types: ['answer'] },
   { category: 'loop-inner', label: '循环内节点', types: ['loop-end'] }
 ]

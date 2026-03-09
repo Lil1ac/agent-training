@@ -79,4 +79,9 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * @param days 近几天的日趋势，默认 7
      */
     TeacherOverviewResponse getTeacherOverview(int days);
+
+    /**
+     * 教师端：按 (userId, taskId) 聚合执行汇总，用于「学生×任务」进度视图。taskId 可选。
+     */
+    List<com.agent.training.execution.dto.StudentTaskSummaryItem> getStudentTaskSummary(UUID taskId);
 }

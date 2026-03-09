@@ -5,6 +5,7 @@ import com.agent.training.lab.standard.service.StandardTrainingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -82,19 +83,19 @@ public class StandardTrainingController {
      * 直接调用发布态 Dify App 执行工作流，并以 Server-Sent Events (SSE) 格式返回流式结果。
      */
     @PostMapping(value = "/run/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> runStandardStream(@RequestBody RunStandardRequest request) {
+    public ResponseEntity<Flux<ServerSentEvent<String>>> runStandardStream(@RequestBody RunStandardRequest request) {
         if (request == null || request.getUserId() == null || request.getTaskId() == null) {
-            return Flux.error(new IllegalArgumentException("userId/taskId 不能为空"));
+            return ResponseEntity.badRequest().build();
         }
-        return standardTrainingService.runStream(request);
+        return sseResponse(standardTrainingService.runStream(request));
     }
 
     /**
      * 调试模式运行 (SSE)：支持断点，命中断点时发送 debug_paused 并暂停，客户端可调用 POST /run/resume 继续。
      */
     @PostMapping(value = "/run/debug-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> runDebugStream(@RequestBody RunDebugRequest request) {
-        return standardTrainingService.runDebugStream(request);
+    public ResponseEntity<Flux<ServerSentEvent<String>>> runDebugStream(@RequestBody RunDebugRequest request) {
+        return sseResponse(standardTrainingService.runDebugStream(request));
     }
 
     /**
@@ -140,16 +141,16 @@ public class StandardTrainingController {
      * 回溯到指定快照节点并用快照/修改后的 inputs 重新执行工作流（SSE 流式）。
      */
     @PostMapping(value = "/run/rollback-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> rollbackStream(@RequestBody RollbackRequest request) {
-        return standardTrainingService.rollbackStream(request);
+    public ResponseEntity<Flux<ServerSentEvent<String>>> rollbackStream(@RequestBody RollbackRequest request) {
+        return sseResponse(standardTrainingService.rollbackStream(request));
     }
 
     /**
      * 影子执行：并发跑两组输入，返回 shadow_result 事件（含 branchA、branchB）。
      */
     @PostMapping(value = "/run/shadow-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> runShadowStream(@RequestBody ShadowRunRequest request) {
-        return standardTrainingService.runShadowStream(request);
+    public ResponseEntity<Flux<ServerSentEvent<String>>> runShadowStream(@RequestBody ShadowRunRequest request) {
+        return sseResponse(standardTrainingService.runShadowStream(request));
     }
 
     /**
@@ -198,5 +199,14 @@ public class StandardTrainingController {
             throw new IllegalArgumentException("userId/taskId 不能为空");
         }
         standardTrainingService.resetState(request.getUserId(), request.getTaskId());
+    }
+
+    private ResponseEntity<Flux<ServerSentEvent<String>>> sseResponse(Flux<ServerSentEvent<String>> flux) {
+        return ResponseEntity.ok()
+                .header("X-Accel-Buffering", "no")
+                .header("Cache-Control", "no-cache, no-store, no-transform")
+                .header("Connection", "keep-alive")
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .body(flux);
     }
 }

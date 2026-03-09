@@ -8,6 +8,7 @@ import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
+import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskOverviewItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
@@ -33,6 +34,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -375,5 +377,42 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 dailyStats,
                 tasks
         );
+    }
+
+    @Override
+    public List<StudentTaskSummaryItem> getStudentTaskSummary(UUID taskId) {
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.eq("deleted", 0);
+        if (taskId != null) {
+            q.eq("task_id", taskId);
+        }
+        q.orderByDesc("created_at");
+        List<ExecutionTrace> list = list(q);
+        // group by (userId, taskId), preserve order of first occurrence (latest run)
+        Map<String, List<ExecutionTrace>> byKey = new LinkedHashMap<>();
+        for (ExecutionTrace t : list) {
+            if (t.getUserId() == null || t.getTaskId() == null) continue;
+            String key = t.getUserId() + ":" + t.getTaskId();
+            byKey.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
+        }
+        List<StudentTaskSummaryItem> result = new ArrayList<>();
+        for (Map.Entry<String, List<ExecutionTrace>> e : byKey.entrySet()) {
+            List<ExecutionTrace> group = e.getValue();
+            ExecutionTrace first = group.get(0);
+            long succeeded = group.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
+            long failed = group.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
+            long stopped = group.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
+            result.add(new StudentTaskSummaryItem(
+                    first.getUserId(),
+                    first.getTaskId(),
+                    group.size(),
+                    succeeded,
+                    failed,
+                    stopped,
+                    first.getStatus(),
+                    first.getCreatedAt()
+            ));
+        }
+        return result;
     }
 }

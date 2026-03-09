@@ -10,6 +10,7 @@ import MyExecutionStatistics from '@/views/MyExecutionStatistics.vue'
 import TaskManage from '@/views/TaskManage.vue'
 import TeacherDashboard from '@/views/TeacherDashboard.vue'
 import ExecutionManage from '@/views/ExecutionManage.vue'
+import StudentTaskProgress from '@/views/StudentTaskProgress.vue'
 import UserManage from '@/views/UserManage.vue'
 import AuditLog from '@/views/AuditLog.vue'
 import Login from '@/views/Login.vue'
@@ -113,6 +114,11 @@ const routes: Array<RouteRecordRaw> = [
         path: 'execution-manage',
         name: 'workspace-execution-manage',
         component: ExecutionManage
+      },
+      {
+        path: 'student-task-progress',
+        name: 'workspace-student-task-progress',
+        component: StudentTaskProgress
       },
       {
         path: 'user-manage',

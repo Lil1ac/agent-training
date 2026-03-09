@@ -131,7 +131,7 @@ function syncViewportToStore() {
   } catch (_) {}
 }
 
-/** 将节点 flow 坐标转为视口像素坐标（含 Zoom），用于悬浮检查器定位 */
+/** 将节点 flow 坐标转为视口像素坐标（含 Zoom），用于悬浮检查器定位；width/height 为屏幕像素，随 zoom 变化以保持面板紧贴节点 */
 function computeNodeScreenRect(node: any): { left: number; top: number; width: number; height: number } | null {
   if (!node?.position || !canvasEl.value) return null
   try {
@@ -141,13 +141,15 @@ function computeNodeScreenRect(node: any): { left: number; top: number; width: n
     const zoom = vp.zoom
     const left = rect.left + node.position.x * zoom + vp.x
     const top = rect.top + node.position.y * zoom + vp.y
-    const width = typeof node.measured?.width === 'number' ? node.measured.width : (node.style?.width ? parseFloat(String(node.style.width)) : 260)
-    const height = typeof node.measured?.height === 'number' ? node.measured.height : (node.style?.height ? parseFloat(String(node.style.height)) : 90)
+    const flowWidth = typeof node.measured?.width === 'number' ? node.measured.width : (node.style?.width ? parseFloat(String(node.style.width)) : 260)
+    const flowHeight = typeof node.measured?.height === 'number' ? node.measured.height : (node.style?.height ? parseFloat(String(node.style.height)) : 90)
+    const w = typeof flowWidth === 'number' && !Number.isNaN(flowWidth) ? flowWidth : 260
+    const h = typeof flowHeight === 'number' && !Number.isNaN(flowHeight) ? flowHeight : 90
     return {
       left,
       top,
-      width: typeof width === 'number' && !Number.isNaN(width) ? width : 260,
-      height: typeof height === 'number' && !Number.isNaN(height) ? height : 90
+      width: w * zoom,
+      height: h * zoom
     }
   } catch {
     return null

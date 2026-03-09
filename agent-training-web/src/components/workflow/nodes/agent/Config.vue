@@ -18,12 +18,11 @@
         :model-id="agentModelName"
         :temperature="agentModelTemperature"
         :model-meta="MODEL_META"
-        :open-keys="modelConfigOpenKeys"
+        :completion-params="agentCompletionParams"
         :disabled="!canEdit('data.agent_parameters.model')"
-        :hide-config-collapse="true"
         @update:model-id="onAgentModelChange"
         @update:temperature="onAgentModelTemperatureChange"
-        @update:open-keys="setModelConfigOpenKeys"
+        @update:completion-params="onAgentCompletionParamsChange"
       />
       <div v-if="agentModelPersonalityText" class="model-personality-card">
         <span class="model-personality-label">💡 模型特点</span>
@@ -152,8 +151,7 @@ import { Delete, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
-import { MODEL_META } from '../shared/constants'
-import { getDefaultAgentModelValue, DEFAULT_LLM_MODEL_NAME } from '@/config/defaultModel'
+import { MODEL_META, getDefaultAgentModelValue, DEFAULT_LLM_MODEL_NAME, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 import { getWorkflowToolsList, getWorkflowToolById, toAgentToolItem, getToolDisplayLabel, TIMEZONE_OPTIONS } from '../../tools'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
@@ -165,7 +163,6 @@ const props = defineProps<{
 }>()
 
 const workflowToolsList = getWorkflowToolsList()
-const modelConfigOpenKeys = ref<string[]>([])
 const agentToolSelectValue = ref('')
 const insertVarPopoverVisible = reactive<Record<string, boolean>>({ agent_instruction: false, agent_query: false })
 const insertVarTarget = ref<'agent_instruction' | 'agent_query' | null>(null)
@@ -183,7 +180,7 @@ function ensureAgentModelValue() {
     data.agent_parameters.model = m
   }
   const v = m?.value as any
-  if (v && !v.completion_params) v.completion_params = { temperature: 0.7 }
+  if (v && !v.completion_params) v.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
 }
 
 const agentStrategyOption = computed({
@@ -233,6 +230,12 @@ const agentModelTemperature = computed({
     val.completion_params.temperature = v
     props.updateField('data.agent_parameters.model', props.formData?.agent_parameters?.model)
   }
+})
+
+/** Agent 模型 completion_params，供配置弹窗绑定 */
+const agentCompletionParams = computed(() => {
+  ensureAgentModelValue()
+  return props.formData?.agent_parameters?.model?.value?.completion_params ?? null
 })
 
 /** 模型性格卡片文案（与 LLM 节点一致，引导选型） */
@@ -298,8 +301,13 @@ function onAgentModelTemperatureChange(val: number) {
   agentModelTemperature.value = val
 }
 
-function setModelConfigOpenKeys(v: string[]) {
-  modelConfigOpenKeys.value = v
+function onAgentCompletionParamsChange(params: Record<string, number | boolean | undefined>) {
+  ensureAgentModelValue()
+  const val = props.formData?.agent_parameters?.model?.value as any
+  if (!val) return
+  if (!val.completion_params) val.completion_params = {}
+  Object.assign(val.completion_params, params)
+  props.updateField('data.agent_parameters.model', props.formData?.agent_parameters?.model)
 }
 
 function addAgentToolByType(toolId: string) {

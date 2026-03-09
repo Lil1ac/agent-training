@@ -25,6 +25,7 @@
                 placeholder="节点名称"
                 size="default"
                 clearable
+                @input="(val: string) => syncNodeTitle(val)"
                 @change="(val: any) => updateField('data.title', val)"
               />
             </el-form-item>
@@ -53,38 +54,24 @@
           </el-form>
           <p v-else class="config-tab-empty">该节点无额外逻辑配置</p>
         </el-tab-pane>
-        <el-tab-pane name="debug" class="config-tab-pane">
+        <el-tab-pane v-if="!hideDebugTab" name="debug" class="config-tab-pane">
           <template #label>
             <span class="tab-label"><el-icon><VideoPlay /></el-icon> 调试</span>
           </template>
           <div class="panel-debug-content">
-            <slot name="run-test" :node="node">
-              <div class="run-test-inline">
-                <el-button type="primary" size="default" :loading="inlineRunLoading" @click="$emit('run-test', node)">
-                  <el-icon><VideoPlay /></el-icon>
-                  试一试 (Run Test)
-                </el-button>
-                <div v-if="inlineRunResult" class="run-test-result">
-                  <div v-if="inlineRunResult.error" class="run-test-error">{{ inlineRunResult.error }}</div>
-                  <div v-else-if="inlineRunResult.output" class="run-test-output">{{ inlineRunResult.output }}</div>
+            <div v-if="outputVariablesRefList.length > 0" class="output-vars-section">
+              <div class="output-vars-title">
+                <el-icon><Document /></el-icon>
+                <span>输出变量</span>
+              </div>
+              <div class="output-vars-list">
+                <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
+                  <span class="var-name">{{ item.name }}</span>
+                  <span v-if="item.type" class="var-type">{{ item.type }}</span>
                 </div>
               </div>
-            </slot>
+            </div>
             <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse">
-              <el-collapse-item v-if="outputVariablesRefList.length > 0" name="output-vars" class="panel-collapse-item">
-                <template #title>
-                  <span class="output-vars-title">
-                    <el-icon><Document /></el-icon>
-                    <span>输出变量</span>
-                  </span>
-                </template>
-                <div class="output-vars-list">
-                  <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
-                    <span class="var-name">{{ item.name }}</span>
-                    <span v-if="item.type" class="var-type">{{ item.type }}</span>
-                  </div>
-                </div>
-              </el-collapse-item>
               <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
                 <template #title>
                   <span class="changes-summary-title">
@@ -115,7 +102,7 @@ import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
 import { getConfigComponent, getOutputVariables } from './nodes'
-import { getDefaultLlmModel, getDefaultAgentModelValue } from '@/config/defaultModel'
+import { getDefaultLlmModel, getDefaultAgentModelValue, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 
 const props = defineProps<{
@@ -129,13 +116,9 @@ const props = defineProps<{
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
-  /** 调试 Tab 内「试一试」按钮点击后，由父组件传入的运行结果（弹窗内原地展示） */
-  inlineRunResult?: { output?: string; error?: string } | null
-  /** 试一试请求中的 loading 状态 */
-  inlineRunLoading?: boolean
+  /** 为 true 时隐藏「调试」标签页（标准演练调试功能已关闭时使用） */
+  hideDebugTab?: boolean
 }>()
-
-const emit = defineEmits<{ (e: 'run-test', node: any): void }>()
 
 const taskStore = useTaskStore()
 const { canEditField } = useWorkflowPermission()
@@ -344,7 +327,7 @@ watch(
         const defaultLlm = getDefaultLlmModel()
         if (!formData.value.model) formData.value.model = { ...defaultLlm }
         if (!formData.value.model.name) formData.value.model.name = defaultLlm.name
-        if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
+        if (!formData.value.model.completion_params) formData.value.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
         if (isChatFromMode.value && !formData.value.model.mode) formData.value.model.mode = 'chat'
         if (!formData.value.context) formData.value.context = { enabled: false, variable_selector: [] }
         if (!Array.isArray(formData.value.context.variable_selector)) formData.value.context.variable_selector = []
@@ -385,7 +368,7 @@ watch(
           formData.value.agent_parameters.model = m
         }
         const v = m.value as any
-        if (!v.completion_params) v.completion_params = { temperature: 0.7 }
+        if (!v.completion_params) v.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
       }
 
       if (currentType.value === 'start') {
@@ -449,7 +432,7 @@ watch(
       if (currentType.value === 'parameter-extractor') {
         if (!formData.value.model) formData.value.model = getDefaultLlmModel()
         if (!formData.value.model.name) formData.value.model.name = formData.value.model.name || getDefaultLlmModel().name
-        if (!formData.value.model.completion_params) formData.value.model.completion_params = { temperature: 0.7 }
+        if (!formData.value.model.completion_params) formData.value.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
         if (!Array.isArray(formData.value.query)) formData.value.query = []
         if (!Array.isArray(formData.value.parameters)) formData.value.parameters = []
         if (formData.value.instruction == null) formData.value.instruction = ''
@@ -510,8 +493,14 @@ function isModelPath(p: string) {
   return MODEL_EDIT_PATHS.some(prefix => p === prefix || p.startsWith(prefix + '.'))
 }
 
+/** 节点名称始终允许学生自由定义，不参与锁定 */
+function isNodeTitlePath(p: string) {
+  return p === 'data.title' || p.startsWith('data.title.')
+}
+
 function canEdit(path: string) {
   if (props.readonly || !props.node) return false
+  if (isNodeTitlePath(path)) return true
   if (isModelPath(path)) return true
   const nodeId = props.node.id
   const type = props.node.data.type || props.node.data.originalType
@@ -543,6 +532,18 @@ function setNested(obj: Record<string, any>, path: string, value: any) {
     current = current[k]
   }
   current[keys[keys.length - 1]] = value
+}
+
+/** 输入时实时同步节点名称到画布（node.data.title / label），名称在节点上一直可见 */
+function syncNodeTitle(val: string) {
+  if (props.readonly || !props.node) return
+  const v = val ?? ''
+  props.node.data.title = v
+  props.node.data.label = v
+  taskStore.recordChange(props.node.id, 'data.title', v)
+  if (formData.value && typeof formData.value === 'object') {
+    formData.value.title = v
+  }
 }
 
 function updateField(path: string, value: any) {
@@ -645,23 +646,6 @@ function updateField(path: string, value: any) {
 .panel-debug-content { padding-top: 0; }
 .panel-debug-content .panel-bottom-collapse { margin-top: var(--config-gap-sm); }
 
-.run-test-inline { margin-bottom: var(--config-gap-md); }
-.run-test-inline .el-button { width: 100%; }
-.run-test-result {
-  margin-top: var(--config-gap-md);
-  padding: var(--config-gap-md);
-  background: var(--config-section-bg);
-  border-radius: var(--config-section-radius);
-  border: 1px solid var(--config-section-border);
-  font-size: 12px;
-  max-height: 160px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.run-test-error { color: var(--el-color-danger); }
-.run-test-output { color: var(--config-title-color); line-height: 1.5; }
-
 /* 区块通用 */
 .panel-section {
   margin-bottom: var(--config-gap-xl);
@@ -740,6 +724,13 @@ function updateField(path: string, value: any) {
 }
 .panel-bottom-collapse :deep(.el-collapse-item__content) {
   padding: var(--config-gap-sm) 0 var(--config-gap-md) 0;
+}
+
+.output-vars-section {
+  margin-bottom: var(--config-gap-md);
+}
+.output-vars-section .output-vars-title {
+  margin-bottom: var(--config-gap-sm);
 }
 
 .output-vars-title {

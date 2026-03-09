@@ -156,6 +156,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import executionTraceApi from '@/api/executionTraceApi'
@@ -185,6 +186,7 @@ const taskNameMap = computed(() => {
 })
 
 const filters = reactive({
+  userId: '' as string,
   taskId: '' as string,
   status: '' as string,
   executionMode: '' as string,
@@ -204,6 +206,7 @@ async function loadList() {
   loading.value = true
   try {
     const res = await executionTraceApi.getTeacherExecutions({
+      userId: filters.userId || undefined,
       taskId: filters.taskId || undefined,
       status: filters.status || undefined,
       executionMode: filters.executionMode || undefined,
@@ -223,6 +226,7 @@ async function loadList() {
 }
 
 function resetFilters() {
+  filters.userId = ''
   filters.taskId = ''
   filters.status = ''
   filters.executionMode = ''
@@ -274,6 +278,7 @@ async function doExport() {
   exporting.value = true
   try {
     const res = await executionTraceApi.exportReport({
+      userId: filters.userId || undefined,
       taskId: filters.taskId || undefined,
       status: filters.status || undefined,
       executionMode: filters.executionMode || undefined,
@@ -298,9 +303,15 @@ async function doExport() {
   }
 }
 
+const route = useRoute()
+
 onMounted(() => {
-  loadTasks()
-  loadList()
+  loadTasks().then(() => {
+    const q = route.query
+    if (q.userId && typeof q.userId === 'string') filters.userId = q.userId
+    if (q.taskId && typeof q.taskId === 'string') filters.taskId = q.taskId
+    loadList()
+  })
 })
 </script>
 

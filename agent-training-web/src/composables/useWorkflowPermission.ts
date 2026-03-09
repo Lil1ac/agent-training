@@ -8,7 +8,11 @@ export function useWorkflowPermission() {
     p === 'data.model' || p.startsWith('data.model.') ||
     p === 'data.agent_parameters.model' || p.startsWith('data.agent_parameters.model.')
 
+  /** 节点名称始终允许学生自由定义，不参与锁定 */
+  const isNodeTitlePath = (p: string) => p === 'data.title' || p.startsWith('data.title.')
+
   const canEditField = (nodeId: string, path: string, nodeType?: string): boolean => {
+    if (isNodeTitlePath(path)) return true
     if (isModelPath(path)) return true
     if (taskStore.stepPolicy) {
       const allowIds = taskStore.stepAllowEditNodeIds

@@ -26,6 +26,10 @@ public final class StandardStepValidatorEngine {
 
     private static final String DATA_PREFIX = "data.";
 
+    private static String defaultMessage(StandardStepProtocolDTO.ValidatorDTO v, String fallback) {
+        return v.getMessage() != null ? v.getMessage() : fallback;
+    }
+
     public StepValidationResultDTO validate(StandardStepProtocolDTO.StepDTO step, Map<String, Object> graphData) {
         StepValidationResultDTO result = new StepValidationResultDTO();
         List<StepValidationResultDTO.ValidationErrorDTO> errors = new ArrayList<>();
@@ -56,7 +60,8 @@ public final class StandardStepValidatorEngine {
         if (nodeId == null || nodeId.isBlank()) return;
         Map<String, Object> node = GraphDataHelper.getNodeById(graphData, nodeId);
         if (node == null) {
-            addError(errors, v, "NODE_EXISTS", null, defaultMessage(v, "节点不存在"));
+            addError(errors, v, "NODE_EXISTS", null, nodeId, defaultMessage(v, "节点不存在"),
+                v.getNodeType(), null, null);
             return;
         }
         String expectedType = v.getNodeType();
@@ -64,7 +69,8 @@ public final class StandardStepValidatorEngine {
             String actualType = GraphDataHelper.getNodeType(node);
             if (actualType == null || !expectedType.equalsIgnoreCase(actualType)) {
                 String name = GraphDataHelper.getNodeDisplayName(node);
-                addError(errors, v, "NODE_EXISTS", null, defaultMessage(v, "节点「" + name + "」类型应为: " + expectedType));
+                addError(errors, v, "NODE_EXISTS", null, nodeId, defaultMessage(v, "节点「" + name + "」类型应为: " + expectedType),
+                    expectedType, null, null);
             }
         }
     }
@@ -84,7 +90,8 @@ public final class StandardStepValidatorEngine {
         String tgtName = GraphDataHelper.getNodeDisplayName(index.get(targetNodeId));
         if (srcName == null) srcName = "源节点";
         if (tgtName == null) tgtName = "目标节点";
-        addError(errors, v, "EDGE_EXISTS", null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName));
+        addError(errors, v, "EDGE_EXISTS", null, null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName),
+            null, v.getSourceNodeType(), v.getTargetNodeType());
     }
 
     private void validateFieldEquals(StandardStepProtocolDTO.ValidatorDTO v, Map<String, Object> graphData,
@@ -95,17 +102,20 @@ public final class StandardStepValidatorEngine {
 
         Map<String, Object> node = GraphDataHelper.getNodeById(graphData, nodeId);
         if (node == null) {
-            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请添加本步要求的节点并配置字段 " + fieldPath));
+            addError(errors, v, "FIELD_EQUALS", fieldPath, nodeId, defaultMessage(v, "请添加本步要求的节点并配置字段 " + fieldPath),
+                v.getNodeType(), null, null);
             return;
         }
+        String name = GraphDataHelper.getNodeDisplayName(node);
         Map<String, Object> data = GraphDataHelper.getNodeData(node);
         Object actual = GraphDataHelper.getFieldValueFromNodeData(data, fieldPath);
         FieldPathKind kind = resolveFieldPathKind(fieldPath);
 
         if (v.getEqualsTo() != null) {
             if (!valueMatches(kind, actual, v.getEqualsTo())) {
-                String name = GraphDataHelper.getNodeDisplayName(node);
-                addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "节点「" + name + "」的 " + fieldPath + " 应为: " + v.getEqualsTo()));
+                String nodeTypeForDisplay = v.getNodeType() != null ? v.getNodeType() : GraphDataHelper.getNodeType(node);
+                addError(errors, v, "FIELD_EQUALS", fieldPath, nodeId, defaultMessage(v, "节点「" + name + "」的 " + fieldPath + " 应为: " + v.getEqualsTo()),
+                    nodeTypeForDisplay, null, null);
             }
             return;
         }
@@ -114,8 +124,9 @@ public final class StandardStepValidatorEngine {
             ? isVariableAggregatorVariablesConfigured(data)
             : isConfigured(kind, actual);
         if (!configured) {
-            String name = GraphDataHelper.getNodeDisplayName(node);
-            addError(errors, v, "FIELD_EQUALS", fieldPath, defaultMessage(v, "请配置节点「" + name + "」的字段 " + fieldPath));
+            String nodeTypeForDisplay = v.getNodeType() != null ? v.getNodeType() : GraphDataHelper.getNodeType(node);
+            addError(errors, v, "FIELD_EQUALS", fieldPath, nodeId, defaultMessage(v, "请配置节点「" + name + "」的字段 " + fieldPath),
+                nodeTypeForDisplay, null, null);
         }
     }
 
@@ -149,16 +160,22 @@ public final class StandardStepValidatorEngine {
         };
     }
 
-    private static String defaultMessage(StandardStepProtocolDTO.ValidatorDTO v, String fallback) {
-        return v.getMessage() != null ? v.getMessage() : fallback;
+    private static void addError(List<StepValidationResultDTO.ValidationErrorDTO> errors,
+                                 StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String nodeId, String message) {
+        addError(errors, v, code, fieldPath, nodeId, message, null, null, null);
     }
 
     private static void addError(List<StepValidationResultDTO.ValidationErrorDTO> errors,
-                                 StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String message) {
+                                 StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String nodeId, String message,
+                                 String nodeType, String sourceNodeType, String targetNodeType) {
         StepValidationResultDTO.ValidationErrorDTO e = new StepValidationResultDTO.ValidationErrorDTO();
         e.setCode(code);
         e.setFieldPath(fieldPath);
+        e.setNodeId(nodeId);
         e.setMessage(message);
+        if (nodeType != null) e.setNodeType(nodeType);
+        if (sourceNodeType != null) e.setSourceNodeType(sourceNodeType);
+        if (targetNodeType != null) e.setTargetNodeType(targetNodeType);
         errors.add(e);
     }
 

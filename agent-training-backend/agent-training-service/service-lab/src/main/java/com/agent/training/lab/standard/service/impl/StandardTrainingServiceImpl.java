@@ -20,6 +20,7 @@ import com.agent.training.lab.standard.debug.DebugSession;
 import com.agent.training.lab.standard.debug.DebugSessionManager;
 import com.agent.training.lab.standard.hook.HookEngine;
 import com.agent.training.lab.standard.hook.HookResult;
+import com.agent.training.lab.standard.validator.GraphDataHelper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
@@ -333,14 +334,15 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                             taskIdStr = root.get("data").get("task_id").asText(null);
                         if (taskIdStr != null && !taskIdStr.isBlank()) runningWorkflowRegistry.updateDifyTaskId(userId, taskIdStr);
                         String event = root.has("event") ? root.path("event").asText() : null;
-                        JsonNode dataNode = root.path("data");
-                        if (event != null && dataNode != null && dataNode.isObject()) {
-                            parser.parseEvent(event, dataNode, ctx);
+                        JsonNode dataNode = root.has("data") && root.get("data").isObject() ? root.get("data") : null;
+                        JsonNode effective = dataNode != null ? dataNode : root;
+                        if (event != null) {
+                            if (dataNode != null) parser.parseEvent(event, dataNode, ctx);
                             if ("node_finished".equals(event)) {
-                                String nodeId = dataNode.has("node_id") ? dataNode.get("node_id").asText(null) : null;
-                                int nodeIndex = dataNode.has("index") ? dataNode.get("index").asInt(0) : 0;
-                                Map<String, Object> nodeInputs = dataNode.has("inputs") ? objectMapper.convertValue(dataNode.get("inputs"), Map.class) : Collections.emptyMap();
-                                Map<String, Object> nodeOutputs = dataNode.has("outputs") ? objectMapper.convertValue(dataNode.get("outputs"), Map.class) : Collections.emptyMap();
+                                String nodeId = effective.has("node_id") ? effective.get("node_id").asText(null) : null;
+                                int nodeIndex = effective.has("index") ? effective.get("index").asInt(0) : 0;
+                                Map<String, Object> nodeInputs = effective.has("inputs") ? objectMapper.convertValue(effective.get("inputs"), Map.class) : Collections.emptyMap();
+                                Map<String, Object> nodeOutputs = effective.has("outputs") ? objectMapper.convertValue(effective.get("outputs"), Map.class) : Collections.emptyMap();
                                 if (nodeId != null) saveSnapshotAsync(traceId, userId, taskId, nodeId, nodeIndex, nodeInputs, nodeOutputs);
                             }
                             if ("workflow_finished".equals(event)) {
@@ -388,9 +390,6 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         UUID userId = request.getUserId();
         UUID taskId = request.getTaskId();
         TaskDTO task = getTaskOrThrow(taskId);
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
-            return Flux.error(new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key"));
-        }
         StudentTaskProgress progress = progressService.get(userId, taskId);
         if (progress == null) {
             return Flux.error(new BusinessException("standard_state_not_found", "未找到标准演练进度记录"));
@@ -406,9 +405,45 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         Object preHooks = hooksConfig instanceof Map ? ((Map<String, Object>) hooksConfig).get("pre") : null;
         HookResult preResult = hookEngine.applyPreHooks(rawInputs, preHooks);
         Map<String, Object> baseInputs = preResult.getModifiedInputs() != null ? preResult.getModifiedInputs() : rawInputs;
-        final Map<String, Object> effectiveInputs = fillMissingRequiredInputsFromApp(task.getDifyApiKey(), baseInputs);
+        final Map<String, Object> effectiveInputs = fillMissingInputsFromGraph(progress.getGraphData(), baseInputs);
 
-        WorkflowRunRequest runRequest = buildWorkflowRunRequest(userId, effectiveInputs);
+        String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
+        if (!workflowRunLockManager.tryAcquire(runLockKey)) {
+            return Flux.error(new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试"));
+        }
+
+        String appMode = (task.getDifyAppMode() != null && !task.getDifyAppMode().isBlank()) ? task.getDifyAppMode() : "workflow";
+        String difyAppId;
+        try {
+            difyAppId = workflowAppPoolService.allocate(userId, appMode);
+        } catch (Exception e) {
+            workflowRunLockManager.release(runLockKey);
+            return Flux.error(new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试"));
+        }
+
+        Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
+        if (stateGraph == null || stateGraph.isEmpty()) {
+            workflowAppPoolService.release(difyAppId);
+            workflowRunLockManager.release(runLockKey);
+            return Flux.error(new BusinessException("standard_state_empty_graph", "当前演练图数据为空"));
+        }
+
+        try {
+            consoleDraftSyncService.syncDraft(difyAppId, stateGraph, appMode);
+        } catch (Exception e) {
+            log.warn("调试前同步草稿失败: {}", e.getMessage());
+            workflowAppPoolService.release(difyAppId);
+            workflowRunLockManager.release(runLockKey);
+            return Flux.error(new BusinessException("sync_failed_before_run", "同步失败: " + e.getMessage()));
+        }
+
+        runningWorkflowRegistry.register(userId, taskId, "");
+
+        DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
+        consoleRequest.setInputs(effectiveInputs);
+        consoleRequest.setResponseMode("streaming");
+        consoleRequest.setUser(userId.toString());
+
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext();
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
 
@@ -417,57 +452,28 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 ? new LinkedHashSet<>(request.getBreakpoints()) : Set.of();
         Sinks.Many<ServerSentEvent<String>> sink = Sinks.many().unicast().onBackpressureBuffer();
         DebugSession session = debugSessionManager.createSession(sessionId, breakpoints, sink);
-        // 未设断点时：首个节点执行完后即暂停，便于用「只运行下一个节点」单步调试
         if (breakpoints.isEmpty()) {
             session.setStepNextMode(true);
         }
 
-        ServerSentEvent<String> sessionEvent = buildDebugSessionEvent(sessionId);
-        Flux<ServerSentEvent<WorkflowStreamEvent>> difyFlux = difyAppWorkflowClient.runWorkflowStream(task.getDifyApiKey(), runRequest);
+        log.info("[DEBUG-STREAM] 创建调试会话 sessionId={}, breakpoints={}, stepNextMode={}", sessionId, breakpoints, breakpoints.isEmpty());
 
-        Flux<ServerSentEvent<String>> mainFlux = sink.asFlux();
-        return Flux.just(sessionEvent)
-                .concatWith(mainFlux)
+        ServerSentEvent<String> sessionEvent = buildDebugSessionEvent(sessionId);
+        Flux<ServerSentEvent<String>> difyFlux = difyWorkflowClient.runWorkflowDraftFlux(difyAppId, consoleRequest, appMode);
+
+        // 所有事件通过同一个 sink 发出，避免 Flux.just().concatWith() 导致 Spring MVC SSE 响应缓冲不刷出
+        return sink.asFlux()
                 .doOnSubscribe(ignore -> {
+                    sink.tryEmitNext(sessionEvent);
                     difyFlux.subscribe(
-                            sse -> {
-                                WorkflowStreamEvent ev = sse.data();
-                                if (ev != null) parser.parseEvent(ev.getEvent(), ev.getData(), ctx);
-                                ServerSentEvent<String> strSse = toServerSentEvent(sse);
-                                if (session.getState() == DebugSession.State.PAUSED) {
-                                    session.bufferEvent(strSse);
-                                    return;
-                                }
-                                if ("node_finished".equals(ev != null ? ev.getEvent() : null) && ev != null && ev.getData() != null) {
-                                    JsonNode data = ev.getData();
-                                    String nodeId = data.has("node_id") ? data.get("node_id").asText(null) : null;
-                                    if (session.isStepNextMode()) {
-                                        session.setCurrentNodeId(nodeId);
-                                        sink.tryEmitNext(strSse);
-                                        sink.tryEmitNext(buildDebugPausedEvent(nodeId, ev.getData()));
-                                        session.setStepNextMode(false);
-                                        session.setState(DebugSession.State.PAUSED);
-                                        return;
-                                    }
-                                    if (session.hasBreakpoint(nodeId)) {
-                                        session.setCurrentNodeId(nodeId);
-                                        sink.tryEmitNext(strSse);
-                                        sink.tryEmitNext(buildDebugPausedEvent(nodeId, ev.getData()));
-                                        session.setState(DebugSession.State.PAUSED);
-                                        return;
-                                    }
-                                }
-                                if ("workflow_finished".equals(ev != null ? ev.getEvent() : null)) {
-                                    session.setState(DebugSession.State.COMPLETED);
-                                }
-                                sink.tryEmitNext(strSse);
-                            },
+                            sse -> handleDebugSSE(sse, session, sink, parser, ctx),
                             err -> {
-                                log.warn("调试流 Dify 调用异常，以 SSE error 事件返回: {}", err.getMessage());
+                                log.warn("[DEBUG-STREAM] Dify 调用异常: {}", err.getMessage());
                                 sink.tryEmitNext(buildDebugStreamErrorEvent(err));
                                 sink.tryEmitComplete();
                             },
                             () -> {
+                                log.info("[DEBUG-STREAM] Dify 上游流结束, sessionState={}", session.getState());
                                 saveExecutionTraceAsync(userId, taskId, effectiveInputs, ctx);
                                 if (session.getState() == DebugSession.State.PAUSED) {
                                     session.setSourceCompleted(true);
@@ -477,7 +483,113 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                             }
                     );
                 })
+                .doFinally(signalType -> {
+                    runningWorkflowRegistry.unregister(userId);
+                    workflowAppPoolService.release(difyAppId);
+                    workflowRunLockManager.release(runLockKey);
+                })
                 .doOnCancel(() -> debugSessionManager.removeSession(sessionId));
+    }
+
+    /**
+     * 从 Dify SSE 事件 JSON 中提取 event 和 node_id。
+     * 兼容两种格式：
+     * 1) 嵌套格式: {"event":"node_finished","data":{"node_id":"xxx",...}}
+     * 2) 扁平格式: {"event":"node_finished","node_id":"xxx",...}
+     */
+    private static class DebugSSEParsed {
+        final String event;
+        final String nodeId;
+        final String title;
+        final JsonNode root;
+        final JsonNode dataNode;
+
+        DebugSSEParsed(String event, String nodeId, String title, JsonNode root, JsonNode dataNode) {
+            this.event = event;
+            this.nodeId = nodeId;
+            this.title = title;
+            this.root = root;
+            this.dataNode = dataNode;
+        }
+    }
+
+    private DebugSSEParsed parseDebugSSE(String jsonStr) {
+        if (jsonStr == null || jsonStr.isBlank()) return null;
+        try {
+            JsonNode root = objectMapper.readTree(jsonStr);
+            String event = root.has("event") ? root.path("event").asText(null) : null;
+            JsonNode dataNode = root.has("data") && root.get("data").isObject() ? root.get("data") : null;
+            JsonNode effective = dataNode != null ? dataNode : root;
+            String nodeId = effective.has("node_id") ? effective.get("node_id").asText(null) : null;
+            String title = effective.has("title") ? effective.get("title").asText(null) : null;
+            return new DebugSSEParsed(event, nodeId, title, root, dataNode);
+        } catch (Exception e) {
+            log.warn("[DEBUG-STREAM] JSON 解析失败: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private void handleDebugSSE(ServerSentEvent<String> sse, DebugSession session,
+                                Sinks.Many<ServerSentEvent<String>> sink,
+                                WorkflowStreamEventParser parser, WorkflowStreamAuditContext ctx) {
+        DebugSSEParsed parsed = parseDebugSSE(sse.data());
+        String event = parsed != null ? parsed.event : null;
+
+        if (log.isDebugEnabled()) {
+            log.debug("[DEBUG-STREAM] SSE event={}, nodeId={}, state={}, breakpoints={}",
+                    event, parsed != null ? parsed.nodeId : "N/A", session.getState(), session.getBreakpoints());
+        }
+
+        if (parsed != null && event != null && parsed.dataNode != null) {
+            try { parser.parseEvent(event, parsed.dataNode, ctx); } catch (Exception ignored) {}
+        }
+
+        if (session.getState() == DebugSession.State.PAUSED) {
+            if (log.isDebugEnabled()) log.debug("[DEBUG-STREAM] 已暂停，缓冲 event={}", event);
+            session.bufferEvent(sse);
+            return;
+        }
+
+        if (parsed != null && event != null && parsed.nodeId != null) {
+            boolean isNodeStart = "node_started".equals(event);
+            boolean isNodeFinish = "node_finished".equals(event);
+
+            if (isNodeStart && session.hasBreakpoint(parsed.nodeId)) {
+                log.info("[DEBUG-STREAM] >>> 断点命中(node_started) nodeId={}", parsed.nodeId);
+                session.setCurrentNodeId(parsed.nodeId);
+                sink.tryEmitNext(sse);
+                sink.tryEmitNext(buildDebugPausedEvent(parsed));
+                session.setState(DebugSession.State.PAUSED);
+                return;
+            }
+
+            if (isNodeFinish) {
+                if (session.isStepNextMode()) {
+                    log.info("[DEBUG-STREAM] >>> 单步暂停(node_finished) nodeId={}", parsed.nodeId);
+                    session.setCurrentNodeId(parsed.nodeId);
+                    sink.tryEmitNext(sse);
+                    sink.tryEmitNext(buildDebugPausedEvent(parsed));
+                    session.setStepNextMode(false);
+                    session.setState(DebugSession.State.PAUSED);
+                    return;
+                }
+                if (session.hasBreakpoint(parsed.nodeId)) {
+                    log.info("[DEBUG-STREAM] >>> 断点命中(node_finished) nodeId={}", parsed.nodeId);
+                    session.setCurrentNodeId(parsed.nodeId);
+                    sink.tryEmitNext(sse);
+                    sink.tryEmitNext(buildDebugPausedEvent(parsed));
+                    session.setState(DebugSession.State.PAUSED);
+                    return;
+                }
+            }
+        }
+
+        if ("workflow_finished".equals(event)) {
+            log.info("[DEBUG-STREAM] 工作流结束（未命中任何断点）");
+            session.setState(DebugSession.State.COMPLETED);
+        }
+
+        sink.tryEmitNext(sse);
     }
 
     private ServerSentEvent<String> buildDebugSessionEvent(UUID sessionId) {
@@ -491,9 +603,6 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         }
     }
 
-    /**
-     * 调试流中 Dify 报错时发送 SSE error 事件，避免异常冒泡导致 Response 已为 text/event-stream 时全局 ExceptionHandler 写 JSON 失败。
-     */
     private ServerSentEvent<String> buildDebugStreamErrorEvent(Throwable err) {
         String message = err.getMessage();
         if (err instanceof DifyAppApiException) {
@@ -504,7 +613,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                     if (node.has("message") && node.get("message").isTextual()) {
                         message = node.get("message").asText();
                     }
-                } catch (Exception ignored) { /* 沿用 getMessage */ }
+                } catch (Exception ignored) {}
             }
         }
         Map<String, Object> data = new LinkedHashMap<>();
@@ -539,19 +648,51 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         return out;
     }
 
-    private ServerSentEvent<String> buildDebugPausedEvent(String nodeId, JsonNode data) {
+    /**
+     * 用当前图的 start 节点 variables 补全 inputs 中缺失的键（如代码执行等节点依赖的变量），
+     * 避免调试时 Dify 返回 "X is required in input form"。
+     */
+    private Map<String, Object> fillMissingInputsFromGraph(String graphData, Map<String, Object> inputs) {
+        Map<String, Object> out = inputs != null ? new LinkedHashMap<>(inputs) : new LinkedHashMap<>();
+        if (graphData == null || graphData.isBlank()) return out;
+        Map<String, Object> graph = readAsMap(graphData);
+        if (graph == null) return out;
+        for (Map<String, Object> node : GraphDataHelper.getNodes(graph)) {
+            if (!"start".equals(GraphDataHelper.getNodeType(node))) continue;
+            Map<String, Object> data = GraphDataHelper.getNodeData(node);
+            Object vars = data.get("variables");
+            if (!(vars instanceof List<?> list)) continue;
+            for (Object v : list) {
+                if (!(v instanceof Map<?, ?> m)) continue;
+                Map<String, Object> varMap = (Map<String, Object>) m;
+                String type = varMap.get("type") != null ? String.valueOf(varMap.get("type")).toLowerCase() : "";
+                if ("file-list".equals(type) || "file".equals(type)) continue;
+                Object varObj = varMap.get("variable") != null ? varMap.get("variable") : varMap.get("key");
+                if (varObj == null) varObj = varMap.get("label");
+                if (varObj == null) continue;
+                String key = String.valueOf(varObj).trim();
+                if (key.isEmpty()) continue;
+                if (!out.containsKey(key)) out.put(key, "");
+            }
+            break;
+        }
+        return out;
+    }
+
+    private ServerSentEvent<String> buildDebugPausedEvent(DebugSSEParsed parsed) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("__debug_paused", true);
-        payload.put("node_id", nodeId);
-        if (data != null && data.isObject()) {
-            if (data.has("title")) payload.put("title", data.get("title").asText(null));
-            payload.put("observation", data.has("outputs")
-                    ? objectMapper.convertValue(data.get("outputs"), Object.class) : null);
+        payload.put("node_id", parsed.nodeId);
+        if (parsed.title != null) payload.put("title", parsed.title);
+        JsonNode effective = parsed.dataNode != null ? parsed.dataNode : parsed.root;
+        if (effective != null && effective.has("outputs")) {
+            try { payload.put("observation", objectMapper.convertValue(effective.get("outputs"), Object.class)); }
+            catch (Exception ignored) {}
         }
         try {
             return ServerSentEvent.<String>builder().event("debug_paused").data(objectMapper.writeValueAsString(payload)).build();
         } catch (Exception e) {
-            return ServerSentEvent.<String>builder().event("debug_paused").data("{\"__debug_paused\":true,\"node_id\":\"" + nodeId + "\"}").build();
+            return ServerSentEvent.<String>builder().event("debug_paused").data("{\"__debug_paused\":true,\"node_id\":\"" + parsed.nodeId + "\"}").build();
         }
     }
 

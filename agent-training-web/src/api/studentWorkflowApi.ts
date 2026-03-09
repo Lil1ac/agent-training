@@ -7,11 +7,18 @@ export interface StandardViewResponse {
   parameters?: any
 }
 
+/** 教师端：学生×任务进度项 */
+export interface TeacherProgressItem {
+  userId: string
+  taskId: string
+  progressStatus: string
+  lastRunId: string | null
+}
+
 // 学生工作流相关API
 const studentWorkflowApi = {
   // 获取学生工作流列表
   getAllWorkflows: (userId?: string) => {
-    console.log(`[studentWorkflowApi] getAllWorkflows 被调用 userId=${userId}`)
     let url = '/student-workflow/list'
     if (userId) {
       url += `?userId=${userId}`
@@ -21,25 +28,21 @@ const studentWorkflowApi = {
   
   // 获取学生工作流详情
   getStudentWorkflowById: (id: string) => {
-    console.log(`[studentWorkflowApi] getStudentWorkflowById 被调用 id=${id}`)
     return request.get<any, StudentWorkflow>(`/student-workflow/${id}`)
   },
   
   // 根据userId和taskId获取学生工作流 (自动创建)
   getOrCreateStudentWorkflow: (userId: string, taskId: string) => {
-    console.log(`[studentWorkflowApi] getOrCreateStudentWorkflow 被调用 userId=${userId} taskId=${taskId}`)
     return request.get<any, StudentWorkflow>(`/student-workflow/query?userId=${userId}&taskId=${taskId}`)
   },
   
   // 保存学生工作流
   saveStudentWorkflow: (workflow: Partial<StudentWorkflow>) => {
-    console.log('[studentWorkflowApi] saveStudentWorkflow 被调用', workflow)
     return request.post<any, StudentWorkflow>('/student-workflow/save', workflow)
   },
   
   // 执行学生工作流（原 Console API 方式，保留）
   executeWorkflow: (requestBody: ExecuteStudentWorkflowRequest) => {
-    console.log('[studentWorkflowApi] executeWorkflow 被调用', requestBody)
     return request.post<any, any>('/student-workflow/execute', requestBody)
   },
 
@@ -59,6 +62,11 @@ const studentWorkflowApi = {
   deleteWorkflow: (id: string) => {
     console.log(`[studentWorkflowApi] deleteWorkflow 被调用 id=${id}`)
     return request.delete<any, void>(`/student-workflow/${id}`)
+  },
+
+  /** 教师端：获取所有学生×任务进度列表（仅进度状态）。taskId 可选 */
+  getTeacherProgressList: (params?: { taskId?: string }) => {
+    return request.get<any, TeacherProgressItem[]>('/student-workflow/teacher/progress-list', { params })
   }
 }
 

@@ -161,42 +161,67 @@ const execLabel = computed(() => {
 </script>
 
 <style scoped>
+/* 与 CustomNode 统一：毛玻璃容器 + 类型色左侧条 + 浅色渐变头部 */
 .iteration-container-node {
   width: 100%;
   height: 100%;
-  border: 1.5px solid #ccfbf1;
-  border-radius: 16px;
-  background: #f0fdfa;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-sizing: border-box;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.08),
+    0 2px 4px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
   overflow: visible;
   position: relative;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.iteration-container-node:hover {
+  box-shadow:
+    0 12px 20px -4px rgba(0, 0, 0, 0.1),
+    0 6px 10px -3px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
 }
 
 .iteration-container-node.is-selected {
-  border-color: #0d9488;
-  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.3);
+  border-color: color-mix(in srgb, var(--node-type-iteration) 50%, rgba(226, 232, 240, 0.9));
+  box-shadow:
+    0 8px 16px -2px rgba(0, 0, 0, 0.08),
+    0 0 0 2px color-mix(in srgb, var(--node-type-iteration) 25%, transparent),
+    0 0 20px -4px color-mix(in srgb, var(--node-type-iteration) 20%, transparent);
 }
 
+.iteration-container-node.has-execution {
+  border-bottom-width: 3px;
+}
 .iteration-container-node.execution-running {
-  border-color: #5eead4;
-  box-shadow: 0 0 0 1.5px rgba(13, 148, 136, 0.3);
+  border-bottom-color: #3b82f6;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 .iteration-container-node.execution-success {
-  border-color: #2dd4bf;
+  border-bottom-color: #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 .iteration-container-node.execution-failed {
-  border-color: #fca5a5;
+  border-bottom-color: #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 
 .iteration-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 0 14px;
-  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  min-height: 38px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 10%, #fff), color-mix(in srgb, var(--node-type-iteration) 6%, #fff));
+  border-left: 3px solid var(--node-type-iteration);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
   border-radius: 14px 14px 0 0;
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-iteration) 35%, transparent);
 }
 
 .iteration-header-left {
@@ -206,15 +231,22 @@ const execLabel = computed(() => {
 }
 
 .iteration-icon {
-  font-size: 18px;
-  color: rgba(255, 255, 255, 0.95);
+  font-size: 16px;
   line-height: 1;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--node-type-iteration);
 }
 
 .iteration-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: #334155;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .iteration-header-right {
@@ -231,8 +263,8 @@ const execLabel = computed(() => {
 
 .iteration-more-btn {
   padding: 4px;
-  border-radius: 4px;
-  color: rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  color: #64748b;
   cursor: pointer;
   transition: all 0.2s;
   opacity: 0;
@@ -244,8 +276,8 @@ const execLabel = computed(() => {
 }
 
 .iteration-more-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: color-mix(in srgb, var(--node-type-iteration) 12%, transparent);
+  color: var(--node-type-iteration);
 }
 
 .iteration-action-menu {
@@ -253,12 +285,12 @@ const execLabel = computed(() => {
   top: 100%;
   right: 0;
   margin-top: 4px;
-  background: white;
+  background: #fff;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  border-radius: 6px;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
   padding: 4px;
-  min-width: 120px;
+  min-width: 140px;
   z-index: 20;
 }
 
@@ -266,15 +298,15 @@ const execLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   font-size: 12px;
   color: #475569;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .iteration-action-menu .menu-item:hover {
-  background: #f1f5f9;
+  background: #f8fafc;
 }
 
 .iteration-action-menu .menu-item.delete:hover {
@@ -288,8 +320,8 @@ const execLabel = computed(() => {
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
   color: #fff;
 }
 .exec-badge-icon {
@@ -297,11 +329,11 @@ const execLabel = computed(() => {
   flex-shrink: 0;
 }
 .exec-badge-text {
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
-.exec-badge--running { background: rgba(255, 255, 255, 0.25); }
-.exec-badge--success { background: rgba(34, 197, 94, 0.6); }
-.exec-badge--failed  { background: rgba(239, 68, 68, 0.6); }
+.exec-badge--running { background: rgba(59, 130, 246, 0.75); }
+.exec-badge--success { background: rgba(34, 197, 94, 0.85); }
+.exec-badge--failed  { background: rgba(239, 68, 68, 0.85); }
 
 .iteration-breakpoint-dot {
   width: 8px;
@@ -323,27 +355,28 @@ const execLabel = computed(() => {
 .iteration-target-handle {
   width: 10px;
   height: 10px;
-  background: #99f6e4;
+  background: color-mix(in srgb, var(--node-type-iteration) 40%, #cbd5e1);
   left: -5px;
-  border: 2px solid white;
+  border: 2px solid #fff;
+  border-radius: 2px;
 }
 
 .iteration-source-handle {
-  width: 16px;
-  height: 16px;
-  background: #14b8a6;
-  border: 2px solid #ffffff;
+  width: 14px;
+  height: 14px;
+  background: var(--node-type-iteration);
+  border: 2px solid #fff;
   border-radius: 50%;
-  right: -8px;
+  right: -7px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(20, 184, 166, 0.3);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--node-type-iteration) 35%, transparent);
   z-index: 10;
 }
 
 .plus-icon {
-  color: white;
+  color: #fff;
   font-size: 10px;
 }
 
@@ -351,22 +384,22 @@ const execLabel = computed(() => {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   cursor: nwse-resize;
   z-index: 5;
 }
 .iteration-resize-handle::after {
   content: '';
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
   border-right: 2px solid #94a3b8;
   border-bottom: 2px solid #94a3b8;
   border-radius: 0 0 2px 0;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 .iteration-container-node:hover .iteration-resize-handle::after,
 .iteration-container-node.is-selected .iteration-resize-handle::after {

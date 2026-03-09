@@ -28,11 +28,7 @@
         @fillInputs="fillTestInputs"
       />
     </template>
-    <template #guide-debug>
-      <div class="guide-debug-inner">
-        <p class="guide-debug-hint">在运行旁点击「选择断点」勾选节点后，点击「调试」开始调试；暂停后可「只运行下一个节点」单步执行。</p>
-      </div>
-    </template>
+    <!-- 调试功能已关闭，插槽保留避免布局报错 -->
     <template #guide-all-completed-extra>
       <el-button type="primary" size="small" class="guide-go-free-btn" @click="goToFreeMode">
         进入自由实验
@@ -41,7 +37,7 @@
     <template #toolbar>
       <el-button-group>
         <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
-        <el-button @click="saveGraph" :loading="saveLoading" :disabled="isAllStepsCompleted">保存进度</el-button>
+        <el-button @click="saveGraph" :loading="saveLoading">保存进度</el-button>
         <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
         <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
         <el-button type="success" :loading="submitLoading" :disabled="!canSubmit" @click="handleSubmitTask">提交任务</el-button>
@@ -55,6 +51,7 @@
         :conversation-variables="conversationVariablesList"
         :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
         :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
+        :hide-debug-tab="true"
       />
     </template>
     <template #right-panel>
@@ -80,7 +77,7 @@
               :run-loading="runLoadingEffective"
               :stop-loading="stopLoading"
               :can-run="canRun"
-              :show-debug="true"
+              :show-debug="false"
               :debug-run-loading="debugRun.runLoading.value"
               :has-file-upload="hasFileUpload"
               :uploaded-file-name="uploadedFileName"
@@ -233,7 +230,7 @@ import useAuth from '@/composables/useAuth'
 import standardTrainingApi from '@/api/standardTrainingApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { ExecutionTrace } from '@/api/types'
-import type { StandardTrainingView, StandardStep, StepValidationResult } from '@/api/types'
+import type { StandardTrainingView, StandardStep, StepValidationResult, StepValidationError } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff, processGraphData } from '@/utils/workflowSerializer'
@@ -251,6 +248,8 @@ import { useWorkbenchStartNodeInputs } from '@/composables/useWorkbenchStartNode
 import { useConversationVariables } from '@/composables/useConversationVariables'
 import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
 import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
+import { getLabelForPath } from '@/components/task-manage/config/protocol/configurableFields'
+import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
@@ -669,9 +668,12 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   focusNodeById: (nodeId: string) => { layoutRef.value?.focusNodeById?.(nodeId) },
   onStripNodeClick: onStripNodeClick,
   onRollbackToNode: onRollbackToNode,
+  showRollback: false,
   onGuideComplete: handleStepComplete,
   onGuideReset: undefined,
   onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
+  taskDescription: viewData.value?.taskDescription ?? '',
+  guideAllCompleted: isAllStepsCompleted.value,
   conversationVariables: isChatWorkflow.value
     ? {
         list: conversationVariablesList,
@@ -1091,12 +1093,14 @@ const loadView = async () => {
   const valueMap = viewData.value?.parameters
     ? getDefaultValueMapFromParameters(viewData.value.parameters)
     : new Map<string, string>()
-  // 优先用 Dify 发布态 parameters.user_input_form 作为输入项来源，保证变量名与 API 一致；无则用图的 Start 节点
-  const fromParams = buildInputListFromParameters(viewData.value?.parameters, valueMap)
-  if (fromParams.length > 0) {
-    inputList.value = fromParams
+  // 标准模式：实验输入以当前图的 Start 节点为准，与画布一致；教师修改模板并保存后，实验输入会同步为新变量。
+  // 仅当图中无 Start 或 Start 无 variables 时，才回退到 Dify parameters.user_input_form。
+  const fromStartNode = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+  if (fromStartNode.length > 0) {
+    inputList.value = fromStartNode
   } else {
-    inputList.value = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+    const fromParams = buildInputListFromParameters(viewData.value?.parameters, valueMap)
+    inputList.value = fromParams
   }
 
   taskStore.setTaskData(graphObj, undefined, [])
@@ -1158,12 +1162,101 @@ const saveGraph = async () => {
     if (viewData.value) viewData.value.state = state as any
     taskStore.setTaskData(processGraphData(state.graphData), undefined, [])
     taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
+    // 保存后按新图的 Start 节点刷新实验输入，与画布一致
+    const newGraphObj = processGraphData(state.graphData)
+    const valueMapFromCurrent = new Map(inputList.value.map((p) => [p.key, p.value]))
+    const fromStartNode = buildInputListFromStartNode(newGraphObj, valueMapFromCurrent, isChatWorkflow.value)
+    if (fromStartNode.length > 0) {
+      inputList.value = fromStartNode
+    } else {
+      const valueMapParams = viewData.value?.parameters ? getDefaultValueMapFromParameters(viewData.value.parameters) : new Map<string, string>()
+      inputList.value = buildInputListFromParameters(viewData.value?.parameters ?? null, valueMapParams)
+    }
     ElMessage.success('已保存标准演练进度')
   } catch (e) {
     ElMessage.error('保存失败')
   } finally {
     saveLoading.value = false
   }
+}
+
+/** 节点类型 key 转展示标签（如 llm → LLM 节点），统一用类型名不展示节点 id */
+function getNodeTypeLabel(typeKey: string | undefined): string {
+  if (!typeKey) return '该节点'
+  const norm = (typeKey || '').toLowerCase().replace(/_/g, '-')
+  return WORKFLOW_NODE_LABEL_MAP[norm] || typeKey
+}
+
+/** 用 code + 节点类型标签拼出校验错误展示文案（如「请添加节点「LLM」」「请连接「LLM」→「知识库检索」」），一律不展示节点 id */
+function formatValidationErrorMessage(err: StepValidationError): string {
+  if (!err?.message) return '本步校验未通过'
+  const { code, nodeType, sourceNodeType, targetNodeType } = err
+
+  if (code === 'NODE_EXISTS' && nodeType) {
+    return `请添加节点「${getNodeTypeLabel(nodeType)}」`
+  }
+  if (code === 'EDGE_EXISTS' && (sourceNodeType || targetNodeType)) {
+    return `请连接「${getNodeTypeLabel(sourceNodeType)}」→「${getNodeTypeLabel(targetNodeType)}」`
+  }
+  if (code === 'FIELD_EQUALS') {
+    const nodeId = err.nodeId
+    const fieldPath = err.fieldPath
+    if (nodeId && fieldPath) {
+      const nodes = [
+        ...(taskStore.addedNodes || []),
+        ...(taskStore.originalGraph?.nodes || []).filter((n: any) => !taskStore.deletedNodes?.includes(n?.id))
+      ]
+      const node = nodes.find((n: any) => n?.id === nodeId)
+      const nt = node?.data?.type || node?.data?.originalType || nodeType || ''
+      const nodeName = node?.data?.title || node?.data?.label || getNodeTypeLabel(nt) || getNodeTypeLabel(nodeType) || '该节点'
+      const fieldLabel = getLabelForPath(fieldPath, nt) || fieldPath
+      return `请配置节点「${nodeName}」的「${fieldLabel}」`
+    }
+    if (nodeType) {
+      const fieldLabel = fieldPath ? (getLabelForPath(fieldPath, nodeType) || fieldPath) : '字段'
+      return `请配置节点「${getNodeTypeLabel(nodeType)}」的「${fieldLabel}」`
+    }
+  }
+  return stripNodeIdFromMessage(err.message, err.nodeId)
+}
+
+/** 从校验提示文案中移除节点 id，替换为通用表述；连线类文案用「源节点」「目标节点」，其余用「本步要求的节点」（与参数校验一致） */
+function stripNodeIdFromMessage(message: string, nodeId?: string | null): string {
+  if (!message) return message
+  const isEdgeMessage = /连接|连线|→|->/.test(message)
+  const placeholder = '本步要求的节点'
+  const sourceLabel = '源节点'
+  const targetLabel = '目标节点'
+
+  let out = message
+  // 先处理「」内的长数字：连线类第一处→源节点、第二处→目标节点；非连线类→本步要求的节点
+  if (isEdgeMessage) {
+    let count = 0
+    out = out.replace(/「\d{10,}」/g, () => (++count === 1 ? `「${sourceLabel}」` : `「${targetLabel}」`))
+    let countSpace = 0
+    out = out.replace(/(\s)\d{10,}(?=\s|$|→|->)/g, (_, space) =>
+      ++countSpace === 1 ? `${space}${sourceLabel}` : `${space}${targetLabel}`
+    )
+  } else {
+    out = out.replace(/「\d{10,}」/g, `「${placeholder}」`)
+    out = out.replace(/(\s)\d{10,}(?=\s|$)/g, `$1${placeholder}`)
+  }
+  // 再替换已知的 nodeId（可能非数字）
+  if (nodeId && out.includes(nodeId)) {
+    const firstIdx = out.indexOf(nodeId)
+    out = out.slice(0, firstIdx) + sourceLabel + out.slice(firstIdx + nodeId.length)
+    if (isEdgeMessage) {
+      const secondIdx = out.indexOf(nodeId)
+      if (secondIdx !== -1) out = out.slice(0, secondIdx) + targetLabel + out.slice(secondIdx + nodeId.length)
+    } else {
+      out = out.replace(new RegExp(escapeRegex(nodeId), 'g'), placeholder)
+    }
+  }
+  return out.trim() || '本步校验未通过'
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 const validateStep = async () => {
@@ -1179,7 +1272,8 @@ const validateStep = async () => {
     if (res.passed) {
       ElMessage.success('本步校验通过')
     } else {
-      ElMessage.error(res.errors?.[0]?.message || '本步校验未通过')
+      const first = res.errors?.[0]
+      ElMessage.error(first ? formatValidationErrorMessage(first) : '本步校验未通过')
     }
   } catch (e) {
     ElMessage.error('校验失败')

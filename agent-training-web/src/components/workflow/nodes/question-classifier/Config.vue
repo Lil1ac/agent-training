@@ -16,12 +16,11 @@
         :model-id="formData.model?.name || ''"
         :temperature="formData.model?.completion_params?.temperature ?? 0.7"
         :model-meta="MODEL_META"
-        :open-keys="modelOpenKeys"
+        :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model')"
-        :hide-config-collapse="true"
         @update:model-id="onModelIdChange"
         @update:temperature="onTemperatureChange"
-        @update:open-keys="modelOpenKeys = $event"
+        @update:completion-params="onCompletionParamsChange"
       />
       <div v-if="modelPersonalityText" class="model-personality-card">
         <span class="model-personality-label">💡 模型特点</span>
@@ -86,7 +85,7 @@ import { ref, watch, computed } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
-import { MODEL_META } from '../shared/constants'
+import { MODEL_META, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -98,8 +97,6 @@ const props = defineProps<{
 function genId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`
 }
-
-const modelOpenKeys = ref<string[]>([])
 
 const formData = computed(() => props.formData ?? {})
 
@@ -149,7 +146,7 @@ function onModelIdChange(id: string) {
   const m = { ...(formData.value.model || {}), name: id }
   if (!m.provider) m.provider = formData.value.model?.provider || ''
   if (!m.mode) m.mode = 'chat'
-  if (!m.completion_params) m.completion_params = { temperature: 0.7 }
+  if (!m.completion_params) m.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
   props.updateField('data.model', m)
 }
 
@@ -157,6 +154,13 @@ function onTemperatureChange(t: number) {
   const m = { ...(formData.value.model || {}) }
   if (!m.completion_params) m.completion_params = {}
   m.completion_params = { ...m.completion_params, temperature: t }
+  props.updateField('data.model', m)
+}
+
+function onCompletionParamsChange(params: Record<string, number | boolean | undefined>) {
+  const m = { ...(formData.value.model || {}) }
+  if (!m.completion_params) m.completion_params = {}
+  Object.assign(m.completion_params, params)
   props.updateField('data.model', m)
 }
 

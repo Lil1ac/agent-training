@@ -98,6 +98,9 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
     headers.Authorization = `Bearer ${customToken}`
   }
   
+  headers['Accept'] = 'text/event-stream'
+  headers['Cache-Control'] = 'no-cache'
+
   const defaultOptions = {
     credentials: 'include' as RequestCredentials,
     headers
@@ -116,16 +119,19 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
   const controller = new AbortController()
   const { signal } = controller
   
-  // 使用fetch API处理SSE
   fetch(url, {
     ...mergedOptions,
     method: 'POST',
     signal
   }).then(async response => {
+    if (import.meta.env.DEV) {
+      console.debug('[SSE-fetch] status=%d, ok=%s, content-type=%s',
+        response.status, response.ok, response.headers.get('content-type'))
+    }
     if (!response.ok) {
       throw new Error(`API请求失败: ${response.status}`)
     }
-    
+
     if (!response.body) {
       throw new Error('ReadableStream not supported in this browser.')
     }
@@ -133,41 +139,45 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
     const reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8')
     let buffer = ''
-    
+    let chunkCount = 0
+
     while (true) {
       const { done, value } = await reader.read()
       if (done) {
+        if (import.meta.env.DEV) console.debug('[SSE-fetch] stream done, total chunks=%d', chunkCount)
         if (onComplete) onComplete()
         break
       }
-      
+
+      chunkCount++
       const chunk = decoder.decode(value, { stream: true })
+      if (import.meta.env.DEV && chunkCount <= 5) {
+        console.debug('[SSE-chunk#%d] len=%d, preview=%s', chunkCount, chunk.length, chunk.substring(0, 100))
+      }
       buffer += chunk
-      
-      // 处理SSE格式的数据
+
       const lines = buffer.split('\n')
       buffer = lines.pop() || ''
-      
+
       for (const line of lines) {
         const trimmedLine = line.trim()
         if (!trimmedLine) continue
-        
+
         let data = ''
-        // 参考 StudentWorkflow.vue 的解析逻辑
         if (trimmedLine.startsWith('data:')) {
            data = trimmedLine.slice(5).trim()
         } else if (trimmedLine.startsWith('{')) {
-           // 兼容可能丢失 data: 前缀的情况，或者是直接返回的 JSON
            data = trimmedLine
         }
-        
-        // 忽略 event:, id:, retry: 等其他 SSE 字段，以及解析为空的情况
+
         if (!data) continue
 
+        if (import.meta.env.DEV) console.debug('[SSE]', data.substring(0, 120))
         if (onMessage) onMessage(data)
       }
     }
   }).catch(err => {
+    if (import.meta.env.DEV) console.error('[SSE-fetch] error:', err)
     if (onError) onError(err)
   })
 

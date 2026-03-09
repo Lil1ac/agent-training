@@ -1,21 +1,18 @@
 <template>
   <div class="workflow-chat-panel">
-    <div class="chat-section-header">
-      <div class="chat-section-title-row">
-        <el-icon class="chat-section-title-icon" :size="18"><ChatDotRound /></el-icon>
-        <h4 class="chat-section-title">对话</h4>
-      </div>
+    <header class="chat-section-header">
+      <span class="chat-section-title">对话</span>
       <span class="chat-section-hint">Enter 发送 · Shift+Enter 换行</span>
-    </div>
+    </header>
     <div class="chat-messages scrollable" ref="messagesScrollRef">
       <template v-for="(msg, idx) in messages" :key="idx">
         <div :class="['chat-message', 'chat-message--' + msg.role]">
-          <div class="chat-message__role-row">
-            <el-icon class="chat-message__role-icon" :size="12">
+          <div class="chat-message__meta">
+            <el-icon class="chat-message__meta-icon" :size="12">
               <User v-if="msg.role === 'user'" />
               <Service v-else />
             </el-icon>
-            <span class="chat-message__role">{{ msg.role === 'user' ? '我' : '助手' }}</span>
+            <span class="chat-message__meta-label">{{ msg.role === 'user' ? '我' : '助手' }}</span>
           </div>
           <div
             :class="[
@@ -33,13 +30,7 @@
         </div>
       </template>
       <div v-if="messages.length === 0 && !loading" class="chat-empty-state">
-        <div class="chat-empty-state__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-        </div>
-        <p class="chat-empty-state__title">暂无对话</p>
-        <p class="chat-empty-state__desc">在下方输入消息并发送，开始与工作流对话</p>
+        <p class="chat-empty-state__text">在下方输入并发送，开始对话</p>
       </div>
     </div>
     <div class="chat-input-wrap">
@@ -76,7 +67,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ChatDotRound, User, Service, Promotion, VideoPause } from '@element-plus/icons-vue'
+import { User, Service, Promotion, VideoPause } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 
 defineProps<{
@@ -104,21 +95,21 @@ defineExpose({ messagesScrollRef })
 </script>
 
 <style scoped>
-/* 实训系统主题：与全局 --el-color-primary #00B578、--primary-light 一致 */
+/* 编辑/工具感：克制的配色、清晰层级、无渐变与卡通气泡 */
 .workflow-chat-panel {
-  --chat-bg: var(--bg-color, #f5f7fa);
-  --chat-surface: var(--card-bg, #ffffff);
-  --chat-border: var(--card-border, #e8ecf0);
-  --chat-text: var(--text-color, #1a1a1a);
-  --chat-text-muted: var(--text-color-secondary, #5c6b7a);
-  --chat-accent: var(--el-color-primary);
-  --chat-radius: var(--el-border-radius-base, 10px);
-  --chat-radius-sm: 8px;
+  --chat-bg: #f6f5f3;
+  --chat-surface: #fefefe;
+  --chat-border: #e4e2de;
+  --chat-border-focus: #2c2c2c;
+  --chat-text: #1c1c1c;
+  --chat-text-muted: #6b6b6b;
+  --chat-user-bg: #1c1c1c;
+  --chat-assistant-border: #c9c6c0;
+  --chat-radius: 6px;
   --chat-space-xs: 6px;
-  --chat-space-sm: 10px;
+  --chat-space-sm: 12px;
   --chat-space-md: 16px;
   --chat-space-lg: 20px;
-  --chat-space-xl: 24px;
 
   display: flex;
   flex-direction: column;
@@ -132,35 +123,24 @@ defineExpose({ messagesScrollRef })
 .chat-section-header {
   flex-shrink: 0;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--chat-space-sm);
   padding-bottom: var(--chat-space-sm);
   border-bottom: 1px solid var(--chat-border);
 }
 
-.chat-section-title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--chat-space-xs);
-}
-
-.chat-section-title-icon {
-  color: var(--chat-text-muted);
-}
-
 .chat-section-title {
-  margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--chat-text);
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
 }
 
 .chat-section-hint {
   font-size: 11px;
   color: var(--chat-text-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .chat-messages {
@@ -178,16 +158,15 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-messages:focus-within {
-  border-color: var(--el-color-primary-light-5, rgba(0, 181, 120, 0.35));
-  box-shadow: 0 0 0 1px var(--el-color-primary-light-7, rgba(0, 181, 120, 0.2));
+  border-color: var(--chat-border-focus);
+  box-shadow: 0 0 0 1px var(--chat-border-focus);
 }
 
 .chat-message {
   display: flex;
   flex-direction: column;
   gap: var(--chat-space-xs);
-  max-width: 92%;
-  transition: opacity 0.2s ease;
+  max-width: 88%;
 }
 
 .chat-message--user {
@@ -200,91 +179,77 @@ defineExpose({ messagesScrollRef })
   align-items: flex-start;
 }
 
-.chat-message__role-row {
+.chat-message__meta {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.chat-message__role-icon {
+.chat-message__meta-icon {
   color: var(--chat-text-muted);
 }
 
-.chat-message__role {
+.chat-message__meta-label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--chat-text-muted);
 }
 
-.chat-message--user .chat-message__role {
-  color: var(--el-color-primary);
+.chat-message--user .chat-message__meta-label {
+  color: var(--chat-text);
 }
 
 .chat-message__bubble {
   padding: var(--chat-space-sm) var(--chat-space-md);
-  border-radius: var(--chat-radius-sm);
-  line-height: 1.58;
+  border-radius: var(--chat-radius);
+  line-height: 1.6;
   font-size: 13px;
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .chat-message--user .chat-message__bubble {
-  background: var(--el-color-primary);
-  color: #fff;
-  border-bottom-right-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 181, 120, 0.2);
+  background: var(--chat-user-bg);
+  color: var(--chat-surface);
+  border: 1px solid var(--chat-user-bg);
 }
 
 .chat-message--assistant .chat-message__bubble {
   background: var(--chat-surface);
   color: var(--chat-text);
-  border-bottom-left-radius: 4px;
   border: 1px solid var(--chat-border);
+  border-left-width: 3px;
+  border-left-color: var(--chat-assistant-border);
 }
 
 .chat-message__bubble--streaming {
-  border-color: var(--el-color-primary-light-5, rgba(0, 181, 120, 0.35));
-  background: var(--primary-light, rgba(0, 181, 120, 0.06));
-  box-shadow: 0 0 0 1px var(--el-color-primary-light-7, rgba(0, 181, 120, 0.2));
+  border-left-color: var(--chat-border-focus);
+  box-shadow: 0 0 0 1px var(--chat-border);
 }
 
-/* 等待助手回答时的「...」动态显示 */
 .chat-typing-dots {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-top: 6px;
-  margin-left: 2px;
   min-height: 14px;
 }
 
 .chat-typing-dots__dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--el-color-primary);
-  animation: chat-typing-bounce 1.4s ease-in-out infinite both;
+  background: var(--chat-text-muted);
+  animation: chat-typing-bounce 1.2s ease-in-out infinite both;
 }
 
-.chat-typing-dots__dot:nth-child(2) {
-  animation-delay: 0.16s;
-}
-
-.chat-typing-dots__dot:nth-child(3) {
-  animation-delay: 0.32s;
-}
+.chat-typing-dots__dot:nth-child(2) { animation-delay: 0.15s; }
+.chat-typing-dots__dot:nth-child(3) { animation-delay: 0.3s; }
 
 @keyframes chat-typing-bounce {
-  0%, 60%, 100% {
-    transform: translateY(0);
-    opacity: 0.6;
-  }
-  30% {
-    transform: translateY(-5px);
-    opacity: 1;
-  }
+  0%, 70%, 100% { transform: translateY(0); opacity: 0.5; }
+  35% { transform: translateY(-4px); opacity: 1; }
 }
 
 .chat-message__content {
@@ -299,52 +264,28 @@ defineExpose({ messagesScrollRef })
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 12px;
+  font-family: ui-monospace, 'SF Mono', Monaco, monospace;
 }
 
 .chat-message--user .chat-message__content :deep(pre),
 .chat-message--user .chat-message__content :deep(code) {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .chat-empty-state {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--chat-space-xl) var(--chat-space-lg);
+  padding: var(--chat-space-lg);
   text-align: center;
-  border-radius: var(--chat-radius-sm);
-  background: linear-gradient(180deg, transparent 0%, var(--primary-light) 100%);
 }
 
-.chat-empty-state__icon {
-  width: 48px;
-  height: 48px;
-  color: var(--chat-text-muted);
-  margin-bottom: var(--chat-space-md);
-  opacity: 0.7;
-}
-
-.chat-empty-state__icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.chat-empty-state__title {
-  margin: 0 0 var(--chat-space-xs);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--chat-text-muted);
-}
-
-.chat-empty-state__desc {
+.chat-empty-state__text {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--chat-text-muted);
-  max-width: 240px;
-  line-height: 1.5;
-  opacity: 0.9;
+  letter-spacing: 0.01em;
 }
 
 .chat-input-wrap {
@@ -352,23 +293,25 @@ defineExpose({ messagesScrollRef })
   display: flex;
   gap: var(--chat-space-sm);
   align-items: flex-end;
-  padding-top: var(--chat-space-xs);
 }
 
 .chat-input-wrap .chat-input { flex: 1; min-width: 0; }
 
 .chat-input-wrap :deep(.el-textarea__inner) {
   resize: none;
-  border-radius: var(--chat-radius-sm);
-  border-color: var(--chat-border);
+  border-radius: var(--chat-radius);
+  border: 1px solid var(--chat-border);
   background: var(--chat-surface);
   color: var(--chat-text);
+  font-size: 13px;
+  line-height: 1.5;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .chat-input-wrap :deep(.el-textarea__inner:focus) {
-  border-color: var(--el-color-primary);
-  box-shadow: 0 0 0 1px var(--el-color-primary-light-7, rgba(0, 181, 120, 0.25));
+  border-color: var(--chat-border-focus);
+  box-shadow: 0 0 0 1px var(--chat-border-focus);
+  outline: none;
 }
 
 .chat-send-btn {
@@ -377,10 +320,10 @@ defineExpose({ messagesScrollRef })
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: var(--chat-radius-sm);
+  border-radius: var(--chat-radius);
   font-size: 13px;
   font-weight: 500;
-  transition: opacity 0.2s ease, transform 0.15s ease, background 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
 }
 
 .chat-send-btn__icon {
@@ -388,15 +331,14 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-send-btn--primary {
-  background: var(--el-color-primary);
-  border: 1px solid var(--el-color-primary);
-  color: #fff;
+  background: var(--chat-user-bg);
+  border: 1px solid var(--chat-user-bg);
+  color: var(--chat-surface);
 }
 
 .chat-send-btn--primary:not(:disabled):hover {
-  background: var(--el-color-primary-dark-2, #009966);
-  border-color: var(--el-color-primary-dark-2, #009966);
-  opacity: 1;
+  background: #333;
+  border-color: #333;
 }
 
 .chat-send-btn--primary:disabled {
@@ -420,10 +362,9 @@ defineExpose({ messagesScrollRef })
   transform: scale(0.98);
 }
 
-/* 响应式：移动端更紧凑、触控友好 */
 @media (max-width: 768px) {
   .workflow-chat-panel {
-    padding: var(--chat-space-sm);
+    padding: var(--chat-space-xs) var(--chat-space-sm);
     gap: var(--chat-space-sm);
   }
 
@@ -439,31 +380,20 @@ defineExpose({ messagesScrollRef })
   }
 
   .chat-messages {
-    min-height: 0;
     padding: var(--chat-space-md);
     gap: var(--chat-space-md);
   }
 
   .chat-message__bubble {
-    padding: var(--chat-space-sm) var(--chat-space-sm);
+    padding: var(--chat-space-sm);
   }
 
   .chat-empty-state {
-    padding: var(--chat-space-lg) var(--chat-space-md);
-  }
-
-  .chat-empty-state__icon {
-    width: 40px;
-    height: 40px;
-    margin-bottom: var(--chat-space-sm);
-  }
-
-  .chat-input-wrap {
-    flex-wrap: wrap;
+    padding: var(--chat-space-md);
   }
 
   .chat-send-btn {
-    padding: 10px 16px;
+    padding: 10px 14px;
   }
 }
 </style>

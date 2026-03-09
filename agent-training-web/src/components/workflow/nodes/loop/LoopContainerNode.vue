@@ -111,9 +111,10 @@ function onResizeEnd() {
   taskStore.setSkipNextNodeSelect(true)
   // 将拉伸后的宽高写入 store，保存时才能持久化
   const node = getNodes.value.find((n: any) => n.id === props.id)
-  if (node?.style) {
-    const w = typeof node.style.width === 'string' ? parseFloat(node.style.width) : node.style.width
-    const h = typeof node.style.height === 'string' ? parseFloat(node.style.height) : node.style.height
+  if (node?.style && typeof node.style === 'object') {
+    const style = node.style as Record<string, string | number>
+    const w = typeof style.width === 'string' ? parseFloat(style.width) : style.width
+    const h = typeof style.height === 'string' ? parseFloat(style.height) : style.height
     if (Number.isFinite(w)) taskStore.recordChange(props.id, 'width', Math.round(w))
     if (Number.isFinite(h)) taskStore.recordChange(props.id, 'height', Math.round(h))
   }
@@ -164,42 +165,67 @@ const execLabel = computed(() => {
 </script>
 
 <style scoped>
+/* 与 CustomNode 统一：毛玻璃容器 + 类型色左侧条 + 浅色渐变头部 */
 .loop-container-node {
   width: 100%;
   height: 100%;
-  border: 1.5px solid #e0e7ff;
-  border-radius: 16px;
-  background: #f4f6fb;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-sizing: border-box;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.08),
+    0 2px 4px -1px rgba(0, 0, 0, 0.04),
+    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
   overflow: visible;
   position: relative;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.loop-container-node:hover {
+  box-shadow:
+    0 12px 20px -4px rgba(0, 0, 0, 0.1),
+    0 6px 10px -3px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
 }
 
 .loop-container-node.is-selected {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+  border-color: color-mix(in srgb, var(--node-type-loop) 50%, rgba(226, 232, 240, 0.9));
+  box-shadow:
+    0 8px 16px -2px rgba(0, 0, 0, 0.08),
+    0 0 0 2px color-mix(in srgb, var(--node-type-loop) 25%, transparent),
+    0 0 20px -4px color-mix(in srgb, var(--node-type-loop) 20%, transparent);
 }
 
+.loop-container-node.has-execution {
+  border-bottom-width: 3px;
+}
 .loop-container-node.execution-running {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.3);
+  border-bottom-color: #3b82f6;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 .loop-container-node.execution-success {
-  border-color: #86efac;
+  border-bottom-color: #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 .loop-container-node.execution-failed {
-  border-color: #fca5a5;
+  border-bottom-color: #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
 }
 
 .loop-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 0 14px;
-  background: linear-gradient(135deg, #2970FF 0%, #1C64F2 100%);
+  min-height: 38px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 10%, #fff), color-mix(in srgb, var(--node-type-loop) 6%, #fff));
+  border-left: 3px solid var(--node-type-loop);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
   border-radius: 14px 14px 0 0;
+  box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-loop) 35%, transparent);
 }
 
 .loop-header-left {
@@ -209,16 +235,23 @@ const execLabel = computed(() => {
 }
 
 .loop-icon {
-  font-size: 18px;
-  color: rgba(255, 255, 255, 0.95);
+  font-size: 16px;
   line-height: 1;
-  font-weight: 300;
+  font-weight: 400;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--node-type-loop);
 }
 
 .loop-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: #334155;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .loop-header-right {
@@ -235,8 +268,8 @@ const execLabel = computed(() => {
 
 .loop-more-btn {
   padding: 4px;
-  border-radius: 4px;
-  color: rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  color: #64748b;
   cursor: pointer;
   transition: all 0.2s;
   opacity: 0;
@@ -248,8 +281,8 @@ const execLabel = computed(() => {
 }
 
 .loop-more-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: color-mix(in srgb, var(--node-type-loop) 12%, transparent);
+  color: var(--node-type-loop);
 }
 
 .loop-action-menu {
@@ -257,12 +290,12 @@ const execLabel = computed(() => {
   top: 100%;
   right: 0;
   margin-top: 4px;
-  background: white;
+  background: #fff;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-  border-radius: 6px;
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
   padding: 4px;
-  min-width: 120px;
+  min-width: 140px;
   z-index: 20;
 }
 
@@ -270,15 +303,15 @@ const execLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   font-size: 12px;
   color: #475569;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .loop-action-menu .menu-item:hover {
-  background: #f1f5f9;
+  background: #f8fafc;
 }
 
 .loop-action-menu .menu-item.delete:hover {
@@ -292,8 +325,8 @@ const execLabel = computed(() => {
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
   color: #fff;
 }
 .exec-badge-icon {
@@ -301,11 +334,11 @@ const execLabel = computed(() => {
   flex-shrink: 0;
 }
 .exec-badge-text {
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
-.exec-badge--running { background: rgba(255, 255, 255, 0.25); }
-.exec-badge--success { background: rgba(34, 197, 94, 0.6); }
-.exec-badge--failed  { background: rgba(239, 68, 68, 0.6); }
+.exec-badge--running { background: rgba(59, 130, 246, 0.75); }
+.exec-badge--success { background: rgba(34, 197, 94, 0.85); }
+.exec-badge--failed  { background: rgba(239, 68, 68, 0.85); }
 
 .loop-breakpoint-dot {
   width: 8px;
@@ -315,7 +348,6 @@ const execLabel = computed(() => {
   flex-shrink: 0;
 }
 
-/* Handles */
 .loop-handle {
   opacity: 0;
   transition: opacity 0.2s;
@@ -328,27 +360,28 @@ const execLabel = computed(() => {
 .loop-target-handle {
   width: 10px;
   height: 10px;
-  background: #cbd5e1;
+  background: color-mix(in srgb, var(--node-type-loop) 40%, #cbd5e1);
   left: -5px;
-  border: 2px solid white;
+  border: 2px solid #fff;
+  border-radius: 2px;
 }
 
 .loop-source-handle {
-  width: 16px;
-  height: 16px;
-  background: #22c55e;
-  border: 2px solid #ffffff;
+  width: 14px;
+  height: 14px;
+  background: var(--node-type-loop);
+  border: 2px solid #fff;
   border-radius: 50%;
-  right: -8px;
+  right: -7px;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(34, 197, 94, 0.3);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--node-type-loop) 35%, transparent);
   z-index: 10;
 }
 
 .plus-icon {
-  color: white;
+  color: #fff;
   font-size: 10px;
 }
 
@@ -356,22 +389,22 @@ const execLabel = computed(() => {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   cursor: nwse-resize;
   z-index: 5;
 }
 .loop-resize-handle::after {
   content: '';
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
+  right: 5px;
+  bottom: 5px;
+  width: 6px;
+  height: 6px;
   border-right: 2px solid #94a3b8;
   border-bottom: 2px solid #94a3b8;
   border-radius: 0 0 2px 0;
-  opacity: 0.7;
+  opacity: 0.6;
 }
 .loop-container-node:hover .loop-resize-handle::after,
 .loop-container-node.is-selected .loop-resize-handle::after {

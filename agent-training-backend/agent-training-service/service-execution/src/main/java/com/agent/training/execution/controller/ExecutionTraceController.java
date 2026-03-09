@@ -8,6 +8,7 @@ import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
+import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.service.ExecutionService;
@@ -220,5 +221,14 @@ public class ExecutionTraceController {
             @RequestParam(value = "days", defaultValue = "7") int days) {
         int safeDays = Math.min(Math.max(1, days), 31);
         return executionService.getTeacherOverview(safeDays);
+    }
+
+    /**
+     * 教师端：按 (userId, taskId) 聚合执行汇总，用于「学生×任务」进度视图。taskId 可选。
+     */
+    @GetMapping("/teacher/student-task-summary")
+    public List<StudentTaskSummaryItem> getStudentTaskSummary(
+            @RequestParam(value = "taskId", required = false) UUID taskId) {
+        return executionService.getStudentTaskSummary(taskId);
     }
 }

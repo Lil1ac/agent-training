@@ -77,6 +77,11 @@ export interface StepValidationError {
   message: string
   nodeId?: string
   fieldPath?: string
+  /** 节点类型，用于展示「请添加节点「LLM」」等 */
+  nodeType?: string
+  /** EDGE_EXISTS 时源/目标节点类型，用于展示「请连接「LLM」→「知识库检索」」 */
+  sourceNodeType?: string
+  targetNodeType?: string
 }
 
 export interface StepValidationResult {

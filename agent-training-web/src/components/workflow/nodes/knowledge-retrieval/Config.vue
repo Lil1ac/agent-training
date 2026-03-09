@@ -249,7 +249,7 @@ import knowledgeApi, {
 } from '@/api/knowledgeApi'
 import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
-import { RERANK_MODEL_META } from '../shared/constants'
+import { RERANK_MODEL_META } from '@/config/defaultModel'
 
 const props = defineProps<{
   formData: Record<string, any>

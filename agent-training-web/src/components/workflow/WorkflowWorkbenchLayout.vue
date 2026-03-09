@@ -108,7 +108,6 @@
                                 <el-icon class="drawer-header-icon"><Setting /></el-icon>
                                 节点配置
                               </span>
-                              <span class="drawer-header-subtitle">智能体编排 · 节点属性</span>
                             </div>
                             <el-icon class="close-btn" aria-label="关闭" @click="workbench.clearSelectedNode"><Close /></el-icon>
                           </div>
@@ -139,6 +138,7 @@
                 :active-node-id="workbench.activeNodeId"
                 :paused-at-node-id="workbench.pausedAtNodeId"
                 :trace-id="workbench.detailTraceId"
+                :show-rollback="workbench.showRollback !== false"
                 :trace="workbench.trace"
                 :node-config-by-node-id="workbench.nodeConfigByNodeId"
                 :dify-app-mode="workbench.difyAppMode"
@@ -172,17 +172,79 @@
               </div>
             </template>
           </div>
-          <!-- 共用：右侧面板（运行与结果） -->
+          <!-- 共用：右侧面板（任务描述 / 运行与结果 可切换） -->
           <aside ref="runPanelRef" class="run-panel run-panel--right">
             <div class="run-panel-wrap">
               <header class="run-panel-header">
-                <div class="run-panel-header__inner">
-                  <h2 class="run-panel-title">运行与结果</h2>
-                  <p class="run-panel-desc">填写入参后执行工作流，下方查看输出与思考过程。</p>
+                <div class="run-panel-tabs">
+                  <button
+                    type="button"
+                    class="run-panel-tab"
+                    :class="{ active: rightPanelTab === 'task-desc' }"
+                    @click="rightPanelTab = 'task-desc'"
+                  >
+                    任务描述
+                  </button>
+                  <button
+                    type="button"
+                    class="run-panel-tab"
+                    :class="{ active: rightPanelTab === 'run-result' }"
+                    @click="rightPanelTab = 'run-result'"
+                  >
+                    运行与结果
+                  </button>
                 </div>
+                <p v-if="rightPanelTab === 'run-result'" class="run-panel-desc">填写入参后执行工作流，下方查看输出与思考过程。</p>
               </header>
               <div class="run-panel-body">
-                <slot name="right-panel" />
+                <div v-show="rightPanelTab === 'task-desc'" class="run-panel-task-desc">
+                  <template v-if="taskDescriptionSections.length > 0">
+                    <header class="task-desc-doc-header">
+                      <span class="task-desc-doc-label">实验任务书</span>
+                      <h3 v-if="workbench.headerTitle" class="task-desc-doc-title">{{ workbench.headerTitle }}</h3>
+                      <div class="task-desc-doc-rule" aria-hidden="true" />
+                    </header>
+                    <div v-if="taskDescriptionSections.length > 1" class="task-desc-actions">
+                      <button type="button" class="task-desc-action-btn" @click="expandAllSections(true)">全部展开</button>
+                      <span class="task-desc-action-sep">|</span>
+                      <button type="button" class="task-desc-action-btn" @click="expandAllSections(false)">全部收起</button>
+                    </div>
+                    <div class="task-desc-sections">
+                      <div
+                        v-for="(section, i) in taskDescriptionSections"
+                        :key="i"
+                        class="task-desc-section"
+                        :class="{ collapsed: !sectionOpen[i] }"
+                      >
+                        <button
+                          type="button"
+                          class="task-desc-section-summary"
+                          :aria-expanded="sectionOpen[i]"
+                          @click="toggleSection(i)"
+                        >
+                          <el-icon class="task-desc-section-icon">
+                            <ArrowDown v-if="sectionOpen[i]" />
+                            <ArrowRight v-else />
+                          </el-icon>
+                          <span class="task-desc-section-title">{{ section.title }}</span>
+                        </button>
+                        <div v-show="sectionOpen[i]" class="task-desc-section-body task-desc-body" v-html="section.contentHtml" />
+                      </div>
+                    </div>
+                  </template>
+                  <template v-else-if="taskDescriptionHtml">
+                    <header class="task-desc-doc-header">
+                      <span class="task-desc-doc-label">实验任务书</span>
+                      <h3 v-if="workbench.headerTitle" class="task-desc-doc-title">{{ workbench.headerTitle }}</h3>
+                      <div class="task-desc-doc-rule" aria-hidden="true" />
+                    </header>
+                    <div class="task-desc-sheet-inner task-desc-body" v-html="taskDescriptionHtml" />
+                  </template>
+                  <div v-else class="task-desc-empty">当前任务暂无描述。</div>
+                </div>
+                <div v-show="rightPanelTab === 'run-result'" class="run-panel-slot-wrap">
+                  <slot name="right-panel" />
+                </div>
               </div>
             </div>
           </aside>
@@ -250,7 +312,9 @@
  * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 StandardTraining.vue 中，不在此布局内。
  * - 两模式通过传入的 workbench 上下文注入数据与回调，共用同一套画布、节点库、属性抽屉、右侧运行面板插槽等。
  */
-import { Close, Files, Grid, Setting } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Close, Files, Grid, Setting } from '@element-plus/icons-vue'
+import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
+import type { MarkdownSection } from '@/utils/markdown'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import NodeSidebar from './NodeSidebar.vue'
 import TaskGuidePanel from './TaskGuidePanel.vue'
@@ -304,6 +368,8 @@ export interface WorkbenchLayoutContext {
   activeNodeId: string | null
   pausedAtNodeId?: string | null
   detailTraceId?: string | null
+  /** 为 false 时执行流条不显示「回溯到此」按钮 */
+  showRollback?: boolean
   /** 当前查看的执行记录（含 inputs），供代码卡片等使用 */
   trace?: import('@/api/types').ExecutionTrace | null
   compareMode?: boolean
@@ -330,14 +396,68 @@ export interface WorkbenchLayoutContext {
   onStepClick?: (step: any, index: number) => void
   /** 聚焦到指定节点（定位 + 选中 + 打开检查器） */
   focusNodeById?: (nodeId: string) => void
+  /** 当前任务描述（Markdown），用于右侧面板「任务描述」Tab */
+  taskDescription?: string
+  /** 实验进展是否全部完成：true 时右侧默认显示「运行与结果」，否则默认「任务描述」 */
+  guideAllCompleted?: boolean
 }
 
-import { computed, ref, unref } from 'vue'
+import { computed, ref, unref, watch } from 'vue'
 
 const props = defineProps<{ workbench: WorkbenchLayoutContext }>()
 const workbench = computed(() => props.workbench)
 const runPanelRef = ref<HTMLElement | null>(null)
 const workflowCanvasRef = ref<InstanceType<typeof WorkflowCanvas> | null>(null)
+
+/** 右侧面板当前 Tab：实验进展未完成默认任务描述，完成后默认运行与结果；用户可自由切换 */
+const defaultRightPanelTab = computed(() =>
+  props.workbench.guideAllCompleted ? 'run-result' : 'task-desc'
+)
+const rightPanelTab = ref<'task-desc' | 'run-result'>(defaultRightPanelTab.value)
+
+watch(
+  () => [props.workbench.headerTitle, defaultRightPanelTab.value] as const,
+  () => {
+    rightPanelTab.value = defaultRightPanelTab.value
+  },
+  { immediate: true }
+)
+
+const taskDescriptionHtml = computed(() => {
+  const raw = props.workbench.taskDescription
+  if (!raw || typeof raw !== 'string' || !raw.trim()) return ''
+  return renderMarkdown(raw)
+})
+
+/** 按标题拆分的章节（含渲染后 HTML），用于折叠展示 */
+const taskDescriptionSections = computed(() => {
+  const raw = props.workbench.taskDescription
+  if (!raw || typeof raw !== 'string' || !raw.trim()) return []
+  const sections = splitMarkdownByHeadings(raw)
+  return sections.map((s: MarkdownSection) => ({
+    title: s.title,
+    contentHtml: renderMarkdown(s.content || '')
+  }))
+})
+
+const sectionOpen = ref<boolean[]>([])
+watch(
+  taskDescriptionSections,
+  (sections) => {
+    sectionOpen.value = sections.map((_, i) => i === 0)
+  },
+  { immediate: true }
+)
+
+function toggleSection(i: number) {
+  const next = [...sectionOpen.value]
+  next[i] = !next[i]
+  sectionOpen.value = next
+}
+
+function expandAllSections(open: boolean) {
+  sectionOpen.value = taskDescriptionSections.value.map(() => open)
+}
 
 function focusNodeById(nodeId: string) {
   workflowCanvasRef.value?.focusNodeById?.(nodeId)
@@ -379,7 +499,11 @@ function setShowGuide(v: boolean) {
 
 /** 气泡宽度收窄，减少对画布的遮挡；右侧留出空间时画布会避让 */
 const INSPECTOR_WIDTH = 320
-const INSPECTOR_GAP = 12
+const INSPECTOR_GAP = 4
+/** 面板最大高度（与 CSS max-height 一致），用于计算不超出视口 */
+const INSPECTOR_MAX_HEIGHT_PX = 600
+const VIEWPORT_PADDING = 16
+const VIEWPORT_BOTTOM_PADDING = 24
 
 function onCanvasClick() {
   props.workbench.clearSelectedNode?.()
@@ -389,16 +513,34 @@ function onCanvasClick() {
 const floatingInspectorStyle = computed(() => {
   const anchor = props.workbench.inspectorAnchor ?? null
   if (!anchor || typeof anchor !== 'object' || !('left' in anchor)) return {}
-  const right = anchor.left + anchor.width + INSPECTOR_GAP
-  const top = anchor.top
-  const maxLeft = typeof window !== 'undefined' ? window.innerWidth - INSPECTOR_WIDTH - 16 : 0
-  const left = Math.min(right, Math.max(16, maxLeft))
-  const maxTop = typeof window !== 'undefined' ? window.innerHeight - 120 : 0
-  const clampedTop = Math.max(8, Math.min(top, maxTop))
+  if (typeof window === 'undefined') return {}
+
+  const winW = window.innerWidth
+  const winH = window.innerHeight
+  const panelMaxH = Math.min(INSPECTOR_MAX_HEIGHT_PX, winH * 0.7)
+  const minLeft = VIEWPORT_PADDING
+  const maxLeft = winW - INSPECTOR_WIDTH - VIEWPORT_PADDING
+
+  const rightOfNode = anchor.left + anchor.width + INSPECTOR_GAP
+  const leftOfNode = anchor.left - INSPECTOR_WIDTH - INSPECTOR_GAP
+  let left: number
+  if (rightOfNode + INSPECTOR_WIDTH <= winW - VIEWPORT_PADDING) {
+    left = Math.max(minLeft, rightOfNode)
+  } else if (leftOfNode >= minLeft) {
+    left = leftOfNode
+  } else {
+    left = Math.max(minLeft, Math.min(rightOfNode, maxLeft))
+  }
+
+  const desiredTop = anchor.top
+  const minTop = VIEWPORT_PADDING
+  const maxTop = winH - panelMaxH - VIEWPORT_BOTTOM_PADDING
+  const top = Math.max(minTop, Math.min(desiredTop, maxTop))
+
   return {
     position: 'fixed' as const,
     left: `${left}px`,
-    top: `${clampedTop}px`,
+    top: `${top}px`,
     width: `${INSPECTOR_WIDTH}px`,
     maxHeight: 'min(600px, 70vh)',
     zIndex: 9999
@@ -512,21 +654,36 @@ const floatingInspectorStyle = computed(() => {
 
 .run-panel-header {
   flex-shrink: 0;
-  padding: 0 0 0 14px;
+  padding: 10px 12px 8px 14px;
   border-left: 3px solid var(--run-panel-accent);
 }
 
-.run-panel-header__inner {
-  padding-left: 2px;
+.run-panel-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 6px;
 }
 
-.run-panel-title {
-  margin: 0 0 6px;
-  font-size: 15px;
-  font-weight: 600;
+.run-panel-tab {
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--run-panel-muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.run-panel-tab:hover {
   color: var(--run-panel-text);
-  letter-spacing: -0.01em;
-  line-height: 1.35;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.run-panel-tab.active {
+  color: var(--run-panel-accent);
+  background: rgba(12, 92, 84, 0.08);
 }
 
 .run-panel-desc {
@@ -534,6 +691,7 @@ const floatingInspectorStyle = computed(() => {
   font-size: 12px;
   color: var(--run-panel-muted);
   line-height: 1.5;
+  padding-left: 2px;
 }
 
 .run-panel-body {
@@ -545,6 +703,148 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .run-panel-body > * {
+  min-height: 0;
+}
+
+.run-panel-task-desc {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+  background: var(--task-sheet-bg, #faf8f5);
+  display: flex;
+  flex-direction: column;
+}
+
+.task-desc-doc-header {
+  flex-shrink: 0;
+  padding: 14px 14px 12px;
+  background: #fff;
+  border-bottom: 1px solid var(--task-sheet-border, #e8e4de);
+}
+
+.task-desc-doc-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--task-sheet-accent, #0c5c54);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.task-desc-doc-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--task-sheet-text, #1c1b19);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.task-desc-doc-rule {
+  margin-top: 10px;
+  height: 0;
+  border-top: 2px solid var(--task-sheet-accent, #0c5c54);
+  width: 28px;
+}
+
+.task-desc-actions {
+  flex-shrink: 0;
+  padding: 6px 14px 8px;
+  font-size: 12px;
+  color: var(--task-sheet-muted, #6b6560);
+}
+
+.task-desc-action-btn {
+  padding: 0;
+  font-size: 12px;
+  color: var(--task-sheet-accent, #0c5c54);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.task-desc-action-btn:hover {
+  text-decoration: underline;
+}
+
+.task-desc-action-sep {
+  margin: 0 8px;
+  color: var(--task-sheet-border, #e8e4de);
+}
+
+.task-desc-sections {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 14px 14px;
+}
+
+.task-desc-section {
+  border: 1px solid var(--task-sheet-border, #e8e4de);
+  border-radius: 4px;
+  margin-bottom: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.task-desc-section:last-child {
+  margin-bottom: 0;
+}
+
+.task-desc-section-summary {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--task-sheet-text, #1c1b19);
+  background: #faf9f7;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.task-desc-section-summary:hover {
+  background: #f2f0eb;
+}
+
+.task-desc-section-icon {
+  flex-shrink: 0;
+  margin-right: 8px;
+  font-size: 14px;
+  color: var(--task-sheet-accent, #0c5c54);
+}
+
+.task-desc-section-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-desc-section-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--task-sheet-border, #e8e4de);
+}
+
+.task-desc-sheet-inner {
+  padding: 14px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.run-panel-slot-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.run-panel-slot-wrap > * {
   min-height: 0;
 }
 
@@ -644,6 +944,95 @@ const floatingInspectorStyle = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* 右侧面板内「任务描述」：实验任务书版式 */
+.task-desc-body {
+  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--task-sheet-text, #1c1b19);
+}
+
+.task-desc-body :deep(h1) {
+  font-size: 1.25em;
+  font-weight: 700;
+  margin: 1.25em 0 0.5em;
+  color: var(--task-sheet-text, #1c1b19);
+  border-bottom: 1px solid var(--task-sheet-border, #e8e4de);
+  padding-bottom: 0.35em;
+}
+
+.task-desc-body :deep(h2),
+.task-desc-body :deep(h3) {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 1.1em 0 0.45em;
+  color: var(--task-sheet-text, #1c1b19);
+}
+
+.task-desc-body :deep(p) {
+  margin: 0 0 0.85em;
+}
+
+.task-desc-body :deep(ul),
+.task-desc-body :deep(ol) {
+  padding-left: 1.6em;
+  margin: 0 0 0.85em;
+}
+
+.task-desc-body :deep(li) {
+  margin-bottom: 0.25em;
+}
+
+.task-desc-body :deep(blockquote) {
+  margin: 0.85em 0;
+  padding: 0.5em 0 0.5em 1em;
+  border-left: 3px solid var(--task-sheet-accent, #0c5c54);
+  background: rgba(12, 92, 84, 0.04);
+  color: var(--task-sheet-muted, #4a4541);
+}
+
+.task-desc-body :deep(pre) {
+  font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #ebe8e3;
+  padding: 12px 14px;
+  border-radius: 2px;
+  overflow-x: auto;
+  margin: 0.85em 0;
+  border: 1px solid var(--task-sheet-border, #e8e4de);
+}
+
+.task-desc-body :deep(code) {
+  font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace;
+  font-size: 0.92em;
+  background: #ebe8e3;
+  padding: 2px 5px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.task-desc-body :deep(a) {
+  color: var(--task-sheet-accent, #0c5c54);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.task-desc-body :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--task-sheet-border, #e8e4de);
+  margin: 1.25em 0;
+}
+
+.task-desc-empty {
+  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
+  font-size: 14px;
+  color: var(--task-sheet-muted, #6b6560);
+  padding: 32px 0;
+  text-align: center;
+  font-style: italic;
 }
 
 .floating-inspector {

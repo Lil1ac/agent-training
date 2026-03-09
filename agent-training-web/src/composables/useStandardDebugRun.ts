@@ -2,7 +2,7 @@
  * 标准演练「调试运行」单一状态源：断点、会话、暂停、单步/继续。
  * 与实训流程对齐，供 StandardTraining 与 WorkflowWorkbenchLayout 消费。
  */
-import { ref, computed, type Ref } from 'vue'
+import { ref, computed, nextTick, type Ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import standardTrainingApi from '@/api/standardTrainingApi'
 
@@ -32,7 +32,11 @@ export interface StandardDebugRunWorkbench {
   stepNextDebug: () => Promise<void>
   reset: () => void
   /** 供 handleSSEEvent 合并的 SSE 回调 */
-  getSSEHandlers: () => { onDebugSession: (sessionId: string) => void; onDebugPaused: (nodeId: string | null, observation: any) => void }
+  getSSEHandlers: () => {
+    onDebugSession: (sessionId: string) => void
+    onDebugPaused: (nodeId: string | null, observation: any) => void
+    onDebugNodeStarted?: (nodeId: string, data: Record<string, any>) => void
+  }
 }
 
 export function useStandardDebugRun(options: UseStandardDebugRunOptions): StandardDebugRunWorkbench {
@@ -84,12 +88,21 @@ export function useStandardDebugRun(options: UseStandardDebugRunOptions): Standa
         isPaused.value = true
         pausedNodeId.value = nodeId
         pausedObservation.value = observation
-        if (observation && typeof observation === 'object' && observation.title != null) {
-          pausedNodeTitle.value = observation.title
-        } else {
-          pausedNodeTitle.value = undefined
-        }
+        pausedNodeTitle.value =
+          observation && typeof observation === 'object' && observation.title != null
+            ? observation.title
+            : undefined
         runLoading.value = false
+        nextTick(() => {})
+      },
+      onDebugNodeStarted: (nodeId: string, data: Record<string, any>) => {
+        if (!breakpoints.value.includes(nodeId)) return
+        isPaused.value = true
+        pausedNodeId.value = nodeId
+        pausedObservation.value = null
+        pausedNodeTitle.value = data?.title ?? undefined
+        runLoading.value = false
+        nextTick(() => {})
       }
     }
   }
