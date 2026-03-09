@@ -143,15 +143,6 @@
             <el-empty v-else description="暂无失败原因打标" :image-size="50" class="chart-empty" />
           </div>
         </div>
-        <div class="charts-row">
-          <div class="chart-card chart-card--full">
-            <h3 class="chart-title">编排能力画像 · 五维雷达</h3>
-            <div class="radar-wrapper">
-              <v-chart v-if="radarOption.radar?.indicator?.length" class="echart" :option="radarOption" autoresize />
-              <el-empty v-else description="完成编排运行后生成能力雷达" :image-size="80" />
-            </div>
-          </div>
-        </div>
 
         <!-- 最近执行摘要 -->
         <div v-if="recentTraces.length > 0" class="recent-section">

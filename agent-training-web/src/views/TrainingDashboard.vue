@@ -114,7 +114,7 @@
       </div>
 
       <div class="dashboard-layout">
-        <!-- 左侧 60%：学习计划专题折叠 + 任务行 -->
+        <!-- 左侧：实训专题 · 学习计划 -->
         <div class="main-panel dash-anim" style="--anim-order: 2">
           <div class="chart-card study-plan-card">
             <div class="study-plan-head">
@@ -246,8 +246,51 @@
           </div>
         </div>
 
-        <!-- 右侧 40%：能力雷达、需要关注 -->
+        <!-- 右侧：题目完成总览、能力雷达、需要关注 -->
         <div class="right-panel dash-anim" style="--anim-order: 3">
+          <!-- 题目完成总览 + 按难度 -->
+          <div v-if="levelTasks.length > 0" class="chart-card progress-overview-card">
+            <h3 class="card-title">任务完成</h3>
+            <div class="progress-overview-inner">
+              <div class="progress-overview-left">
+                <div class="progress-ring-wrap">
+                  <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="progress-ring-bg" cx="60" cy="60" r="52" fill="none" stroke-width="12" />
+                    <circle
+                      class="progress-ring-fill"
+                      cx="60"
+                      cy="60"
+                      r="52"
+                      fill="none"
+                      stroke-width="12"
+                      :stroke-dasharray="progressRingDash"
+                      stroke-dashoffset="0"
+                    />
+                  </svg>
+                  <div class="progress-ring-center">
+                    <div class="progress-ring-main">{{ progressSummary.completed }}/{{ progressSummary.total }}</div>
+                    <div class="progress-ring-label">
+                      <el-icon class="progress-ring-icon"><CircleCheckFilled /></el-icon>
+                      已解答
+                    </div>
+                    <div v-if="progressSummary.inProgress > 0" class="progress-ring-sub">{{ progressSummary.inProgress }} 尝试中</div>
+                  </div>
+                </div>
+              </div>
+              <div class="progress-overview-right">
+                <div
+                  v-for="d in difficultyStats"
+                  :key="d.difficulty"
+                  class="difficulty-stat-card"
+                  :class="`is-${d.difficultyClass}`"
+                >
+                  <span class="difficulty-stat-label">{{ d.label }}</span>
+                  <span class="difficulty-stat-value">{{ d.completed }}/{{ d.total }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- 能力评估 · 五维雷达 -->
           <div class="chart-card radar-card">
             <h3 class="card-title">能力评估 · 五维雷达</h3>
@@ -650,6 +693,42 @@ const todayGoalTask = computed((): LevelTask | null => {
   return null
 })
 
+/** 题目完成总览：已解答数、总数、尝试中数（用于圆形进度区） */
+const progressSummary = computed(() => {
+  const list = levelTasks.value
+  const total = list.length
+  const completed = list.filter(t => t.progress === 100).length
+  const inProgress = list.filter(t => t.status === 'IN_PROGRESS' || ((t.progress ?? 0) > 0 && (t.progress ?? 0) < 100)).length
+  return { total, completed, inProgress }
+})
+
+/** 圆形进度条 stroke-dasharray：周长约 2*π*52，按完成比例 */
+const progressRingDash = computed(() => {
+  const { total, completed } = progressSummary.value
+  if (total <= 0) return '0 327'
+  const circumference = 2 * Math.PI * 52
+  const filled = (completed / total) * circumference
+  return `${filled} 327`
+})
+
+/** 按难度（简单/中等/困难）的完成数与总数 */
+const difficultyStats = computed(() => {
+  const list = levelTasks.value
+  return DIFFICULTY_OPTIONS.map(opt => {
+    const diff = opt.value
+    const inDiff = list.filter(t => (t.difficulty || '中等') === diff)
+    const total = inDiff.length
+    const completed = inDiff.filter(t => t.progress === 100).length
+    return {
+      difficulty: diff,
+      label: opt.label,
+      difficultyClass: getDifficultyClass(diff),
+      total,
+      completed
+    }
+  }).filter(d => d.total > 0)
+})
+
 function formatTimeAgo(createdAt: string | undefined): string {
   if (!createdAt) return '—'
   const d = new Date(createdAt).getTime()
@@ -689,32 +768,18 @@ function handleQuickCommand(command: string) {
   else if (command === 'workspace-task-manage') router.push({ name: 'workspace-task-manage' })
 }
 
-// 五维雷达：Prompt 编写、逻辑拆解、成本控制、异常处理、输出质量
+// 五维雷达：五个任务类型完成的数量的百分比当作得分（基础功能、插件工具、知识问答、流程编排、智能对话）
+const RADAR_TASK_TYPES = ['基础功能', '插件工具', '知识问答', '流程编排', '智能对话'] as const
 const radarOption = computed(() => {
-  const stats = dashboardStats.value
-  const list = recentTracesFull.value
-  const totalCount = stats?.totalCount ?? 0
-  const successRate = stats?.successRate ?? 0
-  const avgTokens = stats?.avgTokens ?? 0
-  const satisfiedCount = stats?.satisfiedCount ?? 0
-
-  const satisfiedRatio = totalCount > 0 ? satisfiedCount / totalCount : 0
-  const tokenScore = avgTokens <= 0 ? 50 : Math.min(100, Math.max(0, 150 - (avgTokens / 500))) // 启发式
-
-  const indicators = [
-    { name: 'Prompt 编写', max: 100 },
-    { name: '逻辑拆解', max: 100 },
-    { name: '成本控制', max: 100 },
-    { name: '异常处理', max: 100 },
-    { name: '输出质量', max: 100 }
-  ]
-  const values = [
-    Math.round(30 + satisfiedRatio * 70), // 启发式 + 满意占比
-    list.length > 0 ? 50 : 0, // 占位：思考链利用
-    Math.round(tokenScore),
-    Math.round((successRate ?? 0) * 100),
-    Math.round(satisfiedRatio * 100)
-  ]
+  const list = levelTasks.value
+  const indicators = RADAR_TASK_TYPES.map(name => ({ name, max: 100 }))
+  const values = RADAR_TASK_TYPES.map(typeId => {
+    const inType = list.filter(t => taskBelongsToTaskType(t, typeId))
+    const total = inType.length
+    if (total === 0) return 0
+    const completed = inType.filter(t => t.progress === 100).length
+    return Math.round((completed / total) * 100)
+  })
   return {
     backgroundColor: 'transparent',
     indicator: indicators,
@@ -1005,8 +1070,11 @@ onMounted(() => {
 /* 核心看板卡片 */
 .stats-row {
   display: flex;
-  gap: 20px;
-  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin-bottom: 28px;
+  width: 100%;
+  justify-content: center;
 }
 
 .stat-card {
@@ -1019,12 +1087,12 @@ onMounted(() => {
   justify-content: space-between;
   border: 1px solid var(--dash-border);
   box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
   cursor: default;
 }
 
 .stat-card:hover {
-  box-shadow: 0 6px 20px rgba(28, 25, 23, 0.06);
+  box-shadow: 0 6px 24px rgba(28, 25, 23, 0.08);
 }
 
 .stat-content {
@@ -1078,6 +1146,7 @@ onMounted(() => {
 .dashboard-layout {
   display: flex;
   gap: 24px;
+  width: 100%;
 }
 
 .main-panel {
@@ -1102,7 +1171,7 @@ onMounted(() => {
   padding: 24px;
   border: 1px solid var(--dash-border);
   box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
-  transition: box-shadow 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .chart-card:hover {
@@ -1451,15 +1520,16 @@ onMounted(() => {
 }
 
 /* 需要关注（待优化 + 近期异常 合并） */
-.need-attention-card {
-}
-
 .need-attention-head {
   margin-bottom: 14px;
+  text-align: center;
 }
-
 .need-attention-head .card-title {
   margin-bottom: 4px;
+  text-align: center;
+}
+.need-attention-head .need-attention-desc {
+  text-align: center;
 }
 
 .need-attention-desc {
@@ -1620,18 +1690,16 @@ onMounted(() => {
 
 /* 最近执行（底部） */
 .recent-runs-section {
-  margin-top: 24px;
+  margin-top: 28px;
+  width: 100%;
 }
-
-.recent-runs-card {
-}
-
 .recent-runs-head {
   margin-bottom: 14px;
+  text-align: center;
 }
-
 .recent-runs-head .card-title {
   margin-bottom: 4px;
+  text-align: center;
 }
 
 .recent-runs-desc {
@@ -1763,8 +1831,107 @@ onMounted(() => {
 .dot--ongoing { background: #b45309; }
 .dot--completed { background: var(--dash-primary); }
 
+/* 题目完成总览 + 按难度统计（右侧栏内） */
+.progress-overview-card .card-title {
+  margin-bottom: 14px;
+  text-align: center;
+}
+.progress-overview-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.progress-overview-left {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+.progress-ring-wrap {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+.progress-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.progress-ring-bg {
+  stroke: var(--dash-bg);
+}
+.progress-ring-fill {
+  stroke: var(--dash-primary);
+  transition: stroke-dasharray 0.3s ease;
+}
+.progress-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.progress-ring-main {
+  font-family: var(--dash-font-body);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--dash-text);
+}
+.progress-ring-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--dash-muted);
+}
+.progress-ring-icon {
+  font-size: 0.875rem;
+  color: var(--dash-primary);
+}
+.progress-ring-sub {
+  font-size: 0.6875rem;
+  color: var(--dash-muted);
+}
+.progress-overview-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 140px;
+  align-items: stretch;
+}
+.difficulty-stat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--dash-bg);
+  border: 1px solid var(--dash-border);
+}
+.difficulty-stat-card.is-easy .difficulty-stat-label { color: #0d9488; }
+.difficulty-stat-card.is-medium .difficulty-stat-label { color: #b45309; }
+.difficulty-stat-card.is-hard .difficulty-stat-label { color: #dc2626; }
+.difficulty-stat-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.difficulty-stat-value {
+  font-size: 0.8125rem;
+  color: var(--dash-text);
+}
+
+.radar-card .card-title {
+  text-align: center;
+  margin-bottom: 12px;
+}
 .radar-wrapper {
   height: 250px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .recent-snapshot {

@@ -29,6 +29,19 @@
                 @change="(val: any) => updateField('data.title', val)"
               />
             </el-form-item>
+            <!-- 隐藏调试标签时，在基础里展示输出变量，避免输出栏完全不可见 -->
+            <div v-if="hideDebugTab && outputVariablesRefList.length > 0" class="output-vars-section">
+              <div class="output-vars-title">
+                <el-icon><Document /></el-icon>
+                <span>输出变量</span>
+              </div>
+              <div class="output-vars-list">
+                <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
+                  <span class="var-name">{{ item.name }}</span>
+                  <span v-if="item.type" class="var-type">{{ item.type }}</span>
+                </div>
+              </div>
+            </div>
           </el-form>
         </el-tab-pane>
         <el-tab-pane name="logic" class="config-tab-pane">
