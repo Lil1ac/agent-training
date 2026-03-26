@@ -1,0 +1,7 @@
+model: MegaTTS3
+label:
+  en_US: MegaTTS3
+  zh_Hans: MegaTTS3
+model_type: tts
+model_properties:
+  default_voice: default

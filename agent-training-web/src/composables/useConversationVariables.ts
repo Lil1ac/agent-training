@@ -1,4 +1,5 @@
 import { ref, type Ref } from 'vue'
+import { randomUUID } from '@/utils/uuid'
 
 export interface ConversationVariableItem {
   id?: string
@@ -57,7 +58,7 @@ export function useConversationVariables(options: UseConversationVariablesOption
   function addConversationVariable() {
     conversationVariablesList.value = [
       ...conversationVariablesList.value,
-      { id: crypto.randomUUID(), name: '', value_type: 'string', value: '', description: '' }
+      { id: randomUUID(), name: '', value_type: 'string', value: '', description: '' }
     ]
   }
 

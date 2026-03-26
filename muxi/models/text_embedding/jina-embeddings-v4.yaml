@@ -1,0 +1,8 @@
+model: jina-embeddings-v4
+label:
+  en_US: jina-embeddings-v4
+  zh_Hans: jina-embeddings-v4
+model_type: text-embedding
+model_properties:
+  context_size: 8192
+  max_chunks: 1

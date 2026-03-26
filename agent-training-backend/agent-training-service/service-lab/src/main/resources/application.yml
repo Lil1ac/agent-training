@@ -1,42 +1,19 @@
+# 通用配置（不随环境变化）
 server:
   port: 8084
 
-dify:
-  api:
-    base-url: http://localhost:80
-  training:
-    base-url: http://localhost:5001
-
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5434/agent_training_demo
-    username: lilac
-    password: 3458
-    driver-class-name: org.postgresql.Driver
-  data:
-    redis:
-      host: localhost
-      port: 16379
-      password:
-
-# 工作流 App 池：租约超时与僵死回收，避免占用后未 release 导致池耗尽
+# 工作流 App 池：租约超时与僵死回收（业务参数）
 workflow:
   run:
     timeout-minutes: 30
     timeout-enabled: true
     timeout-check-interval-ms: 120000
   pool:
-    # 单次占用最大时长，超时视为僵死并回收（支持 30m、1h、2h 等）
     max-lease-duration: 1m
-    # 定时回收任务间隔（每 N 执行一次僵死回收）
     reclaim-interval: 1m
-    # 分配时若无空闲是否先尝试回收僵死再重试
     reclaim-on-allocate: true
-    # 分配时最大重试次数（0 表示不重试）
     allocate-max-retries: 0
-    # 分配重试间隔（当 allocate-max-retries > 0 时生效）
     allocate-retry-delay: 2s
-    # 分配总超时（当 allocate-max-retries > 0 时生效）
     allocate-timeout: 30s
 
 mybatis-plus:

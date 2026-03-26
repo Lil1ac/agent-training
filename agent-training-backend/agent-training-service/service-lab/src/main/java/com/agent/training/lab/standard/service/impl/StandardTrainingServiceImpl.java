@@ -159,6 +159,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 log.warn("序列化 SSE 事件失败(不影响主流程): {}", e.getMessage());
             }
         }
+        
         return ServerSentEvent.<String>builder()
                 .id(sse.id())
                 .event(sse.event())

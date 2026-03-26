@@ -147,6 +147,7 @@ import { useWorkflowStream } from '@/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
 import { processDifySSEEvent } from '@/utils/difySSE'
+import { randomUUID } from '@/utils/uuid'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
@@ -787,7 +788,7 @@ const saveWorkflow = async () => {
     if (isChatWorkflow.value) {
       finalData.conversation_variables = conversationVariablesList.value.length > 0
         ? conversationVariablesList.value.map((v) => ({
-            id: v.id || crypto.randomUUID(),
+            id: v.id || randomUUID(),
             name: v.name || '',
             value_type: v.value_type || 'string',
             value: v.value ?? '',
@@ -881,7 +882,7 @@ const runChatWorkflow = async () => {
   const graphPayload: Record<string, unknown> = { ...graphDiff }
   if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
     graphPayload.conversation_variables = conversationVariablesList.value.map((v) => ({
-      id: v.id || crypto.randomUUID(),
+      id: v.id || randomUUID(),
       name: v.name || '',
       value_type: v.value_type || 'string',
       value: v.value ?? '',

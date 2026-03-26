@@ -1,0 +1,7 @@
+model: fish-speech-1.2-sft
+label:
+  en_US: fish-speech-1.2-sft
+  zh_Hans: fish-speech-1.2-sft
+model_type: tts
+model_properties:
+  default_voice: default

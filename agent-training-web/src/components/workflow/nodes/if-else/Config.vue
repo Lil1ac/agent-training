@@ -122,9 +122,10 @@
 import { ref, watch, computed } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
+import { randomUUID } from '@/utils/uuid'
 
 function genId() {
-  return crypto.randomUUID()
+  return randomUUID()
 }
 
 type LocalCondition = {

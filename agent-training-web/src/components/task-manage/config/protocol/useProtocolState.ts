@@ -4,6 +4,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { StandardStep, StandardStepProtocol } from '@/api/types'
+import { randomUUID } from '@/utils/uuid'
 
 export function defaultPolicy() {
   return {
@@ -17,11 +18,7 @@ export function defaultPolicy() {
 }
 
 export function createId(): string {
-  try {
-    return crypto.randomUUID()
-  } catch {
-    return `${Date.now()}-${Math.random().toString(16).slice(2)}`
-  }
+  return randomUUID()
 }
 
 export function useProtocolState(

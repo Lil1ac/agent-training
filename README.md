@@ -116,6 +116,8 @@ docker-compose up -d
 
 后端 Nacos、数据库、Redis 的地址/端口需与上述一致（或通过 Nacos 配置中心覆盖）。
 
+生产部署详见 **[docs/生产环境部署说明.md](docs/生产环境部署说明.md)**。**老师给了公网 IP 和账号密码**时，按 **[docs/部署到云主机步骤.md](docs/部署到云主机步骤.md)** 一步步操作即可。**本地跑**：使用 profile **dev**，见 **[docs/本地运行说明.md](docs/本地运行说明.md)**。
+
 ---
 
 ## 五、本地运行 Dify

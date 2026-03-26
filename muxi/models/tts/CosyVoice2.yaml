@@ -1,0 +1,7 @@
+model: CosyVoice2
+label:
+  en_US: CosyVoice2
+  zh_Hans: CosyVoice2
+model_type: tts
+model_properties:
+  default_voice: default

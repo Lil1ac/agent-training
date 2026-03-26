@@ -1,0 +1,18 @@
+# 生产：仅占位符，由运维通过环境变量注入
+dify:
+  api:
+    base-url: ${DIFY_API_BASE_URL}
+  training:
+    base-url: ${DIFY_TRAINING_BASE_URL}
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT}
+      password: ${SPRING_DATA_REDIS_PASSWORD}

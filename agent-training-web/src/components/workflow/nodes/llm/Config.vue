@@ -153,6 +153,7 @@ import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
 import { MODEL_META } from '@/config/defaultModel'
 import type { VariableGroup, VariableOption } from '../../composables/usePromptVariableGroups'
+import { randomUUID } from '@/utils/uuid'
 
 const props = withDefaults(
   defineProps<{
@@ -279,10 +280,10 @@ function normalizePromptItem(item: any): { role: string; text: string; id: strin
     return {
       role: String(item.role),
       text: item.text != null ? String(item.text) : '',
-      id: item.id && typeof item.id === 'string' ? item.id : crypto.randomUUID()
+      id: item.id && typeof item.id === 'string' ? item.id : randomUUID()
     }
   }
-  return { role: 'system', text: '', id: crypto.randomUUID() }
+  return { role: 'system', text: '', id: randomUUID() }
 }
 
 function getDefaultNewPromptRole(): 'system' | 'user' | 'assistant' {
@@ -299,7 +300,7 @@ function addPromptMessage() {
   data.prompt_template.push({
     role: getDefaultNewPromptRole(),
     text: '',
-    id: crypto.randomUUID()
+    id: randomUUID()
   })
   props.updateField('data.prompt_template', data.prompt_template)
 }
@@ -313,7 +314,7 @@ function removePromptMessage(index: number) {
 function copyPromptMessage(index: number) {
   const list = props.formData?.prompt_template
   if (!Array.isArray(list) || !list[index]) return
-  const copy = { ...list[index], id: crypto.randomUUID() }
+  const copy = { ...list[index], id: randomUUID() }
   list.splice(index + 1, 0, copy)
   props.updateField('data.prompt_template', list)
 }

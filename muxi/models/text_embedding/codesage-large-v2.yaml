@@ -1,0 +1,8 @@
+model: codesage-large-v2
+label:
+  en_US: codesage-large-v2
+  zh_Hans: codesage-large-v2
+model_type: text-embedding
+model_properties:
+  context_size: 8192
+  max_chunks: 1

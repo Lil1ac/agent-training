@@ -1,0 +1,7 @@
+model: Step-Audio-TTS-3B
+label:
+  en_US: Step-Audio-TTS-3B
+  zh_Hans: Step-Audio-TTS-3B
+model_type: tts
+model_properties:
+  default_voice: default

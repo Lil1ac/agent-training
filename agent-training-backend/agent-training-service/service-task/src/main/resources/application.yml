@@ -1,17 +1,10 @@
+# 通用配置
 server:
   port: 8081
-
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5434/agent_training_demo
-    username: lilac
-    password: 3458
-    driver-class-name: org.postgresql.Driver
 
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    # log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   type-handlers-package: com.agent.training.common.handler
   global-config:
     db-config:

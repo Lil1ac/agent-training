@@ -1,0 +1,5 @@
+# 生产：仅占位符，实际值由运维通过环境变量注入
+dify:
+  api:
+    base-url: ${DIFY_API_BASE_URL}
+    knowledge-api-key: ${DIFY_KNOWLEDGE_API_KEY}

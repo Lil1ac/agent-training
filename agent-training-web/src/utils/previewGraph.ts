@@ -1,4 +1,5 @@
 import type { StandardStep, StandardStepPolicy, StandardStepValidator, DifyGraph } from '@/types'
+import { randomUUID } from '@/utils/uuid'
 
 export interface PreviewGraphResult {
   nodes: DifyGraph['nodes']
@@ -68,7 +69,7 @@ function mergePromptRole(previewData: Record<string, any>, answerData: Record<st
     found.text = msg.text != null ? String(msg.text) : ''
     if (msg.id != null) found.id = msg.id
   } else {
-    list.push({ role, text: msg.text != null ? String(msg.text) : '', id: msg.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pt-${role}`) })
+    list.push({ role, text: msg.text != null ? String(msg.text) : '', id: msg.id || randomUUID() })
   }
 }
 

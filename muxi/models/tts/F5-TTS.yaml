@@ -1,0 +1,7 @@
+model: F5-TTS
+label:
+  en_US: F5-TTS
+  zh_Hans: F5-TTS
+model_type: tts
+model_properties:
+  default_voice: default

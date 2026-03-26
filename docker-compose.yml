@@ -1,25 +1,27 @@
+# 生产部署时请在项目根目录创建 .env，设置 POSTGRES_PASSWORD、REDIS_PASSWORD 等，勿提交 .env
 version: '3.8'
 services:
   db:
     image: postgres:15
     container_name: agent_training_postgres
     environment:
-      POSTGRES_USER: lilac
-      POSTGRES_PASSWORD: 3458
-      POSTGRES_DB: agent_training_demo
+      POSTGRES_USER: ${POSTGRES_USER:-lilac}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-3458}
+      POSTGRES_DB: ${POSTGRES_DB:-agent_training_demo}
     ports:
       - "5434:5432"
     volumes:
       - ./pgdata:/var/lib/postgresql/data
-  # docker-compose.yml 示例
 
   redis:
     image: redis:7
     container_name: agent_training_redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "16379:6379"
-    # 关键：添加这两项配置
-    command: redis-server --bind 0.0.0.0 --protected-mode no
+    # 生产：在 .env 里设置 REDIS_PASSWORD 即启用密码；不设则无密码（仅适合本地/开发）
+    command: ["sh", "-c", "if [ -n \"$$REDIS_PASSWORD\" ]; then exec redis-server --bind 0.0.0.0 --requirepass \"$$REDIS_PASSWORD\"; else exec redis-server --bind 0.0.0.0 --protected-mode no; fi"]
 
   nacos:
     image: nacos/nacos-server:v2.2.3

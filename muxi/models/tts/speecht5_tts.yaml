@@ -1,0 +1,7 @@
+model: speecht5_tts
+label:
+  en_US: speecht5_tts
+  zh_Hans: speecht5_tts
+model_type: tts
+model_properties:
+  default_voice: default

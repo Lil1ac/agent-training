@@ -1,0 +1,7 @@
+model: MOSS-TTSD-v0.5
+label:
+  en_US: MOSS-TTSD-v0.5
+  zh_Hans: MOSS-TTSD-v0.5
+model_type: tts
+model_properties:
+  default_voice: default

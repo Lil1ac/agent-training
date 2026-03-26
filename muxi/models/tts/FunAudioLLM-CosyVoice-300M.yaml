@@ -1,0 +1,7 @@
+model: FunAudioLLM-CosyVoice-300M
+label:
+  en_US: FunAudioLLM-CosyVoice-300M
+  zh_Hans: FunAudioLLM-CosyVoice-300M
+model_type: tts
+model_properties:
+  default_voice: default

@@ -1,0 +1,5 @@
+# 本地开发用：复制为本目录下的 application-local.yml 并填真实值（勿提交）
+# 启动时加：-Dspring.profiles.active=local  或  set SPRING_PROFILES_ACTIVE=local
+dify:
+  api:
+    knowledge-api-key: dataset-kjFXXUhAQ8fztYf7MN9ckIeX

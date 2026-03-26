@@ -1,0 +1,7 @@
+model: IndexTTS-1.5
+label:
+  en_US: IndexTTS-1.5
+  zh_Hans: IndexTTS-1.5
+model_type: tts
+model_properties:
+  default_voice: default

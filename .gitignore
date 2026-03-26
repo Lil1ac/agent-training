@@ -19,7 +19,8 @@ node_modules/
 .env.local
 .env.*.local
 .env.backup
-
+# 可选：各服务下的 application-dev-local.yml 仅本地覆盖 dev，勿提交
+**/application-dev-local.yml
 # --- IDE / 编辑器 ---
 **/.idea/
 **/*.iml
@@ -64,6 +65,17 @@ htmlcov/
 # 仅忽略仓库根目录的 dify/，避免误伤 dify-springcloud-demo
 /dify/
 
+# --- 部署与安装产物（本地环境相关，不提交） ---
+deploy/
+*.difypkg
+dify-plugin.exe
+
+# --- muxi 插件本地调试产物 ---
+/muxi/.env
+/muxi/__pycache__/
+/muxi/**/__pycache__/
+/muxi/*.pyc
+
 # --- SpecStory ---
 .specstory/
 
@@ -75,10 +87,4 @@ htmlcov/
 
 # --- Obsidian ---
 .obsidian/
-
-# --- Cursor ---
-.cursor/
-.cursorrules
-.cursorindexingignore
-.cursorrules
 

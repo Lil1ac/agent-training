@@ -1,3 +1,4 @@
+# 通用配置：路由与端点（不随环境变化）
 server:
   port: 8080
 
@@ -53,19 +54,6 @@ spring:
           uri: lb://agent-service-user
           predicates:
             - Path=/api/audit/**
-      globalcors:
-        corsConfigurations:
-          '[/**]':
-            allowedOriginPatterns: "*"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - PATCH
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-            allowCredentials: true
 
 management:
   endpoints:

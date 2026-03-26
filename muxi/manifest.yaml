@@ -1,0 +1,37 @@
+author: langgenius
+created_at: '2026-03-26T00:00:00.000000000+08:00'
+description:
+  en_US: MuXi GPU powered model provider via Gitee AI platform, supporting LLM, Embedding, Rerank, TTS and Speech2Text.
+  zh_Hans: 沐曦 GPU 算力模型供应商，通过 Gitee AI 平台提供 LLM、Embedding、Rerank、TTS、语音识别等能力。
+icon: muxi.png
+label:
+  en_US: MuXi GPU
+  zh_Hans: 沐曦算力
+meta:
+  arch:
+    - amd64
+    - arm64
+  runner:
+    entrypoint: main
+    language: python
+    version: '3.12'
+  version: 0.0.1
+name: muxi
+plugins:
+  models:
+    - provider/muxi.yaml
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: true
+      llm: true
+      moderation: false
+      rerank: true
+      speech2text: true
+      text_embedding: true
+      tts: true
+    tool:
+      enabled: false
+type: plugin
+version: 0.0.1

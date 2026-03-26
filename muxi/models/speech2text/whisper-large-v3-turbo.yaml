@@ -1,0 +1,8 @@
+model: whisper-large-v3-turbo
+label:
+  en_US: whisper-large-v3-turbo
+  zh_Hans: whisper-large-v3-turbo
+model_type: speech2text
+model_properties:
+  file_upload_limit: 25
+  supported_file_extensions: mp3,mp4,mpeg,mpga,m4a,wav,webm

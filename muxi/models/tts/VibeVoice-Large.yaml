@@ -1,0 +1,7 @@
+model: VibeVoice-Large
+label:
+  en_US: VibeVoice-Large
+  zh_Hans: VibeVoice-Large
+model_type: tts
+model_properties:
+  default_voice: default

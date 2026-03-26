@@ -255,6 +255,7 @@ import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOu
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
 import { useStandardDebugRun } from '@/composables/useStandardDebugRun'
 import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
+import { randomUUID } from '@/utils/uuid'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
@@ -333,7 +334,8 @@ const injectedRunHistory = inject<{
 }>('workbenchRunHistory')
 
 const localRunHistoryDrawerVisible = ref(false)
-const layoutRef = ref<InstanceType<typeof WorkflowWorkbenchLayout> | null>(null)
+/** 仅声明用到的实例方法，避免 InstanceType<typeof WorkflowWorkbenchLayout> 导致堆栈深度过高 */
+const layoutRef = ref<{ focusNodeById?: (nodeId: string) => void } | null>(null)
 /** 运行刚结束，用于右侧回答区飞入高亮动效 */
 const runJustFinished = ref(false)
 const activeNodeId = ref<string | null>(null)
@@ -629,12 +631,12 @@ const highlightEdgeIdsWhenConfigOpen = computed(() => {
 })
 
 /** 供 WorkflowWorkbenchLayout 复用的统一上下文（与自由模式共用同一布局） */
-const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
+const workbenchContext = computed(() => ({
   hasContent: !!viewData.value,
   isStandardMode: true,
   headerTitle: viewData.value?.taskName || '标准演练',
   headerTagLabel: 'STANDARD',
-  headerTagType: 'primary',
+  headerTagType: 'primary' as const,
   canvasReadOnly: isAllStepsCompleted.value,
   canvasStepPolicy: effectiveStepPolicy.value,
   canvasCurrentStep: currentStep.value,
@@ -685,7 +687,7 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
         setDrawerVisible: setGlobalVarsDrawerVisible
       }
     : undefined
-}))
+}) as unknown as WorkbenchLayoutContext)
 
 /** 画布共用：Start 节点文件变量与输入同步（与 WorkflowWorkbenchLayout 两模式共用一致） */
 const {
@@ -1147,7 +1149,7 @@ const saveGraph = async () => {
     }
     if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
       graphData.conversation_variables = conversationVariablesList.value.map((v) => ({
-        id: v.id ?? crypto.randomUUID(),
+        id: v.id ?? randomUUID(),
         name: v.name || '',
         value_type: v.value_type || 'string',
         value: v.value ?? '',

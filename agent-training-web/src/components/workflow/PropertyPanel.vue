@@ -117,6 +117,7 @@ import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
 import { getConfigComponent, getOutputVariables } from './nodes'
 import { getDefaultLlmModel, getDefaultAgentModelValue, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
+import { randomUUID } from '@/utils/uuid'
 
 const props = defineProps<{
   node: any | null
@@ -306,10 +307,10 @@ function normalizePromptItem(item: any): { role: string; text: string; id: strin
     return {
       role: String(item.role),
       text: item.text != null ? String(item.text) : '',
-      id: item.id && typeof item.id === 'string' ? item.id : crypto.randomUUID()
+      id: item.id && typeof item.id === 'string' ? item.id : randomUUID()
     }
   }
-  return { role: 'system', text: '', id: crypto.randomUUID() }
+  return { role: 'system', text: '', id: randomUUID() }
 }
 
 /** 将 changedData 中记录的路径值合并到 data 对象（path 形如 data.title、data.model.name） */
@@ -359,7 +360,7 @@ watch(
         const pt = formData.value.prompt_template
         if (!Array.isArray(pt)) {
           formData.value.prompt_template =
-            pt != null && typeof pt === 'object' && pt.role != null ? [normalizePromptItem(pt)] : [{ role: 'system', text: '', id: crypto.randomUUID() }]
+            pt != null && typeof pt === 'object' && pt.role != null ? [normalizePromptItem(pt)] : [{ role: 'system', text: '', id: randomUUID() }]
         } else {
           formData.value.prompt_template = pt.map(normalizePromptItem)
         }

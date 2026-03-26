@@ -121,6 +121,7 @@
 import { ref, computed, watch } from 'vue'
 import { Plus, Delete, QuestionFilled } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
+import { randomUUID } from '@/utils/uuid'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -236,7 +237,7 @@ function addGroup() {
     output_type: 'string',
     variables: [],
     group_name: `Group${nextNum}`,
-    groupId: crypto.randomUUID()
+    groupId: randomUUID()
   })
   props.updateField('data.advanced_settings', { ...adv, groups: ensureGroupsDify(groups) })
 }
@@ -253,7 +254,7 @@ function ensureGroupsDify(groups: any[]): any[] {
   return groups.map((g: any, idx: number) => ({
     ...g,
     group_name: g.group_name ?? `Group${idx + 1}`,
-    groupId: g.groupId ?? crypto.randomUUID(),
+    groupId: g.groupId ?? randomUUID(),
     variables: Array.isArray(g.variables) ? g.variables.map((x: any) => (Array.isArray(x) ? [x[0], x[1]] : [x?.variable_selector?.[0] ?? '', x?.variable_selector?.[1] ?? ''])) : []
   }))
 }

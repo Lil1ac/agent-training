@@ -10,7 +10,7 @@ spring:
         file-extension: yaml
   # 数据源放在 bootstrap，避免被 Nacos 远程配置覆盖导致 url 缺失
   datasource:
-    url: jdbc:postgresql://localhost:5434/agent_training_demo
-    username: lilac
-    password: 3458
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5434/agent_training_demo}
+    username: ${SPRING_DATASOURCE_USERNAME:lilac}
+    password: ${SPRING_DATASOURCE_PASSWORD:3458}
     driver-class-name: org.postgresql.Driver
