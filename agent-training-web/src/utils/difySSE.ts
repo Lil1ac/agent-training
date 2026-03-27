@@ -127,6 +127,10 @@ export interface DifySSEHandlers {
   setParentMessageId?: (id: string) => void
   /** 聊天工作流：追加助手消息流式内容 */
   appendAssistantChunk?: (text: string) => void
+  /** 聊天工作流：TTS 音频块（base64，可能为多段） */
+  onTtsAudioChunk?: (base64Audio: string) => void
+  /** 聊天工作流：本轮 TTS 音频块结束 */
+  onTtsEnd?: () => void
 }
 
 /**
@@ -332,15 +336,23 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     return
   }
   if (event === 'tts_message') {
-    pushEntry({
-      type: 'log',
-      time: new Date().toLocaleTimeString(),
-      message: '[TTS 音频]',
-      logType: 'info'
-    })
+    const audio = data?.audio ?? (eventData as any)?.audio
+    if (typeof audio === 'string' && audio.length > 0 && handlers.onTtsAudioChunk) {
+      handlers.onTtsAudioChunk(audio)
+    } else {
+      pushEntry({
+        type: 'log',
+        time: new Date().toLocaleTimeString(),
+        message: '[TTS 音频]',
+        logType: 'info'
+      })
+    }
     return
   }
-  if (event === 'tts_message_end') return
+  if (event === 'tts_message_end') {
+    handlers.onTtsEnd?.()
+    return
+  }
   if (event === 'ping') return
 }
 

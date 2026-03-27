@@ -35,6 +35,26 @@ provider_credential_schema:
       placeholder:
         en_US: Enter your Gitee AI API Key
         zh_Hans: 在此输入您的 Gitee AI API Key（需绑定沐曦资源包）
+    - variable: tts_prompt_audio_url
+      label:
+        en_US: TTS Reference Audio URL
+        zh_Hans: TTS 参考音频 URL（声纹克隆）
+      type: text-input
+      required: false
+      default: 'https://gitee.com/realhugh/imgs/raw/master/jay_prompt.wav'
+      placeholder:
+        en_US: Public WAV URL for voice cloning
+        zh_Hans: 可公网访问的 WAV 参考音频地址
+    - variable: tts_prompt_text
+      label:
+        en_US: TTS Reference Audio Text
+        zh_Hans: TTS 参考音频对应文字
+      type: text-input
+      required: false
+      default: '对我来讲是一种荣幸，但是也是压力蛮大的。不过我觉得是一种呃很好的一个挑战。'
+      placeholder:
+        en_US: Transcript of the reference audio
+        zh_Hans: 参考音频里说的原文
 model_credential_schema:
   model:
     label:

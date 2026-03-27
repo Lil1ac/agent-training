@@ -77,5 +77,10 @@ public interface StandardTrainingService {
      * 影子执行：并发跑两组输入，收集结果后返回 shadow_result 事件（并保存两条 trace，comparison_group_id 相同）。
      */
     Flux<ServerSentEvent<String>> runShadowStream(ShadowRunRequest request);
+
+    /**
+     * 发起流式运行前预检：若 {@link StandardRunPreflightDTO#isRunning()} 为 true，客户端应提示并勿再 POST SSE。
+     */
+    StandardRunPreflightDTO runPreflight(UUID userId);
 }
 

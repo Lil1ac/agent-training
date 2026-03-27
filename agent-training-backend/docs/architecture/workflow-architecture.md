@@ -156,7 +156,36 @@ workflowAppPoolService.release(difyAppId);
 ### 6.2 StandardTrainingService（STANDARD）
 STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于调试/对比等场景。
 
-## 7. 前端规范 (NodeSidebar)
+## 8. 近期补充
+
+本阶段在既有 App 池架构基础上，完成了“可运维、可审计、可观测、可并发治理”的增强，重点如下。
+
+### 8.1 App 池运维能力补齐（教师/管
+*   **管理接口完善**：补齐 App 池运维 API，支持新增槽位、删除槽位、强制释放占用、队列统计查询等能力，支持教学现场快速干预与故障恢复。
+*   **前端监控页落地**：新增教师端 `PoolMonitor` 页面（概览卡片 + 槽位表 + 操作按钮），并接入路由与侧边栏入口，形成可视化运维闭环。
+*   **统一 API 契约**：在 `workflowPoolApi` 中沉淀池管理接口，前后端字段语义统一，降低联调与运维沟通成本。
+
+### 8.2 审计与指标体系增强
+
+*   **审计表新增**：新增 App 池运维审计表，关键操作（分配、释放、强制释放、槽位变更等）均落审计日志，满足教学管理与毕业设计可追溯要求。
+*   **指标扩展**：补充 `queue/stale/force_release` 等核心指标，并统一监控 tags 规范，提升多维检索与看板可读性。
+*   **观测告警完善**：已接入 Prometheus / Grafana，看板覆盖占用率、耗尽风险与恢复效率，并配置对应告警规则。
+
+### 8.3 单学生单并发运行治理（后端权威判断）
+
+为避免同一学生重复点击导致并发运行冲突、SSE 接口 500 噪声与资源争用，本阶段补齐了“后端判定 + 前端预检”的联合治理链路：
+
+*   **后端互斥锁（权威）**：通过 Redis 运行锁（`WorkflowRunLockManager`）与运行登记（`RunningWorkflowRegistry`）保证同一学生同一时刻仅允许一个工作流运行。
+*   **预检接口新增**：STANDARD 新增运行前预检接口 `GET /api/standard-training/run/preflight?userId=...`，返回 `running` 状态，作为是否允许发起 SSE 的后端权威依据。
+*   **前端调用策略调整**：`run/stream`、`run/debug-stream`、`run/rollback-stream`、`run/shadow-stream` 发起前先调用预检；若已在运行，则直接提示“该学生已有正在运行的实验，请稍后重试”，不再继续发起 SSE 请求。
+*   **效果**：显著降低重复触发下的冲突请求与错误噪声，提升学生端运行体验与 App 池资源稳定性；同时保留后端二次拦截作为竞态兜底。
+
+### 8.4 工程验证结论
+
+*   后端 `service-lab` 模块完成编译通过（`mvn -DskipTests compile` / `clean compile`）。
+*   App 池管理、审计、监控与并发互斥链路已完成联调与回归验证，可支撑教学高峰场景下的稳定运行。
+
+## 9. 前端规范 (NodeSidebar)
 前端 `NodeSidebar.vue` 定义的 `defaultData` 必须严格符合 Dify 节点结构，以保证直接保存的数据是合法的。
 
 示例 (LLM Node):
@@ -165,8 +194,8 @@ STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：�
   type: 'llm',
   title: 'LLM',
   model: {
-    provider: 'langgenius/tongyi/tongyi',
-    name: 'qwen3-8b',
+    provider: 'langgenius/muxi/muxi',
+    name: 'Qwen3-32B',
     mode: 'chat',
     completion_params: { temperature: 0.7 }
   },

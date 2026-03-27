@@ -1650,7 +1650,7 @@ paths:
                   example: >-
                     {"indexing_technique":"high_quality","process_rule":{"mode":"custom",
                     "rules": { "segmentation":{"separator":"###",
-                    "max_tokens":500}}},"summary_index_setting":{"enable":true,"model_name":"qwen-vl-plus","model_provider_name":"langgenius/tongyi/tongyi","summary_prompt":"summarize
+                    "max_tokens":500}}},"summary_index_setting":{"enable":true,"model_name":"Qwen3-32B","model_provider_name":"langgenius/muxi/muxi","summary_prompt":"summarize
                     the text"}}
                 file:
                   type: string
@@ -1849,7 +1849,7 @@ paths:
                   example: >-
                     {"indexing_technique":"high_quality","process_rule":{"mode":"custom",
                     "rules": { "segmentation":{"separator":"###",
-                    "max_tokens":500}}},"summary_index_setting":{"enable":true,"model_name":"qwen-vl-plus","model_provider_name":"langgenius/tongyi/tongyi","summary_prompt":"summarize
+                    "max_tokens":500}}},"summary_index_setting":{"enable":true,"model_name":"Qwen3-32B","model_provider_name":"langgenius/muxi/muxi","summary_prompt":"summarize
                     the text"}}
                 file:
                   type: string

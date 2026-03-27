@@ -84,6 +84,17 @@
       <!-- 4. 系统：审计 -->
       <div
         class="nav-item"
+        :class="{ active: currentRouteName === 'workspace-pool-monitor' }"
+        @click="navigateTo('/workspace/pool-monitor')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><Monitor /></el-icon>
+        </div>
+        <span class="nav-label">App池监控</span>
+      </div>
+
+      <div
+        class="nav-item"
         :class="{ active: currentRouteName === 'workspace-audit-log' }"
         @click="navigateTo('/workspace/audit-log')"
       >
@@ -226,10 +237,6 @@ const navigateTo = (path: string) => {
   margin: 12px 0 4px;
   border-top: 1px solid #eef0f5;
   flex-shrink: 0;
-}
-
-.nav-item--role-switch {
-  /* 与其它 nav-item 同高同内边距，选中框能正中心包围文字 */
 }
 
 .nav-icon-wrapper {

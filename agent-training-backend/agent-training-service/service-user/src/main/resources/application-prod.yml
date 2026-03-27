@@ -1,10 +1,9 @@
-# 生产：仅占位符，由运维通过环境变量注入
+# 生产环境：通过环境变量覆盖 Nacos 共享配置中的开发默认值
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-    driver-class-name: org.postgresql.Driver
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST}

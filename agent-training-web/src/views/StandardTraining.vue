@@ -16,6 +16,10 @@
       </div>
     </template>
     <template #header-actions>
+      <span class="pool-load-badge" :class="poolLoadBadgeClass">
+        <i class="pool-load-dot"></i>
+        <span>{{ poolLoadLabel }}</span>
+      </span>
       <el-tag v-if="viewData?.state?.status" :type="taskStatusTagType" effect="plain" class="header-status-tag">{{ taskStatusLabel }}</el-tag>
       <el-button type="default" plain :disabled="!viewData" @click="runHistoryDrawerVisible = true">运行记录</el-button>
       <el-button type="success" plain @click="goToFreeMode">进入自由实验</el-button>
@@ -61,8 +65,14 @@
         v-model="chatInput"
         :messages="chatMessages"
         :loading="runLoadingEffective"
+        speech-enabled
+        :audio-playing-index="chatSpeechAudioPlayingIndex"
+        :stt-loading="chatSttLoading"
         @send="runStandardChat"
         @stop="stopChatGeneration"
+        @play-audio="handleChatPlayAudio"
+        @stop-audio="handleChatStopAudio"
+        @voice-input="handleChatVoiceInput"
       />
       <template v-else>
         <div class="run-panel-compare-bar">
@@ -256,6 +266,9 @@ import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutio
 import { useStandardDebugRun } from '@/composables/useStandardDebugRun'
 import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
 import { randomUUID } from '@/utils/uuid'
+import labSpeechApi from '@/api/labSpeechApi'
+import workflowPoolApi from '@/api/workflowPoolApi'
+import { base64ChunksToAudioBlob, playAudioBlob } from '@/composables/useSpeech'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
@@ -468,6 +481,200 @@ const chatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
 const chatInput = ref('')
 const conversationId = ref<string | null>(null)
 const parentMessageId = ref<string | null>(null)
+
+/** 聊天工作流：TTS/STT（Console + Pool） */
+const ttsAudioChunks = ref<string[]>([])
+const chatSpeechAudioPlayingIndex = ref(-1)
+const chatSttLoading = ref(false)
+const ttsBlobCache = ref<Map<number, Blob>>(new Map())
+let currentSpeechAudio: HTMLAudioElement | null = null
+const poolLoadLevel = ref<'normal' | 'busy' | 'critical'>('normal')
+let poolPollTimer: ReturnType<typeof setInterval> | null = null
+
+const poolLoadLabel = computed(() => {
+  if (poolLoadLevel.value === 'critical') return '执行环境繁忙'
+  if (poolLoadLevel.value === 'busy') return '执行环境较忙'
+  return '执行环境正常'
+})
+const poolLoadBadgeClass = computed(() => {
+  if (poolLoadLevel.value === 'critical') return 'is-critical'
+  if (poolLoadLevel.value === 'busy') return 'is-busy'
+  return 'is-normal'
+})
+
+const POOL_ERROR_CODES = new Set(['app_pool_unavailable', 'workflow_pool_exhausted', 'app_pool_queued'])
+
+function isPoolUnavailableError(error: any): boolean {
+  const code = error?.code || error?.response?.data?.error?.code || error?.response?.data?.code
+  const msg = String(error?.message || '')
+  return POOL_ERROR_CODES.has(code) || /执行环境|app pool|workflow_pool/i.test(msg)
+}
+
+function isWorkflowRunningError(error: any): boolean {
+  const code = String(error?.code || error?.response?.data?.error?.code || error?.response?.data?.code || '')
+  const msg = String(error?.message || '')
+  return code === 'workflow_running' || /已有正在运行|正在执行其他工作流/i.test(msg)
+}
+
+/** 后端预检：是否已有进行中的实验；未通过时不应发起 SSE POST */
+async function assertPreflightNotRunning(): Promise<boolean> {
+  if (!currentUserId.value) return false
+  try {
+    const pre = await standardTrainingApi.getRunPreflight(currentUserId.value)
+    if (pre.running) {
+      ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
+      appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
+      return false
+    }
+    return true
+  } catch (e: any) {
+    ElMessage.error(e?.message || '无法检查运行状态')
+    return false
+  }
+}
+
+async function refreshPoolLoad() {
+  try {
+    const appMode = isChatWorkflow.value ? 'advanced-chat' : 'workflow'
+    const stats = await workflowPoolApi.getStats(appMode)
+    const s = stats?.[0]
+    if (!s) return
+    const total = (s.idleCount || 0) + (s.busyCount || 0)
+    if (total <= 0) {
+      poolLoadLevel.value = 'normal'
+      return
+    }
+    const idleRatio = s.idleCount / total
+    poolLoadLevel.value = idleRatio < 0.2 ? 'critical' : idleRatio < 0.5 ? 'busy' : 'normal'
+  } catch {
+    // ignore
+  }
+}
+
+function handleChatStopAudio() {
+  currentSpeechAudio?.pause()
+  currentSpeechAudio = null
+  chatSpeechAudioPlayingIndex.value = -1
+}
+
+function normalizeTtsText(raw: string): string {
+  const display = getDisplayableResultText(raw || '')
+  const plain = (display || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_~]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return plain
+}
+
+function splitForTts(text: string, maxLen = 260): string[] {
+  const t = (text || '').trim()
+  if (!t) return []
+  if (t.length <= maxLen) return [t]
+  const parts: string[] = []
+  let rest = t
+  while (rest.length > maxLen) {
+    const chunk = rest.slice(0, maxLen + 1)
+    const breakPos = Math.max(
+      chunk.lastIndexOf('。'),
+      chunk.lastIndexOf('！'),
+      chunk.lastIndexOf('？'),
+      chunk.lastIndexOf('.'),
+      chunk.lastIndexOf('!'),
+      chunk.lastIndexOf('?'),
+      chunk.lastIndexOf('，'),
+      chunk.lastIndexOf(',')
+    )
+    const cut = breakPos > maxLen * 0.4 ? breakPos + 1 : maxLen
+    parts.push(rest.slice(0, cut).trim())
+    rest = rest.slice(cut).trim()
+  }
+  if (rest) parts.push(rest)
+  return parts.filter(Boolean)
+}
+
+async function synthesizeTtsBlob(userId: string, text: string): Promise<Blob> {
+  const segments = splitForTts(text)
+  if (segments.length === 0) return new Blob([], { type: 'audio/mpeg' })
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (const seg of segments) {
+    const ab = await labSpeechApi.textToAudio(userId, seg)
+    const u8 = new Uint8Array(ab)
+    chunks.push(u8)
+    total += u8.length
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const c of chunks) {
+    merged.set(c, offset)
+    offset += c.length
+  }
+  return new Blob([merged], { type: 'audio/mpeg' })
+}
+
+async function handleChatPlayAudio(idx: number) {
+  const msg = chatMessages.value[idx]
+  if (!msg || msg.role !== 'assistant') return
+  const content = normalizeTtsText(msg.content)
+  if (!content || !currentUserId.value) return
+  handleChatStopAudio()
+  const cached = ttsBlobCache.value.get(idx)
+  if (cached) {
+    currentSpeechAudio = playAudioBlob(cached)
+    chatSpeechAudioPlayingIndex.value = idx
+    currentSpeechAudio.addEventListener(
+      'ended',
+      () => {
+        chatSpeechAudioPlayingIndex.value = -1
+        currentSpeechAudio = null
+      },
+      { once: true }
+    )
+    return
+  }
+  try {
+    chatSpeechAudioPlayingIndex.value = idx
+    const blob = await synthesizeTtsBlob(currentUserId.value, content)
+    const m = new Map(ttsBlobCache.value)
+    m.set(idx, blob)
+    ttsBlobCache.value = m
+    currentSpeechAudio = playAudioBlob(blob)
+    currentSpeechAudio.addEventListener(
+      'ended',
+      () => {
+        chatSpeechAudioPlayingIndex.value = -1
+        currentSpeechAudio = null
+      },
+      { once: true }
+    )
+  } catch (e: any) {
+    ElMessage.error(e?.message || '朗读失败')
+    chatSpeechAudioPlayingIndex.value = -1
+  }
+}
+
+async function handleChatVoiceInput(blob: Blob) {
+  if (!currentUserId.value) {
+    ElMessage.warning('未登录')
+    return
+  }
+  chatSttLoading.value = true
+  try {
+    const text = await labSpeechApi.audioToText(currentUserId.value, blob)
+    const t = (text || '').trim()
+    if (t) {
+      chatInput.value = chatInput.value ? `${chatInput.value.trimEnd()} ${t}` : t
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '语音识别失败')
+  } finally {
+    chatSttLoading.value = false
+  }
+}
 
 /** 本次运行中最后一次知识检索节点的输出，供右侧回答区「检索到的知识」展示（与卡片一致：展示段落内容，非 JSON） */
 const lastRunRetrievalContext = computed(() => {
@@ -1008,6 +1215,37 @@ const handleSSEEvent = (eventData: any) => {
     setWorkflowRunId: (id) => { lastWorkflowRunId.value = id },
     setConversationId: (id) => { conversationId.value = id },
     setParentMessageId: (id) => { parentMessageId.value = id },
+    onTtsAudioChunk: (b64) => {
+      if (isChatWorkflow.value && b64) ttsAudioChunks.value.push(b64)
+    },
+    onTtsEnd: () => {
+      if (!isChatWorkflow.value) return
+      const chunks = [...ttsAudioChunks.value]
+      ttsAudioChunks.value = []
+      if (chunks.length === 0) return
+      try {
+        const blob = base64ChunksToAudioBlob(chunks)
+        const idx = chatMessages.value.length - 1
+        if (idx >= 0 && chatMessages.value[idx]?.role === 'assistant') {
+          const m = new Map(ttsBlobCache.value)
+          m.set(idx, blob)
+          ttsBlobCache.value = m
+        }
+        handleChatStopAudio()
+        currentSpeechAudio = playAudioBlob(blob)
+        chatSpeechAudioPlayingIndex.value = idx >= 0 ? idx : -1
+        currentSpeechAudio.addEventListener(
+          'ended',
+          () => {
+            chatSpeechAudioPlayingIndex.value = -1
+            currentSpeechAudio = null
+          },
+          { once: true }
+        )
+      } catch {
+        /* ignore */
+      }
+    },
     ...debugRun.getSSEHandlers(),
     onShadowResult: (branchA, branchB) => { shadowResult.value = { branchA, branchB } },
     onHookWarning: (warnings) => {
@@ -1112,6 +1350,8 @@ const loadView = async () => {
 
 onMounted(async () => {
   await loadView()
+  await refreshPoolLoad()
+  poolPollTimer = setInterval(() => { void refreshPoolLoad() }, 10000)
   const reRun = (window.history.state as any)?.reRunInputs
   if (reRun && typeof reRun === 'object' && inputList.value.length > 0) {
     const map = new Map(Object.entries(reRun).map(([k, v]) => [k, String(v ?? '')]))
@@ -1123,6 +1363,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   taskStore.setStepPolicy(null)
+  if (poolPollTimer) clearInterval(poolPollTimer)
+  poolPollTimer = null
 })
 
 const handleNodeSelect = (node: any) => {
@@ -1309,12 +1551,13 @@ const handleStepComplete = async () => {
   await completeStep()
 }
 
-const runStandard = async () => {
+const runStandard = async (retryAttempt = 0) => {
   if (!currentUserId.value) return
   if (!canRun.value) {
     ElMessage.warning('请先完成所有步骤')
     return
   }
+  if (!(await assertPreflightNotRunning())) return
 
   runLoading.value = true
   currentDifyTaskId.value = null
@@ -1356,6 +1599,28 @@ const runStandard = async () => {
       }
     },
     (err: any) => {
+      if (isWorkflowRunningError(err)) {
+        ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
+        appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
+        runLoading.value = false
+        currentDifyTaskId.value = null
+        runAbortController.value = null
+        return
+      }
+      if (isPoolUnavailableError(err) && retryAttempt < 3) {
+        if (retryAttempt === 0) {
+          ElMessageBox.alert(
+            '当前执行环境暂无可用 App，系统将自动排队并重试，请稍候。',
+            '执行环境繁忙',
+            { confirmButtonText: '知道了', type: 'warning' }
+          ).catch(() => undefined)
+        }
+        const waitMs = [3000, 6000, 12000][retryAttempt]
+        ElMessage.warning(`执行环境繁忙，${Math.round(waitMs / 1000)} 秒后自动重试...`)
+        runLoading.value = false
+        setTimeout(() => { void runStandard(retryAttempt + 1) }, waitMs)
+        return
+      }
       appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
       runLoading.value = false
       currentDifyTaskId.value = null
@@ -1376,13 +1641,15 @@ const runStandard = async () => {
 }
 
 /** 聊天工作流：发送消息并流式接收回复（复用 runStandardStream，传 query/conversation_id/parent_message_id） */
-const runStandardChat = async () => {
+const runStandardChat = async (retryAttempt = 0) => {
   if (!currentUserId.value || !canRun.value) return
   const query = chatInput.value?.trim() || ''
   if (!query) return
+  if (!(await assertPreflightNotRunning())) return
   chatMessages.value.push({ role: 'user', content: query })
   chatMessages.value.push({ role: 'assistant', content: '' })
   chatInput.value = ''
+  ttsAudioChunks.value = []
   runLoading.value = true
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
@@ -1425,6 +1692,32 @@ const runStandardChat = async () => {
       }
     },
     (err: any) => {
+      if (isWorkflowRunningError(err)) {
+        ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
+        appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
+        runLoading.value = false
+        currentDifyTaskId.value = null
+        runAbortController.value = null
+        const last = chatMessages.value[chatMessages.value.length - 1]
+        if (last && last.role === 'assistant' && !last.content.trim()) {
+          last.content = '该学生已有正在运行的实验，请稍后重试'
+        }
+        return
+      }
+      if (isPoolUnavailableError(err) && retryAttempt < 3) {
+        if (retryAttempt === 0) {
+          ElMessageBox.alert(
+            '当前执行环境暂无可用 App，系统将自动排队并重试，请稍候。',
+            '执行环境繁忙',
+            { confirmButtonText: '知道了', type: 'warning' }
+          ).catch(() => undefined)
+        }
+        const waitMs = [3000, 6000, 12000][retryAttempt]
+        ElMessage.warning(`执行环境繁忙，${Math.round(waitMs / 1000)} 秒后自动重试...`)
+        runLoading.value = false
+        setTimeout(() => { void runStandardChat(retryAttempt + 1) }, waitMs)
+        return
+      }
       appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
       runLoading.value = false
       currentDifyTaskId.value = null
@@ -1472,10 +1765,15 @@ const stopRunClick = async () => {
 }
 
 runDebugStreamRunner.value = (breakpointsToUse: string[]) => {
-  if (!currentUserId.value || !canRun.value) {
-    debugRun.runLoading.value = false
-    return
-  }
+  void (async () => {
+    if (!currentUserId.value || !canRun.value) {
+      debugRun.runLoading.value = false
+      return
+    }
+    if (!(await assertPreflightNotRunning())) {
+      debugRun.runLoading.value = false
+      return
+    }
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
@@ -1528,6 +1826,7 @@ runDebugStreamRunner.value = (breakpointsToUse: string[]) => {
     }
   )
   runAbortController.value = controller ?? null
+  })()
 }
 
 async function onRollbackToNode(nodeId: string) {
@@ -1568,8 +1867,9 @@ function shadowOutputText(branch: any): string {
   return JSON.stringify(o, null, 2)
 }
 
-function runShadow() {
+async function runShadow() {
   if (!currentUserId.value || !taskId.value || !canRun.value) return
+  if (!(await assertPreflightNotRunning())) return
   const inputsA: Record<string, any> = {}
   inputList.value.forEach((p) => { if (p.key) inputsA[p.key] = p.value })
   const inputsB: Record<string, any> = {}
@@ -1607,8 +1907,9 @@ function runShadow() {
   runAbortController.value = controller ?? null
 }
 
-function confirmRollback() {
+async function confirmRollback() {
   if (!currentUserId.value || !taskId.value || !rollbackTraceId.value || !rollbackNodeId.value) return
+  if (!(await assertPreflightNotRunning())) return
   rollbackDialogVisible.value = false
   runLoading.value = true
   currentDifyTaskId.value = null
@@ -1928,6 +2229,55 @@ function confirmRollback() {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.pool-load-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pool-load-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.pool-load-badge.is-normal {
+  color: #166534;
+  background: #dcfce7;
+  border-color: #86efac;
+}
+
+.pool-load-badge.is-normal .pool-load-dot {
+  background: #16a34a;
+}
+
+.pool-load-badge.is-busy {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.pool-load-badge.is-busy .pool-load-dot {
+  background: #f59e0b;
+}
+
+.pool-load-badge.is-critical {
+  color: #991b1b;
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.pool-load-badge.is-critical .pool-load-dot {
+  background: #ef4444;
 }
 
 .current-task-title {

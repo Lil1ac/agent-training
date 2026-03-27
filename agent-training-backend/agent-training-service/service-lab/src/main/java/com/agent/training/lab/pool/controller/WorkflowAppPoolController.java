@@ -1,14 +1,16 @@
 package com.agent.training.lab.pool.controller;
 
 import com.agent.training.lab.pool.dto.PoolStats;
+import com.agent.training.lab.pool.dto.PoolAuditRecord;
+import com.agent.training.lab.pool.dto.PoolQueueStats;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 工作流 App 池管理 API：查询池状态、手动回收僵死槽位。
@@ -28,11 +30,10 @@ public class WorkflowAppPoolController {
      * @param includeSlots 是否包含槽位列表，默认 false
      */
     @GetMapping("/stats")
-    public ResponseEntity<List<PoolStats>> getPoolStats(
+    public List<PoolStats> getPoolStats(
             @RequestParam(required = false) String appMode,
             @RequestParam(defaultValue = "false") boolean includeSlots) {
-        List<PoolStats> stats = workflowAppPoolService.getPoolStats(appMode, includeSlots);
-        return ResponseEntity.ok(stats);
+        return workflowAppPoolService.getPoolStats(appMode, includeSlots);
     }
 
     /**
@@ -41,7 +42,7 @@ public class WorkflowAppPoolController {
      * @param body 可选请求体 {"appMode": "workflow"}，与 query 参数二选一，query 优先
      */
     @PostMapping("/reclaim")
-    public ResponseEntity<Map<String, Object>> reclaimStale(
+    public Map<String, Object> reclaimStale(
             @RequestParam(required = false) String appMode,
             @RequestBody(required = false) Map<String, String> body) {
         String mode = (appMode != null && !appMode.isBlank())
@@ -51,6 +52,54 @@ public class WorkflowAppPoolController {
             mode = "workflow";
         }
         int reclaimed = workflowAppPoolService.reclaimStaleByMode(mode);
-        return ResponseEntity.ok(Map.of("appMode", mode, "reclaimed", reclaimed));
+        return Map.of("appMode", mode, "reclaimed", reclaimed);
+    }
+
+    @PostMapping("/slots")
+    public Map<String, Object> addSlot(@RequestBody Map<String, String> body,
+                                       @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
+        String appId = body == null ? null : body.get("appId");
+        String appMode = body == null ? null : body.get("appMode");
+        String reason = body == null ? null : body.get("reason");
+        workflowAppPoolService.addSlot(appId, appMode, parseUserId(operatorUserId), reason);
+        return Map.of("appId", appId, "appMode", appMode == null ? "workflow" : appMode, "status", "created");
+    }
+
+    @DeleteMapping("/slots/{appId}")
+    public Map<String, Object> removeSlot(@PathVariable String appId,
+                                          @RequestParam(required = false) String reason,
+                                          @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
+        workflowAppPoolService.removeSlot(appId, parseUserId(operatorUserId), reason);
+        return Map.of("appId", appId, "status", "removed");
+    }
+
+    @PostMapping("/slots/{appId}/force-release")
+    public Map<String, Object> forceRelease(@PathVariable String appId,
+                                            @RequestBody(required = false) Map<String, String> body,
+                                            @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
+        String reason = body == null ? null : body.get("reason");
+        workflowAppPoolService.forceRelease(appId, parseUserId(operatorUserId), reason);
+        return Map.of("appId", appId, "status", "released");
+    }
+
+    @GetMapping("/queue-stats")
+    public List<PoolQueueStats> queueStats(@RequestParam(required = false) String appMode) {
+        return workflowAppPoolService.getQueueStats(appMode);
+    }
+
+    @GetMapping("/audits")
+    public List<PoolAuditRecord> audits(@RequestParam(defaultValue = "50") int limit) {
+        return workflowAppPoolService.listRecentAudits(limit);
+    }
+
+    private UUID parseUserId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 }

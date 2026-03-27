@@ -1,2 +1,0 @@
-# 本地开发：数据源在 bootstrap.yml 中已有 localhost 默认值，此处可留空或补充
-# 若需覆盖可在此配置 spring.datasource.*

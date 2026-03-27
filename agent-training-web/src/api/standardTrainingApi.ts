@@ -13,6 +13,11 @@ export interface StepActionRequest {
   graphData?: any
 }
 
+/** 与后端 StandardRunPreflightDTO 一致 */
+export interface StandardRunPreflight {
+  running: boolean
+}
+
 export interface RunStandardRequest {
   userId: string
   taskId: string
@@ -54,6 +59,11 @@ export interface ResumeDebugRequest {
 const standardTrainingApi = {
   getView: (userId: string, taskId: string) => {
     return request.get<any, StandardTrainingView>(`/standard-training/view?userId=${userId}&taskId=${taskId}`)
+  },
+
+  /** 发起 SSE 前先调用：running=true 时不应再 POST /run/stream，避免重复执行与 500 */
+  getRunPreflight: (userId: string) => {
+    return request.get<any, StandardRunPreflight>(`/standard-training/run/preflight?userId=${userId}`)
   },
 
   saveGraph: (payload: SaveStandardGraphRequest) => {

@@ -15,8 +15,8 @@ export const defaultData = () => ({
     top_k: 4,
     reranking_mode: 'reranking_model',
     reranking_model: {
-      provider: 'langgenius/tongyi/tongyi',
-      model: 'gte-rerank'
+      provider: 'langgenius/muxi/muxi',
+      model: 'Qwen3-Reranker-8B'
     },
     reranking_enable: true
   }

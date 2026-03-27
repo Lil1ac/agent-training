@@ -3,6 +3,8 @@ server:
   port: 8080
 
 spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
   cloud:
     gateway:
       discovery:
@@ -28,6 +30,14 @@ spring:
           filters:
             - AddResponseHeader=X-Accel-Buffering, no
             - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
+        - id: lab-speech
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/api/lab/speech/**
+        - id: lab-general
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/api/lab/**
         - id: training-workflow-alias
           uri: lb://agent-service-lab
           predicates:

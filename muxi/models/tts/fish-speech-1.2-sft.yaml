@@ -1,7 +1,11 @@
 model: fish-speech-1.2-sft
-label:
-  en_US: fish-speech-1.2-sft
-  zh_Hans: fish-speech-1.2-sft
 model_type: tts
 model_properties:
-  default_voice: default
+  default_voice: 'default'
+  voices:
+    - mode: 'default'
+      name: 'Default'
+      language: ['zh-Hans', 'en-US']
+  word_limit: 3500
+  audio_type: 'mp3'
+  max_workers: 5

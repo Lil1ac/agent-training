@@ -3,7 +3,16 @@
     <!-- 第一层：检索词 Query -->
     <div v-if="query" class="rag-funnel__layer rag-funnel__layer--query">
       <span class="rag-funnel__label">第一层 · 检索词 (Query)</span>
-      <div class="rag-funnel__query-box">{{ query }}</div>
+      <div v-if="queryThinkBlocks.length" class="rag-funnel__query-think">
+        <div class="rag-funnel__query-think-title">思考链</div>
+        <div
+          v-for="(block, bi) in queryThinkBlocks"
+          :key="bi"
+          class="rag-funnel__query-think-body"
+          v-html="renderMarkdown(block)"
+        />
+      </div>
+      <div class="rag-funnel__query-box" v-html="renderMarkdown(displayQuery || '(空)')" />
       <p class="rag-funnel__hint">经过工作流 Prompt 模板转换后的真实查询，用于向量检索。</p>
     </div>
     <!-- 第二层：向量库匹配 Top-N -->
@@ -34,8 +43,11 @@
 <script setup lang="ts">
 import { formatRagScore } from '@/composables/useRagStep'
 import type { RagChunk } from '@/composables/useRagStep'
+import { computed } from 'vue'
+import { renderMarkdown } from '@/utils/markdown'
+import { extractAllThinkBlocks, stripThinkFromText } from '@/utils/traceOutput'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     query: string
     chunks: RagChunk[]
@@ -45,6 +57,9 @@ withDefaults(
   }>(),
   { selectedChunkIndices: () => [], resultText: '', variant: 'card' }
 )
+
+const queryThinkBlocks = computed(() => extractAllThinkBlocks(props.query || ''))
+const displayQuery = computed(() => stripThinkFromText(props.query || '').trim())
 </script>
 
 <style scoped>
@@ -97,9 +112,56 @@ withDefaults(
   color: #0f172a;
 }
 
+.rag-funnel__query-think {
+  margin-bottom: 10px;
+  border: 1px solid #e7e3dc;
+  background: #faf8f4;
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.rag-funnel__query-think-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--panel-muted);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.rag-funnel__query-think-body {
+  font-size: 12px;
+  color: #4d4a45;
+  line-height: 1.5;
+}
+
+.rag-funnel__query-think-body + .rag-funnel__query-think-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #ded9d1;
+}
+
 .rag-funnel--popover .rag-funnel__query-box {
   padding: 8px 10px;
   font-size: 12px;
+}
+
+.rag-funnel__query-box :deep(p) {
+  margin: 0 0 0.5em;
+}
+
+.rag-funnel__query-box :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.rag-funnel__query-box :deep(pre),
+.rag-funnel__query-box :deep(code),
+.rag-funnel__query-think-body :deep(pre),
+.rag-funnel__query-think-body :deep(code) {
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
 }
 
 .rag-funnel__hint {

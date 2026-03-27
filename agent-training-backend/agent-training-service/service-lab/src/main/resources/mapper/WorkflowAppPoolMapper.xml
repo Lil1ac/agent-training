@@ -2,12 +2,21 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.agent.training.lab.pool.mapper.WorkflowAppPoolMapper">
 
-    <select id="selectOneIdleForUpdateSkipLocked" resultType="com.agent.training.lab.pool.entity.WorkflowAppPool">
-        SELECT id, app_id, app_mode, status, locked_at, locked_by_user_id, created_at, updated_at, deleted
-        FROM workflow_app_pool
-        WHERE status = 'idle' AND deleted = 0 AND app_mode = #{appMode}
-        LIMIT 1
-        FOR UPDATE SKIP LOCKED
+    <select id="allocateOneReturning" resultType="string">
+        UPDATE workflow_app_pool p
+        SET status = 'busy',
+            locked_at = NOW(),
+            locked_by_user_id = #{lockedByUserId},
+            updated_at = NOW()
+        WHERE p.id = (
+            SELECT id
+            FROM workflow_app_pool
+            WHERE status = 'idle' AND deleted = 0 AND app_mode = #{appMode}
+            ORDER BY id
+            LIMIT 1
+            FOR UPDATE SKIP LOCKED
+        )
+        RETURNING p.app_id
     </select>
 
     <update id="reclaimStaleBusySlots">
@@ -18,9 +27,42 @@
           AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
     </update>
 
+    <update id="releaseOwned">
+        UPDATE workflow_app_pool
+        SET status = 'idle', locked_at = NULL, locked_by_user_id = NULL, updated_at = NOW()
+        WHERE app_id = #{appId} AND deleted = 0 AND locked_by_user_id = #{lockedByUserId}
+    </update>
+
     <select id="countByModeAndStatus" resultType="int">
         SELECT COUNT(*)
         FROM workflow_app_pool
         WHERE deleted = 0 AND app_mode = #{appMode} AND status = #{status}
+    </select>
+
+    <update id="forceRelease">
+        UPDATE workflow_app_pool
+        SET status = 'idle', locked_at = NULL, locked_by_user_id = NULL, updated_at = NOW()
+        WHERE app_id = #{appId} AND deleted = 0
+    </update>
+
+    <update id="removeIdleSlot">
+        UPDATE workflow_app_pool
+        SET deleted = 1, updated_at = NOW()
+        WHERE app_id = #{appId} AND deleted = 0 AND status = 'idle'
+    </update>
+
+    <select id="selectByAppId" resultType="com.agent.training.lab.pool.entity.WorkflowAppPool">
+        SELECT id, app_id, app_mode, status, locked_at, locked_by_user_id, created_at, updated_at, deleted
+        FROM workflow_app_pool
+        WHERE app_id = #{appId} AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="countStaleBusySlots" resultType="int">
+        SELECT COUNT(*)
+        FROM workflow_app_pool
+        WHERE deleted = 0 AND app_mode = #{appMode}
+          AND status = 'busy'
+          AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
     </select>
 </mapper>

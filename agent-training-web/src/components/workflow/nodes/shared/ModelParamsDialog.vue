@@ -35,7 +35,7 @@
       <el-form-item label="Top K" class="params-form-item">
         <el-input-number
           v-model="form.top_k"
-          :min="0"
+          :min="1"
           :max="100"
           controls-position="right"
           class="params-input"
@@ -47,6 +47,7 @@
           :min="0"
           controls-position="right"
           class="params-input"
+          placeholder="留空为随机"
         />
       </el-form-item>
       <el-form-item label="重复惩罚" class="params-form-item">
@@ -58,6 +59,7 @@
           :precision="1"
           controls-position="right"
           class="params-input"
+          placeholder="默认不启用"
         />
       </el-form-item>
       <el-form-item label="思维链" class="params-form-item params-form-item--switch">
@@ -119,18 +121,32 @@ function syncFormFromProps() {
   const src = props.completionParams || {}
   form.value = {
     temperature: src.temperature ?? DEFAULT_COMPLETION_PARAMS.temperature ?? 0.7,
-    max_tokens: src.max_tokens ?? DEFAULT_COMPLETION_PARAMS.max_tokens ?? 8192,
-    top_p: src.top_p ?? DEFAULT_COMPLETION_PARAMS.top_p ?? 0.8,
-    top_k: src.top_k ?? DEFAULT_COMPLETION_PARAMS.top_k ?? 0,
-    seed: src.seed ?? DEFAULT_COMPLETION_PARAMS.seed ?? 1234,
-    repetition_penalty: src.repetition_penalty ?? DEFAULT_COMPLETION_PARAMS.repetition_penalty ?? 1.1,
-    enable_thinking: src.enable_thinking ?? DEFAULT_COMPLETION_PARAMS.enable_thinking ?? true,
-    thinking_budget: src.thinking_budget ?? DEFAULT_COMPLETION_PARAMS.thinking_budget ?? 512
+    max_tokens: src.max_tokens ?? DEFAULT_COMPLETION_PARAMS.max_tokens ?? 4096,
+    top_p: src.top_p ?? DEFAULT_COMPLETION_PARAMS.top_p ?? 0.7,
+    top_k: src.top_k ?? DEFAULT_COMPLETION_PARAMS.top_k ?? 50,
+    seed: src.seed,
+    repetition_penalty: src.repetition_penalty,
+    enable_thinking: src.enable_thinking ?? false,
+    thinking_budget: src.thinking_budget ?? 4096
   }
 }
 
 function onConfirm() {
-  emit('confirm', { ...form.value })
+  const normalizedTopK = Math.max(1, Number(form.value.top_k ?? 50))
+  const result: CompletionParamsDSL = {
+    temperature: form.value.temperature,
+    max_tokens: form.value.max_tokens,
+    top_p: form.value.top_p,
+    top_k: normalizedTopK
+  }
+  if (form.value.seed != null && form.value.seed > 0) result.seed = form.value.seed
+  if (form.value.repetition_penalty != null && form.value.repetition_penalty !== 1)
+    result.repetition_penalty = form.value.repetition_penalty
+  if (form.value.enable_thinking) {
+    result.enable_thinking = true
+    if (form.value.thinking_budget) result.thinking_budget = form.value.thinking_budget
+  }
+  emit('confirm', result)
   visible.value = false
 }
 

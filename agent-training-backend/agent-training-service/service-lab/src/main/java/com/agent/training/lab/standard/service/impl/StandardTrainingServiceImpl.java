@@ -111,6 +111,19 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     @Override
+    public StandardRunPreflightDTO runPreflight(UUID userId) {
+        if (userId == null) {
+            throw new BusinessException("bad_request", "userId 不能为空");
+        }
+        String lockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
+        boolean lockHeld = workflowRunLockManager.isLocked(lockKey);
+        boolean registered = runningWorkflowRegistry.isRunning(userId);
+        StandardRunPreflightDTO dto = new StandardRunPreflightDTO();
+        dto.setRunning(lockHeld || registered);
+        return dto;
+    }
+
+    @Override
     @Transactional
     public StudentStandardStateDTO saveGraph(SaveStandardGraphRequest request) {
         if (request == null || request.getUserId() == null || request.getTaskId() == null) {
@@ -280,7 +293,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
         Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
         if (stateGraph == null || stateGraph.isEmpty()) {
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("standard_state_empty_graph", "当前演练图数据为空"));
         }
@@ -293,7 +306,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             consoleDraftSyncService.syncDraft(difyAppId, stateGraph, appMode);
         } catch (Exception e) {
             log.warn("标准演练同步草稿失败: {}", e.getMessage());
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("sync_failed_before_run", "同步失败: " + e.getMessage()));
         }
@@ -321,7 +334,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
         Flux<ServerSentEvent<String>> mainFlux = difyWorkflowClient.runWorkflowDraftFlux(difyAppId, consoleRequest, appMode)
                 .doFinally(signalType -> {
                     runningWorkflowRegistry.unregister(userId);
-                    workflowAppPoolService.release(difyAppId);
+                    workflowAppPoolService.release(difyAppId, userId);
                     workflowRunLockManager.release(runLockKey);
                 })
                 .doOnNext(sse -> {
@@ -424,7 +437,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
 
         Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
         if (stateGraph == null || stateGraph.isEmpty()) {
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("standard_state_empty_graph", "当前演练图数据为空"));
         }
@@ -433,7 +446,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
             consoleDraftSyncService.syncDraft(difyAppId, stateGraph, appMode);
         } catch (Exception e) {
             log.warn("调试前同步草稿失败: {}", e.getMessage());
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("sync_failed_before_run", "同步失败: " + e.getMessage()));
         }
@@ -486,7 +499,7 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
                 })
                 .doFinally(signalType -> {
                     runningWorkflowRegistry.unregister(userId);
-                    workflowAppPoolService.release(difyAppId);
+                    workflowAppPoolService.release(difyAppId, userId);
                     workflowRunLockManager.release(runLockKey);
                 })
                 .doOnCancel(() -> debugSessionManager.removeSession(sessionId));

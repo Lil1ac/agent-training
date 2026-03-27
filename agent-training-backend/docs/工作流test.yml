@@ -9,7 +9,7 @@ dependencies:
 - current_identifier: null
   type: marketplace
   value:
-    marketplace_plugin_unique_identifier: langgenius/tongyi:0.1.16@d8bffbe45418f0c117fb3393e5e40e61faee98f9a2183f062e5a280e74b15d21
+    marketplace_plugin_unique_identifier: langgenius/muxi:0.1.16@d8bffbe45418f0c117fb3393e5e40e61faee98f9a2183f062e5a280e74b15d21
     version: null
 kind: app
 version: 0.5.0
@@ -147,8 +147,8 @@ workflow:
           completion_params:
             temperature: 0.7
           mode: chat
-          name: qwen3-8b
-          provider: langgenius/tongyi/tongyi
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
         prompt_template:
         - id: 7938023f-198e-4a56-b422-34dc58e54841
           role: system
@@ -179,8 +179,8 @@ workflow:
           completion_params:
             temperature: 0.7
           mode: chat
-          name: qwen3-8b
-          provider: langgenius/tongyi/tongyi
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
         prompt_template:
         - id: 68c7465d-7f95-4e7b-99ab-44ba80785577
           role: system

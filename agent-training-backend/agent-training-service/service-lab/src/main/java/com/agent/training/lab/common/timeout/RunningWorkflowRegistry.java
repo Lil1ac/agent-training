@@ -24,6 +24,11 @@ public interface RunningWorkflowRegistry {
     void unregister(UUID userId);
 
     /**
+     * 当前用户是否已有登记中的流式运行（与 register/unregister 一致）。
+     */
+    boolean isRunning(UUID userId);
+
+    /**
      * 列出已超过给定分钟数的运行中任务（用于定时熔断）。
      */
     List<RunningWorkflowEntry> listTimedOut(int timeoutMinutes);

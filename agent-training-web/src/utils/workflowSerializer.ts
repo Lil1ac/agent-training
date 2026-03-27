@@ -4,6 +4,7 @@
  */
 import { useTaskStore } from '@/stores/taskStore'
 import { isDifyNodeType } from '@/constants/difyNodeTypes'
+import { DEFAULT_LLM_PROVIDER } from '@/config/defaultModel'
 
 export interface GenerateDiffResult {
   nodes: any[]
@@ -69,6 +70,37 @@ export const generateDiff = (): GenerateDiffResult => {
     return d
   }
 
+  /** 将节点数据中所有 model.provider 统一为当前供应商，消除旧模板残留的 tongyi 等旧值 */
+  const normalizeModelProvider = (data: any) => {
+    // LLM / parameter-extractor / question-classifier 等直接在 data.model 上
+    if (data.model?.provider && typeof data.model.provider === 'string') {
+      data.model.provider = DEFAULT_LLM_PROVIDER
+    }
+    // Agent 节点：data.agent_parameters.model.value.provider
+    const agentModelVal = data.agent_parameters?.model?.value
+    if (agentModelVal?.provider && typeof agentModelVal.provider === 'string') {
+      agentModelVal.provider = DEFAULT_LLM_PROVIDER
+    }
+    // 知识检索节点：data.multiple_retrieval_config.reranking_model.provider
+    const rerankModel = data.multiple_retrieval_config?.reranking_model
+    if (rerankModel?.provider && typeof rerankModel.provider === 'string') {
+      rerankModel.provider = DEFAULT_LLM_PROVIDER
+    }
+    const singleModel = data.single_retrieval_config?.model
+    if (singleModel?.provider && typeof singleModel.provider === 'string') {
+      singleModel.provider = DEFAULT_LLM_PROVIDER
+    }
+  }
+
+  /** 兜底修正 completion_params，防止旧数据里 top_k=0 导致模型空输出 */
+  const normalizeCompletionParams = (cp: any) => {
+    if (!cp || typeof cp !== 'object') return
+    if (cp.top_k == null || Number(cp.top_k) <= 0) cp.top_k = 50
+    if (cp.top_p == null || Number(cp.top_p) <= 0) cp.top_p = 0.7
+    if (cp.temperature == null) cp.temperature = 0.7
+    if (cp.max_tokens == null || Number(cp.max_tokens) <= 0) cp.max_tokens = 4096
+  }
+
   const cleanData = (data: any) => {
     const cleaned = { ...data }
     delete cleaned.selected
@@ -90,6 +122,9 @@ export const generateDiff = (): GenerateDiffResult => {
     if (isLlm && cleaned.memory != null && !cleaned.memory?.window?.enabled) {
       delete cleaned.memory
     }
+    normalizeModelProvider(cleaned)
+    normalizeCompletionParams(cleaned.model?.completion_params)
+    normalizeCompletionParams(cleaned.agent_parameters?.model?.value?.completion_params)
     if ((cleaned.type || '').toString() === 'parameter-extractor') {
       return normalizeParameterExtractorDataForDify(cleaned)
     }

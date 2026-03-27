@@ -43,6 +43,27 @@ from dify_plugin.errors.model import (
 
 ENDPOINT_URL = "https://ai.gitee.com/v1"
 
+# Gitee AI (OpenAI-compatible + vLLM) 支持的请求体参数白名单
+_GITEE_AI_PARAMS = frozenset({
+    "temperature", "top_p", "max_tokens", "frequency_penalty",
+    "presence_penalty", "stop", "seed", "n", "logprobs",
+    "top_logprobs", "response_format", "user", "stream",
+    # vLLM 扩展参数
+    "top_k", "repetition_penalty",
+    # Qwen3 thinking 扩展
+    "enable_thinking", "thinking_budget",
+})
+
+# 推理模型（always-think），不应发送 enable_thinking / thinking_budget
+_REASONING_MODELS = frozenset({
+    "DeepSeek-R1",
+    "DeepSeek-R1-Distill-Qwen-32B", "DeepSeek-R1-Distill-Qwen-14B",
+    "DeepSeek-R1-Distill-Qwen-7B", "DeepSeek-R1-Distill-Qwen-1.5B",
+    "DeepSeek-Prover-V2-7B",
+    "QwQ-32B", "QwQ-32B-Preview",
+    "Fin-R1",
+})
+
 
 class MuxiLargeLanguageModel(LargeLanguageModel):
 
@@ -217,7 +238,14 @@ class MuxiLargeLanguageModel(LargeLanguageModel):
         elif "json_schema" in model_parameters:
             del model_parameters["json_schema"]
 
-        data = {"model": model, "stream": stream, **model_parameters}
+        # 只保留 Gitee AI 支持的参数，丢弃前端 DSL 中的非标准字段
+        api_params = {k: v for k, v in model_parameters.items() if k in _GITEE_AI_PARAMS}
+        # 推理模型（DeepSeek-R1 等）自带 reasoning，不需要也不支持 enable_thinking
+        if model in _REASONING_MODELS:
+            api_params.pop("enable_thinking", None)
+            api_params.pop("thinking_budget", None)
+
+        data = {"model": model, "stream": stream, **api_params}
         endpoint_url = urljoin(endpoint_url, "chat/completions")
         data["messages"] = [self._convert_prompt_message_to_dict(m, credentials) for m in prompt_messages]
 
@@ -386,6 +414,19 @@ class MuxiLargeLanguageModel(LargeLanguageModel):
                 prompt_messages=prompt_messages,
                 delta=LLMResultChunkDelta(index=chunk_index, message=assistant_prompt_message),
             )
+
+        if is_reasoning:
+            chunk_index += 1
+            yield LLMResultChunk(
+                model=model,
+                prompt_messages=prompt_messages,
+                delta=LLMResultChunkDelta(
+                    index=chunk_index,
+                    message=AssistantPromptMessage(content="\n</think>"),
+                ),
+            )
+            full_assistant_content += "\n</think>"
+            is_reasoning = False
 
         if tools_calls:
             yield LLMResultChunk(

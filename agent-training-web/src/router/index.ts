@@ -13,6 +13,7 @@ import ExecutionManage from '@/views/ExecutionManage.vue'
 import StudentTaskProgress from '@/views/StudentTaskProgress.vue'
 import UserManage from '@/views/UserManage.vue'
 import AuditLog from '@/views/AuditLog.vue'
+import PoolMonitorView from '@/views/PoolMonitorView.vue'
 import Login from '@/views/Login.vue'
 
 const STORAGE_KEY_USER = 'custom_user'
@@ -133,6 +134,11 @@ const routes: Array<RouteRecordRaw> = [
         path: 'audit-log',
         name: 'workspace-audit-log',
         component: AuditLog
+      },
+      {
+        path: 'pool-monitor',
+        name: 'workspace-pool-monitor',
+        component: PoolMonitorView
       }
     ]
   }

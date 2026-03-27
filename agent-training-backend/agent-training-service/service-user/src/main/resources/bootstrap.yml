@@ -8,3 +8,6 @@ spring:
       config:
         server-addr: ${NACOS_SERVER:127.0.0.1:8848}
         file-extension: yaml
+        shared-configs:
+          - data-id: shared-config.yaml
+            refresh: true

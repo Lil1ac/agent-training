@@ -4,11 +4,15 @@ import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.pool.config.WorkflowAppPoolProperties;
 import com.agent.training.lab.pool.dto.PoolSlotDTO;
 import com.agent.training.lab.pool.dto.PoolStats;
+import com.agent.training.lab.pool.dto.PoolAuditRecord;
+import com.agent.training.lab.pool.dto.PoolQueueStats;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
+import com.agent.training.lab.pool.mapper.WorkflowAppPoolAuditMapper;
 import com.agent.training.lab.pool.mapper.WorkflowAppPoolMapper;
+import com.agent.training.lab.pool.service.AppPoolQueueNotifyService;
+import com.agent.training.lab.pool.service.AppPoolWaitQueueService;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -22,7 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -44,16 +50,34 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private static final String TAG_APP_MODE = "app_mode";
     private static final String TAG_STATUS = "status";
     private static final String TAG_RESULT = "result";
+    private static final String ACTION_ADD = "add";
+    private static final String ACTION_REMOVE = "remove";
+    private static final String ACTION_FORCE_RELEASE = "force_release";
+    private static final String ACTION_RECLAIM = "reclaim";
+    private static final String[] ALL_MODES = new String[]{WorkflowAppPool.APP_MODE_WORKFLOW, WorkflowAppPool.APP_MODE_ADVANCED_CHAT};
 
     private final WorkflowAppPoolMapper workflowAppPoolMapper;
+    private final WorkflowAppPoolAuditMapper workflowAppPoolAuditMapper;
     private final WorkflowAppPoolProperties poolProperties;
     private final MeterRegistry meterRegistry;
+    private final AppPoolWaitQueueService appPoolWaitQueueService;
+    private final AppPoolQueueNotifyService appPoolQueueNotifyService;
 
     // 缓存各 mode 的 idle/busy 数量，供 gauge 使用，由定时任务刷新
     private final AtomicInteger cachedIdleWorkflow = new AtomicInteger(0);
     private final AtomicInteger cachedBusyWorkflow = new AtomicInteger(0);
     private final AtomicInteger cachedIdleAdvancedChat = new AtomicInteger(0);
     private final AtomicInteger cachedBusyAdvancedChat = new AtomicInteger(0);
+    private final AtomicInteger cachedQueueWorkflow = new AtomicInteger(0);
+    private final AtomicInteger cachedQueueAdvancedChat = new AtomicInteger(0);
+    private final AtomicInteger cachedStaleWorkflow = new AtomicInteger(0);
+    private final AtomicInteger cachedStaleAdvancedChat = new AtomicInteger(0);
+    private final Map<String, Timer> allocateTimersByMode = new HashMap<>();
+    private final Map<String, Counter> allocateSuccessCountersByMode = new HashMap<>();
+    private final Map<String, Counter> allocateExhaustedCountersByMode = new HashMap<>();
+    private final Map<String, Counter> allocateOtherFailCountersByMode = new HashMap<>();
+    private final Map<String, Counter> reclaimCountersByMode = new HashMap<>();
+    private final Map<String, Counter> forceReleaseCountersByMode = new HashMap<>();
 
     @PostConstruct
     public void registerGauges() {
@@ -69,6 +93,32 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         Gauge.builder(METRIC_POOL + ".size", cachedBusyAdvancedChat, AtomicInteger::get)
                 .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT).tag(TAG_STATUS, WorkflowAppPool.STATUS_BUSY)
                 .register(meterRegistry);
+        Gauge.builder(METRIC_POOL + ".queue.size", cachedQueueWorkflow, AtomicInteger::get)
+                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW)
+                .register(meterRegistry);
+        Gauge.builder(METRIC_POOL + ".queue.size", cachedQueueAdvancedChat, AtomicInteger::get)
+                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT)
+                .register(meterRegistry);
+        Gauge.builder(METRIC_POOL + ".stale.count", cachedStaleWorkflow, AtomicInteger::get)
+                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW)
+                .register(meterRegistry);
+        Gauge.builder(METRIC_POOL + ".stale.count", cachedStaleAdvancedChat, AtomicInteger::get)
+                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT)
+                .register(meterRegistry);
+        preRegisterMeters();
+        refreshPoolSizeCache();
+        refreshDerivedMetricsCache();
+    }
+
+    private void preRegisterMeters() {
+        for (String mode : ALL_MODES) {
+            allocateTimersByMode.put(mode, meterRegistry.timer(METRIC_POOL + ".allocate.duration", TAG_APP_MODE, mode));
+            allocateSuccessCountersByMode.put(mode, meterRegistry.counter(METRIC_POOL + ".allocate.total", TAG_APP_MODE, mode, TAG_RESULT, "success"));
+            allocateExhaustedCountersByMode.put(mode, meterRegistry.counter(METRIC_POOL + ".allocate.total", TAG_APP_MODE, mode, TAG_RESULT, "failure_exhausted"));
+            allocateOtherFailCountersByMode.put(mode, meterRegistry.counter(METRIC_POOL + ".allocate.total", TAG_APP_MODE, mode, TAG_RESULT, "failure_other"));
+            reclaimCountersByMode.put(mode, meterRegistry.counter(METRIC_POOL + ".reclaim.total", TAG_APP_MODE, mode));
+            forceReleaseCountersByMode.put(mode, meterRegistry.counter(METRIC_POOL + ".force_release.total", TAG_APP_MODE, mode, TAG_RESULT, "success"));
+        }
     }
 
     /** 刷新池规模缓存，供 gauge 与定时任务调用 */
@@ -86,29 +136,20 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         Timer.Sample sample = Timer.start(meterRegistry);
         try {
             String appId = doAllocate(lockedByUserId, mode);
-            sample.stop(meterRegistry.timer(METRIC_POOL + ".allocate.duration", TAG_APP_MODE, mode));
-            Counter.builder(METRIC_POOL + ".allocate.total")
-                    .tag(TAG_APP_MODE, mode)
-                    .tag(TAG_RESULT, "success")
-                    .register(meterRegistry)
-                    .increment();
+            sample.stop(allocateTimersByMode.get(mode));
+            allocateSuccessCountersByMode.get(mode).increment();
             return appId;
         } catch (BusinessException e) {
-            sample.stop(meterRegistry.timer(METRIC_POOL + ".allocate.duration", TAG_APP_MODE, mode));
-            String result = (e.getMessage() != null && e.getMessage().contains("暂无空闲")) ? "failure_exhausted" : "failure_other";
-            Counter.builder(METRIC_POOL + ".allocate.total")
-                    .tag(TAG_APP_MODE, mode)
-                    .tag(TAG_RESULT, result)
-                    .register(meterRegistry)
-                    .increment();
+            sample.stop(allocateTimersByMode.get(mode));
+            if ("workflow_pool_exhausted".equals(e.getCode())) {
+                allocateExhaustedCountersByMode.get(mode).increment();
+            } else {
+                allocateOtherFailCountersByMode.get(mode).increment();
+            }
             throw e;
         } catch (Exception e) {
-            sample.stop(meterRegistry.timer(METRIC_POOL + ".allocate.duration", TAG_APP_MODE, mode));
-            Counter.builder(METRIC_POOL + ".allocate.total")
-                    .tag(TAG_APP_MODE, mode)
-                    .tag(TAG_RESULT, "failure_other")
-                    .register(meterRegistry)
-                    .increment();
+            sample.stop(allocateTimersByMode.get(mode));
+            allocateOtherFailCountersByMode.get(mode).increment();
             throw e;
         }
     }
@@ -124,49 +165,71 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             if (System.nanoTime() > deadlineNanos) {
                 break;
             }
-            WorkflowAppPool row = tryAllocateOne(mode);
-            if (row == null && poolProperties.isReclaimOnAllocate()) {
+            String appId = tryAllocateOne(lockedByUserId, mode);
+            if (appId == null && poolProperties.isReclaimOnAllocate()) {
                 OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
                 int reclaimed = workflowAppPoolMapper.reclaimStaleBusySlots(mode, staleThreshold);
                 if (reclaimed > 0) {
                     log.info("池分配前回收僵死槽位 app_mode={} reclaimed={}", mode, reclaimed);
                     recordReclaimCounter(mode, reclaimed);
                 }
-                row = tryAllocateOne(mode);
+                appId = tryAllocateOne(lockedByUserId, mode);
             }
-            if (row != null) {
-                LambdaUpdateWrapper<WorkflowAppPool> update = new LambdaUpdateWrapper<WorkflowAppPool>()
-                        .eq(WorkflowAppPool::getId, row.getId())
-                        .set(WorkflowAppPool::getStatus, WorkflowAppPool.STATUS_BUSY)
-                        .set(WorkflowAppPool::getLockedAt, OffsetDateTime.now())
-                        .set(WorkflowAppPool::getLockedByUserId, lockedByUserId);
-                workflowAppPoolMapper.update(null, update);
-                log.debug("池分配 app_id={} app_mode={} lockedBy={}", row.getAppId(), mode, lockedByUserId);
-                refreshPoolSizeCache();
-                return row.getAppId();
+            if (appId != null && !appId.isBlank()) {
+                decrementIdleIncrementBusy(mode);
+                log.debug("池分配 app_id={} app_mode={} lockedBy={}", appId, mode, lockedByUserId);
+                return appId;
             }
             attempts++;
-            if (attempts < maxAttempts && poolProperties.getAllocateRetryDelay() != null && !poolProperties.getAllocateRetryDelay().isZero()) {
-                try {
-                    Thread.sleep(poolProperties.getAllocateRetryDelay().toMillis());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new BusinessException("workflow_pool_interrupted", "分配被中断");
-                }
-            }
+        }
+        if (poolProperties.isQueueEnabled() && lockedByUserId != null) {
+            int pos = appPoolWaitQueueService.enqueue(mode, lockedByUserId, poolProperties.getQueueTimeout());
+            throw new BusinessException("app_pool_queued", "执行环境繁忙，已进入队列（前方约 " + Math.max(pos, 1) + " 人），请等待自动通知");
         }
         throw new BusinessException("workflow_pool_exhausted", "工作流 App 池（" + mode + "）暂无空闲，请稍后重试");
     }
 
     private void recordReclaimCounter(String mode, int reclaimed) {
-        Counter.builder(METRIC_POOL + ".reclaim.total")
-                .tag(TAG_APP_MODE, mode)
-                .register(meterRegistry)
-                .increment(reclaimed);
+        reclaimCountersByMode.get(mode).increment(reclaimed);
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+            cachedBusyAdvancedChat.addAndGet(-reclaimed);
+            cachedIdleAdvancedChat.addAndGet(reclaimed);
+        } else {
+            cachedBusyWorkflow.addAndGet(-reclaimed);
+            cachedIdleWorkflow.addAndGet(reclaimed);
+        }
     }
 
-    private WorkflowAppPool tryAllocateOne(String mode) {
-        return workflowAppPoolMapper.selectOneIdleForUpdateSkipLocked(mode);
+    private void refreshDerivedMetricsCache() {
+        OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
+        cachedQueueWorkflow.set((int) appPoolWaitQueueService.getQueueSize(WorkflowAppPool.APP_MODE_WORKFLOW));
+        cachedQueueAdvancedChat.set((int) appPoolWaitQueueService.getQueueSize(WorkflowAppPool.APP_MODE_ADVANCED_CHAT));
+        cachedStaleWorkflow.set(workflowAppPoolMapper.countStaleBusySlots(WorkflowAppPool.APP_MODE_WORKFLOW, staleThreshold));
+        cachedStaleAdvancedChat.set(workflowAppPoolMapper.countStaleBusySlots(WorkflowAppPool.APP_MODE_ADVANCED_CHAT, staleThreshold));
+    }
+
+    private String tryAllocateOne(UUID lockedByUserId, String mode) {
+        return workflowAppPoolMapper.allocateOneReturning(mode, lockedByUserId);
+    }
+
+    private void decrementIdleIncrementBusy(String mode) {
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+            cachedIdleAdvancedChat.decrementAndGet();
+            cachedBusyAdvancedChat.incrementAndGet();
+        } else {
+            cachedIdleWorkflow.decrementAndGet();
+            cachedBusyWorkflow.incrementAndGet();
+        }
+    }
+
+    private void incrementIdleDecrementBusy(String mode) {
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+            cachedIdleAdvancedChat.incrementAndGet();
+            cachedBusyAdvancedChat.decrementAndGet();
+        } else {
+            cachedIdleWorkflow.incrementAndGet();
+            cachedBusyWorkflow.decrementAndGet();
+        }
     }
 
     /**
@@ -176,36 +239,41 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     @Transactional(rollbackFor = Exception.class)
     public void reclaimStaleSlots() {
         OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
-        for (String mode : new String[]{WorkflowAppPool.APP_MODE_WORKFLOW, WorkflowAppPool.APP_MODE_ADVANCED_CHAT}) {
+        for (String mode : ALL_MODES) {
             int n = workflowAppPoolMapper.reclaimStaleBusySlots(mode, staleThreshold);
             if (n > 0) {
                 log.info("定时回收僵死槽位 app_mode={} reclaimed={}", mode, n);
                 recordReclaimCounter(mode, n);
+                recordAudit(null, mode, ACTION_RECLAIM, null, "scheduled reclaim", WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+                notifyQueuedUsers(mode, n);
             }
         }
         refreshPoolSizeCache();
+        refreshDerivedMetricsCache();
     }
 
     /** 定时刷新池规模缓存，供 Prometheus 等抓取 gauge */
     @Scheduled(fixedDelay = 10000)
     public void refreshPoolSizeCacheScheduled() {
         refreshPoolSizeCache();
+        refreshDerivedMetricsCache();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void release(String appId) {
-        if (appId == null || appId.isBlank()) {
+    public void release(String appId, UUID lockedByUserId) {
+        if (appId == null || appId.isBlank() || lockedByUserId == null) {
             return;
         }
-        LambdaUpdateWrapper<WorkflowAppPool> update = new LambdaUpdateWrapper<WorkflowAppPool>()
-                .eq(WorkflowAppPool::getAppId, appId)
-                .set(WorkflowAppPool::getStatus, WorkflowAppPool.STATUS_IDLE)
-                .set(WorkflowAppPool::getLockedAt, null)
-                .set(WorkflowAppPool::getLockedByUserId, null);
-        workflowAppPoolMapper.update(null, update);
-        log.debug("池释放 app_id={}", appId);
-        refreshPoolSizeCache();
+        List<WorkflowAppPool> records = workflowAppPoolMapper.selectList(
+                new LambdaQueryWrapper<WorkflowAppPool>().eq(WorkflowAppPool::getAppId, appId));
+        int released = workflowAppPoolMapper.releaseOwned(appId, lockedByUserId);
+        if (released > 0) {
+            String mode = records.isEmpty() ? WorkflowAppPool.APP_MODE_WORKFLOW : records.get(0).getAppMode();
+            incrementIdleDecrementBusy(mode);
+            log.debug("池释放 app_id={} lockedBy={}", appId, lockedByUserId);
+            notifyQueuedUsers(mode, 1);
+        }
     }
 
     @Override
@@ -252,8 +320,128 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         if (n > 0) {
             log.info("手动回收僵死槽位 app_mode={} reclaimed={}", mode, n);
             recordReclaimCounter(mode, n);
-            refreshPoolSizeCache();
+            recordAudit(null, mode, ACTION_RECLAIM, null, "manual reclaim", WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+            notifyQueuedUsers(mode, n);
         }
+        refreshDerivedMetricsCache();
         return n;
+    }
+
+    private void notifyQueuedUsers(String appMode, int slots) {
+        for (int i = 0; i < slots; i++) {
+            UUID userId = appPoolWaitQueueService.pollNextValidUser(appMode);
+            if (userId == null) {
+                return;
+            }
+            appPoolQueueNotifyService.notifySlotAvailable(userId, appMode);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void addSlot(String appId, String appMode, UUID operatorUserId, String reason) {
+        if (appId == null || appId.isBlank()) {
+            throw new BusinessException("invalid_param", "appId 不能为空");
+        }
+        String mode = (appMode == null || appMode.isBlank()) ? WorkflowAppPool.APP_MODE_WORKFLOW : appMode;
+        WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
+        if (existing != null) {
+            throw new BusinessException("app_pool_slot_exists", "槽位已存在");
+        }
+        WorkflowAppPool slot = new WorkflowAppPool();
+        slot.setAppId(appId);
+        slot.setAppMode(mode);
+        slot.setStatus(WorkflowAppPool.STATUS_IDLE);
+        slot.setLockedAt(null);
+        slot.setLockedByUserId(null);
+        workflowAppPoolMapper.insert(slot);
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+            cachedIdleAdvancedChat.incrementAndGet();
+        } else {
+            cachedIdleWorkflow.incrementAndGet();
+        }
+        recordAudit(appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void removeSlot(String appId, UUID operatorUserId, String reason) {
+        if (appId == null || appId.isBlank()) {
+            throw new BusinessException("invalid_param", "appId 不能为空");
+        }
+        WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
+        if (existing == null) {
+            throw new BusinessException("app_pool_slot_not_found", "槽位不存在");
+        }
+        if (!WorkflowAppPool.STATUS_IDLE.equals(existing.getStatus())) {
+            throw new BusinessException("app_pool_slot_busy", "槽位忙碌，需先强制释放");
+        }
+        int removed = workflowAppPoolMapper.removeIdleSlot(appId);
+        if (removed <= 0) {
+            throw new BusinessException("app_pool_slot_remove_failed", "删除槽位失败");
+        }
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(existing.getAppMode())) {
+            cachedIdleAdvancedChat.decrementAndGet();
+        } else {
+            cachedIdleWorkflow.decrementAndGet();
+        }
+        recordAudit(appId, existing.getAppMode(), ACTION_REMOVE, operatorUserId, reason, WorkflowAppPool.STATUS_IDLE, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void forceRelease(String appId, UUID operatorUserId, String reason) {
+        if (appId == null || appId.isBlank()) {
+            throw new BusinessException("invalid_param", "appId 不能为空");
+        }
+        WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
+        if (existing == null) {
+            throw new BusinessException("app_pool_slot_not_found", "槽位不存在");
+        }
+        if (!WorkflowAppPool.STATUS_BUSY.equals(existing.getStatus())) {
+            return;
+        }
+        int n = workflowAppPoolMapper.forceRelease(appId);
+        if (n > 0) {
+            incrementIdleDecrementBusy(existing.getAppMode());
+            forceReleaseCountersByMode.get(existing.getAppMode()).increment();
+            notifyQueuedUsers(existing.getAppMode(), 1);
+            recordAudit(appId, existing.getAppMode(), ACTION_FORCE_RELEASE, operatorUserId, reason,
+                    WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+        }
+    }
+
+    @Override
+    public List<PoolQueueStats> getQueueStats(String appMode) {
+        String[] modes = (appMode != null && !appMode.isBlank()) ? new String[]{appMode} : ALL_MODES;
+        List<PoolQueueStats> out = new ArrayList<>();
+        for (String mode : modes) {
+            out.add(PoolQueueStats.builder()
+                    .appMode(mode)
+                    .queueSize(appPoolWaitQueueService.getQueueSize(mode))
+                    .droppedCount(appPoolWaitQueueService.getDroppedCount(mode))
+                    .build());
+        }
+        return out;
+    }
+
+    @Override
+    public List<PoolAuditRecord> listRecentAudits(int limit) {
+        int max = Math.max(1, Math.min(limit, 200));
+        return workflowAppPoolAuditMapper.listRecent(max);
+    }
+
+    private void recordAudit(String appId,
+                             String appMode,
+                             String action,
+                             UUID operatorUserId,
+                             String reason,
+                             String beforeStatus,
+                             String afterStatus) {
+        try {
+            workflowAppPoolAuditMapper.insertAudit(appId, appMode, action, operatorUserId, reason, beforeStatus, afterStatus);
+        } catch (Exception ex) {
+            log.warn("写入池审计失败 action={} appId={} err={}", action, appId, ex.getMessage());
+        }
     }
 }

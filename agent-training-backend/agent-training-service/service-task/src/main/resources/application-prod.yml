@@ -1,1 +1,6 @@
-# 生产：数据源由 bootstrap-prod.yml 提供占位符
+# 生产环境：通过环境变量覆盖 Nacos 共享配置中的开发默认值
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}

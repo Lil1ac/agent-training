@@ -2,7 +2,9 @@
   <div class="workflow-chat-panel">
     <header class="chat-section-header">
       <span class="chat-section-title">对话</span>
-      <span class="chat-section-hint">Enter 发送 · Shift+Enter 换行</span>
+      <span class="chat-section-hint">
+        {{ speechEnabled ? 'Enter 发送 · Shift+Enter 换行 · 麦克风语音输入 · 喇叭朗读' : 'Enter 发送 · Shift+Enter 换行' }}
+      </span>
     </header>
     <div class="chat-messages scrollable" ref="messagesScrollRef">
       <template v-for="(msg, idx) in messages" :key="idx">
@@ -20,11 +22,46 @@
               { 'chat-message__bubble--streaming': msg.role === 'assistant' && loading && idx === messages.length - 1 }
             ]"
           >
-            <div class="chat-message__content" v-html="msg.role === 'assistant' ? renderMarkdown(msg.content) : escapeHtml(msg.content)"></div>
+            <template v-if="msg.role === 'assistant'">
+              <div v-if="getAssistantThinkBlocks(msg.content).length > 0" class="chat-message__think">
+                <div class="chat-message__think-title">思考链</div>
+                <div
+                  v-for="(block, bi) in getAssistantThinkBlocks(msg.content)"
+                  :key="bi"
+                  class="chat-message__think-body"
+                  v-html="renderMarkdown(block)"
+                />
+              </div>
+              <div class="chat-message__answer">
+                <div class="chat-message__answer-title">回答</div>
+                <div class="chat-message__content" v-html="renderMarkdown(getAssistantAnswerText(msg.content) || '(无输出)')" />
+              </div>
+            </template>
+            <div v-else class="chat-message__content" v-html="escapeHtml(msg.content)"></div>
             <div v-if="msg.role === 'assistant' && loading && idx === messages.length - 1" class="chat-typing-dots" aria-hidden="true">
               <span class="chat-typing-dots__dot"></span>
               <span class="chat-typing-dots__dot"></span>
               <span class="chat-typing-dots__dot"></span>
+            </div>
+            <div
+              v-if="speechEnabled && msg.role === 'assistant' && getAssistantAnswerText(msg.content).trim()"
+              class="chat-message__actions"
+            >
+              <button
+                type="button"
+                class="chat-tts-btn"
+                :class="{ 'chat-tts-btn--playing': audioPlayingIndex === idx }"
+                :title="audioPlayingIndex === idx ? '停止朗读' : '朗读本条'"
+                :disabled="sttLoading"
+                @click="audioPlayingIndex === idx ? emit('stopAudio') : emit('playAudio', idx)"
+              >
+                <span v-if="audioPlayingIndex === idx" class="chat-tts-eq">
+                  <span class="chat-tts-eq__bar"></span>
+                  <span class="chat-tts-eq__bar"></span>
+                  <span class="chat-tts-eq__bar"></span>
+                </span>
+                <el-icon v-else :size="14"><Headset /></el-icon>
+              </button>
             </div>
           </div>
         </div>
@@ -39,11 +76,32 @@
         @update:model-value="emit('update:modelValue', $event)"
         type="textarea"
         :rows="2"
-        placeholder="输入消息…"
-        :disabled="loading"
+        :placeholder="speechEnabled ? '输入消息或点击麦克风说话…' : '输入消息…'"
+        :disabled="loading || sttLoading"
         class="chat-input"
         @keydown.enter="(e: KeyboardEvent) => { if (!e.shiftKey) { e.preventDefault(); emit('send') } }"
       />
+      <button
+        v-if="speechEnabled && !loading"
+        type="button"
+        class="chat-mic-btn"
+        :class="{ 'chat-mic-btn--recording': isRecording, 'chat-mic-btn--processing': sttLoading }"
+        :disabled="sttLoading"
+        :title="sttLoading ? '识别中…' : isRecording ? '点击结束录音' : '点击开始录音'"
+        @click="toggleMic"
+      >
+        <span v-if="isRecording" class="chat-mic-wave">
+          <span class="chat-mic-wave__bar"></span>
+          <span class="chat-mic-wave__bar"></span>
+          <span class="chat-mic-wave__bar"></span>
+          <span class="chat-mic-wave__bar"></span>
+          <span class="chat-mic-wave__bar"></span>
+        </span>
+        <el-icon v-else-if="sttLoading" class="chat-mic-btn__icon chat-mic-btn__icon--spin">
+          <Loading />
+        </el-icon>
+        <el-icon v-else class="chat-mic-btn__icon"><Microphone /></el-icon>
+      </button>
       <el-button
         v-if="loading"
         class="chat-send-btn chat-send-btn--stop"
@@ -67,28 +125,87 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { User, Service, Promotion, VideoPause } from '@element-plus/icons-vue'
+import { User, Service, Promotion, VideoPause, Headset, Microphone, Loading } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
+import { extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText } from '@/utils/traceOutput'
+import { ElMessage } from 'element-plus'
 
-defineProps<{
-  messages: { role: 'user' | 'assistant'; content: string }[]
-  modelValue: string
-  loading?: boolean
-}>()
+withDefaults(
+  defineProps<{
+    messages: { role: 'user' | 'assistant'; content: string }[]
+    modelValue: string
+    loading?: boolean
+    /** 聊天工作流：显示语音输入与朗读 */
+    speechEnabled?: boolean
+    /** 当前正在朗读的助手消息索引，-1 表示无 */
+    audioPlayingIndex?: number
+    sttLoading?: boolean
+  }>(),
+  {
+    speechEnabled: false,
+    audioPlayingIndex: -1,
+    sttLoading: false
+  }
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'send'): void
   (e: 'stop'): void
+  (e: 'playAudio', index: number): void
+  (e: 'stopAudio'): void
+  (e: 'voiceInput', blob: Blob): void
 }>()
 
 const messagesScrollRef = ref<HTMLElement | null>(null)
+const isRecording = ref(false)
+let mediaRecorder: MediaRecorder | null = null
+let recordChunks: Blob[] = []
+
+async function toggleMic() {
+  if (isRecording.value) {
+    mediaRecorder?.stop()
+    return
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    recordChunks = []
+    const mr = new MediaRecorder(stream)
+    mediaRecorder = mr
+    mr.ondataavailable = (ev) => {
+      if (ev.data.size > 0) recordChunks.push(ev.data)
+    }
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop())
+      mediaRecorder = null
+      isRecording.value = false
+      const type = mr.mimeType || 'audio/webm'
+      const blob = new Blob(recordChunks, { type })
+      recordChunks = []
+      emit('voiceInput', blob)
+    }
+    mr.start()
+    isRecording.value = true
+  } catch (e: any) {
+    ElMessage.error(e?.message || '无法访问麦克风')
+  }
+}
 
 function escapeHtml(text: string): string {
   if (!text) return ''
   const div = document.createElement('div')
   div.textContent = text
   return div.innerHTML
+}
+
+function getAssistantThinkBlocks(text: string): string[] {
+  return extractAllThinkBlocks(text || '')
+}
+
+function getAssistantAnswerText(text: string): string {
+  const displayable = getDisplayableResultText(text || '')
+  if (displayable) return displayable
+  return stripThinkFromText(text || '')
 }
 
 defineExpose({ messagesScrollRef })
@@ -256,8 +373,202 @@ defineExpose({ messagesScrollRef })
   word-break: break-word;
 }
 
+.chat-message__think {
+  margin-bottom: 10px;
+  border: 1px solid #e7e3dc;
+  background: #faf8f4;
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.chat-message__think-title,
+.chat-message__answer-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--chat-text-muted);
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.chat-message__think-body {
+  font-size: 12px;
+  color: #4d4a45;
+}
+
+.chat-message__think-body + .chat-message__think-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #ded9d1;
+}
+
+.chat-message__answer {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  padding-top: 8px;
+}
+
 .chat-message__content :deep(p) { margin: 0 0 0.5em; }
 .chat-message__content :deep(p:last-child) { margin-bottom: 0; }
+/* ── TTS 朗读按钮 ── */
+.chat-message__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chat-tts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--chat-border);
+  border-radius: 6px;
+  background: var(--chat-surface);
+  color: var(--chat-text-muted);
+  cursor: pointer;
+  transition: border-color 0.2s ease-out, color 0.2s ease-out, background 0.2s ease-out, box-shadow 0.2s ease-out;
+}
+
+.chat-tts-btn:hover:not(:disabled) {
+  border-color: var(--chat-border-focus);
+  color: var(--chat-text);
+  background: var(--chat-bg);
+}
+
+.chat-tts-btn--playing {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.chat-tts-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.chat-tts-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.chat-tts-eq__bar {
+  width: 2.5px;
+  border-radius: 1px;
+  background: #2563eb;
+  animation: chat-tts-eq-bounce 0.8s ease-in-out infinite alternate;
+}
+
+.chat-tts-eq__bar:nth-child(1) { height: 40%; animation-delay: 0s; }
+.chat-tts-eq__bar:nth-child(2) { height: 80%; animation-delay: 0.15s; }
+.chat-tts-eq__bar:nth-child(3) { height: 55%; animation-delay: 0.3s; }
+
+@keyframes chat-tts-eq-bounce {
+  0%   { height: 30%; }
+  100% { height: 100%; }
+}
+
+/* ── 麦克风按钮 ── */
+.chat-mic-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--chat-border);
+  background: var(--chat-surface);
+  color: var(--chat-text-muted);
+  cursor: pointer;
+  transition: border-color 0.2s ease-out, color 0.2s ease-out, background 0.2s ease-out, box-shadow 0.25s ease-out;
+}
+
+.chat-mic-btn:hover:not(:disabled):not(.chat-mic-btn--recording) {
+  border-color: var(--chat-border-focus);
+  color: var(--chat-text);
+  background: var(--chat-bg);
+}
+
+.chat-mic-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.chat-mic-btn__icon {
+  font-size: 16px;
+}
+
+.chat-mic-btn__icon--spin {
+  animation: chat-mic-spin 1s linear infinite;
+}
+
+@keyframes chat-mic-spin {
+  to { transform: rotate(360deg); }
+}
+
+.chat-mic-btn--recording {
+  border-color: #dc2626;
+  color: #dc2626;
+  background: #fef2f2;
+  animation: chat-mic-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.chat-mic-btn--processing {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+  cursor: wait;
+}
+
+.chat-mic-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@keyframes chat-mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.3); }
+  50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+}
+
+/* ── 录音波形动画 ── */
+.chat-mic-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+
+.chat-mic-wave__bar {
+  width: 2.5px;
+  border-radius: 1.5px;
+  background: #dc2626;
+  animation: chat-mic-wave-anim 0.6s ease-in-out infinite alternate;
+}
+
+.chat-mic-wave__bar:nth-child(1) { height: 30%; animation-delay: 0s; }
+.chat-mic-wave__bar:nth-child(2) { height: 70%; animation-delay: 0.1s; }
+.chat-mic-wave__bar:nth-child(3) { height: 100%; animation-delay: 0.2s; }
+.chat-mic-wave__bar:nth-child(4) { height: 60%; animation-delay: 0.3s; }
+.chat-mic-wave__bar:nth-child(5) { height: 40%; animation-delay: 0.4s; }
+
+@keyframes chat-mic-wave-anim {
+  0%   { transform: scaleY(0.4); }
+  100% { transform: scaleY(1); }
+}
+
+/* ── 无障碍：尊重 reduced-motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .chat-mic-btn--recording { animation: none; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2); }
+  .chat-mic-wave__bar { animation: none; height: 50% !important; }
+  .chat-tts-eq__bar { animation: none; }
+  .chat-mic-btn__icon--spin { animation: none; }
+  .chat-typing-dots__dot { animation: none; opacity: 0.7; }
+}
+
 .chat-message__content :deep(pre),
 .chat-message__content :deep(code) {
   background: rgba(0, 0, 0, 0.06);

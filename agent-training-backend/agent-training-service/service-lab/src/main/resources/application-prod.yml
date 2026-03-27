@@ -1,18 +1,18 @@
-# 生产：仅占位符，由运维通过环境变量注入
-dify:
-  api:
-    base-url: ${DIFY_API_BASE_URL}
-  training:
-    base-url: ${DIFY_TRAINING_BASE_URL}
-
+# 生产环境：通过环境变量覆盖 Nacos 共享配置中的开发默认值
+# 未设置时启动报错（fail-fast），防止误用开发配置
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
-    driver-class-name: org.postgresql.Driver
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST}
       port: ${SPRING_DATA_REDIS_PORT}
       password: ${SPRING_DATA_REDIS_PASSWORD}
+
+dify:
+  api:
+    base-url: ${DIFY_API_BASE_URL}
+  training:
+    base-url: ${DIFY_TRAINING_BASE_URL}

@@ -1,3 +1,7 @@
 # 通用配置（不随环境变化）
 server:
   port: 8088
+
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}

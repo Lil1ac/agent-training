@@ -1,0 +1,29 @@
+# Nacos shared config - common settings for all microservices
+# DataId: shared-config.yaml
+# To publish: scripts/init-nacos-config.ps1
+
+# --- Datasource ---
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5434/agent_training_demo
+    username: lilac
+    password: "3458"
+    driver-class-name: org.postgresql.Driver
+  data:
+    redis:
+      host: localhost
+      port: 16379
+      password: ""
+
+# --- Dify ---
+dify:
+  api:
+    base-url: http://localhost:81
+    knowledge-api-key: dataset-kjFXXUhAQ8fztYf7MN9ckIeX
+  training:
+    base-url: http://localhost:5001
+  auth:
+    email: 2928776248@qq.com
+    password: emhhbmd3ZW5oYW8zNDU4
+    expire-time: 3600
+    refresh-interval: 1800

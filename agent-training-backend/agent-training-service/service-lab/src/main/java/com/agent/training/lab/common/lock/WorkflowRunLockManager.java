@@ -30,6 +30,11 @@ public class WorkflowRunLockManager {
         }
     }
 
+    /** 当前是否持有运行锁（与 tryAcquire 使用同一 key）。 */
+    public boolean isLocked(String lockKey) {
+        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(lockKey));
+    }
+
     public String lockKeyForUser(String userId) {
         return RUN_LOCK_KEY_PREFIX + userId;
     }

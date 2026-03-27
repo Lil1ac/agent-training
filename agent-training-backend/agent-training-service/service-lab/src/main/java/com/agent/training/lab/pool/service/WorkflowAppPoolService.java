@@ -1,6 +1,8 @@
 package com.agent.training.lab.pool.service;
 
 import com.agent.training.lab.pool.dto.PoolStats;
+import com.agent.training.lab.pool.dto.PoolAuditRecord;
+import com.agent.training.lab.pool.dto.PoolQueueStats;
 
 import java.util.List;
 import java.util.UUID;
@@ -20,10 +22,11 @@ public interface WorkflowAppPoolService {
     String allocate(UUID lockedByUserId, String appMode);
 
     /**
-     * 将 App 释放回池（幂等：若已是 idle 也视为成功）。
+     * 将 App 释放回池（仅占用者本人可释放，防止误释放）。
      * @param appId Dify App ID
+     * @param lockedByUserId 当前用户
      */
-    void release(String appId);
+    void release(String appId, UUID lockedByUserId);
 
     /**
      * 获取指定类型的池统计（含可选槽位列表）。
@@ -39,4 +42,29 @@ public interface WorkflowAppPoolService {
      * @return 回收的槽位数量
      */
     int reclaimStaleByMode(String appMode);
+
+    /**
+     * 管理员新增槽位（默认 idle）。
+     */
+    void addSlot(String appId, String appMode, UUID operatorUserId, String reason);
+
+    /**
+     * 管理员删除槽位（仅 idle 可删）。
+     */
+    void removeSlot(String appId, UUID operatorUserId, String reason);
+
+    /**
+     * 管理员强制释放槽位。
+     */
+    void forceRelease(String appId, UUID operatorUserId, String reason);
+
+    /**
+     * 获取排队统计信息。
+     */
+    List<PoolQueueStats> getQueueStats(String appMode);
+
+    /**
+     * 查询最近审计记录。
+     */
+    List<PoolAuditRecord> listRecentAudits(int limit);
 }

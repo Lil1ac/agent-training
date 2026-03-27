@@ -78,6 +78,15 @@ public class StandardTrainingController {
     }
 
     /**
+     * 发起流式运行前预检：由后端根据 Redis 运行锁与运行中登记判断是否已有进行中的实验。
+     * 客户端应在 POST /run/stream 等前先调用，若为 running=true 则提示用户且勿发起 SSE，避免 500 与控制台噪声。
+     */
+    @GetMapping("/run/preflight")
+    public StandardRunPreflightDTO runPreflight(@RequestParam("userId") UUID userId) {
+        return standardTrainingService.runPreflight(userId);
+    }
+
+    /**
      * 运行标准演练工作流 (SSE 流式)
      * 只有当所有步骤都完成后才允许调用。
      * 直接调用发布态 Dify App 执行工作流，并以 Server-Sent Events (SSE) 格式返回流式结果。

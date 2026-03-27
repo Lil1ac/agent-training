@@ -49,12 +49,14 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
-    // 文件下载等 blob 响应直接返回 data
-    if (response.config.responseType === 'blob') {
+    // 文件下载、二进制音频等直接返回 data（不走统一 JSON 包装）
+    if (response.config.responseType === 'blob' || response.config.responseType === 'arraybuffer') {
       return response.data
     }
-    const res = response.data
-    
+    const res: any = response.data
+    const isApiEnvelope = res && typeof res === 'object' && ('code' in res || 'status' in res)
+    if (!isApiEnvelope) return res
+
     // 如果是 status: "error" 或者 code 不是 200
     if (res.status === 'error' || res.code !== 200) {
       // 使用 ElNotification 显示详细错误信息
@@ -129,7 +131,19 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
         response.status, response.ok, response.headers.get('content-type'))
     }
     if (!response.ok) {
-      throw new Error(`API请求失败: ${response.status}`)
+      let message = `API请求失败: ${response.status}`
+      let code: string | undefined
+      try {
+        const body = await response.json()
+        code = body?.error?.code || body?.code
+        message = body?.error?.message || body?.message || message
+      } catch (_) {
+        // ignore
+      }
+      const err: any = new Error(message)
+      err.code = code
+      err.status = response.status
+      throw err
     }
 
     if (!response.body) {

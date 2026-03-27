@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -42,7 +43,11 @@ public class ConsoleDraftSyncService {
 
         DifyWorkflowDraft sync = new DifyWorkflowDraft();
         sync.setGraph(difyWorkflowConverter.convertToDifyDSL(graph));
-        sync.setFeatures(Map.of());
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode)) {
+            sync.setFeatures(chatSpeechFeatures());
+        } else {
+            sync.setFeatures(Map.of());
+        }
         if (hash != null) sync.setHash(hash);
         sync.setConversationVariables(
                 WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode)
@@ -50,6 +55,21 @@ public class ConsoleDraftSyncService {
                         : Collections.emptyList());
 
         difyWorkflowClient.syncWorkflowDraft(difyAppId, sync);
+    }
+
+    /** 聊天工作流：开启文字转语音与语音转文本（与 Dify App features DSL 一致） */
+    private static Map<String, Object> chatSpeechFeatures() {
+        Map<String, Object> tts = new LinkedHashMap<>();
+        tts.put("enabled", true);
+        tts.put("voice", "default");
+        tts.put("language", "zh-Hans");
+        tts.put("autoPlay", "enabled");
+        Map<String, Object> stt = new LinkedHashMap<>();
+        stt.put("enabled", true);
+        Map<String, Object> features = new LinkedHashMap<>();
+        features.put("text_to_speech", tts);
+        features.put("speech_to_text", stt);
+        return features;
     }
 
     @SuppressWarnings("unchecked")

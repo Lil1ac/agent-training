@@ -14,9 +14,16 @@ export function getOutputText(trace: TraceLike | null | undefined): string {
   return ''
 }
 
-/** 去掉所有 <think>...</think> 块（支持嵌套：循环直到无匹配） */
+/** 补齐未闭合的 <think> 标签，让后续正则能正常匹配 */
+function closeUnclosedThinkTags(text: string): string {
+  const opens = (text.match(/<think>/gi) || []).length
+  const closes = (text.match(/<\/think>/gi) || []).length
+  return opens > closes ? text + '</think>'.repeat(opens - closes) : text
+}
+
+/** 去掉所有 <think>...</think> 块（支持嵌套 + 未闭合兜底） */
 function stripAllThinkBlocks(text: string): string {
-  let s = text || ''
+  let s = closeUnclosedThinkTags(text || '')
   let prev = ''
   while (prev !== s) {
     prev = s
@@ -29,20 +36,22 @@ export function getOutputTextWithoutThink(trace: TraceLike | null | undefined): 
   return stripAllThinkBlocks(getOutputText(trace))
 }
 
-/** 提取第一个 <think>...</think> 块内容 */
+/** 提取第一个 <think>...</think> 块内容（兜底未闭合标签） */
 export function extractThinkBlock(text: string): string {
   if (!text) return ''
-  const m = text.match(/<think>([\s\S]*?)<\/think>/i)
+  const fixed = closeUnclosedThinkTags(text)
+  const m = fixed.match(/<think>([\s\S]*?)<\/think>/i)
   return m ? m[1].trim() : ''
 }
 
-/** 提取所有 <think>...</think> 块内容（按出现顺序，用于嵌套 think 展示） */
+/** 提取所有 <think>...</think> 块内容（按出现顺序；兜底未闭合标签） */
 export function extractAllThinkBlocks(text: string): string[] {
   if (!text) return []
+  const fixed = closeUnclosedThinkTags(text)
   const re = /<think>([\s\S]*?)<\/think>/gi
   const out: string[] = []
   let m: RegExpExecArray | null
-  while ((m = re.exec(text)) !== null) out.push(m[1].trim())
+  while ((m = re.exec(fixed)) !== null) out.push(m[1].trim())
   return out
 }
 

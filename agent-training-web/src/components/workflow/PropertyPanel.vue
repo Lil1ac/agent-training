@@ -405,7 +405,7 @@ watch(
           formData.value.multiple_retrieval_config = {
             top_k: 4,
             reranking_mode: 'reranking_model',
-            reranking_model: { provider: 'langgenius/tongyi/tongyi', model: 'gte-rerank' },
+            reranking_model: { provider: 'langgenius/muxi/muxi', model: 'Qwen3-Reranker-8B' },
             reranking_enable: true
           }
         }

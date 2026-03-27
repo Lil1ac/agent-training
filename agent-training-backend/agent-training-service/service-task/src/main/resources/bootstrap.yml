@@ -8,9 +8,6 @@ spring:
       config:
         server-addr: ${NACOS_SERVER:127.0.0.1:8848}
         file-extension: yaml
-  # 数据源放在 bootstrap，避免被 Nacos 远程配置覆盖导致 url 缺失
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5434/agent_training_demo}
-    username: ${SPRING_DATASOURCE_USERNAME:lilac}
-    password: ${SPRING_DATASOURCE_PASSWORD:3458}
-    driver-class-name: org.postgresql.Driver
+        shared-configs:
+          - data-id: shared-config.yaml
+            refresh: true

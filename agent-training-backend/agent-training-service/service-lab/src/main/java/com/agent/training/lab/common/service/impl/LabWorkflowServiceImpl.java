@@ -200,7 +200,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         try {
             taskConfigValidator.validate(task, graph);
         } catch (BusinessException e) {
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(e);
         }
@@ -208,13 +208,13 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         try {
             progressService.saveGraph(progress, objectMapper.writeValueAsString(graph));
         } catch (Exception e) {
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             log.warn("序列化图数据失败", e);
             return Flux.error(new BusinessException("bad_graph_data", "图数据序列化失败"));
         }
         if (options != null && options.isRequireStepValidation() && !stepValidator.canRun(progress, task)) {
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
             return Flux.error(new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导"));
         }
@@ -222,7 +222,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         runningWorkflowRegistry.register(userId, taskId, difyApiKey);
         Runnable onFinally = () -> {
             runningWorkflowRegistry.unregister(userId);
-            workflowAppPoolService.release(difyAppId);
+            workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
         };
         Object inputsForTrace = buildInputsForTrace(request);
@@ -259,12 +259,15 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             return labWorkflowExecutionService.runBlocking(
                     difyAppId, appMode, graph, request, userId, taskId, progress.getId(), request.getInputs());
         } catch (BusinessException e) {
+            if ("workflow_pool_exhausted".equals(e.getCode()) || "app_pool_queued".equals(e.getCode())) {
+                throw new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试");
+            }
             throw e;
         } catch (Exception e) {
             log.error("执行工作流异常", e);
             throw new BusinessException("workflow_execution_failed", e.getMessage());
         } finally {
-            if (difyAppId != null) workflowAppPoolService.release(difyAppId);
+            if (difyAppId != null) workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(runLockKey);
         }
     }

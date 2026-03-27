@@ -35,6 +35,12 @@ public class WorkflowAppPoolProperties {
     /** 分配总超时（从第一次尝试开始到放弃的上限） */
     private Duration allocateTimeout = Duration.ofSeconds(30);
 
+    /** 池耗尽时是否进入排队队列（Redis） */
+    private boolean queueEnabled = true;
+
+    /** 排队请求最大保留时长，超时后自动失效 */
+    private Duration queueTimeout = Duration.ofSeconds(60);
+
     @PostConstruct
     public void validate() {
         if (reclaimInterval != null && maxLeaseDuration != null && reclaimInterval.compareTo(maxLeaseDuration) >= 0) {
@@ -48,6 +54,9 @@ public class WorkflowAppPoolProperties {
             if (allocateTimeout == null || allocateTimeout.isZero() || allocateTimeout.isNegative()) {
                 throw new IllegalStateException("workflow.pool.allocate-timeout 必须大于 0 当 allocateMaxRetries > 0");
             }
+        }
+        if (queueEnabled && (queueTimeout == null || queueTimeout.isZero() || queueTimeout.isNegative())) {
+            throw new IllegalStateException("workflow.pool.queue-timeout 必须大于 0 当 queueEnabled=true");
         }
     }
 }

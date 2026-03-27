@@ -2,6 +2,15 @@
 server:
   port: 8084
 
+spring:
+  # 本地直接 mvn spring-boot:run 时默认用 dev（含数据库/Redis/Dify）；生产请设置 SPRING_PROFILES_ACTIVE=prod
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
+
 # 工作流 App 池：租约超时与僵死回收（业务参数）
 workflow:
   run:
@@ -15,6 +24,8 @@ workflow:
     allocate-max-retries: 0
     allocate-retry-delay: 2s
     allocate-timeout: 30s
+    queue-enabled: true
+    queue-timeout: 60s
 
 mybatis-plus:
   configuration:

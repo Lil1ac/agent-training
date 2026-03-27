@@ -1,5 +1,8 @@
-# 生产：仅占位符，实际值由运维通过环境变量注入
+# 生产环境：通过环境变量覆盖 Nacos 共享配置中的开发默认值
 dify:
   api:
     base-url: ${DIFY_API_BASE_URL}
     knowledge-api-key: ${DIFY_KNOWLEDGE_API_KEY}
+  auth:
+    email: ${DIFY_AUTH_EMAIL}
+    password: ${DIFY_AUTH_PASSWORD}

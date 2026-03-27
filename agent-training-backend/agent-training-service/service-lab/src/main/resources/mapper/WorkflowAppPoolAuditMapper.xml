@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.agent.training.lab.pool.mapper.WorkflowAppPoolAuditMapper">
+
+    <insert id="insertAudit">
+        INSERT INTO workflow_app_pool_audit (
+            app_id, app_mode, action, operator_user_id, reason, before_status, after_status
+        ) VALUES (
+            #{appId}, #{appMode}, #{action}, #{operatorUserId}, #{reason}, #{beforeStatus}, #{afterStatus}
+        )
+    </insert>
+
+    <select id="listRecent" resultType="com.agent.training.lab.pool.dto.PoolAuditRecord">
+        SELECT id, app_id, app_mode, action, operator_user_id, reason, before_status, after_status, created_at
+        FROM workflow_app_pool_audit
+        ORDER BY created_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

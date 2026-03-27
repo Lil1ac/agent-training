@@ -416,7 +416,7 @@ const defaultRightPanelTab = computed(() =>
 const rightPanelTab = ref<'task-desc' | 'run-result'>(defaultRightPanelTab.value)
 
 watch(
-  () => [props.workbench.headerTitle, defaultRightPanelTab.value] as const,
+  () => defaultRightPanelTab.value,
   () => {
     rightPanelTab.value = defaultRightPanelTab.value
   },

@@ -39,6 +39,13 @@
 
       <!-- 快捷入口 -->
       <nav class="quick-entries" aria-label="快捷操作">
+        <router-link :to="{ name: 'workspace-pool-monitor' }" class="quick-card" aria-label="进入App池监控">
+          <div class="quick-card-icon" aria-hidden="true">
+            <el-icon :size="28"><Monitor /></el-icon>
+          </div>
+          <h3 class="quick-card-title">App池监控</h3>
+          <p class="quick-card-desc">查看池负载、排队情况与槽位运维</p>
+        </router-link>
         <router-link :to="{ name: 'workspace-statistics' }" class="quick-card" aria-label="进入执行统计">
           <div class="quick-card-icon" aria-hidden="true">
             <el-icon :size="28"><DataAnalysis /></el-icon>

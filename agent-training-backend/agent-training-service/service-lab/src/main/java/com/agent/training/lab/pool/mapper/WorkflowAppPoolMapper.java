@@ -11,11 +11,12 @@ import java.time.OffsetDateTime;
 public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
 
     /**
-     * 按类型分配一个空闲 App（SELECT FOR UPDATE SKIP LOCKED，避免并发覆盖）
+     * 按类型原子分配一个空闲 App（UPDATE ... RETURNING，避免二次往返）。
      * @param appMode Dify App 模式：workflow | advanced-chat
-     * @return 被锁定的记录，若无可分配则返回 null
+     * @param lockedByUserId 当前占用用户
+     * @return 分配到的 appId；无可分配时返回 null
      */
-    WorkflowAppPool selectOneIdleForUpdateSkipLocked(@Param("appMode") String appMode);
+    String allocateOneReturning(@Param("appMode") String appMode, @Param("lockedByUserId") java.util.UUID lockedByUserId);
 
     /**
      * 将超时未释放的占用回收为空闲（僵死回收）。
@@ -26,10 +27,35 @@ public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
     int reclaimStaleBusySlots(@Param("appMode") String appMode, @Param("olderThan") OffsetDateTime olderThan);
 
     /**
+     * 仅允许占用者本人释放槽位，避免误释放。
+     */
+    int releaseOwned(@Param("appId") String appId, @Param("lockedByUserId") java.util.UUID lockedByUserId);
+
+    /**
      * 按类型与状态统计槽位数量（供指标与管理 API 使用）。
      * @param appMode Dify App 模式：workflow | advanced-chat
      * @param status idle | busy
      * @return 数量
      */
     int countByModeAndStatus(@Param("appMode") String appMode, @Param("status") String status);
+
+    /**
+     * 强制释放指定 appId（管理员操作，不校验占用者）。
+     */
+    int forceRelease(@Param("appId") String appId);
+
+    /**
+     * 仅允许删除 idle 槽位（逻辑删除）。
+     */
+    int removeIdleSlot(@Param("appId") String appId);
+
+    /**
+     * 查询指定 appId 的当前记录。
+     */
+    WorkflowAppPool selectByAppId(@Param("appId") String appId);
+
+    /**
+     * 按阈值统计僵死 busy 槽位数量。
+     */
+    int countStaleBusySlots(@Param("appMode") String appMode, @Param("olderThan") OffsetDateTime olderThan);
 }
