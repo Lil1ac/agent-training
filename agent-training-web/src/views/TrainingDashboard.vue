@@ -749,8 +749,8 @@ function enterTraining(task: Task) {
   router.push({ name: 'learning-training-mode', params: { taskId: task.id } })
 }
 
-function goToTaskWithTrace(taskId: string, traceId: string) {
-  router.push({ name: 'learning-training-standard', params: { taskId }, query: { traceId } })
+function goToTaskWithTrace(_taskId: string, traceId: string) {
+  router.push({ name: 'learning-execution-trace', query: { traceId } })
 }
 
 function goToFirstTask() {

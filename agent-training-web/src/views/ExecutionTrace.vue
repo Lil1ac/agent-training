@@ -368,6 +368,16 @@ const onFilterChange = () => {
 const runIdShort = (trace: ExecutionTrace) =>
   (trace.runId || trace.executionId || trace.id || '').toString().substring(0, 8) || 'N/A'
 
+async function ensureTaskNameInMap(taskId: string | undefined) {
+  if (!taskId || taskMap.value[taskId]) return
+  try {
+    const task = await taskApi.getTaskById(taskId)
+    if (task?.name) taskMap.value = { ...taskMap.value, [taskId]: task.name }
+  } catch {
+    /* 忽略单任务拉取失败 */
+  }
+}
+
 /** 列表与详情展示用：优先任务名，无则显示「未知任务」 */
 function getTaskDisplayName(trace: ExecutionTrace): string {
   const name = trace?.taskId ? taskMap.value[trace.taskId] : undefined
@@ -461,12 +471,13 @@ const onPageChange = (val: number) => {
   loadTraces()
 }
 
-/** 从 URL ?traceId= 定位到该条并自动展开详情（从「我的统计」跳转时） */
+/** 从 URL ?traceId= 定位到该条并自动展开详情（首页 / 我的统计跳转） */
 async function applyTraceIdFromQuery() {
   const traceId = route.query.traceId as string | undefined
   if (!traceId) return
   const found = traces.value.find((t) => t.id === traceId)
   if (found) {
+    if (found.taskId) await ensureTaskNameInMap(found.taskId)
     currentTrace.value = found
     selectedTraceIds.value = new Set()
     syncTableSelection()
@@ -481,7 +492,10 @@ async function applyTraceIdFromQuery() {
   }
   try {
     const t = await executionTraceApi.getExecutionTraceById(traceId)
-    if (t) currentTrace.value = t
+    if (t) {
+      if (t.taskId) await ensureTaskNameInMap(t.taskId)
+      currentTrace.value = t
+    }
   } catch {
     // 记录可能不存在或不在当前页，忽略
   }
@@ -502,6 +516,13 @@ watch(
   () => [filters.value.taskId],
   () => {
     loadDashboardStats()
+  }
+)
+
+watch(
+  () => route.query.traceId as string | undefined,
+  () => {
+    void applyTraceIdFromQuery()
   }
 )
 </script>

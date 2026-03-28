@@ -40,10 +40,8 @@
 
     <div class="panel-actions">
       <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
-      <el-button v-if="showDebug" type="warning" plain :disabled="!canRun" :loading="debugRunLoading" @click="$emit('debug-run')">调试</el-button>
       <el-button v-if="showStop" type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
       <el-button v-if="showViewResult && lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
-      <el-button v-if="showDebug" link type="primary" size="small" class="breakpoints-link" @click="$emit('open-breakpoints')">选择断点</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
@@ -51,7 +49,10 @@
       <div v-if="lastRunError" class="result-error">
         <el-alert type="error" :title="workflowErrorToChinese(lastRunError)" show-icon />
       </div>
-      <div v-if="lastRunResultText && hasDisplayableResult" class="result-content markdown-body">
+      <div
+        v-if="!lastRunError && (runLoading || (lastRunResultText && (hasDisplayableResult || lastRunThinkParts.length > 0)))"
+        class="result-content markdown-body"
+      >
         <ResultWithThinkSection
           :result-html="lastRunResultHtml"
           :think-parts="lastRunThinkParts"
@@ -109,10 +110,6 @@ const props = withDefaults(
     /** 是否显示停止、查看结果（标准模式 true，自由模式可精简） */
     showStop?: boolean
     showViewResult?: boolean
-    /** 标准演练：是否显示「选择断点」「调试」按钮 */
-    showDebug?: boolean
-    /** 标准演练调试运行中时由上层传入，用于调试按钮 loading */
-    debugRunLoading?: boolean
     hasFileUpload?: boolean
     uploadedFileName?: string
     /** 文件上传中状态，用于公共文件上传组件 */
@@ -133,8 +130,6 @@ const props = withDefaults(
     editableParams: false,
     showStop: true,
     showViewResult: true,
-    showDebug: false,
-    debugRunLoading: false,
     hasFileUpload: false,
     uploadedFileName: '',
     fileUploadLoading: false,
@@ -150,8 +145,6 @@ defineEmits<{
   (e: 'run'): void
   (e: 'stop'): void
   (e: 'show-run-result', runId: string): void
-  (e: 'open-breakpoints'): void
-  (e: 'debug-run'): void
   (e: 'addParam'): void
   (e: 'removeParam', index: number): void
   (e: 'file-upload', file: File): void
@@ -316,10 +309,6 @@ const lastRunThinkParts = computed(() => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.breakpoints-link {
-  margin-left: auto;
 }
 
 .result-section {

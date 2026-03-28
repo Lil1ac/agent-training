@@ -12,8 +12,6 @@ public class StandardStepProtocolDTO {
     private UUID taskId;
     private String version;
     private List<StepDTO> steps;
-    /** Hook 配置：{ "pre": [ { "type": "INJECT_CONSTRAINT", "params": {...} } ], "post": [ ... ] } */
-    private java.util.Map<String, Object> hooks;
 
     @Data
     public static class StepDTO {

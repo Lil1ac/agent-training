@@ -5,7 +5,6 @@
         <i class="pool-load-dot"></i>
         <span>{{ poolLoadLabel }}</span>
       </span>
-      <el-button type="primary" plain :disabled="!studentWorkflow?.id" @click="layoutRef?.runPanelRef?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })">运行</el-button>
       <el-button type="default" plain :disabled="!currentTaskId" @click="runHistoryDrawerVisible = true">运行记录</el-button>
       <el-button type="info" plain :disabled="!currentTaskId" @click="goToStandardMode">返回标准演练</el-button>
     </template>
@@ -87,6 +86,7 @@
         :trace-page="tracePage"
         :trace-page-size="tracePageSize"
         :detail-trace="detailTrace"
+        :task-name="currentTask?.name ?? ''"
         :feedback-loading="feedbackLoading"
         :dify-app-mode="currentTask?.difyAppMode"
         :workflow-nodes="workflowNodesForRunHistory"
@@ -107,6 +107,7 @@
         :compare-traces-loading="compareTracesLoading"
         :run-detail-data="runDetailData"
         :detail-trace="detailTrace"
+        :task-name="currentTask?.name ?? ''"
         :feedback-loading="feedbackLoading"
         :dify-app-mode="currentTask?.difyAppMode"
         :workflow-nodes="workflowNodesForRunHistory"
@@ -157,11 +158,12 @@ import { useWorkflowStream } from '@/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
 import { processDifySSEEvent } from '@/utils/difySSE'
-import { getDisplayableResultText } from '@/utils/traceOutput'
 import { randomUUID } from '@/utils/uuid'
 import labSpeechApi from '@/api/labSpeechApi'
 import workflowPoolApi from '@/api/workflowPoolApi'
-import { base64ChunksToAudioBlob, playAudioBlob } from '@/composables/useSpeech'
+import { base64ChunksToAudioBlob } from '@/composables/useSpeech'
+import { useWorkflowPool, isPoolUnavailableError, isWorkflowRunningError } from '@/composables/useWorkflowRun'
+import { useChatTtsPlayback } from '@/composables/useChatTtsPlayback'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
@@ -243,42 +245,32 @@ const chatInput = ref('')
 const chatAbortController = ref<AbortController | null>(null)
 
 const ttsAudioChunks = ref<string[]>([])
-const chatSpeechAudioPlayingIndex = ref(-1)
 const chatSttLoading = ref(false)
-const ttsBlobCache = ref<Map<number, Blob>>(new Map())
-let currentSpeechAudio: HTMLAudioElement | null = null
-const poolLoadLevel = ref<'normal' | 'busy' | 'critical'>('normal')
-let poolPollTimer: ReturnType<typeof setInterval> | null = null
 let poolEventSource: EventSource | null = null
 
-const poolLoadLabel = computed(() => {
-  if (poolLoadLevel.value === 'critical') return '执行环境繁忙'
-  if (poolLoadLevel.value === 'busy') return '执行环境较忙'
-  return '执行环境正常'
-})
-const poolLoadBadgeClass = computed(() => {
-  if (poolLoadLevel.value === 'critical') return 'is-critical'
-  if (poolLoadLevel.value === 'busy') return 'is-busy'
-  return 'is-normal'
-})
+/** 是否为聊天工作流（仅根据任务 difyAppMode === 'advanced-chat'） */
+const isChatWorkflow = computed(() => isChatWorkflowUtil(currentTask.value?.difyAppMode))
 
-const POOL_ERROR_CODES = new Set(['app_pool_unavailable', 'workflow_pool_exhausted', 'app_pool_queued'])
+const {
+  poolLoadLevel, poolLoadLabel, poolLoadBadgeClass,
+  refreshPoolLoad, startPolling: startPoolPolling, stopPolling: stopPoolPolling
+} = useWorkflowPool({ isChatWorkflow })
+
+const {
+  chatSpeechAudioPlayingIndex,
+  handleChatPlayAudio,
+  handleChatStopAudio,
+  clearTtsCache,
+  playBlobForIndex
+} = useChatTtsPlayback({
+  getUserId: () => currentUserId.value,
+  getMessages: () => chatMessages.value
+})
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function isPoolUnavailableError(error: any): boolean {
-  const code = error?.code || error?.response?.data?.error?.code || error?.response?.data?.code
-  const msg = String(error?.message || '')
-  return POOL_ERROR_CODES.has(code) || /执行环境|app pool|workflow_pool/i.test(msg)
-}
-
-function isWorkflowRunningError(error: any): boolean {
-  const code = String(error?.code || error?.response?.data?.error?.code || error?.response?.data?.code || '')
-  const msg = String(error?.message || '')
-  return code === 'workflow_running' || /已有正在运行|正在执行其他工作流/i.test(msg)
-}
 
 function getRunFailureMessage(error: any, contextText: string): string {
   const status = error?.status || error?.response?.status
@@ -319,23 +311,6 @@ async function runWithPoolRetry(action: () => Promise<void>, contextText: string
   }
 }
 
-async function refreshPoolLoad() {
-  try {
-    const appMode = isChatWorkflow.value ? 'advanced-chat' : 'workflow'
-    const stats = await workflowPoolApi.getStats(appMode)
-    const s = stats?.[0]
-    if (!s) return
-    const total = (s.idleCount || 0) + (s.busyCount || 0)
-    if (total <= 0) {
-      poolLoadLevel.value = 'normal'
-      return
-    }
-    const idleRatio = s.idleCount / total
-    poolLoadLevel.value = idleRatio < 0.2 ? 'critical' : idleRatio < 0.5 ? 'busy' : 'normal'
-  } catch {
-    // ignore
-  }
-}
 
 function subscribePoolQueue() {
   if (!currentUserId.value) return
@@ -350,111 +325,6 @@ function subscribePoolQueue() {
   }
 }
 
-function handleChatStopAudio() {
-  currentSpeechAudio?.pause()
-  currentSpeechAudio = null
-  chatSpeechAudioPlayingIndex.value = -1
-}
-
-function normalizeTtsText(raw: string): string {
-  const display = getDisplayableResultText(raw || '')
-  const plain = (display || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_~]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain
-}
-
-function splitForTts(text: string, maxLen = 260): string[] {
-  const t = (text || '').trim()
-  if (!t) return []
-  if (t.length <= maxLen) return [t]
-  const parts: string[] = []
-  let rest = t
-  while (rest.length > maxLen) {
-    const chunk = rest.slice(0, maxLen + 1)
-    const breakPos = Math.max(
-      chunk.lastIndexOf('。'),
-      chunk.lastIndexOf('！'),
-      chunk.lastIndexOf('？'),
-      chunk.lastIndexOf('.'),
-      chunk.lastIndexOf('!'),
-      chunk.lastIndexOf('?'),
-      chunk.lastIndexOf('，'),
-      chunk.lastIndexOf(',')
-    )
-    const cut = breakPos > maxLen * 0.4 ? breakPos + 1 : maxLen
-    parts.push(rest.slice(0, cut).trim())
-    rest = rest.slice(cut).trim()
-  }
-  if (rest) parts.push(rest)
-  return parts.filter(Boolean)
-}
-
-async function synthesizeTtsBlob(userId: string, text: string): Promise<Blob> {
-  const segments = splitForTts(text)
-  if (segments.length === 0) return new Blob([], { type: 'audio/mpeg' })
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (const seg of segments) {
-    const ab = await labSpeechApi.textToAudio(userId, seg)
-    const u8 = new Uint8Array(ab)
-    chunks.push(u8)
-    total += u8.length
-  }
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const c of chunks) {
-    merged.set(c, offset)
-    offset += c.length
-  }
-  return new Blob([merged], { type: 'audio/mpeg' })
-}
-
-async function handleChatPlayAudio(idx: number) {
-  const msg = chatMessages.value[idx]
-  if (!msg || msg.role !== 'assistant') return
-  const content = normalizeTtsText(msg.content)
-  if (!content || !currentUserId.value) return
-  handleChatStopAudio()
-  const cached = ttsBlobCache.value.get(idx)
-  if (cached) {
-    currentSpeechAudio = playAudioBlob(cached)
-    chatSpeechAudioPlayingIndex.value = idx
-    currentSpeechAudio.addEventListener(
-      'ended',
-      () => {
-        chatSpeechAudioPlayingIndex.value = -1
-        currentSpeechAudio = null
-      },
-      { once: true }
-    )
-    return
-  }
-  try {
-    chatSpeechAudioPlayingIndex.value = idx
-    const blob = await synthesizeTtsBlob(currentUserId.value, content)
-    const m = new Map(ttsBlobCache.value)
-    m.set(idx, blob)
-    ttsBlobCache.value = m
-    currentSpeechAudio = playAudioBlob(blob)
-    currentSpeechAudio.addEventListener(
-      'ended',
-      () => {
-        chatSpeechAudioPlayingIndex.value = -1
-        currentSpeechAudio = null
-      },
-      { once: true }
-    )
-  } catch (e: any) {
-    ElMessage.error(e?.message || '朗读失败')
-    chatSpeechAudioPlayingIndex.value = -1
-  }
-}
 
 async function handleChatVoiceInput(blob: Blob) {
   if (!currentUserId.value) {
@@ -477,9 +347,6 @@ async function handleChatVoiceInput(blob: Blob) {
 
 const testCases = computed(() => (currentTask.value as any)?.testCases ?? [])
 const testCaseGroups = computed(() => (currentTask.value as any)?.testCaseGroups ?? [])
-
-/** 是否为聊天工作流（仅根据任务 difyAppMode === 'advanced-chat'） */
-const isChatWorkflow = computed(() => isChatWorkflowUtil(currentTask.value?.difyAppMode))
 
 /** 全局变量（两模式共用 composable，布局内渲染按钮与抽屉） */
 const {
@@ -738,7 +605,6 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   nodeExecutionByNodeId: nodeExecutionByNodeId.value,
   nodeConfigByNodeId: nodeConfigByNodeId.value,
   focusNodeId: focusNodeId.value,
-  breakpointNodeIds: undefined,
   highlightNodeIds: [],
   highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
   difyAppMode: currentTask.value?.difyAppMode ?? undefined,
@@ -753,18 +619,13 @@ const workbenchContext = computed<WorkbenchLayoutContext>(() => ({
   effectiveLogEntries: effectiveLogEntries.value,
   activeNodeId: activeNodeId.value,
   pausedAtNodeId: null,
-  detailTraceId: detailTrace.value?.id ?? null,
   trace: detailTrace.value ?? null,
-  compareMode: false,
-  logEntriesA: undefined,
-  logEntriesB: undefined,
   runHistoryDrawerVisible,
   onNodeSelect: handleNodeSelect,
   clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
   onStepClick: (_step: any, _index: number) => {},
   focusNodeById: (nodeId: string) => { layoutRef.value?.focusNodeById?.(nodeId) },
   onStripNodeClick: (id: string) => onStripNodeClick(id),
-  onRollbackToNode: undefined,
   onGuideComplete: handleStepComplete,
   onGuideReset: handleStepsReset,
   onRunHistoryDrawerOpen,
@@ -797,13 +658,12 @@ onMounted(async () => {
     handleTaskSelect(effectiveTaskId.value)
   }
   await refreshPoolLoad()
-  poolPollTimer = setInterval(() => { void refreshPoolLoad() }, 10000)
+  startPoolPolling()
   subscribePoolQueue()
 })
 
 onUnmounted(() => {
-  if (poolPollTimer) clearInterval(poolPollTimer)
-  poolPollTimer = null
+  stopPoolPolling()
   poolEventSource?.close()
   poolEventSource = null
 })
@@ -1214,10 +1074,10 @@ const handleSSEEvent = (eventData: any) => {
     pushEntry,
     appendLog,
     addChunkText: (text) => { lastRunResultTextStudent.value += text },
-    appendStreamChunk: (text) => {
+    appendStreamChunk: (text, assistantPlain) => {
       lastRunResultTextStudent.value += text
       const lastMsg = chatMessages.value[chatMessages.value.length - 1]
-      if (lastMsg && lastMsg.role === 'assistant') lastMsg.content += text
+      if (lastMsg && lastMsg.role === 'assistant' && assistantPlain) lastMsg.content += assistantPlain
     },
     onWorkflowFinished: clearActiveOnFinish,
     onWorkflowFinishedWithStatus: (status, error) => {
@@ -1241,21 +1101,8 @@ const handleSSEEvent = (eventData: any) => {
         const blob = base64ChunksToAudioBlob(chunks)
         const idx = chatMessages.value.length - 1
         if (idx >= 0 && chatMessages.value[idx]?.role === 'assistant') {
-          const m = new Map(ttsBlobCache.value)
-          m.set(idx, blob)
-          ttsBlobCache.value = m
+          playBlobForIndex(idx, blob)
         }
-        handleChatStopAudio()
-        currentSpeechAudio = playAudioBlob(blob)
-        chatSpeechAudioPlayingIndex.value = idx >= 0 ? idx : -1
-        currentSpeechAudio.addEventListener(
-          'ended',
-          () => {
-            chatSpeechAudioPlayingIndex.value = -1
-            currentSpeechAudio = null
-          },
-          { once: true }
-        )
       } catch {
         /* ignore */
       }
@@ -1837,19 +1684,6 @@ const handleStepsReset = () => {
   gap: 12px;
 }
 
-/* Debug styles */
-.debug-split {
-  display: flex;
-  gap: 20px;
-  height: 100%;
-}
-
-.debug-input, .debug-output {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
 .experiment-layout-student {
   display: flex;
   flex-direction: column;
@@ -2051,23 +1885,6 @@ const handleStepsReset = () => {
   justify-content: space-between;
   margin-bottom: 10px;
   font-size: 14px;
-}
-
-/* New Debug Form Styles */
-.debug-section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.debug-section-header h4 {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: #1e293b;
 }
 
 .params-container {

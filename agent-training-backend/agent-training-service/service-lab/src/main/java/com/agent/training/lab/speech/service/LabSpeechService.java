@@ -1,6 +1,7 @@
 package com.agent.training.lab.speech.service;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.exception.PoolErrorCodes;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import com.dify.infra.console.manager.DifyConsoleSpeechManager;
@@ -33,8 +34,9 @@ public class LabSpeechService {
         try {
             appId = workflowAppPoolService.allocate(userId, WorkflowAppPool.APP_MODE_ADVANCED_CHAT);
         } catch (BusinessException e) {
-            if ("workflow_pool_exhausted".equals(e.getCode()) || "app_pool_queued".equals(e.getCode())) {
-                throw new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试");
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
+                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+                throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;
         }
@@ -60,8 +62,9 @@ public class LabSpeechService {
         try {
             appId = workflowAppPoolService.allocate(userId, WorkflowAppPool.APP_MODE_ADVANCED_CHAT);
         } catch (BusinessException e) {
-            if ("workflow_pool_exhausted".equals(e.getCode()) || "app_pool_queued".equals(e.getCode())) {
-                throw new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试");
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
+                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+                throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;
         }

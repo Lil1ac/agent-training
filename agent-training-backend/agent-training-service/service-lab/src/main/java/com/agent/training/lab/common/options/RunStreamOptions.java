@@ -20,17 +20,14 @@ public class RunStreamOptions extends RunOptions {
         RunStreamOptions o = new RunStreamOptions();
         o.setRequireStepValidation(requireStepValidation);
         o.setExecutionMode("EXPERIMENT");
-        o.setEnableSnapshots(false);
         return o;
     }
 
-    public static RunStreamOptions standard(UUID standardStateId, Object hooksConfig) {
+    public static RunStreamOptions standard(UUID standardStateId) {
         RunStreamOptions o = new RunStreamOptions();
         o.setRequireStepValidation(true);
         o.setExecutionMode("STANDARD");
         o.setStandardStateId(standardStateId);
-        o.setHooksConfig(hooksConfig);
-        o.setEnableSnapshots(true);
         return o;
     }
 }

@@ -7,6 +7,7 @@ export interface ApiResponse<T = any> {
   status: 'success' | 'error'
   message: string
   data: T
+  /** 与后端 ApiResponse.ErrorPayload 对齐：语义错误码（如 workflow_pool_exhausted） */
   error?: {
     code: string
     message: string
@@ -59,15 +60,18 @@ service.interceptors.response.use(
 
     // 如果是 status: "error" 或者 code 不是 200
     if (res.status === 'error' || res.code !== 200) {
+      const semanticCode = res.error?.code
       // 使用 ElNotification 显示详细错误信息
       ElNotification({
         title: '请求错误',
-        message: `[${res.error?.code || 'Unknown'}] ${res.error?.message || res.message || 'Error'}`,
+        message: `[${semanticCode || res.code || 'Unknown'}] ${res.error?.message || res.message || 'Error'}`,
         type: 'error',
         duration: 5000
       })
-      
-      return Promise.reject(new Error(res.error?.message || res.message || 'Error'))
+      const err: any = new Error(res.error?.message || res.message || 'Error')
+      err.code = semanticCode ?? String(res.code)
+      err.response = { data: res }
+      return Promise.reject(err)
     } else {
       // 成功直接返回 data
       return res.data

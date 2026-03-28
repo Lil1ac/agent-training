@@ -69,6 +69,7 @@
           <ExecutionDetailPanel
             v-if="hasNodeSteps(detailTrace)"
             :trace="detailTrace"
+            :task-name="taskNameForDetail"
             :feedback-loading="feedbackLoading"
             :dify-app-mode="difyAppMode"
             @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
@@ -77,6 +78,7 @@
           <div v-else class="eaw-detail-board">
             <TraceDetailFallback
               :trace="detailTrace"
+              :task-name="taskNameForDetail"
               :feedback-loading="feedbackLoading"
               @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
               @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
@@ -112,12 +114,18 @@ const props = defineProps<{
   compareTracesLoading: boolean
   runDetailData: any
   detailTrace: ExecutionTrace | null
+  /** 当前工作台任务名，供详情页头展示（与列表同源，避免显示「未知任务」） */
+  taskName?: string
   feedbackLoading?: boolean
   /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），用于判定聊天工作流 */
   difyAppMode?: string
+  /** 画布节点列表（由工作台传入，供后续扩展；当前未使用） */
+  workflowNodes?: unknown
 }>()
 
 const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.difyAppMode) }))
+
+const taskNameForDetail = computed(() => props.taskName?.trim() || '')
 
 function tracePreview(trace: ExecutionTrace) {
   return traceInputPreview(trace, 15, chatPreviewOptions.value)

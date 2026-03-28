@@ -26,8 +26,8 @@
       </div>
     </div>
 
-    <!-- Tab：步骤 | 建议输入 | 调试（有插槽时显示） -->
-    <div v-if="show && (hasSuggestedInputSlot || hasDebugSlot)" class="guide-tabs">
+    <!-- Tab：步骤 | 建议输入（有建议输入插槽时显示） -->
+    <div v-if="show && hasSuggestedInputSlot" class="guide-tabs">
       <button
         type="button"
         class="guide-tab"
@@ -37,22 +37,12 @@
         步骤
       </button>
       <button
-        v-if="hasSuggestedInputSlot"
         type="button"
         class="guide-tab"
         :class="{ active: activeTab === 'suggested' }"
         @click="activeTab = 'suggested'"
       >
         建议输入
-      </button>
-      <button
-        v-if="hasDebugSlot"
-        type="button"
-        class="guide-tab"
-        :class="{ active: activeTab === 'debug' }"
-        @click="activeTab = 'debug'"
-      >
-        调试
       </button>
     </div>
 
@@ -61,10 +51,6 @@
       <!-- Tab：建议输入 -->
       <div v-if="activeTab === 'suggested' && hasSuggestedInputSlot" class="guide-tab-content">
         <slot name="suggested-input" />
-      </div>
-      <!-- Tab：调试 -->
-      <div v-else-if="activeTab === 'debug' && hasDebugSlot" class="guide-tab-content">
-        <slot name="debug" />
       </div>
       <!-- Tab：步骤 -->
       <div v-else-if="steps && steps.length > 0" class="step-list">
@@ -188,10 +174,9 @@ const emit = defineEmits<{
 
 const slots = useSlots()
 const hasSuggestedInputSlot = computed(() => !!slots['suggested-input'])
-const hasDebugSlot = computed(() => !!slots['debug'])
 
-/** 当前 Tab：steps | suggested | debug */
-const activeTab = ref<'steps' | 'suggested' | 'debug'>('steps')
+/** 当前 Tab：steps | suggested */
+const activeTab = ref<'steps' | 'suggested'>('steps')
 
 // 状态
 const panelRef = ref<HTMLElement | null>(null)

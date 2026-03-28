@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Mapper
 public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
@@ -25,6 +27,11 @@ public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
      * @return 回收条数
      */
     int reclaimStaleBusySlots(@Param("appMode") String appMode, @Param("olderThan") OffsetDateTime olderThan);
+
+    /**
+     * 列出即将被僵死回收的 busy 槽位上的占用者（与 {@link #reclaimStaleBusySlots} 条件一致），用于同步清理 Redis 运行锁与运行登记。
+     */
+    List<UUID> listStaleBusyOccupantUserIds(@Param("appMode") String appMode, @Param("olderThan") OffsetDateTime olderThan);
 
     /**
      * 仅允许占用者本人释放槽位，避免误释放。

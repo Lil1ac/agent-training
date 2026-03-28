@@ -2,6 +2,8 @@
 
 「Agent 实训平台」的 Web 前端，基于 Vue 3 + Vite + TypeScript，支持学生端实训与教师端管理。
 
+**文档**：全仓索引见 [docs/README.md](../docs/README.md)；实训功能入口与自测步骤见 [docs/guides/实训功能前端入口与测试说明.md](../docs/guides/实训功能前端入口与测试说明.md)。
+
 ---
 
 ## 一、技术栈

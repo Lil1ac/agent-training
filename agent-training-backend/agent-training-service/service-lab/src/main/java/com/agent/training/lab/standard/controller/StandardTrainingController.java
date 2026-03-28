@@ -100,69 +100,6 @@ public class StandardTrainingController {
     }
 
     /**
-     * 调试模式运行 (SSE)：支持断点，命中断点时发送 debug_paused 并暂停，客户端可调用 POST /run/resume 继续。
-     */
-    @PostMapping(value = "/run/debug-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<Flux<ServerSentEvent<String>>> runDebugStream(@RequestBody RunDebugRequest request) {
-        return sseResponse(standardTrainingService.runDebugStream(request));
-    }
-
-    /**
-     * 查询当前调试会话状态（RUNNING / PAUSED / COMPLETED）。
-     */
-    @GetMapping("/run/debug-state")
-    public DebugStateDTO getDebugState(@RequestParam("sessionId") UUID sessionId) {
-        return standardTrainingService.getDebugState(sessionId);
-    }
-
-    /**
-     * 从暂停恢复：将缓冲事件推送给客户端并继续执行。
-     */
-    @PostMapping("/run/resume")
-    public void resumeDebug(@RequestBody ResumeDebugRequest request) {
-        if (request == null || request.getSessionId() == null) {
-            throw new IllegalArgumentException("sessionId 不能为空");
-        }
-        standardTrainingService.resumeDebug(request.getSessionId());
-    }
-
-    /**
-     * 只运行下一个节点：从暂停恢复，执行完下一个节点后再次暂停。
-     */
-    @PostMapping("/run/step-next")
-    public void stepNextDebug(@RequestBody ResumeDebugRequest request) {
-        if (request == null || request.getSessionId() == null) {
-            throw new IllegalArgumentException("sessionId 不能为空");
-        }
-        standardTrainingService.stepNextDebug(request.getSessionId());
-    }
-
-    /**
-     * 按执行记录查询快照列表（用于回溯时选择节点）。
-     */
-    @GetMapping("/snapshots")
-    public java.util.List<com.agent.training.execution.dto.ExecutionSnapshotDTO> listSnapshots(
-            @RequestParam("traceId") UUID traceId) {
-        return standardTrainingService.listSnapshots(traceId);
-    }
-
-    /**
-     * 回溯到指定快照节点并用快照/修改后的 inputs 重新执行工作流（SSE 流式）。
-     */
-    @PostMapping(value = "/run/rollback-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<Flux<ServerSentEvent<String>>> rollbackStream(@RequestBody RollbackRequest request) {
-        return sseResponse(standardTrainingService.rollbackStream(request));
-    }
-
-    /**
-     * 影子执行：并发跑两组输入，返回 shadow_result 事件（含 branchA、branchB）。
-     */
-    @PostMapping(value = "/run/shadow-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<Flux<ServerSentEvent<String>>> runShadowStream(@RequestBody ShadowRunRequest request) {
-        return sseResponse(standardTrainingService.runShadowStream(request));
-    }
-
-    /**
      * 停止正在运行的流式任务。
      * 请求体需包含 userId、taskId、difyTaskId（从 SSE 事件中的 task_id 获取）。
      */

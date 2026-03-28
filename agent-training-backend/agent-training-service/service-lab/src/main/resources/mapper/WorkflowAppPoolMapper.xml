@@ -27,6 +27,16 @@
           AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
     </update>
 
+    <select id="listStaleBusyOccupantUserIds" resultType="java.util.UUID">
+        SELECT DISTINCT locked_by_user_id
+        FROM workflow_app_pool
+        WHERE deleted = 0
+          AND app_mode = #{appMode}
+          AND status = 'busy'
+          AND locked_by_user_id IS NOT NULL
+          AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
+    </select>
+
     <update id="releaseOwned">
         UPDATE workflow_app_pool
         SET status = 'idle', locked_at = NULL, locked_by_user_id = NULL, updated_at = NOW()

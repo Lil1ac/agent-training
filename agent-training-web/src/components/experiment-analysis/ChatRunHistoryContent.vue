@@ -77,6 +77,7 @@
             <ExecutionDetailPanel
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
+              :task-name="taskNameForDetail"
               :feedback-loading="feedbackLoading"
               :dify-app-mode="difyAppMode"
               class="chat-run-history__detail-panel"
@@ -86,6 +87,7 @@
             <TraceDetailFallback
               v-else
               :trace="detailTrace"
+              :task-name="taskNameForDetail"
               :feedback-loading="feedbackLoading"
               class="chat-run-history__detail-panel"
               @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
@@ -118,10 +120,16 @@ const props = defineProps<{
   tracePage: number
   tracePageSize: number
   detailTrace: ExecutionTrace | null
+  /** 当前任务名，供执行详情页头展示 */
+  taskName?: string
   feedbackLoading?: boolean
   /** Dify 应用模式（如 advanced-chat），用于判定聊天工作流及 LLM 展示 */
   difyAppMode?: string
+  /** 画布节点列表（工作台传入，供扩展） */
+  workflowNodes?: unknown
 }>()
+
+const taskNameForDetail = computed(() => props.taskName?.trim() || '')
 
 defineEmits<{
   (e: 'tracePageChange', page: number): void

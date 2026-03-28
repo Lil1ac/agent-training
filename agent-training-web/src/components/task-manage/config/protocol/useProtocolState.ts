@@ -44,7 +44,6 @@ export function useProtocolState(
       version: String(merged.version || '1.0.0'),
       steps
     }
-    if (merged.hooks && typeof merged.hooks === 'object') out.hooks = merged.hooks
     return out
   }
 
@@ -62,7 +61,6 @@ export function useProtocolState(
       version: p.version || '1.0.0',
       steps: normalizedSteps
     }
-    if (p.hooks && typeof p.hooks === 'object') out.hooks = p.hooks
     return out
   }
 

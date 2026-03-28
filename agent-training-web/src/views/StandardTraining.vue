@@ -1,20 +1,5 @@
 <template>
   <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
-    <template #debug-dialog-body>
-      <p class="debug-dialog-hint">不选断点则执行完<strong>第一个节点</strong>后自动暂停，可用「只运行下一个节点」单步执行；也可勾选节点作为断点，执行到该节点后暂停。</p>
-      <div class="debug-breakpoint-list">
-        <el-checkbox
-          v-for="n in graphNodeIdsForDebug"
-          :key="n.id"
-          :model-value="debugRun.breakpoints.value.includes(n.id)"
-          class="debug-node-cb"
-          @update:model-value="(v: boolean) => debugRun.setBreakpoint(n.id, v)"
-        >
-          {{ n.id }} <span v-if="n.title" class="debug-node-title">{{ n.title }}</span>
-        </el-checkbox>
-        <p v-if="graphNodeIdsForDebug.length === 0" class="text-secondary">当前图中无节点，请先完成步骤并保存。</p>
-      </div>
-    </template>
     <template #header-actions>
       <span class="pool-load-badge" :class="poolLoadBadgeClass">
         <i class="pool-load-dot"></i>
@@ -55,7 +40,6 @@
         :conversation-variables="conversationVariablesList"
         :step-allow-edit-node-ids="isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds"
         :step-editable-fields-by-node-id="isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId"
-        :hide-debug-tab="true"
       />
     </template>
     <template #right-panel>
@@ -64,7 +48,7 @@
         v-if="isChatWorkflow"
         v-model="chatInput"
         :messages="chatMessages"
-        :loading="runLoadingEffective"
+        :loading="runLoading"
         speech-enabled
         :audio-playing-index="chatSpeechAudioPlayingIndex"
         :stt-loading="chatSttLoading"
@@ -75,114 +59,25 @@
         @voice-input="handleChatVoiceInput"
       />
       <template v-else>
-        <div class="run-panel-compare-bar">
-          <span>对比实验</span>
-          <el-switch v-model="compareMode" @change="onCompareModeChange" />
-        </div>
         <RunInputAndResultPanel
-              v-if="!compareMode"
-              :input-list="inputList"
-              :last-run-result-text="lastRunResultText"
-              :last-run-error="lastRunError"
-              :run-loading="runLoadingEffective"
-              :stop-loading="stopLoading"
-              :can-run="canRun"
-              :show-debug="false"
-              :debug-run-loading="debugRun.runLoading.value"
-              :has-file-upload="hasFileUpload"
-              :uploaded-file-name="uploadedFileName"
-              :file-upload-loading="fileUploadLoading"
-              :last-workflow-run-id="lastWorkflowRunId"
-              :run-just-finished="runJustFinished"
-              :retrieval-context="lastRunRetrievalContext"
-              @run="runStandard"
-              @stop="stopRunClick"
-              @show-run-result="showRunResultByRunId"
-              @open-breakpoints="debugRun.openDialog()"
-              @debug-run="debugRun.startDebugRun()"
-              @file-upload="doUploadFile"
-              @file-clear="clearUploadedFile"
-      />
-      <div v-else class="compare-run-box">
-              <div class="compare-inputs">
-                <div class="compare-input-col">
-                  <h4 class="compare-input-title">输入 A</h4>
-                  <div v-for="(p, i) in inputList" :key="'a-' + i" class="param-row">
-                    <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
-                    <span class="separator">:</span>
-                    <el-input v-model="p.value" placeholder="Value" class="param-value" clearable />
-                  </div>
-                </div>
-                <div class="compare-input-col">
-                  <h4 class="compare-input-title">输入 B</h4>
-                  <div v-for="(p, i) in inputListB" :key="'b-' + i" class="param-row">
-                    <el-input v-model="p.key" placeholder="Key" class="param-key" disabled />
-                    <span class="separator">:</span>
-                    <el-input v-model="p.value" placeholder="Value" class="param-value" clearable />
-                  </div>
-                </div>
-              </div>
-              <div class="compare-actions">
-                <el-button type="primary" :disabled="!canRun" :loading="runLoadingEffective" @click="runShadow">运行对比</el-button>
-              </div>
-              <div v-if="compareMode && (runLoading || shadowResult)" class="compare-result panel-section result-section">
-                <h4 class="section-title">回答</h4>
-                <div class="compare-result-cols">
-                  <div class="compare-result-col">
-                    <div class="compare-result-label">分支 A</div>
-                    <div v-if="shadowResult && (shadowHasDisplayableA || shadowThinkPartsA.length)" class="result-content markdown-body">
-                      <ResultWithThinkSection
-                        :result-html="shadowResultHtmlA"
-                        :think-parts="shadowThinkPartsA"
-                        :loading="false"
-                        think-hint="点击展开 · 理解模型推理逻辑"
-                      >
-                        <template #before-result>
-                          <div v-if="shadowDisplayUserInputA || shadowRetrievalContextA" class="result-context-blocks">
-                            <div v-if="shadowDisplayUserInputA" class="result-context-block result-context-block--user">
-                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
-                              <div class="result-context-block__content">{{ shadowDisplayUserInputA }}</div>
-                            </div>
-                            <div v-if="shadowRetrievalContextA" class="result-context-block result-context-block--knowledge">
-                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
-                              <div class="result-context-block__content">{{ shadowRetrievalContextA }}</div>
-                            </div>
-                          </div>
-                        </template>
-                      </ResultWithThinkSection>
-                    </div>
-                    <div v-else-if="shadowResult" class="result-content markdown-body">{{ shadowOutputText(shadowResult.branchA) }}</div>
-                    <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
-                  </div>
-                  <div class="compare-result-col">
-                    <div class="compare-result-label">分支 B</div>
-                    <div v-if="shadowResult && (shadowHasDisplayableB || shadowThinkPartsB.length)" class="result-content markdown-body">
-                      <ResultWithThinkSection
-                        :result-html="shadowResultHtmlB"
-                        :think-parts="shadowThinkPartsB"
-                        :loading="false"
-                        think-hint="点击展开 · 理解模型推理逻辑"
-                      >
-                        <template #before-result>
-                          <div v-if="shadowDisplayUserInputB || shadowRetrievalContextB" class="result-context-blocks">
-                            <div v-if="shadowDisplayUserInputB" class="result-context-block result-context-block--user">
-                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
-                              <div class="result-context-block__content">{{ shadowDisplayUserInputB }}</div>
-                            </div>
-                            <div v-if="shadowRetrievalContextB" class="result-context-block result-context-block--knowledge">
-                              <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
-                              <div class="result-context-block__content">{{ shadowRetrievalContextB }}</div>
-                            </div>
-                          </div>
-                        </template>
-                      </ResultWithThinkSection>
-                    </div>
-                    <div v-else-if="shadowResult" class="result-content markdown-body">{{ shadowOutputText(shadowResult.branchB) }}</div>
-                    <div v-else class="result-placeholder">执行完成后将在此展示结果</div>
-                  </div>
-                </div>
-              </div>
-            </div>
+          :input-list="inputList"
+          :last-run-result-text="lastRunResultText"
+          :last-run-error="lastRunError"
+          :run-loading="runLoading"
+          :stop-loading="stopLoading"
+          :can-run="canRun"
+          :has-file-upload="hasFileUpload"
+          :uploaded-file-name="uploadedFileName"
+          :file-upload-loading="fileUploadLoading"
+          :last-workflow-run-id="lastWorkflowRunId"
+          :run-just-finished="runJustFinished"
+          :retrieval-context="lastRunRetrievalContext"
+          @run="runStandard"
+          @stop="stopRunClick"
+          @show-run-result="showRunResultByRunId"
+          @file-upload="doUploadFile"
+          @file-clear="clearUploadedFile"
+        />
       </template>
     </template>
     <template #run-history-drawer>
@@ -197,6 +92,7 @@
         :compare-traces-loading="compareTracesLoading"
         :run-detail-data="runDetailData"
         :detail-trace="detailTrace"
+        :task-name="viewData?.taskName ?? ''"
         :feedback-loading="feedbackLoading"
         :dify-app-mode="viewData?.difyAppMode"
         @trace-page-change="onTracePageChange"
@@ -205,24 +101,6 @@
         @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
         @set-feedback="onSetFeedback"
       />
-    </template>
-    <template #dialogs>
-      <el-dialog v-model="rollbackDialogVisible" title="回溯到此节点并重新执行" width="520px" append-to-body>
-        <div v-if="rollbackSnapshot" class="rollback-panel">
-          <p class="rollback-hint">将使用该节点完成时的快照数据作为输入，可修改后重新执行工作流。</p>
-          <el-form label-position="top" class="rollback-form">
-            <el-form-item v-for="(val, key) in rollbackInputs" :key="key" :label="key">
-              <el-input v-if="typeof val === 'string'" v-model="rollbackInputs[key]" type="textarea" :rows="2" />
-              <el-input v-else v-model="rollbackInputs[key]" placeholder="JSON 或文本" />
-            </el-form-item>
-            <p v-if="Object.keys(rollbackInputs).length === 0" class="text-secondary">该节点快照无 inputs 或需从 outputs 查看。</p>
-          </el-form>
-        </div>
-        <template #footer>
-          <el-button @click="rollbackDialogVisible = false">取消</el-button>
-          <el-button type="primary" :loading="runLoadingEffective" :disabled="!rollbackSnapshot" @click="confirmRollback">重新执行</el-button>
-        </template>
-      </el-dialog>
     </template>
   </WorkflowWorkbenchLayout>
 </template>
@@ -252,7 +130,6 @@ import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
 import WorkflowChatPanel from '@/components/experiment-analysis/WorkflowChatPanel.vue'
 import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
-import ResultWithThinkSection from '@/components/experiment-analysis/ResultWithThinkSection.vue'
 import { isRagStep, getRagChunks } from '@/composables/useRagStep'
 import { useWorkbenchStartNodeInputs } from '@/composables/useWorkbenchStartNodeInputs'
 import { useConversationVariables } from '@/composables/useConversationVariables'
@@ -260,15 +137,18 @@ import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistory
 import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
 import { getLabelForPath } from '@/components/task-manage/config/protocol/configurableFields'
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
-import { renderMarkdown } from '@/utils/markdown'
-import { extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { useExecutionLogEntries, type LogEntry } from '@/composables/useExecutionLogEntries'
-import { useStandardDebugRun } from '@/composables/useStandardDebugRun'
-import { processDifySSEEvent, processDifySSEEventForBranch } from '@/utils/difySSE'
+import { processDifySSEEvent } from '@/utils/difySSE'
 import { randomUUID } from '@/utils/uuid'
 import labSpeechApi from '@/api/labSpeechApi'
-import workflowPoolApi from '@/api/workflowPoolApi'
-import { base64ChunksToAudioBlob, playAudioBlob } from '@/composables/useSpeech'
+import { base64ChunksToAudioBlob } from '@/composables/useSpeech'
+import {
+  useWorkflowPool,
+  isPoolUnavailableError,
+  isWorkflowRunningError,
+  useStandardWorkflowRunPreflight
+} from '@/composables/useWorkflowRun'
+import { useChatTtsPlayback } from '@/composables/useChatTtsPlayback'
 
 const props = withDefaults(defineProps<{ taskId?: string }>(), { taskId: '' })
 const route = useRoute()
@@ -468,9 +348,6 @@ async function localOnSetFeedback(traceId: string, feedback: 'satisfied' | 'unsa
 
 /** 执行流日志（公共 composable，与自由实验共用 workbench 时保证实时刷新） */
 const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutionLogEntries()
-/** 对比实验：分支 A / 分支 B 的实时执行流条目，用于双列实时展示 */
-const logEntriesA = ref<LogEntry[]>([])
-const logEntriesB = ref<LogEntry[]>([])
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
 /** 本次运行失败时的错误信息（workflow_finished status 为 failed 时设置） */
@@ -484,178 +361,27 @@ const parentMessageId = ref<string | null>(null)
 
 /** 聊天工作流：TTS/STT（Console + Pool） */
 const ttsAudioChunks = ref<string[]>([])
-const chatSpeechAudioPlayingIndex = ref(-1)
 const chatSttLoading = ref(false)
-const ttsBlobCache = ref<Map<number, Blob>>(new Map())
-let currentSpeechAudio: HTMLAudioElement | null = null
-const poolLoadLevel = ref<'normal' | 'busy' | 'critical'>('normal')
-let poolPollTimer: ReturnType<typeof setInterval> | null = null
+const {
+  poolLoadLevel, poolLoadLabel, poolLoadBadgeClass,
+  refreshPoolLoad, startPolling: startPoolPolling, stopPolling: stopPoolPolling
+} = useWorkflowPool({ isChatWorkflow })
 
-const poolLoadLabel = computed(() => {
-  if (poolLoadLevel.value === 'critical') return '执行环境繁忙'
-  if (poolLoadLevel.value === 'busy') return '执行环境较忙'
-  return '执行环境正常'
+const {
+  chatSpeechAudioPlayingIndex,
+  handleChatPlayAudio,
+  handleChatStopAudio,
+  clearTtsCache,
+  playBlobForIndex
+} = useChatTtsPlayback({
+  getUserId: () => currentUserId.value,
+  getMessages: () => chatMessages.value
 })
-const poolLoadBadgeClass = computed(() => {
-  if (poolLoadLevel.value === 'critical') return 'is-critical'
-  if (poolLoadLevel.value === 'busy') return 'is-busy'
-  return 'is-normal'
+
+const { assertPreflightNotRunning } = useStandardWorkflowRunPreflight({
+  getUserId: () => currentUserId.value,
+  onPreflightBlocked: (message) => appendLog(message, 'info')
 })
-
-const POOL_ERROR_CODES = new Set(['app_pool_unavailable', 'workflow_pool_exhausted', 'app_pool_queued'])
-
-function isPoolUnavailableError(error: any): boolean {
-  const code = error?.code || error?.response?.data?.error?.code || error?.response?.data?.code
-  const msg = String(error?.message || '')
-  return POOL_ERROR_CODES.has(code) || /执行环境|app pool|workflow_pool/i.test(msg)
-}
-
-function isWorkflowRunningError(error: any): boolean {
-  const code = String(error?.code || error?.response?.data?.error?.code || error?.response?.data?.code || '')
-  const msg = String(error?.message || '')
-  return code === 'workflow_running' || /已有正在运行|正在执行其他工作流/i.test(msg)
-}
-
-/** 后端预检：是否已有进行中的实验；未通过时不应发起 SSE POST */
-async function assertPreflightNotRunning(): Promise<boolean> {
-  if (!currentUserId.value) return false
-  try {
-    const pre = await standardTrainingApi.getRunPreflight(currentUserId.value)
-    if (pre.running) {
-      ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
-      appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
-      return false
-    }
-    return true
-  } catch (e: any) {
-    ElMessage.error(e?.message || '无法检查运行状态')
-    return false
-  }
-}
-
-async function refreshPoolLoad() {
-  try {
-    const appMode = isChatWorkflow.value ? 'advanced-chat' : 'workflow'
-    const stats = await workflowPoolApi.getStats(appMode)
-    const s = stats?.[0]
-    if (!s) return
-    const total = (s.idleCount || 0) + (s.busyCount || 0)
-    if (total <= 0) {
-      poolLoadLevel.value = 'normal'
-      return
-    }
-    const idleRatio = s.idleCount / total
-    poolLoadLevel.value = idleRatio < 0.2 ? 'critical' : idleRatio < 0.5 ? 'busy' : 'normal'
-  } catch {
-    // ignore
-  }
-}
-
-function handleChatStopAudio() {
-  currentSpeechAudio?.pause()
-  currentSpeechAudio = null
-  chatSpeechAudioPlayingIndex.value = -1
-}
-
-function normalizeTtsText(raw: string): string {
-  const display = getDisplayableResultText(raw || '')
-  const plain = (display || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_~]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain
-}
-
-function splitForTts(text: string, maxLen = 260): string[] {
-  const t = (text || '').trim()
-  if (!t) return []
-  if (t.length <= maxLen) return [t]
-  const parts: string[] = []
-  let rest = t
-  while (rest.length > maxLen) {
-    const chunk = rest.slice(0, maxLen + 1)
-    const breakPos = Math.max(
-      chunk.lastIndexOf('。'),
-      chunk.lastIndexOf('！'),
-      chunk.lastIndexOf('？'),
-      chunk.lastIndexOf('.'),
-      chunk.lastIndexOf('!'),
-      chunk.lastIndexOf('?'),
-      chunk.lastIndexOf('，'),
-      chunk.lastIndexOf(',')
-    )
-    const cut = breakPos > maxLen * 0.4 ? breakPos + 1 : maxLen
-    parts.push(rest.slice(0, cut).trim())
-    rest = rest.slice(cut).trim()
-  }
-  if (rest) parts.push(rest)
-  return parts.filter(Boolean)
-}
-
-async function synthesizeTtsBlob(userId: string, text: string): Promise<Blob> {
-  const segments = splitForTts(text)
-  if (segments.length === 0) return new Blob([], { type: 'audio/mpeg' })
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (const seg of segments) {
-    const ab = await labSpeechApi.textToAudio(userId, seg)
-    const u8 = new Uint8Array(ab)
-    chunks.push(u8)
-    total += u8.length
-  }
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const c of chunks) {
-    merged.set(c, offset)
-    offset += c.length
-  }
-  return new Blob([merged], { type: 'audio/mpeg' })
-}
-
-async function handleChatPlayAudio(idx: number) {
-  const msg = chatMessages.value[idx]
-  if (!msg || msg.role !== 'assistant') return
-  const content = normalizeTtsText(msg.content)
-  if (!content || !currentUserId.value) return
-  handleChatStopAudio()
-  const cached = ttsBlobCache.value.get(idx)
-  if (cached) {
-    currentSpeechAudio = playAudioBlob(cached)
-    chatSpeechAudioPlayingIndex.value = idx
-    currentSpeechAudio.addEventListener(
-      'ended',
-      () => {
-        chatSpeechAudioPlayingIndex.value = -1
-        currentSpeechAudio = null
-      },
-      { once: true }
-    )
-    return
-  }
-  try {
-    chatSpeechAudioPlayingIndex.value = idx
-    const blob = await synthesizeTtsBlob(currentUserId.value, content)
-    const m = new Map(ttsBlobCache.value)
-    m.set(idx, blob)
-    ttsBlobCache.value = m
-    currentSpeechAudio = playAudioBlob(blob)
-    currentSpeechAudio.addEventListener(
-      'ended',
-      () => {
-        chatSpeechAudioPlayingIndex.value = -1
-        currentSpeechAudio = null
-      },
-      { once: true }
-    )
-  } catch (e: any) {
-    ElMessage.error(e?.message || '朗读失败')
-    chatSpeechAudioPlayingIndex.value = -1
-  }
-}
 
 async function handleChatVoiceInput(blob: Blob) {
   if (!currentUserId.value) {
@@ -690,65 +416,6 @@ const lastRunRetrievalContext = computed(() => {
   }
   return ''
 })
-
-/** 从 logEntries 取最后一次 RAG 节点输出，用于对比实验分支的「检索到的知识」 */
-function getRetrievalContextFromEntries(entries: LogEntry[]): string {
-  const stepEntries = entries.filter((e) => e.type === 'step') as { type: 'step'; step: Record<string, unknown> }[]
-  for (let i = stepEntries.length - 1; i >= 0; i--) {
-    const step = stepEntries[i].step
-    if (isRagStep(step)) {
-      const chunks = getRagChunks(step)
-      if (chunks.length === 0) return ''
-      const parts = chunks.map((c) => (c.content ?? c.text ?? '').trim()).filter(Boolean)
-      return parts.length ? parts.join('\n\n---\n\n') : ''
-    }
-  }
-  return ''
-}
-
-/** 从参数列表取用户输入摘要（与正常执行 displayUserInput 逻辑一致） */
-function getDisplayUserInputFromParams(params: InputParam[]): string {
-  const queryKeys = ['query', 'expression', 'message', 'input', 'user_message', 'text']
-  for (const key of queryKeys) {
-    const p = params.find((x) => (x.key || '').toLowerCase() === key.toLowerCase())
-    if (p?.value?.trim()) return p.value.trim()
-  }
-  return params.length > 0 && params[0].value?.trim() ? params[0].value.trim() : ''
-}
-
-/** 对比实验分支 A：用户输入、检索知识、正文 HTML、思考过程块（与正常执行回答区结构一致） */
-const shadowDisplayUserInputA = computed(() => getDisplayUserInputFromParams(inputList.value))
-const shadowDisplayUserInputB = computed(() => getDisplayUserInputFromParams(inputListB.value))
-const shadowRetrievalContextA = computed(() => getRetrievalContextFromEntries(logEntriesA.value))
-const shadowRetrievalContextB = computed(() => getRetrievalContextFromEntries(logEntriesB.value))
-
-const shadowRawTextA = computed(() =>
-  shadowResult.value ? shadowOutputText(shadowResult.value.branchA) : ''
-)
-const shadowRawTextB = computed(() =>
-  shadowResult.value ? shadowOutputText(shadowResult.value.branchB) : ''
-)
-
-const shadowResultHtmlA = computed(() => {
-  const text = getDisplayableResultText(shadowRawTextA.value)
-  return text ? renderMarkdown(text) : ''
-})
-const shadowResultHtmlB = computed(() => {
-  const text = getDisplayableResultText(shadowRawTextB.value)
-  return text ? renderMarkdown(text) : ''
-})
-
-const shadowThinkPartsA = computed(() => {
-  const blocks = extractAllThinkBlocks(shadowRawTextA.value)
-  return blocks.map((t) => renderMarkdown(t))
-})
-const shadowThinkPartsB = computed(() => {
-  const blocks = extractAllThinkBlocks(shadowRawTextB.value)
-  return blocks.map((t) => renderMarkdown(t))
-})
-
-const shadowHasDisplayableA = computed(() => getDisplayableResultText(shadowRawTextA.value).length > 0)
-const shadowHasDisplayableB = computed(() => getDisplayableResultText(shadowRawTextB.value).length > 0)
 
 // 运行记录 Drawer 打开时加载列表
 function onRunHistoryDrawerOpen() {
@@ -842,7 +509,7 @@ const workbenchContext = computed(() => ({
   hasContent: !!viewData.value,
   isStandardMode: true,
   headerTitle: viewData.value?.taskName || '标准演练',
-  headerTagLabel: 'STANDARD',
+  headerTagLabel: '标准演练',
   headerTagType: 'primary' as const,
   canvasReadOnly: isAllStepsCompleted.value,
   canvasStepPolicy: effectiveStepPolicy.value,
@@ -850,8 +517,7 @@ const workbenchContext = computed(() => ({
   nodeExecutionByNodeId: nodeExecutionByNodeId.value,
   nodeConfigByNodeId: nodeConfigByNodeId.value,
   focusNodeId: focusNodeId.value,
-  breakpointNodeIds: debugRun.breakpoints.value,
-  highlightNodeIds: rollbackDialogVisible.value && rollbackNodeId.value ? [rollbackNodeId.value] : [],
+  highlightNodeIds: [],
   highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
   difyAppMode: viewData.value?.difyAppMode ?? undefined,
   stepAllowedNodeTypes: isAllStepsCompleted.value ? [] : stepAllowedNodeTypesForSidebar.value,
@@ -863,21 +529,14 @@ const workbenchContext = computed(() => ({
   setInspectorAnchor: (rect: { left: number; top: number; width: number; height: number } | null) => { inspectorAnchor.value = rect },
   effectiveLogEntries: effectiveLogEntries.value,
   activeNodeId: activeNodeId.value,
-  pausedAtNodeId: debugRun.isPaused.value ? debugRun.pausedNodeId.value : null,
-  detailTraceId: detailTrace.value?.id ?? null,
+  pausedAtNodeId: null,
   trace: detailTrace.value ?? null,
-  compareMode: compareMode.value,
-  logEntriesA: logEntriesA.value,
-  logEntriesB: logEntriesB.value,
   runHistoryDrawerVisible,
-  debug: debugRun,
   onNodeSelect: handleNodeSelect,
   clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
   onStepClick: (_step: any, _index: number) => { /* 步骤点击时由 Layout 内 focusNodeById 定位并打开检查器 */ },
   focusNodeById: (nodeId: string) => { layoutRef.value?.focusNodeById?.(nodeId) },
   onStripNodeClick: onStripNodeClick,
-  onRollbackToNode: onRollbackToNode,
-  showRollback: false,
   onGuideComplete: handleStepComplete,
   onGuideReset: undefined,
   onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
@@ -1005,13 +664,6 @@ const guidedSteps = computed<GuideStep[]>(() => {
       targetNodeId
     }
   })
-})
-
-const graphNodeIdsForDebug = computed(() => {
-  const base = viewData.value?.state?.graphData || viewData.value?.taskGraphData
-  const obj = processGraphData(base)
-  const nodes = obj?.nodes || []
-  return nodes.map((n: any) => ({ id: n.id || n.data?.id, title: n.data?.title || n.title || n.type })).filter((n: any) => n.id)
 })
 
 const canRun = computed(() => {
@@ -1181,34 +833,16 @@ const handleReset = async () => {
   }
 }
 
-const rollbackDialogVisible = ref(false)
-/** 调试运行：由 composable 统一管理状态与行为，此处仅保存「实际发起 runDebugStream」的 runner 供 onStart 调用 */
-const runDebugStreamRunner = ref<((breakpoints: string[]) => void) | null>(null)
-const debugRun = useStandardDebugRun({
-  onStart: (breakpoints) => runDebugStreamRunner.value?.(breakpoints),
-  appendLog,
-  canRun
-})
-/** 普通运行与调试运行共用：任一侧 loading 时按钮均显示加载 */
-const runLoadingEffective = computed(() => runLoading.value || debugRun.runLoading.value)
-const rollbackTraceId = ref<string | null>(null)
-const rollbackNodeId = ref<string | null>(null)
-const rollbackSnapshot = ref<import('@/api/standardTrainingApi').ExecutionSnapshotDTO | null>(null)
-const rollbackInputs = ref<Record<string, any>>({})
-const compareMode = ref(false)
-const inputListB = ref<InputParam[]>([])
-const shadowResult = ref<{ branchA: any; branchB: any } | null>(null)
-
 const handleSSEEvent = (eventData: any) => {
   processDifySSEEvent(eventData, {
     pushEntry,
     appendLog,
     addChunkText: (text) => { lastRunResultText.value += text },
-    appendStreamChunk: (text) => {
+    appendStreamChunk: (text, assistantPlain) => {
       lastRunResultText.value += text
       if (isChatWorkflow.value) {
         const last = chatMessages.value[chatMessages.value.length - 1]
-        if (last && last.role === 'assistant') last.content += text
+        if (last && last.role === 'assistant' && assistantPlain) last.content += assistantPlain
       }
     },
     setTaskId: (id) => { if (!currentDifyTaskId.value) currentDifyTaskId.value = id },
@@ -1227,42 +861,16 @@ const handleSSEEvent = (eventData: any) => {
         const blob = base64ChunksToAudioBlob(chunks)
         const idx = chatMessages.value.length - 1
         if (idx >= 0 && chatMessages.value[idx]?.role === 'assistant') {
-          const m = new Map(ttsBlobCache.value)
-          m.set(idx, blob)
-          ttsBlobCache.value = m
+          playBlobForIndex(idx, blob)
         }
-        handleChatStopAudio()
-        currentSpeechAudio = playAudioBlob(blob)
-        chatSpeechAudioPlayingIndex.value = idx >= 0 ? idx : -1
-        currentSpeechAudio.addEventListener(
-          'ended',
-          () => {
-            chatSpeechAudioPlayingIndex.value = -1
-            currentSpeechAudio = null
-          },
-          { once: true }
-        )
       } catch {
         /* ignore */
       }
-    },
-    ...debugRun.getSSEHandlers(),
-    onShadowResult: (branchA, branchB) => { shadowResult.value = { branchA, branchB } },
-    onHookWarning: (warnings) => {
-      ElMessageBox.alert(warnings.join('\n'), '实验质检提示', {
-        type: 'warning',
-        confirmButtonText: '知道了'
-      }).catch(() => {})
     },
     onWorkflowFinishedWithStatus: (status, error) => {
       if (status === 'failed') lastRunError.value = error || '执行失败'
     }
   })
-}
-
-/** 对比实验：将带 branch 的 SSE 事件追加到指定分支的 logEntries，用于双列实时展示 */
-function handleSSEEventForBranch(eventData: any, entriesRef: { value: LogEntry[] }) {
-  processDifySSEEventForBranch(eventData, entriesRef)
 }
 
 const safeHandleEvent = (jsonStr: string) => {
@@ -1351,7 +959,7 @@ const loadView = async () => {
 onMounted(async () => {
   await loadView()
   await refreshPoolLoad()
-  poolPollTimer = setInterval(() => { void refreshPoolLoad() }, 10000)
+  startPoolPolling()
   const reRun = (window.history.state as any)?.reRunInputs
   if (reRun && typeof reRun === 'object' && inputList.value.length > 0) {
     const map = new Map(Object.entries(reRun).map(([k, v]) => [k, String(v ?? '')]))
@@ -1363,8 +971,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   taskStore.setStepPolicy(null)
-  if (poolPollTimer) clearInterval(poolPollTimer)
-  poolPollTimer = null
+  stopPoolPolling()
 })
 
 const handleNodeSelect = (node: any) => {
@@ -1563,7 +1170,6 @@ const runStandard = async (retryAttempt = 0) => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
-  debugRun.reset()
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
   clearLogEntries()
@@ -1763,436 +1369,16 @@ const stopRunClick = async () => {
     runAbortController.value = null
   }
 }
-
-runDebugStreamRunner.value = (breakpointsToUse: string[]) => {
-  void (async () => {
-    if (!currentUserId.value || !canRun.value) {
-      debugRun.runLoading.value = false
-      return
-    }
-    if (!(await assertPreflightNotRunning())) {
-      debugRun.runLoading.value = false
-      return
-    }
-  currentDifyTaskId.value = null
-  lastWorkflowRunId.value = null
-  runAbortController.value = null
-  detailTraceRef.value = null
-  selectedTraceForDetailRef.value = null
-  clearLogEntries()
-  lastRunResultText.value = ''
-  lastRunError.value = ''
-  activeNodeId.value = null
-  focusNodeId.value = null
-
-  const inputs: Record<string, any> = {}
-  inputList.value.forEach(param => {
-    if (param.key) inputs[param.key] = param.value
-  })
-  if (uploadedFileId.value) {
-    const fileKey = startNodeFileVariableName.value
-    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
-  }
-
-  const controller = standardTrainingApi.runDebugStream(
-    { userId: currentUserId.value, taskId: taskId.value, inputs, breakpoints: breakpointsToUse },
-    (msg: string) => {
-      if (!msg) return
-      const parts = msg.split('}{')
-      if (parts.length > 1) {
-        for (let i = 0; i < parts.length; i++) {
-          let part = parts[i]
-          if (i > 0) part = '{' + part
-          if (i < parts.length - 1) part = part + '}'
-          safeHandleEvent(part)
-        }
-      } else {
-        safeHandleEvent(msg)
-      }
-    },
-    (err: any) => {
-      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
-      debugRun.runLoading.value = false
-      runAbortController.value = null
-    },
-    () => {
-      if (!debugRun.isPaused.value) {
-        appendLog('执行完成', 'success')
-        debugRun.runLoading.value = false
-        runJustFinished.value = true
-        setTimeout(() => { runJustFinished.value = false }, 700)
-      }
-      runAbortController.value = null
-    }
-  )
-  runAbortController.value = controller ?? null
-  })()
-}
-
-async function onRollbackToNode(nodeId: string) {
-  const traceId = detailTrace.value?.id
-  if (!traceId || !currentUserId.value || !taskId.value) return
-  rollbackTraceId.value = traceId
-  rollbackNodeId.value = nodeId
-  rollbackSnapshot.value = null
-  rollbackInputs.value = {}
-  try {
-    const list = await standardTrainingApi.listSnapshots(traceId)
-    const snap = list.find((s) => s.nodeId === nodeId)
-    if (snap) {
-      rollbackSnapshot.value = snap
-      const data = snap.snapshotData as { inputs?: Record<string, any> } | undefined
-      rollbackInputs.value = data?.inputs ? { ...data.inputs } : {}
-    }
-  } catch (e: any) {
-    ElMessage.error(e?.message || '获取快照失败')
-    return
-  }
-  rollbackDialogVisible.value = true
-}
-
-function onCompareModeChange() {
-  if (compareMode.value && inputListB.value.length === 0) {
-    inputListB.value = inputList.value.map((p) => ({ ...p, value: '' }))
-  }
-}
-
-function shadowOutputText(branch: any): string {
-  if (!branch?.outputs) return ''
-  const o = branch.outputs
-  if (typeof o.text === 'string') return o.text
-  if (typeof o.result === 'string') return o.result
-  if (typeof o.answer === 'string') return o.answer
-  if (typeof o === 'string') return o
-  return JSON.stringify(o, null, 2)
-}
-
-async function runShadow() {
-  if (!currentUserId.value || !taskId.value || !canRun.value) return
-  if (!(await assertPreflightNotRunning())) return
-  const inputsA: Record<string, any> = {}
-  inputList.value.forEach((p) => { if (p.key) inputsA[p.key] = p.value })
-  const inputsB: Record<string, any> = {}
-  inputListB.value.forEach((p) => { if (p.key) inputsB[p.key] = p.value })
-  shadowResult.value = null
-  logEntriesA.value = []
-  logEntriesB.value = []
-  runLoading.value = true
-  appendLog('开始对比实验...', 'info')
-  const controller = standardTrainingApi.runShadowStream(
-    { userId: currentUserId.value, taskId: taskId.value, variantInputs: [inputsA, inputsB] },
-    (msg: string) => {
-      if (!msg) return
-      try {
-        const data = JSON.parse(msg)
-        if (data?.__shadow_result === true && data?.branchA != null && data?.branchB != null) {
-          shadowResult.value = { branchA: data.branchA, branchB: data.branchB }
-          appendLog('对比实验完成', 'success')
-          return
-        }
-        const branch = data?.branch
-        if (branch === 'A') {
-          handleSSEEventForBranch(data, logEntriesA)
-        } else if (branch === 'B') {
-          handleSSEEventForBranch(data, logEntriesB)
-        }
-      } catch (_) {}
-    },
-    (err: any) => {
-      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
-      runLoading.value = false
-    },
-    () => { runLoading.value = false }
-  )
-  runAbortController.value = controller ?? null
-}
-
-async function confirmRollback() {
-  if (!currentUserId.value || !taskId.value || !rollbackTraceId.value || !rollbackNodeId.value) return
-  if (!(await assertPreflightNotRunning())) return
-  rollbackDialogVisible.value = false
-  runLoading.value = true
-  currentDifyTaskId.value = null
-  lastWorkflowRunId.value = null
-  debugRun.reset()
-  detailTraceRef.value = null
-  selectedTraceForDetailRef.value = null
-  clearLogEntries()
-  lastRunResultText.value = ''
-  lastRunError.value = ''
-  activeNodeId.value = null
-  focusNodeId.value = null
-  appendLog('从回溯节点重新执行...', 'info')
-
-  const payload: import('@/api/standardTrainingApi').RollbackRequest = {
-    userId: currentUserId.value,
-    taskId: taskId.value,
-    traceId: rollbackTraceId.value,
-    nodeId: rollbackNodeId.value,
-    modifiedInputs: Object.keys(rollbackInputs.value).length ? rollbackInputs.value : undefined
-  }
-
-  const controller = standardTrainingApi.rollbackStream(
-    payload,
-    (msg: string) => {
-      if (!msg) return
-      const parts = msg.split('}{')
-      if (parts.length > 1) {
-        for (let i = 0; i < parts.length; i++) {
-          let part = parts[i]
-          if (i > 0) part = '{' + part
-          if (i < parts.length - 1) part = part + '}'
-          safeHandleEvent(part)
-        }
-      } else {
-        safeHandleEvent(msg)
-      }
-    },
-    (err: any) => {
-      appendLog(`执行失败: ${err?.message || '未知错误'}`, 'error')
-      runLoading.value = false
-      runAbortController.value = null
-    },
-    () => {
-      appendLog('执行完成', 'success')
-      runLoading.value = false
-      runAbortController.value = null
-      runJustFinished.value = true
-      setTimeout(() => { runJustFinished.value = false }, 700)
-    }
-  )
-  runAbortController.value = controller ?? null
-}
 </script>
 
 <style scoped>
-.debug-paused-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  background: #fef3c7;
-  border-bottom: 1px solid #fcd34d;
-  font-size: 13px;
-}
-.debug-paused-label {
-  font-weight: 600;
-  color: #b45309;
-}
-.debug-paused-hint {
-  color: #92400e;
-  flex: 1;
-}
-.debug-dialog-hint {
-  font-size: 13px;
-  color: #64748b;
-  margin-bottom: 12px;
-}
-.debug-breakpoint-list {
-  max-height: 240px;
-  overflow-y: auto;
-}
-.debug-node-cb {
-  display: block;
-  margin-bottom: 8px;
-}
-.debug-node-title {
-  color: #64748b;
-  font-size: 12px;
-  margin-left: 4px;
-}
 .text-secondary {
   color: #94a3b8;
   font-size: 13px;
 }
 
-.guide-debug-inner {
-  padding: 4px 0;
-}
-.guide-debug-hint {
-  font-size: 12px;
-  color: var(--guide-text-muted, #6b6560);
-  margin: 0 0 10px;
-  line-height: 1.45;
-}
 .guide-go-free-btn {
   flex-shrink: 0;
-}
-
-.rollback-panel {
-  max-height: 360px;
-  overflow-y: auto;
-}
-.rollback-hint {
-  font-size: 13px;
-  color: #64748b;
-  margin-bottom: 12px;
-}
-.rollback-form {
-  margin-top: 8px;
-}
-
-.run-panel-compare-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  font-size: 13px;
-  background: var(--auth-surface, #fdfcfa);
-  border: 1px solid var(--auth-border, #e8e4dd);
-  border-radius: 8px;
-}
-.compare-run-box {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-}
-.compare-inputs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.compare-input-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.compare-input-title {
-  margin: 0 0 4px 0;
-  font-size: 12px;
-  color: #64748b;
-}
-.compare-input-col .param-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.compare-input-col .param-key { width: 80px; flex-shrink: 0; }
-.compare-input-col .param-value { flex: 1; }
-.compare-input-col .separator { color: #94a3b8; }
-.compare-actions { margin-top: 4px; }
-/* 对比结果区：样式参考正常执行的回答区 */
-.compare-result.panel-section.result-section {
-  margin-top: 12px;
-}
-.compare-result .section-title {
-  margin: 0 0 12px;
-  font-size: var(--section-title-font-size);
-  font-weight: 700;
-  color: var(--section-title-color);
-  padding-bottom: 8px;
-  border-bottom: 2px solid var(--section-title-border);
-  letter-spacing: -0.01em;
-}
-.compare-result-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-  max-height: 400px;
-  overflow-y: auto;
-}
-.compare-result-col {
-  padding: 12px;
-  border-right: 1px solid #e2e8f0;
-}
-.compare-result-col:last-child { border-right: none; }
-.compare-result-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 8px;
-}
-.compare-result .result-content {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  font-size: 14.5px;
-  line-height: 1.72;
-  word-break: break-word;
-  white-space: pre-wrap;
-}
-.compare-result .result-placeholder {
-  color: var(--result-placeholder-color);
-  font-size: var(--placeholder-font-size);
-  padding: 12px 0;
-}
-
-/* 对比结果区：用户输入 / 检索到的知识（与正常执行 result-context-block 一致） */
-.compare-result .result-context-blocks {
-  margin-bottom: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.compare-result .result-context-block {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border-left: 4px solid transparent;
-}
-.compare-result .result-context-block--user {
-  background: var(--context-user-bg);
-  border-left-color: var(--context-user-border);
-}
-.compare-result .result-context-block--knowledge {
-  background: var(--context-knowledge-bg);
-  border-left-color: var(--context-knowledge-border);
-}
-.compare-result .result-context-block__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  margin-bottom: 6px;
-}
-.compare-result .result-context-block__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.compare-result .result-context-block__dot--user {
-  background: var(--context-user-border);
-}
-.compare-result .result-context-block__dot--knowledge {
-  background: var(--context-knowledge-border);
-}
-.compare-result .result-context-block__content {
-  font-size: 13px;
-  line-height: 1.5;
-  color: #1e293b;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 120px;
-  overflow-y: auto;
-}
-.compare-result .result-context-legend-desc {
-  font-size: 11px;
-  color: #64748b;
-  margin: 4px 0 0;
-}
-
-/* 底部双栏执行流：对比模式下两路同时展示 */
-.execution-log-strip-dual {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  width: 100%;
-}
-.execution-log-strip-half {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.execution-log-strip-half-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 6px;
 }
 
 .workflow-container {

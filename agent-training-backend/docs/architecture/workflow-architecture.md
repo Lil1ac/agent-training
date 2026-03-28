@@ -44,7 +44,7 @@
     *   **动态工作流 + App 池**：同样从池中分配 App，将学生当前 `student_standard_state.graph_data` 同步为 Draft 后执行，用毕释放；即 STANDARD 也运行学生编辑的图，并非仅“发布态固定 App”。
     *   **教学状态机**：STANDARD 进度存放在 `student_standard_state`（含 `graph_data`、步骤进度、协议版本等），用于步骤校验与审计。
     *   **执行审计关联**：STANDARD 运行写入 `execution_trace.standard_state_id`（EXPERIMENT 使用 `workflow_id`）。
-    *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。发布态 API（API Key）用于调试/对比等独立场景。
+    *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。发布态 API（API Key）用于独立联调、第三方集成等，与教学主路径（Console 草稿 + App 池）分离。
 
 ## 3. 分层架构规范 (Layered Architecture Standard)
 
@@ -154,13 +154,13 @@ workflowAppPoolService.release(difyAppId);
 ```
 
 ### 6.2 StandardTrainingService（STANDARD）
-STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于调试/对比等场景。
+STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于独立联调等场景，非课堂主路径。
 
 ## 8. 近期补充
 
 本阶段在既有 App 池架构基础上，完成了“可运维、可审计、可观测、可并发治理”的增强，重点如下。
 
-### 8.1 App 池运维能力补齐（教师/管
+### 8.1 App 池运维能力补齐（教师端与管理侧）
 *   **管理接口完善**：补齐 App 池运维 API，支持新增槽位、删除槽位、强制释放占用、队列统计查询等能力，支持教学现场快速干预与故障恢复。
 *   **前端监控页落地**：新增教师端 `PoolMonitor` 页面（概览卡片 + 槽位表 + 操作按钮），并接入路由与侧边栏入口，形成可视化运维闭环。
 *   **统一 API 契约**：在 `workflowPoolApi` 中沉淀池管理接口，前后端字段语义统一，降低联调与运维沟通成本。
@@ -177,13 +177,18 @@ STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：�
 
 *   **后端互斥锁（权威）**：通过 Redis 运行锁（`WorkflowRunLockManager`）与运行登记（`RunningWorkflowRegistry`）保证同一学生同一时刻仅允许一个工作流运行。
 *   **预检接口新增**：STANDARD 新增运行前预检接口 `GET /api/standard-training/run/preflight?userId=...`，返回 `running` 状态，作为是否允许发起 SSE 的后端权威依据。
-*   **前端调用策略调整**：`run/stream`、`run/debug-stream`、`run/rollback-stream`、`run/shadow-stream` 发起前先调用预检；若已在运行，则直接提示“该学生已有正在运行的实验，请稍后重试”，不再继续发起 SSE 请求。
+*   **前端调用策略调整**：`run/stream` 等发起前先调用预检；若已在运行，则直接提示“该学生已有正在运行的实验，请稍后重试”，不再继续发起 SSE 请求。
 *   **效果**：显著降低重复触发下的冲突请求与错误噪声，提升学生端运行体验与 App 池资源稳定性；同时保留后端二次拦截作为竞态兜底。
 
 ### 8.4 工程验证结论
 
 *   后端 `service-lab` 模块完成编译通过（`mvn -DskipTests compile` / `clean compile`）。
 *   App 池管理、审计、监控与并发互斥链路已完成联调与回归验证，可支撑教学高峰场景下的稳定运行。
+
+### 8.5 DB / Redis 三源补偿与池审计事件
+
+*   **三源对齐**：PostgreSQL `workflow_app_pool`（槽位 busy/idle）、Redis `RunningWorkflowRegistry`（运行中登记）、Redis `WorkflowRunLockManager`（用户级互斥）在进程崩溃或僵死占用时可能短暂不一致。在**僵死槽位回收**（定时、手动、分配前抢收）及**强制释放**成功后，对受影响 `locked_by_user_id` 执行运行登记注销并删除运行锁键，使预检与互斥状态与池状态一致。
+*   **观察者式池审计**：池侧运维写审计由 `PoolAuditEvent` + `PoolAuditEventListener` 完成，与 `WorkflowAppPoolServiceImpl` 业务方法解耦，便于后续扩展异步或跨模块订阅。
 
 ## 9. 前端规范 (NodeSidebar)
 前端 `NodeSidebar.vue` 定义的 `defaultData` 必须严格符合 Dify 节点结构，以保证直接保存的数据是合法的。

@@ -7,7 +7,7 @@
     <template v-else>
       <slot name="before-result" />
       <section v-if="hasThink" class="result-with-think__think">
-        <el-collapse class="result-with-think__collapse" :model-value="[]">
+        <el-collapse class="result-with-think__collapse" :model-value="thinkCollapseActive">
           <el-collapse-item name="think">
             <template #title>
               <span class="result-with-think__think-title">
@@ -64,6 +64,11 @@ const props = withDefaults(
 )
 
 const hasThink = computed(() => props.thinkParts.length > 0)
+
+/** 流式生成中有思考内容时自动展开，便于实时查看思考链 */
+const thinkCollapseActive = computed(() =>
+  props.loading && props.thinkParts.length > 0 ? ['think'] : []
+)
 </script>
 
 <style scoped>

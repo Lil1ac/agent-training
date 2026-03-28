@@ -68,7 +68,8 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
         TaskDTO task = validateAndGetTask(taskId, graph);
 
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
-        if (!workflowRunLockManager.tryAcquire(runLockKey)) {
+        WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
+        if (lockHandle == null) {
             return Flux.error(new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试"));
         }
 
@@ -79,7 +80,7 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
 
         return difyTrainingClient.executeStream(graph, asMap(runDTO.getInputs()), userId.toString())
-                .doFinally(signalType -> workflowRunLockManager.release(runLockKey))
+                .doFinally(signalType -> workflowRunLockManager.release(lockHandle))
                 .doOnNext(sse -> {
                     String jsonStr = sse.data();
                     if (jsonStr == null) return;
@@ -107,7 +108,7 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
                 })
                 .doOnError(e -> {
                     log.error("自由实验流式执行异常", e);
-                    workflowRunLockManager.release(runLockKey);
+                    workflowRunLockManager.release(lockHandle);
                 });
     }
 
@@ -122,7 +123,8 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
         TaskDTO task = validateAndGetTask(taskId, graph);
 
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
-        if (!workflowRunLockManager.tryAcquire(runLockKey)) {
+        WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
+        if (lockHandle == null) {
             throw new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试");
         }
 
@@ -172,7 +174,7 @@ public class FreeModeWorkflowServiceImpl implements FreeModeWorkflowService {
             resultDTO.setOutputs(outputs);
             return resultDTO;
         } finally {
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
         }
     }
 

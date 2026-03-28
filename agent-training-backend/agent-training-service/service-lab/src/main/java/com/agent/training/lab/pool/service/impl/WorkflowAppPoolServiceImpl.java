@@ -1,6 +1,9 @@
 package com.agent.training.lab.pool.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.exception.PoolErrorCodes;
+import com.agent.training.lab.common.lock.WorkflowRunLockManager;
+import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.pool.config.WorkflowAppPoolProperties;
 import com.agent.training.lab.pool.dto.PoolSlotDTO;
 import com.agent.training.lab.pool.dto.PoolStats;
@@ -12,6 +15,7 @@ import com.agent.training.lab.pool.mapper.WorkflowAppPoolMapper;
 import com.agent.training.lab.pool.service.AppPoolQueueNotifyService;
 import com.agent.training.lab.pool.service.AppPoolWaitQueueService;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
+import com.agent.training.lab.pool.event.PoolAuditEvent;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -20,6 +24,7 @@ import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.annotation.PostConstruct;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +44,7 @@ import java.util.stream.Collectors;
  *   <li>租约超时：超过 maxLeaseDuration 的占用视为僵死，可被回收</li>
  *   <li>分配时回收：无空闲时先尝试回收僵死再重试</li>
  *   <li>定时回收：按 reclaimInterval 周期回收僵死槽位，避免长期占用不释放</li>
+ *   <li>三源补偿：僵死回收 / 分配前回收 / 强制释放时，同步清理 Redis 运行登记与运行互斥锁，与 DB 池状态对齐</li>
  * </ul>
  */
 @Slf4j
@@ -62,6 +68,9 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private final MeterRegistry meterRegistry;
     private final AppPoolWaitQueueService appPoolWaitQueueService;
     private final AppPoolQueueNotifyService appPoolQueueNotifyService;
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final RunningWorkflowRegistry runningWorkflowRegistry;
+    private final WorkflowRunLockManager workflowRunLockManager;
 
     // 缓存各 mode 的 idle/busy 数量，供 gauge 使用，由定时任务刷新
     private final AtomicInteger cachedIdleWorkflow = new AtomicInteger(0);
@@ -141,7 +150,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             return appId;
         } catch (BusinessException e) {
             sample.stop(allocateTimersByMode.get(mode));
-            if ("workflow_pool_exhausted".equals(e.getCode())) {
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())) {
                 allocateExhaustedCountersByMode.get(mode).increment();
             } else {
                 allocateOtherFailCountersByMode.get(mode).increment();
@@ -168,8 +177,10 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             String appId = tryAllocateOne(lockedByUserId, mode);
             if (appId == null && poolProperties.isReclaimOnAllocate()) {
                 OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
+                List<UUID> staleOccupants = workflowAppPoolMapper.listStaleBusyOccupantUserIds(mode, staleThreshold);
                 int reclaimed = workflowAppPoolMapper.reclaimStaleBusySlots(mode, staleThreshold);
                 if (reclaimed > 0) {
+                    reconcileRunningStateForUsers(staleOccupants);
                     log.info("池分配前回收僵死槽位 app_mode={} reclaimed={}", mode, reclaimed);
                     recordReclaimCounter(mode, reclaimed);
                 }
@@ -184,9 +195,9 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         }
         if (poolProperties.isQueueEnabled() && lockedByUserId != null) {
             int pos = appPoolWaitQueueService.enqueue(mode, lockedByUserId, poolProperties.getQueueTimeout());
-            throw new BusinessException("app_pool_queued", "执行环境繁忙，已进入队列（前方约 " + Math.max(pos, 1) + " 人），请等待自动通知");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "执行环境繁忙，已进入队列（前方约 " + Math.max(pos, 1) + " 人），请等待自动通知");
         }
-        throw new BusinessException("workflow_pool_exhausted", "工作流 App 池（" + mode + "）暂无空闲，请稍后重试");
+        throw new BusinessException(PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED, "工作流 App 池（" + mode + "）暂无空闲，请稍后重试");
     }
 
     private void recordReclaimCounter(String mode, int reclaimed) {
@@ -240,11 +251,15 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     public void reclaimStaleSlots() {
         OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
         for (String mode : ALL_MODES) {
+            List<UUID> staleOccupants = workflowAppPoolMapper.listStaleBusyOccupantUserIds(mode, staleThreshold);
             int n = workflowAppPoolMapper.reclaimStaleBusySlots(mode, staleThreshold);
             if (n > 0) {
+                reconcileRunningStateForUsers(staleOccupants);
                 log.info("定时回收僵死槽位 app_mode={} reclaimed={}", mode, n);
                 recordReclaimCounter(mode, n);
-                recordAudit(null, mode, ACTION_RECLAIM, null, "scheduled reclaim", WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+                applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                        null, mode, ACTION_RECLAIM, null, "scheduled reclaim",
+                        WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE));
                 notifyQueuedUsers(mode, n);
             }
         }
@@ -316,11 +331,15 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     public int reclaimStaleByMode(String appMode) {
         String mode = (appMode != null && !appMode.isBlank()) ? appMode : WorkflowAppPool.APP_MODE_WORKFLOW;
         OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
+        List<UUID> staleOccupants = workflowAppPoolMapper.listStaleBusyOccupantUserIds(mode, staleThreshold);
         int n = workflowAppPoolMapper.reclaimStaleBusySlots(mode, staleThreshold);
         if (n > 0) {
+            reconcileRunningStateForUsers(staleOccupants);
             log.info("手动回收僵死槽位 app_mode={} reclaimed={}", mode, n);
             recordReclaimCounter(mode, n);
-            recordAudit(null, mode, ACTION_RECLAIM, null, "manual reclaim", WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+            applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                    null, mode, ACTION_RECLAIM, null, "manual reclaim",
+                    WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE));
             notifyQueuedUsers(mode, n);
         }
         refreshDerivedMetricsCache();
@@ -341,12 +360,12 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     @Transactional(rollbackFor = Exception.class)
     public void addSlot(String appId, String appMode, UUID operatorUserId, String reason) {
         if (appId == null || appId.isBlank()) {
-            throw new BusinessException("invalid_param", "appId 不能为空");
+            throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "appId 不能为空");
         }
         String mode = (appMode == null || appMode.isBlank()) ? WorkflowAppPool.APP_MODE_WORKFLOW : appMode;
         WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
         if (existing != null) {
-            throw new BusinessException("app_pool_slot_exists", "槽位已存在");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_EXISTS, "槽位已存在");
         }
         WorkflowAppPool slot = new WorkflowAppPool();
         slot.setAppId(appId);
@@ -360,54 +379,61 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         } else {
             cachedIdleWorkflow.incrementAndGet();
         }
-        recordAudit(appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE);
+        applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void removeSlot(String appId, UUID operatorUserId, String reason) {
         if (appId == null || appId.isBlank()) {
-            throw new BusinessException("invalid_param", "appId 不能为空");
+            throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "appId 不能为空");
         }
         WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
         if (existing == null) {
-            throw new BusinessException("app_pool_slot_not_found", "槽位不存在");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_NOT_FOUND, "槽位不存在");
         }
         if (!WorkflowAppPool.STATUS_IDLE.equals(existing.getStatus())) {
-            throw new BusinessException("app_pool_slot_busy", "槽位忙碌，需先强制释放");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_BUSY, "槽位忙碌，需先强制释放");
         }
         int removed = workflowAppPoolMapper.removeIdleSlot(appId);
         if (removed <= 0) {
-            throw new BusinessException("app_pool_slot_remove_failed", "删除槽位失败");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_REMOVE_FAILED, "删除槽位失败");
         }
         if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(existing.getAppMode())) {
             cachedIdleAdvancedChat.decrementAndGet();
         } else {
             cachedIdleWorkflow.decrementAndGet();
         }
-        recordAudit(appId, existing.getAppMode(), ACTION_REMOVE, operatorUserId, reason, WorkflowAppPool.STATUS_IDLE, null);
+        applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                appId, existing.getAppMode(), ACTION_REMOVE, operatorUserId, reason,
+                WorkflowAppPool.STATUS_IDLE, null));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void forceRelease(String appId, UUID operatorUserId, String reason) {
         if (appId == null || appId.isBlank()) {
-            throw new BusinessException("invalid_param", "appId 不能为空");
+            throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "appId 不能为空");
         }
         WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
         if (existing == null) {
-            throw new BusinessException("app_pool_slot_not_found", "槽位不存在");
+            throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_NOT_FOUND, "槽位不存在");
         }
         if (!WorkflowAppPool.STATUS_BUSY.equals(existing.getStatus())) {
             return;
         }
         int n = workflowAppPoolMapper.forceRelease(appId);
         if (n > 0) {
+            if (existing.getLockedByUserId() != null) {
+                reconcileRunningStateForUsers(List.of(existing.getLockedByUserId()));
+            }
             incrementIdleDecrementBusy(existing.getAppMode());
             forceReleaseCountersByMode.get(existing.getAppMode()).increment();
             notifyQueuedUsers(existing.getAppMode(), 1);
-            recordAudit(appId, existing.getAppMode(), ACTION_FORCE_RELEASE, operatorUserId, reason,
-                    WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE);
+            applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                    appId, existing.getAppMode(), ACTION_FORCE_RELEASE, operatorUserId, reason,
+                    WorkflowAppPool.STATUS_BUSY, WorkflowAppPool.STATUS_IDLE));
         }
     }
 
@@ -431,17 +457,19 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         return workflowAppPoolAuditMapper.listRecent(max);
     }
 
-    private void recordAudit(String appId,
-                             String appMode,
-                             String action,
-                             UUID operatorUserId,
-                             String reason,
-                             String beforeStatus,
-                             String afterStatus) {
-        try {
-            workflowAppPoolAuditMapper.insertAudit(appId, appMode, action, operatorUserId, reason, beforeStatus, afterStatus);
-        } catch (Exception ex) {
-            log.warn("写入池审计失败 action={} appId={} err={}", action, appId, ex.getMessage());
+    /**
+     * PostgreSQL 池已将槽位置 idle 后，清理 Redis 侧「运行登记 + 用户级运行互斥锁」，避免预检 / 互斥与 DB 长期不一致。
+     */
+    private void reconcileRunningStateForUsers(List<UUID> occupantUserIds) {
+        if (occupantUserIds == null || occupantUserIds.isEmpty()) {
+            return;
+        }
+        for (UUID userId : occupantUserIds) {
+            if (userId == null) {
+                continue;
+            }
+            runningWorkflowRegistry.unregister(userId);
+            workflowRunLockManager.forceClearRunLockForUser(userId);
         }
     }
 }

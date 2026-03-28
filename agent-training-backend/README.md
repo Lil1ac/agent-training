@@ -52,8 +52,9 @@
 
 ## 文档
 
+- [全仓文档中心（仓库根 docs/README.md）](../docs/README.md)：运维 Runbook、实训指南、论文索引
 - [开发手册（DEVELOPER_GUIDE.md）](docs/DEVELOPER_GUIDE.md)：开发流程、规范、核心类与配置
-- [文档索引（docs/README.md）](docs/README.md)：docs 目录结构说明
+- [本模块文档索引（docs/README.md）](docs/README.md)：后端 docs 目录结构说明
 - [API 文档（API_DOCS.md）](docs/API_DOCS.md)：动态创建 Dify 应用与 API Key
 - [工作流架构（workflow-architecture）](docs/architecture/workflow-architecture.md)：保存/执行策略与双模式
 - [架构原则（ARCH_PRINCIPLES）](docs/architecture/ARCH_PRINCIPLES.md)：模块职责与调用规范

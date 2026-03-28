@@ -37,7 +37,7 @@ public interface ExecutionClient {
     ExecutionTraceDTO getTrace(@PathVariable("id") UUID id);
 
     /**
-     * 保存节点快照（用于回溯）
+     * 保存节点快照（预留 / 历史兼容；当前 lab 主路径仅调用 saveTrace，未写入快照）
      */
     @PostMapping("/snapshots")
     ExecutionSnapshotDTO saveSnapshot(@RequestBody ExecutionSnapshotDTO snapshot);

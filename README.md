@@ -37,9 +37,14 @@ agent-training/
 ├── README.md                    # 本文件：项目说明与入口
 ├── docker-compose.yml           # 本地基础设施：PostgreSQL、Redis、Nacos
 ├── package.json                 # 根目录工具依赖（如 ECharts、uipro-cli，可选）
-├── docs/                        # 根目录设计/说明文档
-│   ├── 执行统计页面重构方案.md
-│   └── 实训功能前端入口与测试说明.md
+├── docs/                        # 全仓文档中心，见 docs/README.md
+│   ├── README.md                # 文档总索引（优先阅读）
+│   ├── ops/                     # 运维：本地运行、生产部署、云主机步骤
+│   ├── guides/                  # 实训功能入口与测试说明等
+│   ├── 00_Thesis_Vault/         # 论文素材索引与 Obsidian 映射
+│   ├── archive/                 # 已归档设计草案
+│   ├── graduation-thesis-obsidian/  # 可分模块复制到 Obsidian 的详述
+│   └── （根目录 *.md 重定向占位，指向 ops/ / guides/）
 ├── agent-training-web/          # 前端：Agent 实训平台 Web（Vue 3 + Vite 7）
 │   ├── src/
 │   │   ├── views/               # 页面：仪表盘、任务、工作流、执行追踪、统计、管理等
@@ -116,7 +121,7 @@ docker-compose up -d
 
 后端 Nacos、数据库、Redis 的地址/端口需与上述一致（或通过 Nacos 配置中心覆盖）。
 
-生产部署详见 **[docs/生产环境部署说明.md](docs/生产环境部署说明.md)**。**老师给了公网 IP 和账号密码**时，按 **[docs/部署到云主机步骤.md](docs/部署到云主机步骤.md)** 一步步操作即可。**本地跑**：使用 profile **dev**，见 **[docs/本地运行说明.md](docs/本地运行说明.md)**。
+生产部署详见 **[docs/ops/生产环境部署说明.md](docs/ops/生产环境部署说明.md)**。**老师给了公网 IP 和账号密码**时，按 **[docs/ops/部署到云主机步骤.md](docs/ops/部署到云主机步骤.md)** 一步步操作即可。**本地跑**：使用 profile **dev**，见 **[docs/ops/本地运行说明.md](docs/ops/本地运行说明.md)**。**全部文档入口**：[docs/README.md](docs/README.md)。
 
 ---
 
@@ -162,13 +167,16 @@ docker-compose up -d
 
 | 位置 | 说明 |
 |------|------|
+| **[docs/README.md](docs/README.md)** | **全仓文档中心**：运维、指南、论文 Vault、Obsidian 约定 |
 | [agent-training-web/README.md](agent-training-web/README.md) | 前端项目说明、脚本、环境变量 |
 | [agent-training-backend/README.md](agent-training-backend/README.md) | 后端模块、服务、构建、快速开始 |
 | [agent-training-backend/docs/README.md](agent-training-backend/docs/README.md) | 后端文档索引（开发手册、架构、API、Dify 分析、历史） |
 | [agent-training-backend/docs/DEVELOPER_GUIDE.md](agent-training-backend/docs/DEVELOPER_GUIDE.md) | 开发流程、规范、核心类与配置 |
 | [agent-training-backend/docs/API_DOCS.md](agent-training-backend/docs/API_DOCS.md) | 动态创建 Dify 应用与 API Key 的 HTTP API |
 | [agent-training-backend/docs/architecture/workflow-architecture.md](agent-training-backend/docs/architecture/workflow-architecture.md) | 工作流保存/执行策略与双模式 |
-| [docs/](docs/) | 根目录设计文档（执行统计重构、实训入口与测试说明） |
+| [docs/00_Thesis_Vault/README.md](docs/00_Thesis_Vault/README.md) | 论文素材与代码锚点 |
+| [docs/ops/](docs/ops/) | 本地运行、生产部署、云主机步骤 |
+| [docs/guides/](docs/guides/) | 实训功能与测试说明 |
 
 ---
 

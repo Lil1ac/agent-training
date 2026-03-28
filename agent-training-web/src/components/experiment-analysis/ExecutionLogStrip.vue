@@ -99,9 +99,6 @@
               <AnswerStepCard v-else-if="isAnswerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
               <GenericStepCard v-else :step="nodeToStep(item.node)" :step-index="0" />
             </div>
-            <div v-if="props.traceId && props.showRollback !== false && isNodeDone(item.node)" class="exec-detail__rollback-row">
-              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.node.nodeId)">回溯到此</el-button>
-            </div>
           </div>
         </el-popover>
 
@@ -174,9 +171,6 @@
                 </template>
               </div>
             </div>
-            <div v-if="props.traceId && props.showRollback !== false && isStripItemDone(item)" class="exec-detail__rollback-row">
-              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.loopId)">回溯到此</el-button>
-            </div>
           </div>
         </el-popover>
 
@@ -248,9 +242,6 @@
                   </div>
                 </template>
               </div>
-            </div>
-            <div v-if="props.traceId && props.showRollback !== false && isStripItemDone(item)" class="exec-detail__rollback-row">
-              <el-button type="primary" size="small" link @click="emit('rollback-to-node', item.iterationId)">回溯到此</el-button>
             </div>
           </div>
         </el-popover>
@@ -363,10 +354,6 @@ const props = withDefaults(
     activeNodeId?: string | null
     /** 调试暂停时，数据流停在此节点之后，连接线闪烁「等待确认」 */
     pausedAtNodeId?: string | null
-    /** 有值时显示「回溯到此」按钮（查看历史 trace 时传 execution trace id） */
-    traceId?: string | null
-    /** 为 false 时隐藏「回溯到此」按钮（标准演练回溯功能已关闭时使用） */
-    showRollback?: boolean
     /** 执行记录（含 inputs）：代码节点需从 trace.inputs 取代码，SSE 不返回 */
     trace?: import('@/api/types').ExecutionTrace | null
     /** 按 nodeId 的代码节点配置（画布节点 data），用于展示代码，SSE 不返回代码时从此取 */
@@ -374,12 +361,11 @@ const props = withDefaults(
     /** Dify 应用模式（由工作台传入，如 advanced-chat） */
     difyAppMode?: string
   }>(),
-  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, traceId: null, showRollback: true, trace: null, nodeConfigByNodeId: undefined, difyAppMode: undefined }
+  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, trace: null, nodeConfigByNodeId: undefined, difyAppMode: undefined }
 )
 
 const emit = defineEmits<{
   (e: 'node-click', nodeId: string): void
-  (e: 'rollback-to-node', nodeId: string): void
 }>()
 
 const trackEl = ref<HTMLElement | null>(null)
@@ -1456,12 +1442,6 @@ watch(
 .exec-detail__card-wrap {
   max-height: 420px;
   overflow-y: auto;
-}
-
-.exec-detail__rollback-row {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid #eef1f6;
 }
 
 .exec-detail--loop-popover {

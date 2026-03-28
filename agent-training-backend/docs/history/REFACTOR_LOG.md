@@ -166,3 +166,20 @@ agent-training-backend/
 | 维护难度 | 高 | 低 |
 | 扩展性 | 差 | 好 |
 | 团队协作 | 困难 | 容易 |
+
+## 8. 演进摘录（原 VIBE_PROGRESS 合并）
+
+以下自 2026-01 的 Vibe 式记录合并而来，与上文第 2～5 节互补。**此后**请以 [ARCH_PRINCIPLES.md](../architecture/ARCH_PRINCIPLES.md)、[workflow-architecture.md](../architecture/workflow-architecture.md) 等为权威；里程碑级叙事可在此节追加短条目，不再单独维护 `VIBE_PROGRESS.md`。
+
+### 8.1 微服务化与响应标准化（2026-01-27）
+
+- 单体 `agent-training-main` 拆分为 `service-gateway`、`service-task`、`service-lab`、`service-execution` 等；各服务统一 `ApiResponse`、`GlobalExceptionHandler` 与 `ResponseBodyAdvice`。
+- 前端通过拦截器统一解包成功体、统一抛出业务错误，组件层不再分支处理多种响应形状。
+- Dify 相关配置集中到各微服务 `application.yml`，减少硬编码。
+
+### 8.2 Facade 与认证透明（2026-01-22）
+
+- 业务层禁止直接注入 SDK 内部 `Manager`（如 `DifyWorkflowManager`），对外统一经 `DifyClient` 等 Facade。
+- 业务 Service 接口去除 `AuthInfo`、Cookie、CSRF 的手动传递；Console 认证由 Feign 拦截器与基础设施层承担。
+
+> AI 协作时的守则（非论文素材）见 [internal/VIBE_RULES.md](../internal/VIBE_RULES.md)。

@@ -12,14 +12,11 @@ public class RunOptions {
     private boolean requireStepValidation;
     private String executionMode;  // STANDARD | EXPERIMENT
     private UUID standardStateId;  // STANDARD 时 trace 用
-    private Object hooksConfig;    // pre/post
-    private boolean enableSnapshots;
 
     public static RunOptions workflow(boolean requireStepValidation) {
         RunOptions o = new RunOptions();
         o.setRequireStepValidation(requireStepValidation);
         o.setExecutionMode("EXPERIMENT");
-        o.setEnableSnapshots(false);
         return o;
     }
 
@@ -27,13 +24,11 @@ public class RunOptions {
         return workflow(true);
     }
 
-    public static RunOptions standard(UUID standardStateId, Object hooksConfig) {
+    public static RunOptions standard(UUID standardStateId) {
         RunOptions o = new RunOptions();
         o.setRequireStepValidation(true);
         o.setExecutionMode("STANDARD");
         o.setStandardStateId(standardStateId);
-        o.setHooksConfig(hooksConfig);
-        o.setEnableSnapshots(true);
         return o;
     }
 }

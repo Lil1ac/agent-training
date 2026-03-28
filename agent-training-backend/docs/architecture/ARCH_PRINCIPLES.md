@@ -33,7 +33,7 @@
   private DifyAppClient difyAppClient;
   List<DifyApp> appList = difyAppClient.getAppList();
 
-  // 发布态运行（调试/对比等，service-lab）
+  // 发布态运行（独立联调或第三方集成等；教学主路径为 Console 草稿 + 池）
   @Autowired
   private DifyAppWorkflowClient difyAppWorkflowClient;
   Flux<ServerSentEvent<WorkflowStreamEvent>> stream = difyAppWorkflowClient.runWorkflowStream(apiKey, request);

@@ -1,6 +1,7 @@
 package com.agent.training.lab.common.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.exception.PoolErrorCodes;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.lock.WorkflowRunLockManager;
@@ -186,7 +187,8 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
                                                     DifyWorkflowRunRequest request, RunStreamOptions options) {
         TaskDTO task = getTaskOrThrow(taskId);
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
-        if (!workflowRunLockManager.tryAcquire(runLockKey)) {
+        WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
+        if (lockHandle == null) {
             return Flux.error(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
         }
         String appMode = appMode(task);
@@ -194,14 +196,14 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         try {
             difyAppId = workflowAppPoolService.allocate(userId, appMode);
         } catch (Exception e) {
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
             return Flux.error(new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试"));
         }
         try {
             taskConfigValidator.validate(task, graph);
         } catch (BusinessException e) {
             workflowAppPoolService.release(difyAppId, userId);
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
             return Flux.error(e);
         }
         StudentTaskProgress progress = progressService.getOrCreate(userId, taskId, task);
@@ -209,13 +211,13 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             progressService.saveGraph(progress, objectMapper.writeValueAsString(graph));
         } catch (Exception e) {
             workflowAppPoolService.release(difyAppId, userId);
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
             log.warn("序列化图数据失败", e);
             return Flux.error(new BusinessException("bad_graph_data", "图数据序列化失败"));
         }
         if (options != null && options.isRequireStepValidation() && !stepValidator.canRun(progress, task)) {
             workflowAppPoolService.release(difyAppId, userId);
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
             return Flux.error(new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导"));
         }
         String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
@@ -223,7 +225,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         Runnable onFinally = () -> {
             runningWorkflowRegistry.unregister(userId);
             workflowAppPoolService.release(difyAppId, userId);
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
         };
         Object inputsForTrace = buildInputsForTrace(request);
         String initialConversationId = request != null && request.getConversationId() != null && !request.getConversationId().isBlank() ? request.getConversationId() : null;
@@ -236,7 +238,8 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
                                                DifyWorkflowRunRequest request, RunOptions options) {
         TaskDTO task = getTaskOrThrow(taskId);
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
-        if (!workflowRunLockManager.tryAcquire(runLockKey)) {
+        WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
+        if (lockHandle == null) {
             throw new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试");
         }
         String appMode = appMode(task);
@@ -259,8 +262,9 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             return labWorkflowExecutionService.runBlocking(
                     difyAppId, appMode, graph, request, userId, taskId, progress.getId(), request.getInputs());
         } catch (BusinessException e) {
-            if ("workflow_pool_exhausted".equals(e.getCode()) || "app_pool_queued".equals(e.getCode())) {
-                throw new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试");
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
+                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+                throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;
         } catch (Exception e) {
@@ -268,7 +272,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             throw new BusinessException("workflow_execution_failed", e.getMessage());
         } finally {
             if (difyAppId != null) workflowAppPoolService.release(difyAppId, userId);
-            workflowRunLockManager.release(runLockKey);
+            workflowRunLockManager.release(lockHandle);
         }
     }
 

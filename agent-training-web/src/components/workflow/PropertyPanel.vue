@@ -29,8 +29,7 @@
                 @change="(val: any) => updateField('data.title', val)"
               />
             </el-form-item>
-            <!-- 隐藏调试标签时，在基础里展示输出变量，避免输出栏完全不可见 -->
-            <div v-if="hideDebugTab && outputVariablesRefList.length > 0" class="output-vars-section">
+            <div v-if="outputVariablesRefList.length > 0" class="output-vars-section">
               <div class="output-vars-title">
                 <el-icon><Document /></el-icon>
                 <span>输出变量</span>
@@ -42,6 +41,19 @@
                 </div>
               </div>
             </div>
+            <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse panel-bottom-collapse--basic">
+              <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
+                <template #title>
+                  <span class="changes-summary-title">
+                    <el-icon><EditPen /></el-icon>
+                    <span>本次修改</span>
+                  </span>
+                </template>
+                <ul class="changes-list">
+                  <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
+                </ul>
+              </el-collapse-item>
+            </el-collapse>
           </el-form>
         </el-tab-pane>
         <el-tab-pane name="logic" class="config-tab-pane">
@@ -67,38 +79,6 @@
           </el-form>
           <p v-else class="config-tab-empty">该节点无额外逻辑配置</p>
         </el-tab-pane>
-        <el-tab-pane v-if="!hideDebugTab" name="debug" class="config-tab-pane">
-          <template #label>
-            <span class="tab-label"><el-icon><VideoPlay /></el-icon> 调试</span>
-          </template>
-          <div class="panel-debug-content">
-            <div v-if="outputVariablesRefList.length > 0" class="output-vars-section">
-              <div class="output-vars-title">
-                <el-icon><Document /></el-icon>
-                <span>输出变量</span>
-              </div>
-              <div class="output-vars-list">
-                <div v-for="(item, i) in outputVariablesRefList" :key="i" class="output-var-item">
-                  <span class="var-name">{{ item.name }}</span>
-                  <span v-if="item.type" class="var-type">{{ item.type }}</span>
-                </div>
-              </div>
-            </div>
-            <el-collapse v-model="collapseActiveNames" class="panel-bottom-collapse">
-              <el-collapse-item v-if="!readonly && Object.keys(changes).length > 0" name="changes" class="panel-collapse-item">
-                <template #title>
-                  <span class="changes-summary-title">
-                    <el-icon><EditPen /></el-icon>
-                    <span>本次修改</span>
-                  </span>
-                </template>
-                <ul class="changes-list">
-                  <li v-for="(val, key) in changes" :key="key">{{ key }}: {{ val }}</li>
-                </ul>
-              </el-collapse-item>
-            </el-collapse>
-          </div>
-        </el-tab-pane>
       </el-tabs>
     </div>
   </div>
@@ -110,7 +90,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, toRef, provide, nextTick } from 'vue'
-import { Document, EditPen, Select, Setting, VideoPlay } from '@element-plus/icons-vue'
+import { Document, EditPen, Select, Setting } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
@@ -130,8 +110,6 @@ const props = defineProps<{
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
-  /** 为 true 时隐藏「调试」标签页（标准演练调试功能已关闭时使用） */
-  hideDebugTab?: boolean
 }>()
 
 const taskStore = useTaskStore()
@@ -142,9 +120,9 @@ const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
 
 const formData = ref<any>({})
 const panelContentRef = ref<HTMLElement | null>(null)
-/** 配置标签页：基础 / 逻辑·Prompt / 调试 */
+/** 配置标签页：基础 / 逻辑·Prompt */
 const activeTab = ref<string>('basic')
-/** 底部折叠区默认折叠（输出变量、本次修改） */
+/** 底部折叠区默认折叠（本次修改） */
 const collapseActiveNames = ref<string[]>([])
 /** 传给子配置组件的为同一 reactive 对象，子组件内对 tools 等数组的 push 才能触发视图更新 */
 const formDataForConfig = computed(() => formData.value)
@@ -657,8 +635,7 @@ function updateField(path: string, value: any) {
   margin: 0;
   padding: var(--config-gap-md) 0;
 }
-.panel-debug-content { padding-top: 0; }
-.panel-debug-content .panel-bottom-collapse { margin-top: var(--config-gap-sm); }
+.panel-bottom-collapse--basic { margin-top: var(--config-gap-sm); }
 
 /* 区块通用 */
 .panel-section {

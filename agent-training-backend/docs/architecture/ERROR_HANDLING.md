@@ -52,8 +52,8 @@ public UserDTO getUser(String id) {
 try {
     UserDTO user = userClient.getUser(id);
 } catch (BusinessException e) {
-    if ("USER_NOT_FOUND".equals(e.getCode())) {
-        // 能够精确处理业务异常
+    if ("user_not_found".equals(e.getErrorCode())) {
+        // 能够精确处理业务异常（语义码见 BusinessException#errorCode）
         handleUserNotFound();
     }
 }

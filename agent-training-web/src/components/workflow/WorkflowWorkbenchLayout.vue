@@ -1,7 +1,7 @@
 <template>
   <div class="workflow-container" :class="{ 'workflow-workbench-layout': true }">
     <div class="center-content">
-      <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽；调试入口在右侧运行旁） -->
+      <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽） -->
       <div class="workbench-header-bar" v-if="workbench.hasContent">
         <h2 class="current-task-title">{{ workbench.headerTitle }}</h2>
         <div class="header-right">
@@ -61,7 +61,7 @@
                       :current-step="workbench.canvasCurrentStep"
                       :node-execution-by-node-id="workbench.nodeExecutionByNodeId"
                       :focus-node-id="workbench.focusNodeId"
-                      :breakpoint-node-ids="workbench.breakpointNodeIds ?? []"
+                      :breakpoint-node-ids="[]"
                       :highlight-node-ids="workbench.highlightNodeIds ?? []"
                       :highlight-edge-ids="workbench.highlightEdgeIds ?? []"
                       :dify-app-mode="workbench.difyAppMode"
@@ -71,7 +71,7 @@
                       @canvas-click="onCanvasClick"
                     />
                   </div>
-                  <!-- 共用：步骤引导面板（可含建议输入、调试 Tab 与全部完成后 CTA） -->
+                  <!-- 共用：步骤引导面板（可含建议输入与全部完成后 CTA） -->
                   <TaskGuidePanel
                     :show="showGuideValue"
                     @update:show="setShowGuide"
@@ -84,9 +84,6 @@
                   >
                     <template v-if="$slots['guide-suggested-input']" #suggested-input>
                       <slot name="guide-suggested-input" />
-                    </template>
-                    <template v-if="$slots['guide-debug']" #debug>
-                      <slot name="guide-debug" />
                     </template>
                     <template v-if="$slots['guide-all-completed-extra']" #all-completed-extra>
                       <slot name="guide-all-completed-extra" />
@@ -121,56 +118,18 @@
                 </div>
               </div>
             </div>
-            <!-- 标准模式独有：调试暂停条（仅当真正暂停时显示，使用解包后的 ref 值） -->
-            <div v-if="workbench.debug && debugIsPaused" class="debug-paused-bar">
-              <span class="debug-paused-label">调试已暂停</span>
-              <span v-if="debugPausedNodeId || debugPausedNodeTitle" class="debug-paused-node">
-                当前节点：{{ debugPausedNodeTitle || debugPausedNodeId }}
-              </span>
-              <span v-if="debugPausedObservation != null" class="debug-paused-hint">当前节点输出见下方执行流 / 结果区</span>
-              <el-button type="primary" size="small" :loading="debugStepNextLoading" @click="workbench.debug.stepNextDebug()">只运行下一个节点</el-button>
-              <el-button type="primary" size="small" @click="workbench.debug.resumeDebug()">继续执行</el-button>
-            </div>
             <!-- 共用：执行流条（两模式同一套，运行中高亮与点击联动） -->
-            <div class="execution-log-strip-wrap" v-if="!workbench.compareMode">
+            <div class="execution-log-strip-wrap">
               <ExecutionLogStrip
                 :log-entries="workbench.effectiveLogEntries"
                 :active-node-id="workbench.activeNodeId"
                 :paused-at-node-id="workbench.pausedAtNodeId"
-                :trace-id="workbench.detailTraceId"
-                :show-rollback="workbench.showRollback !== false"
                 :trace="workbench.trace"
                 :node-config-by-node-id="workbench.nodeConfigByNodeId"
                 :dify-app-mode="workbench.difyAppMode"
                 @node-click="workbench.onStripNodeClick"
-                @rollback-to-node="(id: string) => workbench.onRollbackToNode?.(id)"
               />
             </div>
-            <!-- 标准模式对比实验：双列执行条 -->
-            <template v-else>
-              <div class="execution-log-strip-dual">
-                <div class="execution-log-strip-half">
-                  <span class="execution-log-strip-half-label">分支 A</span>
-                  <ExecutionLogStrip
-                    :log-entries="workbench.logEntriesA ?? []"
-                    :active-node-id="null"
-                    :paused-at-node-id="null"
-                    :trace-id="null"
-                    :dify-app-mode="workbench.difyAppMode"
-                  />
-                </div>
-                <div class="execution-log-strip-half">
-                  <span class="execution-log-strip-half-label">分支 B</span>
-                  <ExecutionLogStrip
-                    :log-entries="workbench.logEntriesB ?? []"
-                    :active-node-id="null"
-                    :paused-at-node-id="null"
-                    :trace-id="null"
-                    :dify-app-mode="workbench.difyAppMode"
-                  />
-                </div>
-              </div>
-            </template>
           </div>
           <!-- 共用：右侧面板（任务描述 / 运行与结果 可切换） -->
           <aside ref="runPanelRef" class="run-panel run-panel--right">
@@ -288,19 +247,7 @@
         @change="workbench.conversationVariables.touch()"
       />
     </div>
-    <!-- 共用：调试对话框（仅当用户点击「选择断点并调试运行」时渲染并显示，避免随任务切换误弹） -->
-    <el-dialog
-      v-if="workbench.debug && debugDialogVisible"
-      :model-value="true"
-      title="选择断点"
-      width="420px"
-      append-to-body
-      class="workbench-debug-dialog"
-      @update:model-value="workbench.debug.setDialogVisible($event)"
-    >
-      <slot name="debug-dialog-body" />
-    </el-dialog>
-    <!-- 各模式自己的弹窗（回溯、Prompt 等） -->
+    <!-- 各模式自己的弹窗（Prompt 等） -->
     <slot name="dialogs" />
   </div>
 </template>
@@ -350,7 +297,6 @@ export interface WorkbenchLayoutContext {
   /** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
   nodeConfigByNodeId?: Record<string, { code?: string; code_language?: string }>
   focusNodeId: string | null
-  breakpointNodeIds?: string[]
   highlightNodeIds?: string[]
   /** 配置气泡打开时高亮的边 id 列表（与选中节点相连的边），画布上会加粗/发光 */
   highlightEdgeIds?: string[]
@@ -367,22 +313,13 @@ export interface WorkbenchLayoutContext {
   effectiveLogEntries: any[]
   activeNodeId: string | null
   pausedAtNodeId?: string | null
-  detailTraceId?: string | null
-  /** 为 false 时执行流条不显示「回溯到此」按钮 */
-  showRollback?: boolean
   /** 当前查看的执行记录（含 inputs），供代码卡片等使用 */
   trace?: import('@/api/types').ExecutionTrace | null
-  compareMode?: boolean
-  logEntriesA?: any[]
-  logEntriesB?: any[]
-  /** 标准模式：调试运行状态与操作（由 useStandardDebugRun 提供） */
-  debug?: import('@/composables/useStandardDebugRun').StandardDebugRunWorkbench
   /** Ref 以便布局内 v-model 可写 */
   runHistoryDrawerVisible: import('vue').Ref<boolean>
   onNodeSelect: (node: any) => void
   clearSelectedNode: () => void
   onStripNodeClick: (nodeId: string) => void
-  onRollbackToNode?: (nodeId: string) => void
   onGuideComplete: (step?: any, index?: number) => void
   onGuideReset?: () => void
   onRunHistoryDrawerOpen: () => void
@@ -473,14 +410,6 @@ defineExpose({ runPanelRef, focusNodeById })
 
 const showGuideValue = computed(() => unref(props.workbench.showGuide))
 const drawerVisibleValue = computed(() => unref(props.workbench.runHistoryDrawerVisible))
-/** 调试断点弹窗是否显示（解包 ref，避免在子组件模板中 Ref 对象被当 truthy 导致一进画布就弹窗） */
-const debugDialogVisible = computed(() => !!unref(props.workbench.debug?.dialogVisible))
-/** 以下为 workbench.debug 的 ref 解包，避免在子组件中 Ref 被当 truthy 导致一进画布就显示「调试已暂停」等错误状态 */
-const debugIsPaused = computed(() => !!unref(props.workbench.debug?.isPaused))
-const debugPausedNodeId = computed(() => unref(props.workbench.debug?.pausedNodeId) ?? null)
-const debugPausedNodeTitle = computed(() => unref(props.workbench.debug?.pausedNodeTitle) ?? undefined)
-const debugPausedObservation = computed(() => unref(props.workbench.debug?.pausedObservation))
-const debugStepNextLoading = computed(() => !!unref(props.workbench.debug?.stepNextLoading))
 const globalVarsDrawerVisible = computed({
   get: () => props.workbench.conversationVariables?.drawerVisible?.value ?? false,
   set: (v: boolean) => props.workbench.conversationVariables?.setDrawerVisible?.(v)
@@ -583,10 +512,6 @@ const floatingInspectorStyle = computed(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.header-debug-dropdown {
-  margin-right: 4px;
 }
 
 .current-task-title {
@@ -859,32 +784,6 @@ const floatingInspectorStyle = computed(() => {
   flex-direction: column;
 }
 
-.execution-log-strip-dual {
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  width: 100%;
-  border-top: 1px solid #e2e8f0;
-  padding: 8px 12px;
-  min-height: 90px;
-  max-height: 200px;
-  overflow: hidden;
-}
-
-.execution-log-strip-half {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.execution-log-strip-half-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: #64748b;
-  margin-bottom: 6px;
-}
-
 .step-content {
   position: relative;
   flex: 1;
@@ -1124,32 +1023,6 @@ const floatingInspectorStyle = computed(() => {
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-}
-
-.debug-paused-bar {
-  flex-shrink: 0;
-  padding: 8px 12px;
-  background: #fef3c7;
-  border-top: 1px solid #f59e0b;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.debug-paused-label {
-  font-weight: 600;
-  color: #92400e;
-}
-
-.debug-paused-node {
-  font-size: 12px;
-  color: #92400e;
-  margin-right: 4px;
-}
-
-.debug-paused-hint {
-  font-size: 12px;
-  color: #b45309;
 }
 
 .empty-selection {
