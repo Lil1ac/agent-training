@@ -1,3 +1,10 @@
+# 标准演练任务设计 — AI 顾问提示词（参考）
+
+> **说明**：原误放在 `agent-training-backend/docs/TASK字段设计.md`（文件名易误解为数据库字段说明）。本文**不是**任务表结构文档；任务与 Step Protocol 的工程说明见 [`graduation-thesis-obsidian/modules/M06-task-任务仓库与教学定义.md`](../graduation-thesis-obsidian/modules/M06-task-任务仓库与教学定义.md) 与 `agent-training-backend/docs/architecture/standard-training.md`。
+
+以下是一段可直接复制给大模型的 **系统/任务说明**，让 AI 只输出「怎么设计工作流、模板和步骤校验」，而**不**生成 `name`、`description` 等逐字段填充。
+
+---
 
 你这边要的是：**不生成整条任务的每个字段**，而是让 AI 当「设计顾问」——只讲**怎么设计工作流、模板和步骤校验**（基于 Dify，模板和步骤协议你自己在系统里配）。下面是一段可直接用的 Prompt 文案，只聚焦「怎么设计 + 模板怎么设计 + 每步怎么设计校验」。
 
@@ -78,5 +85,3 @@
 ---
 
 把上面整段作为**系统提示词或任务说明**给 AI，用户消息里只给主题（例如「教学生做一个根据城市查天气的 Dify 工作流」），AI 就会只回答「怎么设计、模板怎么设计、每步怎么设计校验」，而不会去填 name、description 等每个字段。
-
-

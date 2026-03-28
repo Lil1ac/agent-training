@@ -2,13 +2,15 @@
 
 #Agent实训 #DSL #Dify #毕业论文
 
+> **工程权威**（保存/执行分层、双模式、§8 池与锁）：`agent-training-backend/docs/architecture/workflow-architecture.md`。本文只保留 **论文叙事** 与 `ConsoleDraftSyncService` 锚点，避免与该长文重复扩写同一节。
+
 ## 1. 模块定位
 
 | 维度 | 说明 |
 |------|------|
 | 在系统中的位置 | 位于 **service-lab** 执行链路上，处于「从 App 池租到 `difyAppId`」之后、「调用 Dify 流式/阻塞运行 API」之前。 |
 | 解决的问题 | **编辑态事实源**（平台库中的图 JSON）与 **Dify 控制台草稿** 可能不一致；若不同步则学生「画布上看到的」与「实际跑的」不是同一套 DSL。 |
-| 与相邻模块 | 强依赖 [[app-pool-design-and-optimization]]（租约 `appId`）；与 [[speech-tts-stt-implementation]] 在 `advanced-chat` 下通过 `conversation_variables` 与 `features` 交叉。 |
+| 与相邻模块 | 强依赖 [[M09-lab-pool-应用池与并发/设计与优化-长文]]（租约 `appId`）；与 [[M10-lab-speech-实训语音/语音模块]] 在 `advanced-chat` 下通过 `conversation_variables` 与 `features` 交叉。 |
 | 论文建议落点 | 「核心模块设计—工作流执行与外部平台集成」或「数据一致性设计」。 |
 
 ## 2. 设计哲学
@@ -99,7 +101,7 @@ SYNC draft to Dify Console
 
 ## 相关笔记
 
-- [[app-pool-design-and-optimization]]
+- [[M09-lab-pool-应用池与并发/设计与优化-长文]]
 - [[微服务架构与Feign边界]]
-- [[speech-tts-stt-implementation]]
+- [[M10-lab-speech-实训语音/语音模块]]
 - [[00-MOC-项目文档总览]]

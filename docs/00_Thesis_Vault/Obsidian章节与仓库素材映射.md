@@ -1,8 +1,6 @@
 # Obsidian 论文章节与仓库素材映射
 
-本文是**写作提纲 + 索引**：正文叙述、动机与图表请在 Obsidian（`D:\学习\毕业设计\项目文档`）撰写；技术细节可从下表链接的仓库文档复制后改写。
-
-**仓库内可选镜像**：分模块加细表述见 [../graduation-thesis-obsidian/README.md](../graduation-thesis-obsidian/README.md)。
+本文是**写作提纲 + 索引**：正文叙述、动机与图表在 Obsidian 中打开 [../graduation-thesis-obsidian/](../graduation-thesis-obsidian/README.md)（仓库内唯一权威）撰写；技术细节可从下表链接的仓库文档复制后改写。
 
 ---
 
@@ -29,7 +27,7 @@
 | --- | --- | --- |
 | `service-gateway` | Spring Cloud Gateway，路由聚合 | `application.yml` 中 `spring.cloud.gateway.routes` |
 | `service-user` | 用户、审计等 | `REFACTOR_LOG.md`、Feign API 包 |
-| `service-task` | 任务仓库、Step Protocol 存储 | `teaching-gateway.md`、`TASK字段设计.md` |
+| `service-task` | 任务仓库、Step Protocol 存储 | `teaching-gateway.md`、`standard-training.md`；教学向 AI 提示词见 [guides/标准演练任务设计-AI提示词参考.md](../guides/标准演练任务设计-AI提示词参考.md) |
 | `service-lab` | 学生工作流、标准演练、自由实验、App 池、语音 | 下节子域表、`workflow-architecture.md` |
 | `service-execution` | 执行轨迹、统计类 API | 与 `execution_trace` 相关 Controller |
 | `service-dify-admin` | Dify 控制台能力、应用/知识库 | `API_DOCS.md`、`DIFY-app-api/` |

@@ -75,6 +75,6 @@
 ## 相关笔记
 
 - [[运维观测/app-pool-observability]]
-- [[app-pool-design-and-optimization]]
-- [[app-pool-模块分解与论文表述]]
+- [[M09-lab-pool-应用池与并发/设计与优化-长文]]
+- [[M09-lab-pool-应用池与并发/概览与论文要点]]
 - [[00-MOC-项目文档总览]]

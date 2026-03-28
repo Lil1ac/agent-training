@@ -4,6 +4,8 @@
 **更新日期**: 2026-02-11
 **状态**: 已实施
 
+> **毕设写作（DSL 同步叙事、Sync-Before-Run 提纲）**：见仓库 [`docs/graduation-thesis-obsidian/工作流DSL与Dify同步.md`](../../../docs/graduation-thesis-obsidian/工作流DSL与Dify同步.md)。**本文以下为工程实现权威**，与论文向笔记分工，避免在两处重复扩写同一节。
+
 ## 1. 背景与目标
 在旧架构中，后端采用 `mergeWorkflow` 逻辑试图合并前端提交的增量数据与后端存储的模板，且 VO/DTO/PO 概念混淆，导致了：
 1.  **复杂性高**: 需要维护复杂的 JSON 合并逻辑。

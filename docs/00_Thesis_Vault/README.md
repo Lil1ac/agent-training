@@ -7,21 +7,15 @@
 ## 毕设向详细笔记（仓库内镜像，可同步到 Obsidian）
 
 - **章节与素材映射（写作索引）**：[Obsidian章节与仓库素材映射.md](Obsidian章节与仓库素材映射.md)（论文章节 ↔ 工程文档、service-lab 子域、前端锚点、自检清单）
-- **分模块加细表述**：[docs/graduation-thesis-obsidian/](../graduation-thesis-obsidian/README.md)（复制到 `D:\学习\毕业设计\项目文档` 的说明）
-- **系统模块总览与功能对照（当前代码）**：`graduation-thesis-obsidian/系统模块总览与数据流.md`、`功能清单-与实现对照-当前版.md`（Obsidian 主本已同步时见同名笔记）
-- 与下方 Obsidian 主本 **配合使用**：叙述性正文以本地库为准；仓库提供 **可追溯技术源与提纲**。
+- **分模块加细表述**：[docs/graduation-thesis-obsidian/](../graduation-thesis-obsidian/README.md)（毕设章节向笔记与长文附录，**仓库内唯一权威**）
+- **系统模块总览与功能对照（当前代码）**：`graduation-thesis-obsidian/系统模块总览与数据流.md`、`功能清单-与实现对照-当前版.md`
+- 本目录（Thesis Vault）侧重 **工程文档锚点与代码路径表**；叙述性正文、MOC、运维 SOP 等在 `graduation-thesis-obsidian/`。
 
-## 论文主本（Obsidian）
+## 论文主本（与 Obsidian）
 
-- **Canonical 目录**：`D:\学习\毕业设计\项目文档`
-- **总目录（MOC）**：`00-MOC-项目文档总览.md`（Obsidian 内用 `[[00-MOC-项目文档总览]]` 打开）
-- **计划完成度核对**：`架构重构-计划完成度核对.md`（对照重构类计划正文与落地差异）
-- **冗余扫描入口**：`工程-冗余扫描记录.md`（链回本目录 `pruning-scan-report.md`）
-- 正文以 Obsidian 笔记为准（含设计动机、Mermaid、运维 SOP 等）；本仓库表格仅作 **代码路径快速索引**。
-
-## 依赖冗余扫描快照
-
-- [pruning-scan-report.md](pruning-scan-report.md)（`depcheck` 等命令输出摘要）
+- **Canonical 目录**：仓库内 [`docs/graduation-thesis-obsidian/`](../graduation-thesis-obsidian/README.md)（可直接作为 Obsidian 库根打开，或目录联接至本地习惯路径）
+- **总目录（MOC）**：`00-MOC-项目文档总览.md`
+- **计划完成度核对**：`架构重构-计划完成度核对.md`
 
 ## 1. 架构与设计文档（工程权威长文）
 

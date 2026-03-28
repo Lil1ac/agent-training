@@ -79,7 +79,7 @@ flowchart TB
 
 ## 7. 统一响应、业务错误码与 TraceId
 
-- **`ApiResponse`**：`code`（HTTP 语义，如 400/404/503）、`status`、`message`、`data`；业务错误可带嵌套 **`error.code`（字符串语义码）** 与 `error.message`，便于前端与 [[app-pool-design-and-optimization]] 中的 **PoolErrorCodes** 对齐。
+- **`ApiResponse`**：`code`（HTTP 语义，如 400/404/503）、`status`、`message`、`data`；业务错误可带嵌套 **`error.code`（字符串语义码）** 与 `error.message`，便于前端与 [[M09-lab-pool-应用池与并发/设计与优化-长文]] 中的 **PoolErrorCodes** 对齐。
 - **`BusinessException`**：区分 **HTTP 状态 `getCode()`** 与 **语义 `getErrorCode()`**（见 common 模块实现）。
 - **`GlobalExceptionHandler`**：统一捕获并写日志；日志中带 **MDC `traceId`**。
 - **`TraceIdFilter`（lab）**：生成或透传 **`X-Trace-Id`**，写入 MDC 并 **回写响应头**，支撑排障与论文中「可观测性」表述。
@@ -109,7 +109,7 @@ sequenceDiagram
 ## 相关笔记
 
 - [[工作流DSL与Dify同步]]
-- [[app-pool-design-and-optimization]]
+- [[M09-lab-pool-应用池与并发/设计与优化-长文]]
 - [[00-MOC-项目文档总览]]
 
 ## 仓库权威参考

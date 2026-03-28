@@ -2,9 +2,7 @@
 
 本目录为 **agent-training-backend** 项目文档根目录，按用途与历史分层组织。
 
-**全仓文档中心**（运维、论文索引、前端指南）：[../../docs/README.md](../../docs/README.md)。
-
-**全仓文档中心**（运维 Runbook、论文 Vault、前端实训指南）：[../../docs/README.md](../../docs/README.md)。
+**全仓文档中心**（运维 Runbook、论文索引、前端实训指南）：[../../docs/README.md](../../docs/README.md)。
 
 ## 一、开发与规范
 
@@ -26,6 +24,8 @@
 | [architecture/ERROR_HANDLING.md](architecture/ERROR_HANDLING.md) | 错误处理 |
 | [architecture/SILENT_RETRY_MECHANISM.md](architecture/SILENT_RETRY_MECHANISM.md) | 静默重试机制 |
 
+**毕设向长篇**（App 池设计全文、语音实现附录、DSL 叙事）：集中在全仓 [`docs/graduation-thesis-obsidian/`](../graduation-thesis-obsidian/README.md) 的 `modules/M09-lab-pool-应用池与并发/`、`modules/M10-lab-speech-实训语音/` 与根目录 `工作流DSL与Dify同步.md`；与本目录 `workflow-architecture.md`（§8 池与锁）分工，避免重复维护。
+
 ## 三、内部（非论文引用）
 
 | 文档 | 说明 |
@@ -37,7 +37,8 @@
 
 | 文档 | 说明 |
 |------|------|
-| [DIFY_WORKFLOW_DSL_ANALYSIS.md](DIFY_WORKFLOW_DSL_ANALYSIS.md) | Dify 工作流 DSL 分析 |
+| [DIFY_WORKFLOW_DSL_ANALYSIS.md](DIFY_WORKFLOW_DSL_ANALYSIS.md) | Dify 工作流 **DSL YAML 结构**分析（字段/节点形态参考） |
+| [DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md](DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md) | **Console 草稿执行 vs Training 传 graph** 两条路径与知识库上下文差异（与上表互补，非重复） |
 | [DIFY_API_ANALYSIS.md](DIFY_API_ANALYSIS.md) | Dify API 分析 |
 | [DIFY-app-api/](DIFY-app-api/) | 发布态 Workflow/文件/parameters 等 API 说明（DIFY工作流API、聊天工作流API、知识库API 等） |
 
@@ -46,8 +47,8 @@
 | 文档 | 说明 |
 |------|------|
 | [history/REFACTOR_LOG.md](history/REFACTOR_LOG.md) | 重构复盘：从单体到多模块与微服务的演进、当前模块与端口；**§8** 含原 VIBE_PROGRESS 合并摘录 |
-| [history/refactor_v1.md](history/refactor_v1.md) | 早期重构记录 |
-| [MIGRATION_CHECKLIST.md](MIGRATION_CHECKLIST.md) | 历史迁移清单（已完成后保留作参考） |
+
+（早期「迁移 Checklist」与 `refactor_v1` 草稿已移除；细节以 `REFACTOR_LOG` 为准。）
 
 ## 六、数据库与脚本
 
