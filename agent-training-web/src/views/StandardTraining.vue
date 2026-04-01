@@ -910,6 +910,25 @@ function buildInputListFromParameters(parameters: any, valueMap: Map<string, str
   const list: Array<{ key: string; value: string; fixedKey?: boolean; label?: string; required?: boolean; controlType?: 'text-input' | 'paragraph' | 'select'; options?: string[] }> = []
   const form = Array.isArray(parameters?.user_input_form) ? parameters.user_input_form : []
   const allowedControlTypes = ['text-input', 'paragraph', 'select'] as const
+  const normalizeOptions = (raw: unknown): string[] | undefined => {
+    if (!Array.isArray(raw)) return undefined
+    const items = raw
+      .map((item) => {
+        if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+          return String(item).trim()
+        }
+        if (item && typeof item === 'object') {
+          const anyItem = item as Record<string, unknown>
+          const fromLabel = anyItem.label
+          const fromValue = anyItem.value
+          if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
+          if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
+        }
+        return ''
+      })
+      .filter((x) => x.length > 0)
+    return items.length > 0 ? items : undefined
+  }
   for (const item of form) {
     if (!item || typeof item !== 'object') continue
     const rawControlType = Object.keys(item).find((k) => allowedControlTypes.includes(k as any))
@@ -926,7 +945,7 @@ function buildInputListFromParameters(parameters: any, valueMap: Map<string, str
       label: (config.label ?? variable).trim(),
       required: config.required === true,
       controlType,
-      options: Array.isArray(config.options) ? config.options : undefined
+      options: normalizeOptions(config.options)
     })
   }
   return list

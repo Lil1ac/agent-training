@@ -560,5 +560,48 @@ const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 .run-history-drawer-content :deep(.eaw-history-right .markdown-body),
 .run-history-drawer-content :deep(.eaw-detail-board .markdown-body) {
   color: var(--eaw-text);
+  position: relative;
+  isolation: isolate;
+  max-width: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body *),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body *) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body img),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body img) {
+  display: block;
+  max-width: 100% !important;
+  height: auto !important;
+  object-fit: contain;
+}
+
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body table),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body table) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body pre),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body pre) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body [style*='position:absolute']),
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body [style*='position: absolute']),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body [style*='position:absolute']),
+.run-history-drawer-content :deep(.eaw-detail-board .markdown-body [style*='position: absolute']) {
+  position: absolute !important;
+  max-width: 100%;
 }
 </style>

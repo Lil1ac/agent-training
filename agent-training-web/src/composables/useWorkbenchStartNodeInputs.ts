@@ -18,6 +18,26 @@ export interface InputParamLike {
   options?: string[]
 }
 
+function normalizeOptions(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const list = raw
+    .map((item) => {
+      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+        return String(item).trim()
+      }
+      if (item && typeof item === 'object') {
+        const anyItem = item as Record<string, unknown>
+        const fromLabel = anyItem.label
+        const fromValue = anyItem.value
+        if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
+        if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
+      }
+      return ''
+    })
+    .filter((x) => x.length > 0)
+  return list.length > 0 ? list : undefined
+}
+
 /** 判断是否为 Start 节点（与 Dify 图中 type/originalType/id 多种写法兼容） */
 function isStartNode(n: any): boolean {
   if (!n?.data) return false
@@ -90,7 +110,7 @@ export function useWorkbenchStartNodeInputs() {
         label: (v?.label ?? key).trim(),
         required: v?.required === true,
         controlType,
-        options: Array.isArray(v?.options) ? v.options : undefined
+        options: normalizeOptions(v?.options)
       })
       currentKeys.add(key)
     }
@@ -104,7 +124,7 @@ export function useWorkbenchStartNodeInputs() {
     graphObj: { nodes?: any[] } | null,
     currentMap: Map<string, string>,
     isChatWorkflow: boolean
-  ): { key: string; value: string }[] {
+  ): InputParamLike[] {
     if (!graphObj?.nodes) return []
     const start = findStartNodeInGraph(graphObj.nodes)
     if (!start?.data?.variables || !Array.isArray(start.data.variables)) return []
@@ -113,13 +133,23 @@ export function useWorkbenchStartNodeInputs() {
       const chatOnly = new Set(['query', 'files', 'input'])
       variables = variables.filter((v: any) => !chatOnly.has((v?.variable || '').toLowerCase().trim()))
     }
-    const newInputs: { key: string; value: string }[] = []
+    const textTypes = ['text-input', 'paragraph', 'select']
+    const newInputs: InputParamLike[] = []
     for (const v of variables) {
       const t = (v?.type ?? '').toString().toLowerCase()
       if (t === 'file-list' || t === 'file') continue
       const key = (v?.variable ?? v?.label ?? '').trim()
       if (!key) continue
-      newInputs.push({ key, value: currentMap.get(key) ?? '' })
+      const controlType = textTypes.includes(t) ? (t as InputParamControlType) : 'text-input'
+      newInputs.push({
+        key,
+        value: currentMap.get(key) ?? (v.default ?? ''),
+        fixedKey: true,
+        label: (v?.label ?? key).trim(),
+        required: v?.required === true,
+        controlType,
+        options: normalizeOptions(v?.options)
+      })
     }
     return newInputs
   }
@@ -157,7 +187,7 @@ export function useWorkbenchStartNodeInputs() {
         label: (v?.label ?? key).trim(),
         required: v?.required === true,
         controlType,
-        options: Array.isArray(v?.options) ? v.options : undefined
+        options: normalizeOptions(v?.options)
       })
     }
     return list

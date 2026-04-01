@@ -61,7 +61,7 @@ export function stripThinkFromText(text: string): string {
 }
 
 /** 已知消息字段，用于从「仅 JSON」中取正文；无这些字段时视为结构化输出，整段展示 */
-const MESSAGE_KEYS = ['text', 'result', 'answer', 'message', 'content'] as const
+const MESSAGE_KEYS = ['text', 'result', 'answer', 'message', 'content', 'output'] as const
 
 /**
  * 从「推理正文 + 尾部 JSON」中拆出推理与结构化输出（模型未用 <think> 时用）。

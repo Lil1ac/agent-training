@@ -85,7 +85,7 @@ import { Plus, Delete, Upload } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
-import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText, splitReasoningAndStructuredOutput } from '@/utils/traceOutput'
+import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export interface InputParam {
@@ -175,14 +175,10 @@ const displayUserInput = computed(() => {
 
 const lastRunThinkText = computed(() => extractThinkBlock(props.lastRunResultText))
 
-/** 支持嵌套 think；无 <think> 时若有「推理正文 + 尾部 JSON」则推理作为思考链 */
+/** 仅在明确存在 <think> 块时展示思考链，避免把正文重复渲染为思考链 */
 const lastRunThinkParts = computed(() => {
   const blocks = extractAllThinkBlocks(props.lastRunResultText)
-  if (blocks.length > 0) return blocks.map((t) => renderMarkdown(t))
-  const stripped = stripThinkFromText(props.lastRunResultText).trim()
-  if (!stripped) return []
-  const { reasoning } = splitReasoningAndStructuredOutput(stripped)
-  return reasoning ? [renderMarkdown(reasoning)] : []
+  return blocks.length > 0 ? blocks.map((t) => renderMarkdown(t)) : []
 })
 </script>
 
@@ -370,6 +366,31 @@ const lastRunThinkParts = computed(() => {
 .result-content :deep(.markdown-body li) {
   line-height: 1.72;
   margin-bottom: 0.6em;
+}
+
+.result-content :deep(.markdown-body *),
+.result-content :deep(.result-with-think__body *) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.result-content :deep(img) {
+  display: block;
+  max-width: 100% !important;
+  height: auto !important;
+  object-fit: contain;
+}
+
+.result-content :deep(table) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.result-content :deep(pre) {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .think-placeholder {

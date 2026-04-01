@@ -58,12 +58,52 @@
             placeholder="类型"
             style="flex: 1; min-width: 120px"
             :disabled="!canEdit('data.variables')"
-            @update:model-value="(v: string) => setVariableType(resolvedIndex(index), v)"
+            @update:model-value="onUserVariableTypeChange(index, $event)"
           >
             <el-option label="文本" value="text-input" />
             <el-option label="段落" value="paragraph" />
+            <el-option label="下拉" value="select" />
             <el-option label="文件列表" value="file-list" />
           </el-select>
+        </div>
+        <div v-if="resolveVariableType(variable) === 'select'" class="variable-row mt-1">
+          <div class="select-options-editor">
+            <div class="select-options-editor__head">
+              <span class="select-options-editor__title">选项</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="!canEdit('data.variables')"
+                @click="onAddUserVariableOption(index)"
+              >
+                <el-icon><Plus /></el-icon> 添加选项
+              </el-button>
+            </div>
+            <div
+              v-for="(opt, optIndex) in getVariableOptions(variable)"
+              :key="`${resolvedIndex(index)}-${optIndex}`"
+              class="select-option-row"
+            >
+              <el-input
+                :model-value="opt"
+                size="small"
+                placeholder="请输入选项内容"
+                :disabled="!canEdit('data.variables')"
+                @update:model-value="onUserOptionInput(index, optIndex, $event)"
+              />
+              <el-button
+                link
+                type="danger"
+                size="small"
+                :disabled="!canEdit('data.variables')"
+                @click="onRemoveUserVariableOption(index, optIndex)"
+              >
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
+            <div v-if="getVariableOptions(variable).length === 0" class="empty-tip">暂无选项，请添加</div>
+          </div>
         </div>
       </div>
     </template>
@@ -110,12 +150,48 @@
             placeholder="类型"
             style="flex: 1; min-width: 120px"
             :disabled="!canEdit('data.variables')"
-            @update:model-value="(v: string) => setVariableType(index, v)"
+            @update:model-value="onNormalVariableTypeChange(index, $event)"
           >
             <el-option label="文本" value="text-input" />
             <el-option label="段落" value="paragraph" />
+            <el-option label="下拉" value="select" />
             <el-option label="文件列表" value="file-list" />
           </el-select>
+        </div>
+        <div v-if="resolveVariableType(variable) === 'select'" class="variable-row mt-1">
+          <div class="select-options-editor">
+            <div class="select-options-editor__head">
+              <span class="select-options-editor__title">选项</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="!canEdit('data.variables')"
+                @click="onAddNormalVariableOption(index)"
+              >
+                <el-icon><Plus /></el-icon> 添加选项
+              </el-button>
+            </div>
+            <div v-for="(opt, optIndex) in getVariableOptions(variable)" :key="`${index}-${optIndex}`" class="select-option-row">
+              <el-input
+                :model-value="opt"
+                size="small"
+                placeholder="请输入选项内容"
+                :disabled="!canEdit('data.variables')"
+                @update:model-value="onNormalOptionInput(index, optIndex, $event)"
+              />
+              <el-button
+                link
+                type="danger"
+                size="small"
+                :disabled="!canEdit('data.variables')"
+                @click="onRemoveNormalVariableOption(index, optIndex)"
+              >
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
+            <div v-if="getVariableOptions(variable).length === 0" class="empty-tip">暂无选项，请添加</div>
+          </div>
         </div>
       </div>
       <div v-if="!(props.formData?.variables?.length)" class="empty-tip">暂无变量，请添加</div>
@@ -128,19 +204,40 @@ import { computed } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import { CHAT_SYS_QUERY_VAR, CHAT_SYS_FILES_VAR, CHAT_SYSTEM_VARIABLES } from '@/utils/workflowChatUtils'
 
+function normalizeVariableOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item) => {
+      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
+        return String(item).trim()
+      }
+      if (item && typeof item === 'object') {
+        const opt = item as Record<string, unknown>
+        const fromLabel = opt.label
+        const fromValue = opt.value
+        if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
+        if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
+      }
+      return ''
+    })
+    .filter((x) => x.length > 0)
+}
+
 function toDifyVariable(raw: any): Record<string, unknown> {
   const variable = String(raw?.variable ?? '').trim() || 'text'
   const label = String(raw?.label ?? '').trim() || variable
   const rawType = (raw?.type ?? 'text-input').toString().toLowerCase()
   const isFile = variable === CHAT_SYS_FILES_VAR || rawType === 'file' || rawType === 'file-list' || rawType === 'file[]'
-  const type = isFile ? (rawType === 'paragraph' ? 'text-input' : rawType === 'file-list' ? 'file-list' : 'file') : (rawType === 'paragraph' ? 'paragraph' : 'text-input')
+  const type = isFile
+    ? (rawType === 'paragraph' ? 'text-input' : rawType === 'file-list' ? 'file-list' : 'file')
+    : (rawType === 'paragraph' ? 'paragraph' : rawType === 'select' ? 'select' : 'text-input')
   return {
     variable,
     label,
     type,
     max_length: type === 'file-list' || type === 'file' ? undefined : (raw?.max_length ?? 4096),
     required: raw?.required !== false,
-    options: Array.isArray(raw?.options) ? raw.options : [],
+    options: type === 'select' ? normalizeVariableOptions(raw?.options) : [],
     placeholder: '',
     default: '',
     hint: ''
@@ -151,6 +248,7 @@ function toDifyVariable(raw: any): Record<string, unknown> {
 function resolveVariableType(variable: any): string {
   const t = (variable?.type ?? '').toString().toLowerCase()
   if (t === 'file-list' || t === 'file' || t === 'file[]') return 'file-list'
+  if (t === 'select') return 'select'
   if (t === 'paragraph') return 'paragraph'
   return 'text-input'
 }
@@ -160,6 +258,45 @@ function setVariableType(index: number, value: string) {
   if (index < 0 || index >= list.length) return
   const next = list.map((item: any, i: number) =>
     i === index ? toDifyVariable({ ...item, type: value }) : toDifyVariable(item)
+  )
+  props.updateField('data.variables', next)
+}
+
+function getVariableOptions(variable: any): string[] {
+  return normalizeVariableOptions(variable?.options)
+}
+
+function addVariableOption(index: number) {
+  const list = props.formData?.variables || []
+  if (index < 0 || index >= list.length) return
+  const current = normalizeVariableOptions(list[index]?.options)
+  current.push(`选项${current.length + 1}`)
+  const next = list.map((item: any, i: number) =>
+    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
+  )
+  props.updateField('data.variables', next)
+}
+
+function setVariableOptionText(index: number, optionIndex: number, value: string) {
+  const list = props.formData?.variables || []
+  if (index < 0 || index >= list.length || optionIndex < 0) return
+  const current = normalizeVariableOptions(list[index]?.options)
+  if (optionIndex >= current.length) return
+  current[optionIndex] = String(value ?? '').trim()
+  const next = list.map((item: any, i: number) =>
+    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
+  )
+  props.updateField('data.variables', next)
+}
+
+function removeVariableOption(index: number, optionIndex: number) {
+  const list = props.formData?.variables || []
+  if (index < 0 || index >= list.length || optionIndex < 0) return
+  const current = normalizeVariableOptions(list[index]?.options)
+  if (optionIndex >= current.length) return
+  current.splice(optionIndex, 1)
+  const next = list.map((item: any, i: number) =>
+    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
   )
   props.updateField('data.variables', next)
 }
@@ -183,17 +320,61 @@ const userDefinedVariables = computed(() => {
 })
 
 /** 在完整 variables 数组中的下标（用于删除时 splice） */
-function resolvedIndex(userDefinedIndex: number) {
+function resolvedIndex(userDefinedIndex: number | string) {
+  const idxNum = typeof userDefinedIndex === 'number' ? userDefinedIndex : Number(userDefinedIndex)
   const list = props.formData?.variables || []
-  if (!props.isChatWorkflow) return userDefinedIndex
+  if (!props.isChatWorkflow) return idxNum
   let idx = 0
   for (let i = 0; i < list.length; i++) {
     const key = (list[i]?.variable ?? '').trim()
     if (key === CHAT_SYS_QUERY_VAR || key === CHAT_SYS_FILES_VAR) continue
-    if (idx === userDefinedIndex) return i
+    if (idx === idxNum) return i
     idx++
   }
-  return userDefinedIndex
+  return idxNum
+}
+
+type TemplateIndex = string | number
+type ModelValue = string | number | boolean | null | undefined
+
+function asIndex(v: TemplateIndex): number {
+  return typeof v === 'number' ? v : Number(v)
+}
+
+function asText(v: ModelValue): string {
+  return String(v ?? '')
+}
+
+function onUserVariableTypeChange(index: TemplateIndex, value: ModelValue) {
+  setVariableType(resolvedIndex(asIndex(index)), asText(value))
+}
+
+function onNormalVariableTypeChange(index: TemplateIndex, value: ModelValue) {
+  setVariableType(asIndex(index), asText(value))
+}
+
+function onAddUserVariableOption(index: TemplateIndex) {
+  addVariableOption(resolvedIndex(asIndex(index)))
+}
+
+function onAddNormalVariableOption(index: TemplateIndex) {
+  addVariableOption(asIndex(index))
+}
+
+function onUserOptionInput(index: TemplateIndex, optionIndex: TemplateIndex, value: ModelValue) {
+  setVariableOptionText(resolvedIndex(asIndex(index)), asIndex(optionIndex), asText(value))
+}
+
+function onNormalOptionInput(index: TemplateIndex, optionIndex: TemplateIndex, value: ModelValue) {
+  setVariableOptionText(asIndex(index), asIndex(optionIndex), asText(value))
+}
+
+function onRemoveUserVariableOption(index: TemplateIndex, optionIndex: TemplateIndex) {
+  removeVariableOption(resolvedIndex(asIndex(index)), asIndex(optionIndex))
+}
+
+function onRemoveNormalVariableOption(index: TemplateIndex, optionIndex: TemplateIndex) {
+  removeVariableOption(asIndex(index), asIndex(optionIndex))
 }
 
 function updateVariables() {
@@ -211,10 +392,11 @@ function addVariable() {
   updateVariables()
 }
 
-function removeVariable(index: number) {
+function removeVariable(index: number | string) {
+  const idxNum = typeof index === 'number' ? index : Number(index)
   const list = props.formData?.variables
-  if (!Array.isArray(list) || Number.isNaN(index) || index < 0 || index >= list.length) return
-  list.splice(index, 1)
+  if (!Array.isArray(list) || Number.isNaN(idxNum) || idxNum < 0 || idxNum >= list.length) return
+  list.splice(idxNum, 1)
   updateVariables()
 }
 </script>
@@ -266,6 +448,26 @@ function removeVariable(index: number) {
   color: var(--config-label-color);
   min-width: 36px;
   flex-shrink: 0;
+}
+.select-options-editor {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--config-gap-sm);
+}
+.select-options-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.select-options-editor__title {
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
+}
+.select-option-row {
+  display: flex;
+  align-items: center;
+  gap: var(--config-gap-sm);
 }
 
 .sys-var-readonly-list {

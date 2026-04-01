@@ -203,9 +203,37 @@ const thinkCollapseActive = computed(() =>
 
 .result-with-think__body {
   line-height: 1.72;
+  position: relative;
+  isolation: isolate;
+  overflow: auto;
   overflow-x: hidden;
   word-break: break-word;
   overflow-wrap: break-word;
+}
+
+.result-with-think__body :deep(*) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.result-with-think__body :deep(img) {
+  display: block;
+  max-width: 100% !important;
+  height: auto !important;
+  object-fit: contain;
+}
+
+.result-with-think__body :deep(table) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.result-with-think__body :deep(th),
+.result-with-think__body :deep(td) {
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .result-with-think__body :deep(pre) {
