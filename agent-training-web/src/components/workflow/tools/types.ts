@@ -12,6 +12,8 @@ export interface ToolSettingDef {
   label: string
   description?: string
   valueType: ToolSettingValueType
+  /** 文本/数字输入控件类型（无 options 时生效） */
+  inputType?: 'text' | 'number'
   default?: string
   /** 可选：下拉选项，有则渲染为 select */
   options?: { value: string; label: string }[]
@@ -48,6 +50,8 @@ export interface WorkflowToolDefinition {
   settings: ToolSettingDef[]
   /** 可选：工具参数（对应 Dify tool_parameters），多数 builtin 无 */
   parameters?: ToolSettingDef[]
+  /** 可选：该工具可被下游节点引用的输出变量定义 */
+  outputVariables?: { name: string; type: string }[]
   /** 可选：执行流卡片适配，不填则使用通用 tool 展示（工具名 + result） */
   card?: ToolCardConfig
 }

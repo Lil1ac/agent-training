@@ -1,0 +1,45 @@
+identity:
+  author: langgenius
+  name: query_text_to_image_task
+  label:
+    en_US: Query Text to Image Task
+    zh_Hans: 查询文生图任务
+description:
+  human:
+    en_US: Query an async text-to-image task by get_url and return structured result.
+    zh_Hans: 通过 get_url 查询异步文生图任务并返回结构化结果。
+  llm: Query image task status with get_url. Returns status, image_urls, error_message, and raw_output.
+parameters:
+  - name: get_url
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Task Query URL
+      zh_Hans: 任务查询 URL
+    human_description:
+      en_US: Query URL from submit_text_to_image_task output.urls.get.
+      zh_Hans: 来自 submit_text_to_image_task 返回结果中的 urls.get。
+    llm_description: The task query URL returned by submit_text_to_image_task.
+output_schema:
+  type: object
+  properties:
+    status:
+      type: string
+      enum:
+        - waiting
+        - in_progress
+        - success
+        - failure
+        - cancelled
+    image_urls:
+      type: array
+      items:
+        type: string
+    error_message:
+      type: string
+    raw_output:
+      type: object
+extra:
+  python:
+    source: tools/query_text_to_image_task.py

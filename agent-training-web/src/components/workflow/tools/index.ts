@@ -4,9 +4,11 @@
  */
 import type { WorkflowToolDefinition, ToolCardConfig } from './types'
 import { currentTimeDefinition } from './currentTime'
+import { muxiImageDefinition } from './muxiImage'
 
 const registry: WorkflowToolDefinition[] = [
-  currentTimeDefinition
+  currentTimeDefinition,
+  muxiImageDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
@@ -21,11 +23,22 @@ export function getWorkflowToolById(id: string): WorkflowToolDefinition | undefi
   return registry.find((t) => t.id === id)
 }
 
+/** 根据 provider_name + tool_name 获取工具定义 */
+export function getWorkflowToolByProviderAndName(
+  providerName: string,
+  toolName: string
+): WorkflowToolDefinition | undefined {
+  if (!toolName) return undefined
+  if (providerName) {
+    return registry.find((t) => t.provider_name === providerName && t.tool_name === toolName)
+  }
+  const byName = registry.filter((t) => t.tool_name === toolName)
+  return byName.length === 1 ? byName[0] : undefined
+}
+
 /** 根据节点当前 provider + tool_name 解析出工具 id（便于回显选择） */
 export function resolveWorkflowToolId(providerName: string, toolName: string): string | undefined {
-  const found = registry.find(
-    (t) => t.provider_name === providerName && t.tool_name === toolName
-  )
+  const found = getWorkflowToolByProviderAndName(providerName, toolName)
   return found?.id
 }
 
@@ -61,15 +74,8 @@ export function getToolCardConfigByTitle(stepTitle: string): ToolCardConfig | un
  * 根据 provider_name + tool_name 解析工具的中文展示名（tool_label），用于画布与执行流卡片统一显示。
  */
 export function getToolDisplayLabel(providerName: string, toolName: string): string | undefined {
-  if (!toolName) return undefined
-  if (providerName) {
-    const tool = registry.find(
-      (t) => t.provider_name === providerName && t.tool_name === toolName
-    )
-    return tool ? (tool.tool_label ?? tool.label) : undefined
-  }
-  const byName = registry.filter((t) => t.tool_name === toolName)
-  return byName.length === 1 ? (byName[0].tool_label ?? byName[0].label) : undefined
+  const tool = getWorkflowToolByProviderAndName(providerName, toolName)
+  return tool ? (tool.tool_label ?? tool.label) : undefined
 }
 
 /**
@@ -101,3 +107,4 @@ export function toAgentToolItem(definition: WorkflowToolDefinition): Record<stri
 }
 
 export { currentTimeToolId, currentTimeDefinition, TIMEZONE_OPTIONS } from './currentTime'
+export { muxiImageToolId, muxiImageDefinition } from './muxiImage'

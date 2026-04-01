@@ -457,6 +457,11 @@ credentials["endpoint_url"] = "https://ai.gitee.com/v1"
 1. 使用 Dify 插件 CLI 工具打包：`dify-plugin plugin package ./muxi`
    d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi -o d:\prog\agent-training\muxi\dist\muxi-v3.difypkg
 
+d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi -o d:\prog\agent-training\muxi\dist\muxi-model-only.difypkg
+
+d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi-image-tool -o d:\prog\agent-training\muxi-image-tool\dist\muxi-image-tool.difypkg
+
+
 2. 生成 `muxi.difypkg` 文件
 
 3. 在 Dify 配置中关闭签名验证（`FORCE_VERIFYING_SIGNATURE=false`）

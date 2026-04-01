@@ -1,7 +1,7 @@
 author: langgenius
 created_at: '2026-03-26T00:00:00.000000000+08:00'
 description:
-  en_US: MuXi GPU powered model provider via Gitee AI platform, supporting LLM, Embedding, Rerank, TTS and Speech2Text.
+  en_US: MuXi GPU model provider via Gitee AI platform, supporting LLM, Embedding, Rerank, TTS and Speech2Text.
   zh_Hans: 沐曦 GPU 算力模型供应商，通过 Gitee AI 平台提供 LLM、Embedding、Rerank、TTS、语音识别等能力。
 icon: muxi.png
 label:

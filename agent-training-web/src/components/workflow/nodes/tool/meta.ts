@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
+import { getWorkflowToolByProviderAndName } from '../../tools'
 
 export const type = 'tool'
 export const label = '工具'
@@ -18,7 +19,11 @@ export const defaultData = () => ({
   credential_id: null
 })
 
-const OUTPUT_VARS = [{ name: 'text', type: 'String' }]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+const DEFAULT_OUTPUT_VARS = [{ name: 'text', type: 'String' }]
+export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
+  const providerName = String(data?.provider_name ?? '')
+  const toolName = String(data?.tool_name ?? '')
+  const def = getWorkflowToolByProviderAndName(providerName, toolName)
+  if (def?.outputVariables?.length) return def.outputVariables
+  return DEFAULT_OUTPUT_VARS
 }

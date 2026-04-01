@@ -1,0 +1,27 @@
+identity:
+  author: langgenius
+  name: muxi_image
+  label:
+    en_US: MuXi Image
+    zh_Hans: MuXi 文生图
+  description:
+    en_US: MuXi text-to-image tools powered by Gitee AI async image generation API.
+    zh_Hans: 基于 Gitee AI 异步生图接口的 MuXi 文生图工具。
+  icon: icon.svg
+  tags:
+    - image
+credentials_for_provider:
+  api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: API Key
+      zh_Hans: API Key
+    placeholder:
+      en_US: Enter your Gitee AI API Key
+      zh_Hans: 请输入 Gitee AI API Key
+tools:
+  - tools/submit_text_to_image_task.yaml
+extra:
+  python:
+    source: tools/muxi_image_provider.py

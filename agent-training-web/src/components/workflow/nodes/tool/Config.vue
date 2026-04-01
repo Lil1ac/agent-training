@@ -80,6 +80,32 @@
               @update:model-value="(v: [string, string]) => setParamValue(param.key, 'variable', v)"
             />
           </template>
+          <el-select
+            v-else-if="param.options?.length"
+            v-model="paramsValues[param.key]"
+            :placeholder="param.placeholder"
+            style="width: 100%"
+            :disabled="!canEdit('data.tool_parameters')"
+            @change="emitToolParameters"
+          >
+            <el-option
+              v-for="opt in param.options"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+          <el-input-number
+            v-else-if="param.inputType === 'number'"
+            v-model="paramsValues[param.key]"
+            style="width: 100%"
+            :min="0"
+            :step="1"
+            :controls="true"
+            controls-position="right"
+            :disabled="!canEdit('data.tool_parameters')"
+            @change="emitToolParameters"
+          />
           <el-input
             v-else
             v-model="paramsValues[param.key]"
@@ -138,7 +164,7 @@ const settingsValues = ref<Record<string, string>>({})
 /** 设置项为 variable 时的值 key -> [nodeId, varKey] */
 const settingsSelectors = ref<Record<string, [string, string]>>({})
 /** 参数项（同上） */
-const paramsValues = ref<Record<string, string>>({})
+const paramsValues = ref<Record<string, string | number>>({})
 const paramsSelectors = ref<Record<string, [string, string]>>({})
 
 watch(
@@ -164,14 +190,19 @@ watch(
     settingsSelectors.value = nextSelectors
 
     const prm = fd.tool_parameters || {}
-    const nextParams: Record<string, string> = {}
+    const nextParams: Record<string, string | number> = {}
     const nextParamSel: Record<string, [string, string]> = {}
     tool?.parameters?.forEach((p) => {
       const v = prm[p.key]?.value
       if (v && Array.isArray(v)) {
         nextParamSel[p.key] = [String(v[0]), String(v[1])]
       } else {
-        nextParams[p.key] = v != null ? String(v) : (p.default ?? '')
+        if (p.inputType === 'number') {
+          const num = Number(v ?? p.default ?? 0)
+          nextParams[p.key] = Number.isFinite(num) ? num : 0
+        } else {
+          nextParams[p.key] = v != null ? String(v) : (p.default ?? '')
+        }
       }
     })
     paramsValues.value = nextParams
@@ -230,18 +261,23 @@ function toDifyToolParameters(): Record<string, { type: string; value: any }> {
       }
     } else {
       const v = paramsValues.value[p.key]
-      out[p.key] = { type: 'constant', value: v ?? p.default ?? '' }
+      if (p.inputType === 'number') {
+        const num = Number(v ?? p.default ?? 0)
+        out[p.key] = { type: 'constant', value: Number.isFinite(num) ? num : 0 }
+      } else {
+        out[p.key] = { type: 'constant', value: v ?? p.default ?? '' }
+      }
     }
   })
   return out
 }
 
 function setParamValue(key: string, type: 'variable', value: [string, string]): void
-function setParamValue(key: string, type: 'constant', value: string): void
-function setParamValue(key: string, type: string, value: [string, string] | string): void {
+function setParamValue(key: string, type: 'constant', value: string | number): void
+function setParamValue(key: string, type: string, value: [string, string] | string | number): void {
   if (type === 'variable' && Array.isArray(value)) {
     paramsSelectors.value = { ...paramsSelectors.value, [key]: value }
-  } else if (typeof value === 'string') {
+  } else if (typeof value === 'string' || typeof value === 'number') {
     paramsValues.value = { ...paramsValues.value, [key]: value }
   }
   emitToolParameters()
@@ -279,6 +315,17 @@ function onToolSelect(toolId: string) {
       settingsSelectors.value = { ...settingsSelectors.value, [s.key]: ['', ''] }
     } else {
       settingsValues.value = { ...settingsValues.value, [s.key]: def }
+    }
+  })
+  t.parameters?.forEach((p) => {
+    const def = p.default ?? p.options?.[0]?.value ?? ''
+    if (p.valueType === 'variable') {
+      paramsSelectors.value = { ...paramsSelectors.value, [p.key]: ['', ''] }
+    } else if (p.inputType === 'number') {
+      const num = Number(def || 0)
+      paramsValues.value = { ...paramsValues.value, [p.key]: Number.isFinite(num) ? num : 0 }
+    } else {
+      paramsValues.value = { ...paramsValues.value, [p.key]: def }
     }
   })
 }

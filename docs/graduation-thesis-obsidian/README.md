@@ -21,6 +21,7 @@
 | `微服务架构与Feign边界.md` | 微服务与 Feign 详述 |
 | `架构重构-计划完成度核对.md` | 对照重构计划与落地取舍 |
 | `沐曦GPU插件开发总结.md` | Dify 沐曦算力插件（与主平台并列） |
+| `文生图接入总结.md` | MuXi 文生图 Tool 插件与实训系统适配总结 |
 | `运维观测/app-pool-observability.md` | 指标与告警 |
 | `运维观测/app-pool-ops-sop.md` | 运维 SOP |
 | `modules/README.md` | M01–M13 模块笔记索引 |
@@ -28,6 +29,7 @@
 | `modules/M09-lab-pool-应用池与并发/设计与优化-长文.md` | App 池：设计与并发长篇 |
 | `modules/M10-lab-speech-实训语音/语音模块.md` | 语音：架构与论文要点 |
 | `modules/M10-lab-speech-实训语音/实现与技术附录.md` | 语音：实现长文与排障 |
+| `文生图接入总结.md` | 文生图：Dify Tool 插件、工具节点、结果直显 |
 | `modules/M01-*.md` …（单文件模块） | 其余微服务/子域分模块详述 |
 
 **论文索引与代码锚点**：[docs/00_Thesis_Vault/README.md](../00_Thesis_Vault/README.md)。**论文章节 ↔ 工程路径**：[Obsidian章节与仓库素材映射.md](../00_Thesis_Vault/Obsidian章节与仓库素材映射.md)。

@@ -1,0 +1,158 @@
+﻿identity:
+  author: langgenius
+  name: submit_text_to_image_task
+  label:
+    en_US: Generate Text to Image
+    zh_Hans: 文生图（单节点）
+description:
+  human:
+    en_US: Generate a single image directly via sync API in one call.
+    zh_Hans: 单次调用同步接口直接生成单张图片。
+  llm: Generate one image using sync /images/generations API. Return top-level image_url directly.
+parameters:
+  - name: model
+    type: select
+    required: true
+    form: llm
+    label:
+      en_US: Model
+      zh_Hans: 模型
+    human_description:
+      en_US: Image generation model name.
+      zh_Hans: 生图模型名称。
+    llm_description: Image model name. Choose one from predefined options.
+    options:
+      - value: FLUX.1-dev
+        label:
+          en_US: FLUX.1-dev
+          zh_Hans: FLUX.1-dev
+      - value: FLUX.2-klein-4B
+        label:
+          en_US: FLUX.2-klein-4B
+          zh_Hans: FLUX.2-klein-4B
+      - value: Kolors
+        label:
+          en_US: Kolors
+          zh_Hans: Kolors
+      - value: GLM-Image
+        label:
+          en_US: GLM-Image
+          zh_Hans: GLM-Image
+      - value: z-image-turbo
+        label:
+          en_US: z-image-turbo
+          zh_Hans: z-image-turbo
+      - value: LongCat-Image
+        label:
+          en_US: LongCat-Image
+          zh_Hans: LongCat-Image
+      - value: flux-1-schnell
+        label:
+          en_US: flux-1-schnell
+          zh_Hans: flux-1-schnell
+      - value: Qwen-Image-2512
+        label:
+          en_US: Qwen-Image-2512
+          zh_Hans: Qwen-Image-2512
+      - value: Z-Image
+        label:
+          en_US: Z-Image
+          zh_Hans: Z-Image
+      - value: Qwen-Image
+        label:
+          en_US: Qwen-Image
+          zh_Hans: Qwen-Image
+  - name: prompt
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Prompt
+      zh_Hans: 提示词
+    human_description:
+      en_US: Text prompt for image generation, max 2000 characters.
+      zh_Hans: 用于生图的提示词，最长 2000 字符。
+    llm_description: Prompt text used for image generation. Keep under 2000 characters.
+  - name: size
+    type: string
+    required: false
+    form: llm
+    default: 1024x1024
+    label:
+      en_US: Size
+      zh_Hans: 尺寸
+    human_description:
+      en_US: Image size in WIDTHxHEIGHT format.
+      zh_Hans: 图片尺寸，格式为 宽x高。
+    llm_description: Optional image size in WIDTHxHEIGHT format, default 1024x1024.
+  - name: image
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Reference Image
+      zh_Hans: 参考图
+    human_description:
+      en_US: Optional image URL or Base64 string for image-to-image mode.
+      zh_Hans: 可选垫图输入，支持图片 URL 或 Base64 字符串（二选一）。
+    llm_description: Optional reference image input. Provide either image URL or Base64 string.
+  - name: user
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: User
+      zh_Hans: 用户标识
+    human_description:
+      en_US: Optional end-user identifier.
+      zh_Hans: 可选终端用户标识。
+    llm_description: Optional end-user identifier string.
+  - name: response_format
+    type: select
+    required: false
+    form: llm
+    default: url
+    label:
+      en_US: Response Format
+      zh_Hans: 返回格式
+    human_description:
+      en_US: Response format from image API.
+      zh_Hans: 图片接口返回格式。
+    llm_description: Response format. Use url by default.
+    options:
+      - value: url
+        label:
+          en_US: url
+          zh_Hans: url
+      - value: b64_json
+        label:
+          en_US: b64_json
+          zh_Hans: b64_json
+  - name: n
+    type: number
+    required: false
+    form: llm
+    default: 1
+    min: 1
+    max: 1
+    label:
+      en_US: Image Count
+      zh_Hans: 图片数量
+    human_description:
+      en_US: Number of images. API currently supports only 1.
+      zh_Hans: 生成图片数量，当前仅支持 1。
+    llm_description: Image count. Must be 1.
+output_schema:
+  type: object
+  properties:
+    created_at:
+      type: string
+    image_url:
+      type: string
+    image_b64:
+      type: string
+    error_message:
+      type: string
+extra:
+  python:
+    source: tools/submit_text_to_image_task.py
