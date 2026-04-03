@@ -10,60 +10,62 @@ spring:
       discovery:
         locator:
           enabled: true
+      default-filters:
+        - StripPrefix=1
       routes:
         - id: task-service
           uri: lb://agent-service-task
           predicates:
-            - Path=/api/task/**
+            - Path=/agent/api/task/**
         - id: training-workflow
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/student-workflow/**
+            - Path=/agent/api/student-workflow/**
         - id: free-mode
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/free-mode/**
+            - Path=/agent/api/free-mode/**
         - id: training-standard
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/standard-training/**
+            - Path=/agent/api/standard-training/**
           filters:
             - AddResponseHeader=X-Accel-Buffering, no
             - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
         - id: lab-speech
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/lab/speech/**
+            - Path=/agent/api/lab/speech/**
         - id: lab-general
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/lab/**
+            - Path=/agent/api/lab/**
         - id: training-workflow-alias
           uri: lb://agent-service-lab
           predicates:
-            - Path=/api/workflow/**
+            - Path=/agent/api/workflow/**
           filters:
-            - RewritePath=/api/workflow(?<segment>/.*), /api/student-workflow${segment}
+            - RewritePath=/agent/api/workflow(?<segment>/.*), /api/student-workflow${segment}
         - id: app-management
           uri: lb://agent-service-dify-admin
           predicates:
-            - Path=/api/app/**
+            - Path=/agent/api/app/**
         - id: knowledge-service
           uri: lb://agent-service-dify-admin
           predicates:
-            - Path=/api/knowledge/**
+            - Path=/agent/api/knowledge/**
         - id: execution-service
           uri: lb://agent-service-execution
           predicates:
-            - Path=/api/executions/**, /api/execution-trace/**
+            - Path=/agent/api/executions/**, /agent/api/execution-trace/**
         - id: user-service
           uri: lb://agent-service-user
           predicates:
-            - Path=/api/users/**
+            - Path=/agent/api/users/**
         - id: audit-service
           uri: lb://agent-service-user
           predicates:
-            - Path=/api/audit/**
+            - Path=/agent/api/audit/**
 
 management:
   endpoints:
