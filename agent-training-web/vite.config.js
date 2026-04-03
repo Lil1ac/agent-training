@@ -4,6 +4,7 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [vue()],
+  base: '/agent',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')
@@ -12,7 +13,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': {
+      '/agent/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
         ws: false,

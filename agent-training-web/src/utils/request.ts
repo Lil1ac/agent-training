@@ -16,7 +16,7 @@ export interface ApiResponse<T = any> {
 
 // 创建axios实例
 const service: AxiosInstance = axios.create({
-  baseURL: '/api', // url = 基础 URL + 请求 URL
+  baseURL: '/agent/api', // url = 基础 URL + 请求 URL
   timeout: 10000 // 请求超时时间
 })
 
