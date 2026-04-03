@@ -12,14 +12,30 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
-# 逐行导出 .env（跳过注释和空行）
+# 逐行导出 .env（跳过注释、空行、行尾注释）
+# 支持 key=value # comment 风格，并避免行内注释被当做值
 while IFS= read -r line; do
-  [[ "$line" =~ ^#.*$ ]] && continue
-  [[ -z "${line// /}" ]] && continue
-  key="${line%%=*}"
-  value="${line#*=}"
+  # Remove inline comments (但避免移除值中的 # 字符，假定 # 后是注释)
+  line="${line%%#*}"
+  line="${line%%$'\r'}"
+  [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+  [[ "$line" =~ ^[[:space:]]*# ]] && continue
+  if [[ "$line" != *=* ]]; then
+    continue
+  fi
+  key="$(echo "${line%%=*}" | xargs)"
+  value="$(echo "${line#*=}" | xargs)"
   export "$key=$value"
 done < "$ENV_FILE"
+
+# 运行前速查敏感/必需变量是否存在，缺失则 fail-fast
+required_vars=(SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD DIFY_API_BASE_URL)
+for var in "${required_vars[@]}"; do
+  if [[ -z "${!var}" ]]; then
+    echo "[ERROR] Required env variable '$var' not set. 请检查 .env 或环境变量。"
+    exit 1
+  fi
+done
 
 cd "$ROOT_DIR/agent-training-backend"
 mvn -f "agent-training-service/$SERVICE/pom.xml" spring-boot:run

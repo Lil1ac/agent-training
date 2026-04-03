@@ -1,29 +1,33 @@
 # Nacos shared config - common settings for all microservices
 # DataId: shared-config.yaml
 # To publish: scripts/init-nacos-config.ps1
+#
+# 注意：此文件不包含敏感信息。敏感配置通过以下方式提供：
+# - 开发环境：各服务的 application-dev.yml
+# - 生产环境：环境变量 + application-prod.yml
 
 # --- Datasource ---
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5434/agent_training_demo
-    username: lilac
-    password: "3458"
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5434/agent_training_demo}
+    username: ${SPRING_DATASOURCE_USERNAME:lilac}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   data:
     redis:
-      host: localhost
-      port: 16379
-      password: ""
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:16379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
 
 # --- Dify ---
 dify:
   api:
-    base-url: http://localhost:81
-    knowledge-api-key: dataset-kjFXXUhAQ8fztYf7MN9ckIeX
+    base-url: ${DIFY_API_BASE_URL:http://localhost:81}
+    knowledge-api-key: ${DIFY_KNOWLEDGE_API_KEY:}
   training:
-    base-url: http://localhost:5001
+    base-url: ${DIFY_TRAINING_BASE_URL:http://localhost:5001}
   auth:
-    email: 2928776248@qq.com
-    password: emhhbmd3ZW5oYW8zNDU4
+    email: ${DIFY_AUTH_EMAIL:}
+    password: ${DIFY_AUTH_PASSWORD:}
     expire-time: 3600
     refresh-interval: 1800

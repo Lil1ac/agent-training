@@ -21,6 +21,10 @@ node_modules/
 .env.backup
 # 可选：各服务下的 application-dev-local.yml 仅本地覆盖 dev，勿提交
 **/application-dev-local.yml
+# 开发环境配置（含敏感信息），勿提交
+**/application-dev.yml
+# 可选：不提交所有环境配置副本，可根据团队需求调整
+# **/application-*.yml
 # --- IDE / 编辑器 ---
 **/.idea/
 **/*.iml
