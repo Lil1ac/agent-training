@@ -1,11 +1,8 @@
 <template>
   <div class="workflow-workbench">
     <!-- 标准模式：有 taskId 时用标准视图 -->
-    <StandardTraining v-if="taskId && isStandardMode" :task-id="taskId" />
+    <component :is="currentWorkbenchView" :task-id="taskId" />
     <!-- 自由模式：有 taskId 时用自由实验视图 -->
-    <StudentWorkflow v-else-if="taskId && !isStandardMode" :task-id="taskId" />
-    <!-- 无 taskId（如从侧栏进自由实验未选任务）：仅自由实验有“请选择任务”态 -->
-    <StudentWorkflow v-else />
   </div>
 </template>
 
@@ -15,15 +12,16 @@
  * - 根据路由切换「标准演练」与「自由实验」视图；画布相关共用逻辑（布局、节点库、属性面板、执行条、运行记录等）在 WorkflowWorkbenchLayout 中实现。
  * - 除「校验本步」仅属于标准演练外，其余画布与运行相关能力两模式共用，通过本入口注入 workbenchTask、workbenchRunHistory 等供子视图使用。
  */
-import { computed, ref, watch, provide } from 'vue'
+import { computed, defineAsyncComponent, ref, watch, provide } from 'vue'
 import { useRoute } from 'vue-router'
 import useAuth from '@/composables/useAuth'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task, ExecutionTrace } from '@/api/types'
 import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
-import StandardTraining from './StandardTraining.vue'
-import StudentWorkflow from './StudentWorkflow.vue'
+
+const StandardTrainingAsync = defineAsyncComponent(() => import('./StandardTraining.vue'))
+const StudentWorkflowAsync = defineAsyncComponent(() => import('./StudentWorkflow.vue'))
 
 const route = useRoute()
 const { user } = useAuth()
@@ -31,6 +29,9 @@ const { user } = useAuth()
 const taskId = computed(() => (route.params.taskId as string) || '')
 /** 根据路径区分标准演练 / 自由实验 */
 const isStandardMode = computed(() => route.path.includes('/standard'))
+const currentWorkbenchView = computed(() => (
+  isStandardMode.value && taskId.value ? StandardTrainingAsync : StudentWorkflowAsync
+))
 
 const currentUserId = computed(() => user.value?.id || '')
 

@@ -77,6 +77,7 @@ const currentRouteName = computed(() => {
   flex-direction: column;
   min-width: 0;
   height: 100vh;
+  position: relative;
 }
 
 .pilot-header {

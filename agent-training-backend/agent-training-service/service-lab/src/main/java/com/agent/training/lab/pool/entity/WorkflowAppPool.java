@@ -16,6 +16,8 @@ import java.util.UUID;
 @EqualsAndHashCode(callSuper = true)
 @TableName("workflow_app_pool")
 public class WorkflowAppPool extends BaseEntity {
+    // id 继承自 BaseEntity（UUID），由数据库 DEFAULT gen_random_uuid() 生成
+    // 不覆盖父类 @TableId，避免 MyBatis-Plus INSERT 时 id!=null 导致类型不匹配
 
     @TableField("app_id")
     private String appId;

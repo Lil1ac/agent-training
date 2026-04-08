@@ -193,6 +193,38 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     }
 
     @Override
+    public Map<UUID, TaskStatsResponse> getTaskStatsBatch(List<UUID> taskIds) {
+        Map<UUID, TaskStatsResponse> result = new LinkedHashMap<>();
+        if (taskIds == null || taskIds.isEmpty()) {
+            return result;
+        }
+        // 使用单次查询获取所有任务的统计数据，避免 N+1 问题
+        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
+        q.in("task_id", taskIds).eq("deleted", 0);
+        List<ExecutionTrace> allTraces = list(q);
+
+        // 按 taskId 分组统计
+        Map<UUID, List<ExecutionTrace>> tracesByTask = allTraces.stream()
+                .collect(Collectors.groupingBy(ExecutionTrace::getTaskId));
+
+        for (UUID taskId : taskIds) {
+            List<ExecutionTrace> traces = tracesByTask.getOrDefault(taskId, List.of());
+            long total = traces.size();
+            long succeeded = traces.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
+            long failed = traces.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
+            long stopped = traces.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
+            long satisfiedCount = traces.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
+            Double avgDurationMs = traces.isEmpty() ? null : traces.stream()
+                    .filter(t -> t.getDurationMs() != null)
+                    .mapToLong(ExecutionTrace::getDurationMs)
+                    .average()
+                    .orElse(0);
+            result.put(taskId, new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs, satisfiedCount));
+        }
+        return result;
+    }
+
+    @Override
     public void updateFeedback(UUID id, String feedback) {
         ExecutionTrace trace = getById(id);
         if (trace == null) return;

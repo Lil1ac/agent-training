@@ -842,32 +842,32 @@ async function fetchData() {
     lastRunByTaskId.value = byTask
 
     const statsMap = new Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>()
-    await Promise.all(
-      tasks.value.map(async task => {
-        const s = await executionTraceApi.getStats(task.id)
+    const taskIds = tasks.value.map(t => t.id)
+    if (taskIds.length > 0) {
+      const statsBatch = await executionTraceApi.getStatsBatch(taskIds)
+      for (const task of tasks.value) {
+        const s = statsBatch[task.id] ?? { total: 0, succeeded: 0, failed: 0, stopped: 0 }
         statsMap.set(task.id, {
           ...s,
           recommend: s.failed >= 2 && s.succeeded > 0
         })
-      })
-    )
+      }
+    }
     taskStatsMap.value = statsMap
 
     // 拉取各任务的标准演练步骤进展与任务状态（实验进展），用于完成度与三态展示
     const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>()
-    await Promise.all(
-      tasks.value.map(async task => {
-        try {
-          const view = await standardTrainingApi.getView(currentUserId.value, task.id)
-          const totalSteps = view?.protocol?.steps?.length ?? 0
-          const currentStepIndex = view?.state?.currentStepIndex ?? 0
-          const status = view?.state?.status ?? undefined
-          stepMap.set(task.id, { currentStepIndex, totalSteps, status })
-        } catch {
+    if (taskIds.length > 0) {
+      const viewBatch = await standardTrainingApi.getViewBatch(currentUserId.value, taskIds)
+      for (const task of tasks.value) {
+        const v = viewBatch[task.id]
+        if (v) {
+          stepMap.set(task.id, { currentStepIndex: v.currentStepIndex, totalSteps: v.totalSteps, status: v.status })
+        } else {
           stepMap.set(task.id, { currentStepIndex: 0, totalSteps: 0 })
         }
-      })
-    )
+      }
+    }
     stepProgressByTaskId.value = stepMap
   } catch (error) {
     console.error('获取看板数据失败', error)

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -33,6 +35,14 @@ public class StandardTrainingController {
     public StandardTrainingViewDTO getView(@RequestParam("userId") UUID userId,
                                            @RequestParam("taskId") UUID taskId) {
         return standardTrainingService.getView(userId, taskId);
+    }
+
+    /**
+     * 批量获取标准演练视图（仅进度状态），用于解决前端 N+1 查询问题
+     */
+    @PostMapping("/view/batch")
+    public Map<UUID, StandardViewBatchItemDTO> getViewBatch(@RequestBody StandardViewBatchRequest request) {
+        return standardTrainingService.getViewBatch(request.getUserId(), request.getTaskIds());
     }
 
     /**

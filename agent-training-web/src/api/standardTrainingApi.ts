@@ -43,6 +43,11 @@ const standardTrainingApi = {
     return request.get<any, StandardTrainingView>(`/standard-training/view?userId=${userId}&taskId=${taskId}`)
   },
 
+  /** 批量获取标准演练视图（仅进度状态），用于解决 N+1 查询问题 */
+  getViewBatch: (userId: string, taskIds: string[]) => {
+    return request.post<any, Record<string, { currentStepIndex: number; totalSteps: number; status: string }>>('/standard-training/view/batch', { userId, taskIds })
+  },
+
   /** 发起 SSE 前先调用：running=true 时不应再 POST /run/stream，避免重复执行与 500 */
   getRunPreflight: (userId: string) => {
     return request.get<any, StandardRunPreflight>(`/standard-training/run/preflight?userId=${userId}`)

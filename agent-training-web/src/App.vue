@@ -3,6 +3,13 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted } from 'vue'
+import { preloadEcharts } from '@/composables/useEchartsPreload'
+
+onMounted(() => {
+  // 首屏渲染完成后，静默预加载 echarts chunk
+  preloadEcharts()
+})
 </script>
 
 <style>

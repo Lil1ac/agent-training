@@ -1,13 +1,46 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    // 按需导入 element-plus 组件（大幅减少 JS 体积）
+    Components({
+      resolvers: [
+        ElementPlusResolver({
+          importStyle: false, // CSS 已通过 index.css 全局引入，不再单独导入
+        })
+      ]
+    })
+  ],
   base: '/agent',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src')
+    }
+  },
+  optimizeDeps: {
+    include: ['echarts', 'vue-echarts', 'element-plus']
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'echarts': ['echarts', 'vue-echarts'],
+          'element-plus': ['element-plus'],
+          'vue-flow': ['@vue-flow/core', '@vue-flow/background', '@vue-flow/controls'],
+          'codemirror': ['codemirror', '@codemirror/lang-javascript', '@codemirror/lang-python', '@codemirror/theme-one-dark', 'vue-codemirror'],
+        }
+      }
+    },
+    chunkSizeWarningLimit: 500,
+    sourcemap: false,
+    minify: 'esbuild',
+    esbuildOptions: {
+      drop: ['console', 'debugger']
     }
   },
   server: {

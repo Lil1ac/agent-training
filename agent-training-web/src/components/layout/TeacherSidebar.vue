@@ -17,6 +17,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-dashboard' }"
         @click="navigateTo('/workspace')"
+        @mouseenter="prefetchRoute('workspace-dashboard')"
+        @touchstart.passive="prefetchRoute('workspace-dashboard')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><OfficeBuilding /></el-icon>
@@ -29,6 +31,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-task-manage' }"
         @click="navigateTo('/workspace/task-manage')"
+        @mouseenter="prefetchRoute('workspace-task-manage')"
+        @touchstart.passive="prefetchRoute('workspace-task-manage')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><EditPen /></el-icon>
@@ -40,6 +44,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-execution-manage' }"
         @click="navigateTo('/workspace/execution-manage')"
+        @mouseenter="prefetchRoute('workspace-execution-manage')"
+        @touchstart.passive="prefetchRoute('workspace-execution-manage')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><List /></el-icon>
@@ -51,6 +57,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-student-task-progress' }"
         @click="navigateTo('/workspace/student-task-progress')"
+        @mouseenter="prefetchRoute('workspace-student-task-progress')"
+        @touchstart.passive="prefetchRoute('workspace-student-task-progress')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><DataBoard /></el-icon>
@@ -58,10 +66,14 @@
         <span class="nav-label">学生任务进度</span>
       </div>
 
+      <!-- 用户管理：仅管理员可见 -->
       <div
+        v-if="isAdmin"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-user-manage' }"
         @click="navigateTo('/workspace/user-manage')"
+        @mouseenter="prefetchRoute('workspace-user-manage')"
+        @touchstart.passive="prefetchRoute('workspace-user-manage')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><User /></el-icon>
@@ -74,6 +86,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-statistics' }"
         @click="navigateTo('/workspace/statistics')"
+        @mouseenter="prefetchRoute('workspace-statistics')"
+        @touchstart.passive="prefetchRoute('workspace-statistics')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><DataAnalysis /></el-icon>
@@ -81,11 +95,14 @@
         <span class="nav-label">执行统计</span>
       </div>
 
-      <!-- 4. 系统：审计 -->
+      <!-- 4. 系统：审计 - 仅管理员可见 -->
       <div
+        v-if="isAdmin"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-pool-monitor' }"
         @click="navigateTo('/workspace/pool-monitor')"
+        @mouseenter="prefetchRoute('workspace-pool-monitor')"
+        @touchstart.passive="prefetchRoute('workspace-pool-monitor')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><Monitor /></el-icon>
@@ -94,9 +111,12 @@
       </div>
 
       <div
+        v-if="isAdmin"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-audit-log' }"
         @click="navigateTo('/workspace/audit-log')"
+        @mouseenter="prefetchRoute('workspace-audit-log')"
+        @touchstart.passive="prefetchRoute('workspace-audit-log')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><Document /></el-icon>
@@ -106,7 +126,12 @@
 
       <!-- 5. 学生端入口（与上方用分隔线隔开，但行高与其它项一致，保证选中框居中） -->
       <div class="nav-divider" aria-hidden="true" />
-      <div class="nav-item nav-item--role-switch" @click="navigateTo('/learning/dashboard')">
+      <div
+        class="nav-item nav-item--role-switch"
+        @click="navigateTo('/learning/dashboard')"
+        @mouseenter="prefetchRoute('learning-dashboard')"
+        @touchstart.passive="prefetchRoute('learning-dashboard')"
+      >
         <div class="nav-icon-wrapper">
           <el-icon><Monitor /></el-icon>
         </div>
@@ -121,7 +146,7 @@
         </div>
         <div class="user-info">
           <div class="username">{{ user?.username || 'Teacher' }}</div>
-          <div class="role">教师</div>
+          <div class="role">{{ roleLabel }}</div>
         </div>
         <el-icon class="logout-btn" @click="logout" title="退出"><SwitchButton /></el-icon>
       </div>
@@ -134,6 +159,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { OfficeBuilding, DataAnalysis, DataBoard, EditPen, List, User, Document, Monitor, SwitchButton } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
+import { preloadRouteByName } from '@/utils/routePreload'
 
 const router = useRouter()
 const route = useRoute()
@@ -141,7 +167,22 @@ const { user, logout } = useAuth()
 
 const currentRouteName = computed(() => route.name)
 
+/** 是否为管理员 */
+const isAdmin = computed(() => {
+  return (user.value?.role || '').toString().toLowerCase() === 'admin'
+})
+
+/** 角色显示标签 */
+const roleLabel = computed(() => {
+  return isAdmin.value ? '管理员' : '教师'
+})
+
+const prefetchRoute = (routeName: string) => {
+  preloadRouteByName(routeName)
+}
+
 const navigateTo = (path: string) => {
+  if (router.currentRoute.value.path === path) return
   router.push(path)
 }
 </script>

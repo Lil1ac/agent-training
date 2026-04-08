@@ -1,11 +1,33 @@
-# 生产：CORS 建议由环境变量或配置中心指定允许来源，默认不开启任意Origin（更安全）
+server:
+  port: 8080
+  # 启用 HTTP 压缩
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css,application/octet-stream
+    min-response-size: 1024
+  # 连接配置
+  netty:
+    connection-timeout: 2s
+
 spring:
   cloud:
     gateway:
+      # 全局默认过滤器
+      default-filters:
+        - StripPrefix=1
+        # 添加全局响应头 - 安全相关
+        - AddResponseHeader=Strict-Transport-Security,max-age=31536000; includeSubDomains
+        - AddResponseHeader=X-Content-Type-Options,nosniff
+        - AddResponseHeader=X-Frame-Options,DENY
+        - AddResponseHeader=X-XSS-Protection,1; mode=block
+        # 移除敏感响应头
+        - RemoveResponseHeader=Server
+      # 全局跨域配置
       globalcors:
-        corsConfigurations:
+        cors-configurations:
           '[/**]':
-            allowedOriginPatterns: "${CORS_ALLOWED_ORIGINS:}"
+            # 生产环境指定具体域名，不要用 *
+            allowedOriginPatterns: "${ALLOWED_ORIGINS:http://localhost*,https://localhost*,https://moop.shuishan.net.cn}"
             allowedMethods:
               - GET
               - POST
@@ -15,4 +37,136 @@ spring:
               - OPTIONS
             allowedHeaders: "*"
             allowCredentials: true
-            # 若需要开放多个来源，请在生产环境变量中设置 CORS_ALLOWED_ORIGINS.例如：http://example.com,https://app.example.com
+            maxAge: 3600
+      # HTTP客户端配置
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 60s
+        pool:
+          # 连接池类型
+          type: elastic
+          # 最大连接数
+          max-connections: 1000
+          # 每个路由的最大连接数
+          max-connections-per-host: 100
+          # 连接存活时间
+          max-life-time: 5m
+          # 空闲超时时间
+          eviction-interval: 10s
+      # 路由配置（继承 application.yml，此处可覆盖特定配置）
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      # 自定义路由（如需覆盖默认路由）
+      routes:
+        # SSE 流式响应路由优化 - 禁用压缩和缓冲
+        - id: training-standard
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/standard-training/**
+          filters:
+            - AddResponseHeader=X-Accel-Buffering, no
+            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        # 通用 API 路由缓存优化
+        - id: task-service
+          uri: lb://agent-service-task
+          predicates:
+            - Path=/agent/api/task/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: training-workflow
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/student-workflow/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: free-mode
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/free-mode/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: lab-speech
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/lab/speech/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: lab-general
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/lab/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: training-workflow-alias
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/workflow/**
+          filters:
+            - RewritePath=/agent/api/workflow(?<segment>/.*), /api/student-workflow${segment}
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: app-management
+          uri: lb://agent-service-dify-admin
+          predicates:
+            - Path=/agent/api/app/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: knowledge-service
+          uri: lb://agent-service-dify-admin
+          predicates:
+            - Path=/agent/api/knowledge/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: execution-service
+          uri: lb://agent-service-execution
+          predicates:
+            - Path=/agent/api/executions/**, /agent/api/execution-trace/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: user-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/users/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: audit-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/audit/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+
+      # 全局流控配置（基于 Redis，可选）
+      # 如需启用，添加 spring-boot-starter-data-redis-reactive 依赖
+      # filter:
+      #   request-rate-limiter:
+      #     redis-rate-limiter.replenishRate: 10
+      #     redis-rate-limiter.burstCapacity: 20
+      #     key-resolver: "#{@userKeyResolver}"
+
+# 日志配置
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    reactor.netty: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# 管理端点配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: gateway,health,info,metrics
+      base-path: /actuator
+  endpoint:
+    gateway:
+      enabled: true
+    health:
+      show-details: when_authorized
+  metrics:
+    export:
+      simple:
+        enabled: true

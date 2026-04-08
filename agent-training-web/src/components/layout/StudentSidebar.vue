@@ -16,6 +16,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'learning-dashboard' }"
         @click="navigateTo('/learning/dashboard')"
+        @mouseenter="prefetchRoute('learning-dashboard')"
+        @touchstart.passive="prefetchRoute('learning-dashboard')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><List /></el-icon>
@@ -28,6 +30,7 @@
           class="nav-item group-header"
           :class="{ active: isTrainingActive, expanded: isTrainingExpanded }"
           @click="toggleTrainingGroup"
+          @mouseenter="prefetchRoute('learning-training-mode')"
         >
           <div class="nav-icon-wrapper">
             <el-icon><Monitor /></el-icon>
@@ -57,6 +60,8 @@
                   class="sub-nav-item"
                   :class="{ active: currentTaskId === task.id }"
                   @click="handleTaskClick(task.id)"
+                  @mouseenter="prefetchRoute('learning-training-mode')"
+                  @touchstart.passive="prefetchRoute('learning-training-mode')"
                 >
                   <div class="dot-indicator"></div>
                   <span class="task-name" :title="task.name">{{ task.name }}</span>
@@ -75,6 +80,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'learning-execution-trace' }"
         @click="navigateTo('/learning/execution-trace')"
+        @mouseenter="prefetchRoute('learning-execution-trace')"
+        @touchstart.passive="prefetchRoute('learning-execution-trace')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><DataLine /></el-icon>
@@ -86,6 +93,8 @@
         class="nav-item"
         :class="{ active: currentRouteName === 'learning-my-statistics' }"
         @click="navigateTo('/learning/my-statistics')"
+        @mouseenter="prefetchRoute('learning-my-statistics')"
+        @touchstart.passive="prefetchRoute('learning-my-statistics')"
       >
         <div class="nav-icon-wrapper">
           <el-icon><DataBoard /></el-icon>
@@ -99,6 +108,8 @@
         <div
           class="nav-item nav-item--role-switch"
           @click="navigateTo('/workspace')"
+          @mouseenter="prefetchRoute('workspace-dashboard')"
+          @touchstart.passive="prefetchRoute('workspace-dashboard')"
         >
           <div class="nav-icon-wrapper">
             <el-icon><OfficeBuilding /></el-icon>
@@ -130,6 +141,7 @@ import { List, Monitor, DataLine, DataBoard, ArrowDown, Loading, SwitchButton, O
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import useAuth from '@/composables/useAuth'
+import { preloadRouteByName } from '@/utils/routePreload'
 
 const router = useRouter()
 const route = useRoute()
@@ -192,6 +204,10 @@ const fetchTasks = async () => {
   }
 }
 
+const prefetchRoute = (routeName: string) => {
+  preloadRouteByName(routeName)
+}
+
 const navigateTo = (path: string) => {
   router.push(path)
 }
@@ -201,6 +217,7 @@ const toggleTrainingGroup = () => {
 }
 
 const handleTaskClick = (taskId: string) => {
+  prefetchRoute('learning-training-mode')
   router.push({
     name: 'learning-training-mode',
     params: { taskId }

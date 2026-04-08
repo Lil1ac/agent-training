@@ -154,6 +154,7 @@ import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import { getDifficultyLabel, getDifficultyClass } from '@/constants/studyPlan'
 import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
+import { scheduleWorkbenchPreload } from '@/utils/preloadRoutes'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,6 +179,7 @@ async function loadTask(id: string) {
 }
 
 onMounted(() => loadTask(taskId.value))
+onMounted(() => scheduleWorkbenchPreload())
 watch(taskId, (id) => loadTask(id), { immediate: false })
 
 const taskIdTag = computed(() => {

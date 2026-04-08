@@ -1,20 +1,22 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import StudentLayout from '@/layout/StudentLayout.vue'
-import TeacherLayout from '@/layout/TeacherLayout.vue'
-import TrainingDashboard from '@/views/TrainingDashboard.vue'
-import TrainingMode from '@/views/TrainingMode.vue'
-import WorkflowWorkbench from '@/views/WorkflowWorkbench.vue'
-import ExecutionTrace from '@/views/ExecutionTrace.vue'
-import ExecutionStatistics from '@/views/ExecutionStatistics.vue'
-import MyExecutionStatistics from '@/views/MyExecutionStatistics.vue'
-import TaskManage from '@/views/TaskManage.vue'
-import TeacherDashboard from '@/views/TeacherDashboard.vue'
-import ExecutionManage from '@/views/ExecutionManage.vue'
-import StudentTaskProgress from '@/views/StudentTaskProgress.vue'
-import UserManage from '@/views/UserManage.vue'
-import AuditLog from '@/views/AuditLog.vue'
-import PoolMonitorView from '@/views/PoolMonitorView.vue'
-import Login from '@/views/Login.vue'
+import { startRouteLoading, doneRouteLoading, abortRouteLoading } from '@/composables/useRouteLoading'
+
+const Login = () => import('@/views/Login.vue')
+const StudentLayout = () => import('@/layout/StudentLayout.vue')
+const TeacherLayout = () => import('@/layout/TeacherLayout.vue')
+const TrainingDashboard = () => import('@/views/TrainingDashboard.vue')
+const TrainingMode = () => import('@/views/TrainingMode.vue')
+const WorkflowWorkbench = () => import('@/views/WorkflowWorkbench.vue')
+const ExecutionTrace = () => import('@/views/ExecutionTrace.vue')
+const MyExecutionStatistics = () => import('@/views/MyExecutionStatistics.vue')
+const TeacherDashboard = () => import('@/views/TeacherDashboard.vue')
+const ExecutionStatistics = () => import('@/views/ExecutionStatistics.vue')
+const TaskManage = () => import('@/views/TaskManage.vue')
+const ExecutionManage = () => import('@/views/ExecutionManage.vue')
+const StudentTaskProgress = () => import('@/views/StudentTaskProgress.vue')
+const UserManage = () => import('@/views/UserManage.vue')
+const AuditLog = () => import('@/views/AuditLog.vue')
+const PoolMonitorView = () => import('@/views/PoolMonitorView.vue')
 
 const STORAGE_KEY_USER = 'custom_user'
 const STORAGE_KEY_TOKEN = 'custom_auth_token'
@@ -124,7 +126,8 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'user-manage',
         name: 'workspace-user-manage',
-        component: UserManage
+        component: UserManage,
+        meta: { requiresAdmin: true }
       },
       {
         path: 'report',
@@ -133,12 +136,14 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'audit-log',
         name: 'workspace-audit-log',
-        component: AuditLog
+        component: AuditLog,
+        meta: { requiresAdmin: true }
       },
       {
         path: 'pool-monitor',
         name: 'workspace-pool-monitor',
-        component: PoolMonitorView
+        component: PoolMonitorView,
+        meta: { requiresAdmin: true }
       }
     ]
   }
@@ -159,28 +164,45 @@ history.replaceState = function (state: any, title: string, url?: string | URL |
 }
 
 router.beforeEach((to, _from, next) => {
+  startRouteLoading()
   const token = localStorage.getItem(STORAGE_KEY_TOKEN)
   if (to.matched.some(record => record.meta.requiresAuth) && !token) {
     next('/login')
     return
   }
-  // 教师端路由：仅教师/管理员可访问
-  if (to.meta.requiresTeacher) {
-    try {
-      const userStr = localStorage.getItem(STORAGE_KEY_USER)
-      const user = userStr ? JSON.parse(userStr) : null
-      const role = (user?.role ?? '').toString().toLowerCase()
-      const isTeacher = role === 'teacher' || role === 'admin'
-      if (!isTeacher) {
-        next({ name: 'learning-dashboard' })
-        return
-      }
-    } catch {
-      next({ name: 'learning-dashboard' })
-      return
-    }
+
+  let userRole = ''
+  try {
+    const userStr = localStorage.getItem(STORAGE_KEY_USER)
+    const user = userStr ? JSON.parse(userStr) : null
+    userRole = (user?.role ?? '').toString().toLowerCase()
+  } catch {
+    userRole = ''
   }
+  const isTeacher = userRole === 'teacher' || userRole === 'admin'
+  const isAdmin = userRole === 'admin'
+
+  if (to.meta.requiresTeacher && !isTeacher) {
+    next({ name: 'learning-dashboard' })
+    return
+  }
+
+  if (to.meta.requiresAdmin && !isAdmin) {
+    next({ name: 'workspace-dashboard' })
+    return
+  }
+
   next()
+})
+
+router.afterEach(() => {
+  requestAnimationFrame(() => {
+    doneRouteLoading()
+  })
+})
+
+router.onError(() => {
+  abortRouteLoading()
 })
 
 export default router

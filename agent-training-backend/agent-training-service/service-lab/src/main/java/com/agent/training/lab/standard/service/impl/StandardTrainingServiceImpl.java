@@ -92,6 +92,11 @@ public class StandardTrainingServiceImpl implements StandardTrainingService {
     }
 
     @Override
+    public Map<UUID, StandardViewBatchItemDTO> getViewBatch(UUID userId, List<UUID> taskIds) {
+        return labWorkflowService.getStandardViewBatch(userId, taskIds);
+    }
+
+    @Override
     public StandardRunPreflightDTO runPreflight(UUID userId) {
         if (userId == null) {
             throw new BusinessException("bad_request", "userId 不能为空");

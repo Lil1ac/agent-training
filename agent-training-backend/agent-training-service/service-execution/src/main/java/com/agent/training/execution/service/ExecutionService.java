@@ -14,6 +14,7 @@ import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 public interface ExecutionService extends IService<ExecutionTrace> {
 
@@ -43,6 +44,11 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 按任务聚合执行次数、成功/失败/停止数、平均耗时
      */
     TaskStatsResponse getTaskStats(UUID taskId);
+
+    /**
+     * 批量获取任务统计信息，用于解决 N+1 查询问题
+     */
+    Map<UUID, TaskStatsResponse> getTaskStatsBatch(List<UUID> taskIds);
 
     /**
      * 更新执行记录的结果评价（满意/不满意）

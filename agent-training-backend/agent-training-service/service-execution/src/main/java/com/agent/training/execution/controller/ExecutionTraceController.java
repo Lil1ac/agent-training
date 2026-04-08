@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -83,6 +84,14 @@ public class ExecutionTraceController {
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
+    }
+
+    /**
+     * 批量获取任务统计，用于解决前端 N+1 查询问题
+     */
+    @PostMapping("/stats/batch")
+    public Map<UUID, TaskStatsResponse> getStatsBatch(@RequestBody List<UUID> taskIds) {
+        return executionService.getTaskStatsBatch(taskIds);
     }
 
     /**

@@ -455,7 +455,7 @@ credentials["endpoint_url"] = "https://ai.gitee.com/v1"
 适用于生产使用：
 
 1. 使用 Dify 插件 CLI 工具打包：`dify-plugin plugin package ./muxi`
-   d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi -o d:\prog\agent-training\muxi\dist\muxi-v3.difypkg
+   d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi -o d:\prog\agent-training\muxi\dist\muxi-.difypkg
 
 d:\prog\agent-training\dify-plugin.exe plugin package d:\prog\agent-training\muxi -o d:\prog\agent-training\muxi\dist\muxi-model-only.difypkg
 

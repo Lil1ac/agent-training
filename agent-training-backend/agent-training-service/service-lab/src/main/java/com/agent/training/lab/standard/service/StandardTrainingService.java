@@ -5,10 +5,17 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface StandardTrainingService {
     StandardTrainingViewDTO getView(UUID userId, UUID taskId);
+
+    /**
+     * 批量获取标准演练视图（仅进度状态），用于解决前端 N+1 查询问题。
+     */
+    Map<UUID, StandardViewBatchItemDTO> getViewBatch(UUID userId, List<UUID> taskIds);
 
     StudentStandardStateDTO saveGraph(SaveStandardGraphRequest request);
 

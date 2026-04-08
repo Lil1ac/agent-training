@@ -17,6 +17,7 @@ import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import com.agent.training.lab.standard.dto.StandardStepProtocolDTO;
 import com.agent.training.lab.standard.dto.StandardTrainingViewDTO;
+import com.agent.training.lab.standard.dto.StandardViewBatchItemDTO;
 import com.agent.training.lab.standard.dto.StudentStandardStateDTO;
 import com.agent.training.lab.standard.dto.StepValidationResultDTO;
 import com.agent.training.lab.workflow.service.validation.TaskConfigValidator;
@@ -134,6 +135,60 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         view.setDifyAppMode(task.getDifyAppMode());
         view.setTestCases(task.getTestCases() != null ? task.getTestCases() : Collections.emptyList());
         return view;
+    }
+
+    @Override
+    public Map<UUID, StandardViewBatchItemDTO> getStandardViewBatch(UUID userId, List<UUID> taskIds) {
+        Map<UUID, StandardViewBatchItemDTO> result = new LinkedHashMap<>();
+        if (taskIds == null || taskIds.isEmpty()) {
+            return result;
+        }
+        // 批量获取所有任务的进度
+        List<StudentTaskProgress> allProgress = progressService.list(userId, null);
+        Map<UUID, StudentTaskProgress> progressMap = allProgress.stream()
+                .filter(p -> p.getTaskId() != null && taskIds.contains(p.getTaskId()))
+                .collect(java.util.stream.Collectors.toMap(StudentTaskProgress::getTaskId, p -> p, (a, b) -> a));
+
+        // 批量获取任务信息，用于提取 protocol 总步数
+        List<TaskDTO> taskList = taskIds.stream()
+                .map(id -> {
+                    try {
+                        return taskClient.getTaskById(id);
+                    } catch (Exception e) {
+                        log.warn("获取任务信息失败 taskId={}: {}", id, e.getMessage());
+                        return null;
+                    }
+                })
+                .filter(t -> t != null)
+                .collect(java.util.stream.Collectors.toList());
+        Map<UUID, TaskDTO> taskMap = taskList.stream()
+                .collect(java.util.stream.Collectors.toMap(TaskDTO::getId, t -> t, (a, b) -> a));
+
+        for (UUID taskId : taskIds) {
+            StudentTaskProgress progress = progressMap.get(taskId);
+            StandardViewBatchItemDTO item = new StandardViewBatchItemDTO();
+            if (progress != null) {
+                item.setCurrentStepIndex(progress.getCurrentStepIndex() != null ? progress.getCurrentStepIndex() : 0);
+                item.setStatus(progress.getStatus() != null ? progress.getStatus() : "NOT_STARTED");
+            } else {
+                item.setCurrentStepIndex(0);
+                item.setStatus("NOT_STARTED");
+            }
+            // 从任务的 standardStepProtocol 中提取总步数
+            TaskDTO task = taskMap.get(taskId);
+            int totalSteps = 0;
+            if (task != null && task.getStandardStepProtocol() != null) {
+                try {
+                    StandardStepProtocolDTO protocol = stepValidator.parseProtocol(task, taskId);
+                    totalSteps = protocol != null && protocol.getSteps() != null ? protocol.getSteps().size() : 0;
+                } catch (Exception e) {
+                    log.warn("解析 protocol 失败 taskId={}: {}", taskId, e.getMessage());
+                }
+            }
+            item.setTotalSteps(totalSteps);
+            result.put(taskId, item);
+        }
+        return result;
     }
 
     @Override

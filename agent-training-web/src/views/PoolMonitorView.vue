@@ -124,7 +124,9 @@
         <el-table-column prop="createdAt" label="时间" min-width="180" />
         <el-table-column prop="action" label="动作" width="140" />
         <el-table-column prop="appMode" label="模式" width="140" />
-        <el-table-column prop="appId" label="App ID" min-width="240" />
+        <el-table-column label="App ID" min-width="240">
+          <template #default="{ row }">{{ row.appId || '-' }}</template>
+        </el-table-column>
         <el-table-column label="操作者" min-width="220">
           <template #default="{ row }">{{ formatUserName(row.operatorUserId) }}</template>
         </el-table-column>
@@ -228,17 +230,29 @@ async function handleCreateSlot() {
 }
 
 async function handleForceRelease(appId: string) {
-  await ElMessageBox.confirm(`确认强制释放 ${appId} ?`, '提示', { type: 'warning' })
-  await workflowPoolApi.forceRelease(appId, 'teacher manual force release')
-  ElMessage.success('已强制释放')
-  await refreshAll()
+  try {
+    await ElMessageBox.confirm(`确认强制释放 ${appId} ?`, '提示', { type: 'warning' })
+    await workflowPoolApi.forceRelease(appId, 'teacher manual force release')
+    ElMessage.success('已强制释放')
+    await refreshAll()
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      ElMessage.error(e?.message || '强制释放失败')
+    }
+  }
 }
 
 async function handleRemove(appId: string) {
-  await ElMessageBox.confirm(`确认删除槽位 ${appId} ?`, '提示', { type: 'warning' })
-  await workflowPoolApi.removeSlot(appId, 'teacher remove idle slot')
-  ElMessage.success('删除成功')
-  await refreshAll()
+  try {
+    await ElMessageBox.confirm(`确认删除槽位 ${appId} ?`, '提示', { type: 'warning' })
+    await workflowPoolApi.removeSlot(appId, 'teacher remove idle slot')
+    ElMessage.success('删除成功')
+    await refreshAll()
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      ElMessage.error(e?.message || '删除失败')
+    }
+  }
 }
 
 async function handleReclaim() {

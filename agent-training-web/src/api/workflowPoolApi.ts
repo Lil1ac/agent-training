@@ -23,7 +23,7 @@ export interface PoolQueueStats {
 
 export interface PoolAuditRecord {
   id: string
-  appId: string
+  appId?: string | null
   appMode: string
   action: string
   operatorUserId?: string | null

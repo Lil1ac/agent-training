@@ -172,8 +172,9 @@ const isTeacher = computed(() => {
 
 /** 底部展示的角色文案 */
 const roleLabel = computed(() => {
-  const r = (user.value?.role || '').toString()
-  if (r === 'teacher' || r === 'admin') return '教师'
+  const r = (user.value?.role || '').toString().toLowerCase()
+  if (r === 'admin') return '管理员'
+  if (r === 'teacher') return '教师'
   return '学生'
 })
 
@@ -225,6 +226,7 @@ const fetchTasks = async () => {
 }
 
 const navigateTo = (path: string) => {
+  if (router.currentRoute.value.path === path) return
   router.push(path)
 }
 
@@ -233,7 +235,8 @@ const toggleTrainingGroup = () => {
 }
 
 const handleTaskClick = (taskId: string) => {
-  router.push({ 
+  if (route.params.taskId === taskId) return
+  router.push({
     name: 'training-mode',
     params: { taskId }
   })

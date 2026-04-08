@@ -40,6 +40,12 @@ public interface LabWorkflowService {
 
     StandardTrainingViewDTO getStandardView(UUID userId, UUID taskId);
 
+    /**
+     * 批量获取标准演练视图（仅进度状态），用于解决前端 N+1 查询问题。
+     * 返回 Map：taskId -> StandardViewBatchItemDTO(currentStepIndex, totalSteps, status)
+     */
+    Map<UUID, com.agent.training.lab.standard.dto.StandardViewBatchItemDTO> getStandardViewBatch(UUID userId, List<UUID> taskIds);
+
     /** 返回当前步骤校验结果（不抛异常）；进度不存在时抛 BusinessException。 */
     StepValidationResultDTO getStepValidationResult(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride);
 

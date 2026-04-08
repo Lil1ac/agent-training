@@ -89,6 +89,11 @@ const executionTraceApi = {
     return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number; satisfiedCount?: number }>('/execution-trace/stats', { params: { taskId } })
   },
 
+  /** 批量获取任务统计，用于解决 N+1 查询问题 */
+  getStatsBatch: (taskIds: string[]) => {
+    return request.post<any, Record<string, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number; satisfiedCount?: number }>>('/execution-trace/stats/batch', taskIds)
+  },
+
   /** 按执行模式统计：standard / experiment。taskId、userId 可选 */
   getStatsByMode: (params: { taskId?: string; userId?: string }) => {
     return request.get<any, { standard: number; experiment: number }>('/execution-trace/stats/by-mode', { params })

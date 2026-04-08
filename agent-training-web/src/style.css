@@ -1,5 +1,5 @@
 /* Global Reset & Typography */
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap');
+/* 注意：字体通过系统字体栈加载，避免外部请求阻塞渲染 */
 
 body {
   margin: 0;
@@ -34,8 +34,8 @@ body {
   --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
   --primary-light: rgba(0, 181, 120, 0.08);
   --primary-border: rgba(0, 181, 120, 0.35);
-  --font-display: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
   --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
 
   /* 思考链统一（青绿系） */
@@ -242,7 +242,7 @@ body {
   transform: translateY(-10px);
 }
 
-/* Element Plus Overrides for Pilot Theme */
+/* Element Plus Overrides for Training Platform Theme */
 .el-button--primary {
   --el-button-bg-color: #00B578;
   --el-button-border-color: #00B578;
