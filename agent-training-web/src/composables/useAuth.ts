@@ -1,64 +1,71 @@
 import { reactive, toRefs } from 'vue'
-import { login as loginApi, register as registerApi } from '../api/userApi'
-import type { User, LoginRequest, RegisterRequest } from '../api/types'
+import { login as loginApi, loginLocal as loginLocalApi } from '../api/userApi'
+import type { UserDTO, SsoLoginResponse } from '../api/userApi'
 import { ElMessage } from 'element-plus'
 import router from '../router'
 
-const STORAGE_KEY_USER = 'custom_user'
 const STORAGE_KEY_TOKEN = 'custom_auth_token'
+const STORAGE_KEY_USER = 'custom_user'
 
 const state = reactive({
-  user: JSON.parse(localStorage.getItem(STORAGE_KEY_USER) || 'null') as User | null,
-  token: localStorage.getItem(STORAGE_KEY_TOKEN) || ''
+  token: localStorage.getItem(STORAGE_KEY_TOKEN) || '',
+  user: (() => {
+    try {
+      const userStr = localStorage.getItem(STORAGE_KEY_USER)
+      if (!userStr) return null
+      const parsed = JSON.parse(userStr)
+      // 规范化：确保有 id 字段（SSO 响应用 userId，本地响应用 id）
+      if (parsed && !parsed.id && parsed.userId) {
+        parsed.id = parsed.userId
+      }
+      return parsed
+    } catch {
+      return null
+    }
+  })() as (UserDTO | SsoLoginResponse) | null
 })
 
-export default function useAuth() {
-  const login = async (form: LoginRequest) => {
-    try {
-      // request 拦截器已经处理了解包：
-      // 成功：返回 response.data.data
-      // 失败：ElNotification 并 Promise.reject
-      const user = await loginApi(form)
-      
-      // 如果走到这里说明成功
-      state.user = user
-      // 假设后端没有返回 token，暂时用 username 模拟 (后续应由后端返回 JWT)
-      state.token = 'mock-token-' + Date.now()
-      
-      localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(state.user))
-      localStorage.setItem(STORAGE_KEY_TOKEN, state.token)
-      
-      ElMessage.success('登录成功')
-      const role = (user?.role ?? '').toString().toLowerCase()
-      if (role === 'teacher' || role === 'admin') {
-        router.push('/workspace')
-      } else {
-        router.push('/learning/dashboard')
-      }
-      
-    } catch (error) {
-      // 拦截器已经处理了错误提示，这里不需要重复弹窗
-      console.error('Login failed:', error)
-    }
-  }
+export type LoginMethod = 'sso' | 'local'
 
-  const register = async (form: RegisterRequest) => {
+export default function useAuth() {
+  const login = async (form: { username: string; password: string }, method: LoginMethod = 'sso') => {
     try {
-      // request 拦截器已解包，返回 User 对象
-      await registerApi(form)
-      ElMessage.success('注册成功，请登录')
-      return true
-    } catch (error) {
-      console.error('Register failed:', error)
-      return false
+      let result: UserDTO | SsoLoginResponse
+
+      if (method === 'local') {
+        // 本地账号登录
+        result = await loginLocalApi(form)
+        const localResult = result as SsoLoginResponse
+        const userWithId = { ...localResult, id: localResult.userId || (localResult as any).id }
+        state.user = userWithId
+        state.token = localResult.token
+        localStorage.setItem(STORAGE_KEY_TOKEN, localResult.token)
+        localStorage.setItem('custom_user', JSON.stringify(userWithId))
+      } else {
+        // 水杉SSO登录
+        result = await loginApi(form)
+        const ssoResult = result as SsoLoginResponse
+        const userWithId = { ...ssoResult, id: ssoResult.userId || (ssoResult as any).id }
+        state.token = ssoResult.token
+        localStorage.setItem(STORAGE_KEY_TOKEN, ssoResult.token)
+        state.user = userWithId
+        localStorage.setItem('custom_user', JSON.stringify(userWithId))
+      }
+
+      ElMessage.success('登录成功')
+      router.push('/learning/dashboard')
+
+    } catch (error: any) {
+      const msg = error?.response?.data?.error?.message || error?.message || '登录失败，请检查用户名和密码'
+      ElMessage.error(msg)
     }
   }
 
   const logout = () => {
-    state.user = null
     state.token = ''
-    localStorage.removeItem(STORAGE_KEY_USER)
+    state.user = null
     localStorage.removeItem(STORAGE_KEY_TOKEN)
+    localStorage.removeItem('custom_user')
     ElMessage.success('已退出登录')
     router.push('/login')
   }
@@ -66,7 +73,6 @@ export default function useAuth() {
   return {
     ...toRefs(state),
     login,
-    register,
     logout
   }
 }

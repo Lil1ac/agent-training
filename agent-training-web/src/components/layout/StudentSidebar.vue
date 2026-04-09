@@ -157,7 +157,12 @@ const isTeacher = computed(() => {
   return r === 'teacher' || r === 'admin'
 })
 
-const roleLabel = computed(() => (isTeacher.value ? '教师' : '学生'))
+const roleLabel = computed(() => {
+  const r = (user.value?.role ?? '').toString().toLowerCase()
+  if (r === 'admin') return '管理员'
+  if (r === 'teacher') return '教师'
+  return '学生'
+})
 
 const currentRouteName = computed(() => route.name)
 const currentTaskId = computed(() => (route.params.taskId as string) || (route.query.taskId as string))

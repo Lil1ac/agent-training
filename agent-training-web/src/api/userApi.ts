@@ -8,6 +8,17 @@ export interface UserDTO {
   role?: string
   createdAt?: string
   updatedAt?: string
+  externalId?: string
+  externalType?: string
+}
+
+export interface SsoLoginResponse {
+  token: string
+  userId: string
+  username: string
+  role: string
+  externalId?: string
+  externalType?: string
 }
 
 export interface UserListResponse {
@@ -15,9 +26,14 @@ export interface UserListResponse {
   total: number
 }
 
-/** 登录：POST /users/login，返回 UserDTO */
+/** 水杉SSO登录（默认） */
 export async function login(data: { username: string; password: string }) {
-  return request.post<any, UserDTO>('/users/login', data)
+  return request.post<any, SsoLoginResponse>('/sso/pwd-login', data)
+}
+
+/** 本地账号登录（仅调试用） */
+export async function loginLocal(data: { username: string; password: string }) {
+  return request.post<any, SsoLoginResponse>('/users/login', data)
 }
 
 /** 注册：POST /users/register，返回 UserDTO */
@@ -27,6 +43,7 @@ export async function register(data: { username: string; password: string; email
 
 const userApi = {
   login,
+  loginLocal,
   register,
   /** 教师端：分页查询用户列表，支持按角色、关键词筛选 */
   listUsers: (params: { role?: string; keyword?: string; page?: number; size?: number }) => {

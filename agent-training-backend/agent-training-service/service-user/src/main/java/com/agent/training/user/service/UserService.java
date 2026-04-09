@@ -2,6 +2,7 @@ package com.agent.training.user.service;
 
 import com.agent.training.user.dto.UserListResponse;
 import com.agent.training.user.entity.User;
+import com.agent.training.user.entity.ShuiShanUserInfo;
 import com.baomidou.mybatisplus.extension.service.IService;
 
 import java.util.UUID;
@@ -21,11 +22,13 @@ public interface UserService extends IService<User> {
     User updateUser(UUID id, com.agent.training.user.dto.UserDTO dto);
 
     /**
-     * 按指定模式创建 Dify App（如用于 App 池初始化）。
-     *
-     * @param userId 用户ID（用于生成应用名称）
-     * @param mode   Dify 应用模式，如 "workflow"、"advanced-chat"
-     * @return 新创建的 Dify App ID
+     * 根据水杉用户信息，获取或创建本地影子用户。
+     * 首次登录时创建（联邦身份），后续登录时更新信息并返回已有用户。
      */
-    String createDifyAppWithMode(UUID userId, String mode);
+    User getOrCreateFederatedUser(ShuiShanUserInfo shuiShanUser);
+
+    /**
+     * 根据外部SSO ID查找本地用户
+     */
+    User findByExternalId(String externalId);
 }

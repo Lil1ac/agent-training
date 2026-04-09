@@ -66,6 +66,10 @@ spring:
           uri: lb://agent-service-user
           predicates:
             - Path=/agent/api/audit/**
+        - id: sso-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/sso/**
 
 management:
   endpoints:
@@ -75,3 +79,8 @@ management:
   endpoint:
     gateway:
       enabled: true
+
+# JWT配置（与service-user保持一致）
+jwt:
+  secret: ${JWT_SECRET:dev-secret-key-for-local-use-only-change-in-production-32chars}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}

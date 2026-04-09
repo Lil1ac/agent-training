@@ -3,6 +3,8 @@ package com.agent.training.user.controller;
 import com.agent.training.user.entity.User;
 import com.agent.training.common.annotation.Audited;
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.utils.JwtUtils;
+import com.agent.training.user.dto.SsoLoginResponse;
 import com.agent.training.user.dto.UserDTO;
 import com.agent.training.user.dto.UserListResponse;
 import com.agent.training.user.service.UserService;
@@ -20,6 +22,7 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+    private final JwtUtils jwtUtils;
 
     /**
      * 教师端：分页查询用户列表，支持按角色、关键词筛选。返回不含密码。
@@ -45,22 +48,27 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public UserDTO login(@RequestBody UserDTO userDTO) {
+    public SsoLoginResponse login(@RequestBody UserDTO userDTO) {
+        log.info("Received login request for username: {}", userDTO.getUsername());
         User loggedInUser = userService.login(userDTO.getUsername(), userDTO.getPassword());
-        if (loggedInUser != null) {
-            return toDTO(loggedInUser);
+        if (loggedInUser == null) {
+            throw new BusinessException("invalid_credentials", "用户名或密码错误");
         }
-        throw new BusinessException("401", "凭证无效");
+        String token = jwtUtils.generateToken(loggedInUser.getId(), loggedInUser.getUsername(), loggedInUser.getRole());
+        return new SsoLoginResponse(
+                token,
+                loggedInUser.getId(),
+                loggedInUser.getUsername(),
+                loggedInUser.getRole(),
+                loggedInUser.getExternalId(),
+                loggedInUser.getExternalType()
+        );
     }
 
     @GetMapping("/{id}")
     public UserDTO getUser(@PathVariable("id") UUID id) {
         User user = userService.getById(id);
-        UserDTO dto = toDTO(user);
-        if (dto != null) {
-            dto.setPassword(null);
-        }
-        return dto;
+        return toDTO(user);
     }
 
     /**
@@ -72,11 +80,7 @@ public class UserController {
             @PathVariable("id") UUID id,
             @RequestBody UserDTO dto) {
         User user = userService.updateUser(id, dto);
-        UserDTO result = toDTO(user);
-        if (result != null) {
-            result.setPassword(null);
-        }
-        return result;
+        return toDTO(user);
     }
 
     private UserDTO toDTO(User user) {
@@ -84,7 +88,16 @@ public class UserController {
             return null;
         }
         UserDTO dto = new UserDTO();
-        BeanUtils.copyProperties(user, dto);
+        dto.setId(user.getId());
+        dto.setUsername(user.getUsername());
+        dto.setEmail(user.getEmail());
+        dto.setAvatar(user.getAvatar());
+        dto.setRole(user.getRole());
+        dto.setCreatedAt(user.getCreatedAt());
+        dto.setUpdatedAt(user.getUpdatedAt());
+        dto.setExternalId(user.getExternalId());
+        dto.setExternalType(user.getExternalType());
+        // never expose password
         return dto;
     }
 

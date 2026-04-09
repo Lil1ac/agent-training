@@ -1,23 +1,32 @@
--- 创建用户表（已移除 dify_app_id，工作流改用 App 池）
+-- 用户表
 CREATE TABLE IF NOT EXISTS users (
-    id VARCHAR(255) PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username VARCHAR(255) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
+    password VARCHAR(255),  -- SSO federated users may have null password
     email VARCHAR(255),
     avatar VARCHAR(255),
     role VARCHAR(50) DEFAULT 'USER',
+    external_id VARCHAR(255),  -- External SSO user ID (e.g. shui_shan user id)
+    external_type VARCHAR(50) DEFAULT 'shui_shan',  -- SSO provider type
+    external_info JSONB,  -- Raw SSO user info JSON from provider
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     deleted INTEGER DEFAULT 0
 );
 
-COMMENT ON TABLE users IS '用户表';
-COMMENT ON COLUMN users.id IS '主键ID';
-COMMENT ON COLUMN users.username IS '用户名';
-COMMENT ON COLUMN users.password IS '密码';
-COMMENT ON COLUMN users.email IS '邮箱';
-COMMENT ON COLUMN users.avatar IS '头像URL';
-COMMENT ON COLUMN users.role IS '角色';
-COMMENT ON COLUMN users.created_at IS '创建时间';
-COMMENT ON COLUMN users.updated_at IS '更新时间';
-COMMENT ON COLUMN users.deleted IS '逻辑删除标识';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_external_id ON users(external_id) WHERE external_id IS NOT NULL;
+
+-- 审计日志表（教师端操作审计）
+CREATE TABLE IF NOT EXISTS audit_log (
+    id BIGSERIAL PRIMARY KEY,
+    operator_id UUID,
+    action VARCHAR(64),
+    target_id VARCHAR(255),
+    summary VARCHAR(512),
+    ip VARCHAR(64),
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_operator ON audit_log(operator_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);

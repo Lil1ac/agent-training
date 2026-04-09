@@ -1,0 +1,125 @@
+<template>
+  <div class="sso-callback-page">
+    <div class="sso-callback-content">
+      <div v-if="!error" class="sso-loading">
+        <span class="sso-spinner"></span>
+        <p>正在登录...</p>
+      </div>
+      <div v-else class="sso-error">
+        <p>{{ error }}</p>
+        <el-button @click="$router.push('/login')">返回登录</el-button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import authApi from '@/api/auth'
+
+const router = useRouter()
+const error = ref('')
+
+onMounted(() => {
+  const params = new URLSearchParams(window.location.search)
+  const token = params.get('token')
+
+  if (!token) {
+    error.value = '缺少登录凭证'
+    return
+  }
+
+  try {
+    // 从 JWT payload 解析用户信息
+    // JWT 格式: header.payload.signature，payload 是 base64url 编码
+    const payload = parseJwtPayload(token)
+
+    // 构造 user 对象（与 SsoLoginResponse 对齐）
+    const user = {
+      userId: payload.sub || '',
+      username: payload.username || '',
+      role: payload.role || ''
+    }
+
+    // 存入 localStorage
+    authApi.loginCustomUser(token, user)
+
+    ElMessage.success('登录成功')
+
+    // 根据角色跳转到对应页面
+    const redirectPath = (user.role === 'teacher' || user.role === 'admin')
+      ? '/workspace'
+      : '/learning/dashboard'
+    router.replace(redirectPath)
+  } catch (e: any) {
+    error.value = e.message || '登录处理失败'
+  }
+})
+
+/**
+ * 解析 JWT payload（不解签名，只取 payload 部分做base64解码）
+ */
+function parseJwtPayload(token: string): Record<string, any> {
+  const parts = token.split('.')
+  if (parts.length !== 3) {
+    throw new Error('无效的 JWT 格式')
+  }
+  // JWT 使用 base64url 编码，替换 - -> +, _ -> / 后解码
+  let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+  // 补齐 padding
+  const padding = base64.length % 4
+  if (padding > 0) {
+    base64 += '='.repeat(4 - padding)
+  }
+  const jsonStr = atob(base64)
+  return JSON.parse(jsonStr)
+}
+</script>
+
+<style scoped>
+.sso-callback-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f2ed;
+}
+
+.sso-callback-content {
+  text-align: center;
+}
+
+.sso-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  color: #57534e;
+  font-family: 'Fira Sans', system-ui, sans-serif;
+  font-size: 0.9375rem;
+}
+
+.sso-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #e8e4dd;
+  border-top-color: #0d5c54;
+  border-radius: 50%;
+  animation: sso-spin 0.8s linear infinite;
+}
+
+@keyframes sso-spin {
+  to { transform: rotate(360deg); }
+}
+
+.sso-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  color: #dc2626;
+  font-family: 'Fira Sans', system-ui, sans-serif;
+}
+</style>

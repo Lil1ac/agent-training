@@ -15,3 +15,6 @@ spring:
           - data-id: shared-config.yaml
             group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
             refresh: true
+          - data-id: service-user.yaml
+            group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
+            refresh: true

@@ -10,25 +10,46 @@
           </svg>
         </div>
         <h1 class="auth-brand-title">Agent 实训平台</h1>
-        <p class="auth-brand-desc">登录或注册，继续您的智能工作流与实验管理。</p>
+        <p class="auth-brand-desc">登录以继续您的智能工作流与实验管理。</p>
         <div class="auth-brand-line" aria-hidden="true"></div>
       </div>
       <div class="auth-bg-pattern" aria-hidden="true"></div>
     </div>
 
     <div class="auth-panel auth-panel-form">
-      <div class="auth-card" :class="{ 'is-register': !isLogin }">
+      <div class="auth-card">
         <header class="auth-header">
-          <h2 class="auth-title">{{ isLogin ? '欢迎回来' : '创建账户' }}</h2>
-          <p class="auth-desc">{{ isLogin ? '登录以继续' : '注册新账号' }}</p>
+          <h2 class="auth-title">欢迎回来</h2>
+          <p class="auth-desc">登录以继续</p>
         </header>
 
-        <el-form :model="form" class="auth-form" label-position="top" @submit.prevent>
+        <!-- 模式切换 Tab -->
+        <div class="auth-mode-tabs">
+          <button
+            type="button"
+            class="auth-mode-tab"
+            :class="{ active: mode === 'sso' }"
+            @click="mode = 'sso'"
+          >
+            水杉登录
+          </button>
+          <button
+            type="button"
+            class="auth-mode-tab"
+            :class="{ active: mode === 'local' }"
+            @click="mode = 'local'"
+          >
+            本地登录
+          </button>
+        </div>
+
+        <!-- 水杉 SSO 登录 -->
+        <el-form v-if="mode === 'sso'" :model="form" class="auth-form" label-position="top" @submit.prevent>
           <div class="auth-fields">
             <el-form-item label="用户名" class="auth-field">
               <el-input
                 v-model="form.username"
-                placeholder="请输入用户名"
+                placeholder="请输入账号"
                 class="auth-input"
                 autocomplete="username"
               >
@@ -56,22 +77,6 @@
                 </template>
               </el-input>
             </el-form-item>
-
-            <el-form-item v-if="!isLogin" label="邮箱（选填）" class="auth-field">
-              <el-input
-                v-model="form.email"
-                type="email"
-                placeholder="用于找回或通知"
-                class="auth-input"
-                autocomplete="email"
-              >
-                <template #prefix>
-                  <span class="input-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="m22 6-10 7L2 6"/></svg>
-                  </span>
-                </template>
-              </el-input>
-            </el-form-item>
           </div>
 
           <div class="auth-actions">
@@ -81,12 +86,42 @@
               :loading="loading"
               @click="handleSubmit"
             >
-              {{ isLogin ? '登 录' : '注 册' }}
+              水杉登录
+            </el-button>
+          </div>
+        </el-form>
+
+        <!-- 本地登录/注册 -->
+        <el-form v-if="mode === 'local'" :model="localForm" class="auth-form" label-position="top" @submit.prevent>
+          <div class="auth-fields">
+            <el-form-item label="用户名" class="auth-field">
+              <el-input v-model="localForm.username" placeholder="请输入用户名" class="auth-input" />
+            </el-form-item>
+            <el-form-item v-if="localMode === 'register'" label="邮箱" class="auth-field">
+              <el-input v-model="localForm.email" placeholder="请输入邮箱（可选）" class="auth-input" />
+            </el-form-item>
+            <el-form-item label="密码" class="auth-field">
+              <el-input
+                v-model="localForm.password"
+                type="password"
+                placeholder="请输入密码"
+                show-password
+                class="auth-input"
+              />
+            </el-form-item>
+          </div>
+          <div class="auth-actions">
+            <el-button
+              type="primary"
+              class="auth-submit auth-submit--local"
+              :loading="localLoading"
+              @click="handleLocalSubmit"
+            >
+              {{ localMode === 'login' ? '本地登录' : '本地注册' }}
             </el-button>
             <p class="auth-switch">
-              <button type="button" class="auth-switch-btn" @click="toggleMode">
-                {{ isLogin ? '还没有账号？立即注册' : '已有账号？去登录' }}
-              </button>
+              <template v-if="localMode === 'login'">没有账号？<button type="button" class="auth-switch-btn" @click="localMode = 'register'">去注册</button></template>
+              <template v-else>已有账号？<button type="button" class="auth-switch-btn" @click="localMode = 'login'">去登录</button></template>
             </p>
           </div>
         </el-form>
@@ -98,48 +133,50 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import useAuth from '../composables/useAuth'
+import { register } from '../api/userApi'
 import { ElMessage } from 'element-plus'
 
-const { login, register } = useAuth()
-const isLogin = ref(true)
+const { login } = useAuth()
 const loading = ref(false)
 
-const form = reactive({
-  username: '',
-  password: '',
-  email: ''
-})
-
-const toggleMode = () => {
-  isLogin.value = !isLogin.value
-  form.username = ''
-  form.password = ''
-  form.email = ''
-}
+// SSO 登录
+const form = reactive({ username: '', password: '' })
 
 const handleSubmit = async () => {
   if (!form.username || !form.password) {
     ElMessage.warning('请输入用户名和密码')
     return
   }
-
   loading.value = true
   try {
-    if (isLogin.value) {
-      await login({
-        username: form.username,
-        password: form.password
-      })
-    } else {
-      const success = await register({
-        username: form.username,
-        password: form.password,
-        email: form.email
-      })
-      if (success) toggleMode()
-    }
+    await login({ username: form.username, password: form.password }, 'sso')
   } finally {
     loading.value = false
+  }
+}
+
+// 本地调试登录/注册
+const mode = ref<'sso' | 'local'>('sso')
+const localMode = ref<'login' | 'register'>('login')
+const localLoading = ref(false)
+const localForm = reactive({ username: '', password: '', email: '' })
+
+const handleLocalSubmit = async () => {
+  if (!localForm.username || !localForm.password) {
+    ElMessage.warning('请输入用户名和密码')
+    return
+  }
+  localLoading.value = true
+  try {
+    if (localMode.value === 'login') {
+      await login({ username: localForm.username, password: localForm.password }, 'local')
+    } else {
+      await register({ username: localForm.username, password: localForm.password, email: localForm.email })
+      ElMessage.success('注册成功，请登录')
+      localMode.value = 'login'
+    }
+  } finally {
+    localLoading.value = false
   }
 }
 </script>
@@ -153,6 +190,8 @@ const handleSubmit = async () => {
   --auth-muted: #57534e;
   --auth-accent: #0d5c54;
   --auth-accent-hover: #0a4942;
+  --auth-accent-local: #b45309;
+  --auth-accent-local-hover: #92400e;
   --auth-radius: 12px;
   --auth-font-title: 'Instrument Serif', Georgia, serif;
   --auth-font-body: 'Fira Sans', system-ui, sans-serif;
@@ -355,14 +394,14 @@ const handleSubmit = async () => {
   font-size: 0.9375rem;
   font-weight: 600;
   border-radius: 10px;
-  background: var(--auth-accent) !important;
-  border: none !important;
-  color: #fff !important;
+  background: var(--auth-accent);
+  border: none;
+  color: #fff;
   transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .auth-submit:hover {
-  background: var(--auth-accent-hover) !important;
+  background: var(--auth-accent-hover);
   box-shadow: 0 6px 20px rgba(13, 92, 84, 0.25);
 }
 
@@ -400,6 +439,48 @@ const handleSubmit = async () => {
 
 .auth-form :deep(.el-form-item) {
   margin-bottom: 0;
+}
+
+.auth-mode-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  background: var(--auth-bg);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.auth-mode-tab {
+  flex: 1;
+  height: 38px;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--auth-font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  color: var(--auth-muted);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.auth-mode-tab.active {
+  background: var(--auth-surface);
+  color: var(--auth-accent);
+  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.08);
+}
+
+.auth-mode-tab:last-child.active {
+  color: var(--auth-accent-local);
+}
+
+.auth-card .auth-submit--local {
+  background: var(--auth-accent-local);
+}
+
+.auth-card .auth-submit--local:hover {
+  background: var(--auth-accent-local-hover);
+  box-shadow: 0 6px 20px rgba(180, 83, 9, 0.25);
 }
 
 @media (max-width: 768px) {

@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { startRouteLoading, doneRouteLoading, abortRouteLoading } from '@/composables/useRouteLoading'
 
 const Login = () => import('@/views/Login.vue')
+const SsoCallback = () => import('@/views/SsoCallback.vue')
 const StudentLayout = () => import('@/layout/StudentLayout.vue')
 const TeacherLayout = () => import('@/layout/TeacherLayout.vue')
 const TrainingDashboard = () => import('@/views/TrainingDashboard.vue')
@@ -38,6 +39,11 @@ const routes: Array<RouteRecordRaw> = [
     path: '/login',
     name: 'login',
     component: Login
+  },
+  {
+    path: '/sso-callback',
+    name: 'sso-callback',
+    component: SsoCallback
   },
   {
     path: '/',
@@ -166,8 +172,22 @@ history.replaceState = function (state: any, title: string, url?: string | URL |
 router.beforeEach((to, _from, next) => {
   startRouteLoading()
   const token = localStorage.getItem(STORAGE_KEY_TOKEN)
+
+  // 1. 非法路由 → 重定向到首页
+  if (to.matched.length === 0) {
+    next(getRoleRedirectPath())
+    return
+  }
+
+  // 2. 已登录用户访问 /login → 弹回首页
+  if (to.name === 'login' && token) {
+    next(getRoleRedirectPath())
+    return
+  }
+
+  // 3. 未登录访问受保护页面 → 跳转登录
   if (to.matched.some(record => record.meta.requiresAuth) && !token) {
-    next('/login')
+    next({ name: 'login', query: { redirect: to.fullPath } })
     return
   }
 

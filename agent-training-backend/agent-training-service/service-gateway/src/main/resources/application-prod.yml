@@ -137,6 +137,12 @@ spring:
             - Path=/agent/api/audit/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: sso-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/sso/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
 
       # 全局流控配置（基于 Redis，可选）
       # 如需启用，添加 spring-boot-starter-data-redis-reactive 依赖
