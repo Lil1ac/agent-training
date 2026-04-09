@@ -21,10 +21,6 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/agent/api/student-workflow/**
-        - id: free-mode
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/free-mode/**
         - id: training-standard
           uri: lb://agent-service-lab
           predicates:
@@ -36,6 +32,14 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/agent/api/lab/speech/**
+        - id: lab-core
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/lab/**
+          filters:
+            - AddResponseHeader=X-Accel-Buffering, no
+            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
+            - StripPrefix=1
         - id: lab-general
           uri: lb://agent-service-lab
           predicates:

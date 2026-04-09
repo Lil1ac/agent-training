@@ -128,11 +128,11 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import executionTraceApi from '@/api/executionTraceApi'
-import studentWorkflowApi from '@/api/studentWorkflowApi'
+import labApi from '@/api/labApi'
 import taskManageApi from '@/api/taskManageApi'
 import userApi from '@/api/userApi'
 import type { Task } from '@/api/types'
-import type { TeacherProgressItem } from '@/api/studentWorkflowApi'
+import type { TeacherProgressItem } from '@/api/labApi'
 import type { StudentTaskSummaryItem } from '@/api/executionTraceApi'
 
 const router = useRouter()
@@ -377,7 +377,7 @@ async function loadUsers() {
 
 async function loadProgress() {
   try {
-    const res = await studentWorkflowApi.getTeacherProgressList({
+    const res = await labApi.getTeacherProgressList({
       taskId: filters.taskId || undefined
     })
     progressList.value = res ?? []

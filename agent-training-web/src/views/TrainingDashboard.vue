@@ -414,9 +414,8 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Timer, Check, Star, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight, VideoPlay, MoreFilled, ArrowDown, Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
-import studentWorkflowApi from '@/api/studentWorkflowApi'
 import executionTraceApi from '@/api/executionTraceApi'
-import standardTrainingApi from '@/api/standardTrainingApi'
+import labApi from '@/api/labApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, StudentWorkflow, ExecutionTrace } from '@/api/types'
@@ -811,7 +810,7 @@ async function fetchData() {
   try {
     const [tasksRes, workflowsRes] = await Promise.all([
       taskApi.getAllTasks(),
-      user.value?.id ? studentWorkflowApi.getAllWorkflows(user.value.id) : Promise.resolve([])
+      currentUserId.value ? labApi.listWorkflows(currentUserId.value) : Promise.resolve([])
     ])
     tasks.value = tasksRes || []
     workflows.value = Array.isArray(workflowsRes) ? workflowsRes : []
@@ -858,7 +857,7 @@ async function fetchData() {
     // 拉取各任务的标准演练步骤进展与任务状态（实验进展），用于完成度与三态展示
     const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>()
     if (taskIds.length > 0) {
-      const viewBatch = await standardTrainingApi.getViewBatch(currentUserId.value, taskIds)
+      const viewBatch = await labApi.getViewBatch(currentUserId.value, taskIds)
       for (const task of tasks.value) {
         const v = viewBatch[task.id]
         if (v) {

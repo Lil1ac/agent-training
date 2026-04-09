@@ -56,7 +56,8 @@ public class LabWorkflowExecutionService {
             UUID progressId,
             Object inputsForTrace,
             Runnable onFinally,
-            String initialConversationId) {
+            String initialConversationId,
+            String executionMode) {
         consoleDraftSyncService.syncDraft(difyAppId, graph, appMode);
 
         boolean isChat = WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode);
@@ -70,7 +71,7 @@ public class LabWorkflowExecutionService {
                         parseAndCollectChat(sse, chatParser, ctx);
                         tryUpdateRunningWorkflowDifyTaskId(sse, userId);
                     })
-                    .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace));
+                    .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode));
         }
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext(true);
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
@@ -80,7 +81,7 @@ public class LabWorkflowExecutionService {
                     parseAndCollectWorkflow(sse, parser, ctx);
                     tryUpdateRunningWorkflowDifyTaskId(sse, userId);
                 })
-                .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace));
+                .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode));
     }
 
     /**
@@ -94,12 +95,13 @@ public class LabWorkflowExecutionService {
             UUID userId,
             UUID taskId,
             UUID progressId,
-            Object inputsForTrace) {
+            Object inputsForTrace,
+            String executionMode) {
         consoleDraftSyncService.syncDraft(difyAppId, graph, appMode);
         DifyWorkflowRunResponse res = difyWorkflowClient.runWorkflowDraft(difyAppId, request);
         if (res != null && progressId != null) {
             String conversationId = request != null && request.getConversationId() != null && !request.getConversationId().isBlank() ? request.getConversationId() : null;
-            ExecutionTraceDTO trace = traceFromBlockingResponse(res, userId, taskId, inputsForTrace, conversationId);
+            ExecutionTraceDTO trace = traceFromBlockingResponse(res, userId, taskId, inputsForTrace, conversationId, executionMode);
             trace.setWorkflowId(progressId);
             executionClient.saveTrace(trace);
             progressService.updateLastRunId(progressId, trace.getId().toString());
@@ -158,10 +160,10 @@ public class LabWorkflowExecutionService {
         }
     }
 
-    private void persistTraceAndLastRunId(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId, Object inputsForTrace) {
+    private void persistTraceAndLastRunId(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId, Object inputsForTrace, String executionMode) {
         String conversationId = (ctx.getConversationId() != null && ctx.getConversationId().get() != null) ? ctx.getConversationId().get() : null;
         ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
-                ctx, userId, taskId, inputsForTrace, "EXPERIMENT", progressId, objectMapper, conversationId);
+                ctx, userId, taskId, inputsForTrace, executionMode, progressId, objectMapper, conversationId);
         Mono.fromRunnable(() -> {
             try {
                 executionClient.saveTrace(trace);
@@ -172,13 +174,13 @@ public class LabWorkflowExecutionService {
         }).subscribeOn(Schedulers.boundedElastic()).subscribe();
     }
 
-    private ExecutionTraceDTO traceFromBlockingResponse(DifyWorkflowRunResponse res, UUID userId, UUID taskId, Object inputs, String conversationId) {
+    private ExecutionTraceDTO traceFromBlockingResponse(DifyWorkflowRunResponse res, UUID userId, UUID taskId, Object inputs, String conversationId, String executionMode) {
         ExecutionTraceDTO trace = new ExecutionTraceDTO();
         trace.setId(UUID.randomUUID());
         trace.setUserId(userId);
         trace.setTaskId(taskId);
         trace.setRunId(res.getWorkflowRunId() != null ? res.getWorkflowRunId() : res.getId());
-        trace.setExecutionMode("EXPERIMENT");
+        trace.setExecutionMode(executionMode);
         trace.setStatus(res.getStatus() != null ? res.getStatus().toUpperCase() : "UNKNOWN");
         trace.setDurationMs(0L);
         if (conversationId != null && !conversationId.isBlank()) trace.setConversationId(conversationId);

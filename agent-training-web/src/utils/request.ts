@@ -123,17 +123,21 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
   
   // 创建EventSource或使用fetch API处理SSE
   const controller = new AbortController()
-  const { signal } = controller
+  const { signal: internalSignal } = controller
+
+  // 支持外部传入的 signal，用于主动取消请求
+  const signal = options.signal
+    ? (() => {
+        options.signal.addEventListener('abort', () => controller.abort())
+        return internalSignal
+      })()
+    : internalSignal
   
   fetch(url, {
     ...mergedOptions,
     method: 'POST',
     signal
   }).then(async response => {
-    if (import.meta.env.DEV) {
-      console.debug('[SSE-fetch] status=%d, ok=%s, content-type=%s',
-        response.status, response.ok, response.headers.get('content-type'))
-    }
     if (!response.ok) {
       let message = `API请求失败: ${response.status}`
       let code: string | undefined
@@ -162,16 +166,13 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
     while (true) {
       const { done, value } = await reader.read()
       if (done) {
-        if (import.meta.env.DEV) console.debug('[SSE-fetch] stream done, total chunks=%d', chunkCount)
-        if (onComplete) onComplete()
+        if (onComplete) 
+          onComplete()
         break
       }
 
       chunkCount++
       const chunk = decoder.decode(value, { stream: true })
-      if (import.meta.env.DEV && chunkCount <= 5) {
-        console.debug('[SSE-chunk#%d] len=%d, preview=%s', chunkCount, chunk.length, chunk.substring(0, 100))
-      }
       buffer += chunk
 
       const lines = buffer.split('\n')
@@ -189,13 +190,10 @@ export const sseRequest = (endpoint: string, options: any = {}, onMessage?: (msg
         }
 
         if (!data) continue
-
-        if (import.meta.env.DEV) console.debug('[SSE]', data.substring(0, 120))
         if (onMessage) onMessage(data)
       }
     }
   }).catch(err => {
-    if (import.meta.env.DEV) console.error('[SSE-fetch] error:', err)
     if (onError) onError(err)
   })
 

@@ -15,14 +15,15 @@ public interface StudentTaskProgressService {
     /**
      * 获取或创建进度。无则创建：若 task 有 template_graph 则作为初始 graph_data；
      * 若 task 有 standard_step_protocol 则初始化 current_step_index=0、protocol_version。
+     * @param mode 'standard' 或 'experiment'
      */
-    StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task);
+    StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task, String mode);
 
-    StudentTaskProgress get(UUID userId, UUID taskId);
+    StudentTaskProgress get(UUID userId, UUID taskId, String mode);
 
     StudentTaskProgress getById(UUID id);
 
-    List<StudentTaskProgress> list(UUID userId, UUID taskId);
+    List<StudentTaskProgress> list(UUID userId, UUID taskId, String mode);
 
     void saveGraph(UUID progressId, String graphData);
 
@@ -36,7 +37,7 @@ public interface StudentTaskProgressService {
 
     void updateLastRunId(UUID progressId, String lastRunId);
 
-    void resetForStandard(UUID userId, UUID taskId, TaskDTO task);
+    void resetForStandard(UUID userId, UUID taskId, TaskDTO task, String mode);
 
     boolean removeById(UUID progressId);
 

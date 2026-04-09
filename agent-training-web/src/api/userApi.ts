@@ -19,6 +19,8 @@ export interface SsoLoginResponse {
   role: string
   externalId?: string
   externalType?: string
+  /** 动态添加的别名，与 UserDTO.id 统一 */
+  id?: string
 }
 
 export interface UserListResponse {

@@ -82,12 +82,6 @@ spring:
             - Path=/agent/api/student-workflow/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
-        - id: free-mode
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/free-mode/**
-          filters:
-            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: lab-speech
           uri: lb://agent-service-lab
           predicates:

@@ -1,7 +1,7 @@
 <template>
   <div class="workflow-workbench">
     <!-- 标准模式：有 taskId 时用标准视图 -->
-    <component :is="currentWorkbenchView" :task-id="taskId" />
+    <component :is="currentWorkbenchView" :task-id="taskId" :mode="currentMode" />
     <!-- 自由模式：有 taskId 时用自由实验视图 -->
   </div>
 </template>
@@ -20,8 +20,7 @@ import executionTraceApi from '@/api/executionTraceApi'
 import type { Task, ExecutionTrace } from '@/api/types'
 import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
 
-const StandardTrainingAsync = defineAsyncComponent(() => import('./StandardTraining.vue'))
-const StudentWorkflowAsync = defineAsyncComponent(() => import('./StudentWorkflow.vue'))
+const StandardTrainingAsync = defineAsyncComponent(() => import('./WorkflowEditor.vue'))
 
 const route = useRoute()
 const { user } = useAuth()
@@ -29,9 +28,8 @@ const { user } = useAuth()
 const taskId = computed(() => (route.params.taskId as string) || '')
 /** 根据路径区分标准演练 / 自由实验 */
 const isStandardMode = computed(() => route.path.includes('/standard'))
-const currentWorkbenchView = computed(() => (
-  isStandardMode.value && taskId.value ? StandardTrainingAsync : StudentWorkflowAsync
-))
+const currentWorkbenchView = computed(() => StandardTrainingAsync)
+const currentMode = computed(() => isStandardMode.value ? 'standard' : 'experiment')
 
 const currentUserId = computed(() => user.value?.id || '')
 

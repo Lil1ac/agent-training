@@ -1,5 +1,5 @@
 import { ElMessage } from 'element-plus'
-import standardTrainingApi from '@/api/standardTrainingApi'
+import labApi from '@/api/labApi'
 export { useWorkflowPool, isPoolUnavailableError, isWorkflowRunningError } from '@/composables/useWorkflowPool'
 
 export interface UseStandardWorkflowRunOptions {
@@ -19,7 +19,7 @@ export function useStandardWorkflowRunPreflight(options: UseStandardWorkflowRunO
     const userId = getUserId()
     if (!userId) return false
     try {
-      const pre = await standardTrainingApi.getRunPreflight(userId)
+      const pre = await labApi.getRunPreflight(userId)
       if (pre.running) {
         const msg = '该学生已有正在运行的实验，请稍后重试'
         ElMessage.warning(msg)

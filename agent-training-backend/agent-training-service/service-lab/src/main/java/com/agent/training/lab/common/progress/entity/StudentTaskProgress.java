@@ -24,6 +24,8 @@ public class StudentTaskProgress extends BaseEntity {
     @TableField("task_id")
     private UUID taskId;
 
+    private String mode;  // 'standard' 或 'experiment'
+
     @TableField(value = "graph_data", typeHandler = StringToJsonbTypeHandler.class)
     private String graphData;
 

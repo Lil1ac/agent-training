@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 
 @Slf4j
 @RestControllerAdvice
@@ -18,6 +19,16 @@ public class GlobalExceptionHandler {
             return ApiResponse.businessError(e.getCode(), e.getErrorCode(), e.getMessage());
         }
         return ApiResponse.error(e.getCode(), e.getMessage());
+    }
+
+    /**
+     * SSE/SseEmitter 超时异常：响应已通过 SseEmitter 提交（text/event-stream），
+     * 不应再尝试写 ApiResponse body，否则会报 HttpMessageNotWritableException。
+     * 返回 null 告知 Spring 该异常已处理，不输出响应体。
+     */
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    public void handleAsyncRequestTimeout(AsyncRequestTimeoutException e) {
+        log.warn("SSE 连接超时，已自动关闭 traceId={}", mdcTraceId());
     }
 
     @ExceptionHandler(Exception.class)

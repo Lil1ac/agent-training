@@ -29,9 +29,20 @@ export const useTaskStore = defineStore('task', () => {
   /** 为 true 时忽略下一次节点点击（用于拉伸循环/迭代框后不弹出属性配置） */
   const skipNextNodeSelect = ref(false)
 
+  /** 当前模式：standard 或 experiment，用于画布状态隔离 */
+  const currentMode = ref<'standard' | 'experiment' | null>(null)
+
   // 动作
   function setSkipNextNodeSelect(v: boolean) {
     skipNextNodeSelect.value = v
+  }
+
+  /** 设置当前模式；切换时清除画布变更以实现状态隔离 */
+  function setMode(mode: 'standard' | 'experiment') {
+    if (currentMode.value !== mode) {
+      clearChanges()
+    }
+    currentMode.value = mode
   }
 
   function setViewport(v: { x: number; y: number; zoom: number } | null) {
@@ -122,8 +133,10 @@ export const useTaskStore = defineStore('task', () => {
     allowedNodes,
     viewport,
     skipNextNodeSelect,
+    currentMode,
     setViewport,
     setSkipNextNodeSelect,
+    setMode,
     stepPolicy,
     stepAllowedAddNodeTypes,
     stepAllowedConnect,

@@ -31,8 +31,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     private ObjectMapper objectMapper;
 
     @Override
-    public StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task) {
-        StudentTaskProgress progress = get(userId, taskId);
+    public StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task, String mode) {
+        StudentTaskProgress progress = get(userId, taskId, mode);
         if (progress != null) {
             return progress;
         }
@@ -48,6 +48,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         created.setId(UUID.randomUUID());
         created.setUserId(userId);
         created.setTaskId(taskId);
+        created.setMode(mode);
         created.setGraphData(initialGraphData);
         created.setCompletedSteps(writeJson(new ArrayList<>()));
         created.setName("学生工作流进度");
@@ -58,14 +59,14 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
             created.setProtocolVersion(protocolVersion != null ? protocolVersion : "v1");
         }
         save(created);
-        log.info("创建统一进度: id={}, userId={}, taskId={}", created.getId(), userId, taskId);
+        log.info("创建统一进度: id={}, userId={}, taskId={}, mode={}", created.getId(), userId, taskId, mode);
         return created;
     }
 
     @Override
-    public StudentTaskProgress get(UUID userId, UUID taskId) {
+    public StudentTaskProgress get(UUID userId, UUID taskId, String mode) {
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
-        qw.eq("user_id", userId).eq("task_id", taskId).eq("deleted", 0);
+        qw.eq("user_id", userId).eq("task_id", taskId).eq("mode", mode).eq("deleted", 0);
         return getOne(qw);
     }
 
@@ -75,11 +76,12 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     }
 
     @Override
-    public List<StudentTaskProgress> list(UUID userId, UUID taskId) {
+    public List<StudentTaskProgress> list(UUID userId, UUID taskId, String mode) {
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
         qw.eq("deleted", 0);
         if (userId != null) qw.eq("user_id", userId);
         if (taskId != null) qw.eq("task_id", taskId);
+        if (mode != null) qw.eq("mode", mode);
         return list(qw);
     }
 
@@ -148,8 +150,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     }
 
     @Override
-    public void resetForStandard(UUID userId, UUID taskId, TaskDTO task) {
-        StudentTaskProgress progress = get(userId, taskId);
+    public void resetForStandard(UUID userId, UUID taskId, TaskDTO task, String mode) {
+        StudentTaskProgress progress = get(userId, taskId, mode);
         if (progress == null) {
             return;
         }

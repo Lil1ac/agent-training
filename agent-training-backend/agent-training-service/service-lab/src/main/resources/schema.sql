@@ -1,8 +1,9 @@
--- 学生工作流进度表（标准演练与实验台共用）
+-- 学生工作流进度表（标准演练与实验台共用，通过 mode 字段区分）
 CREATE TABLE IF NOT EXISTS student_workflow (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     task_id UUID NOT NULL,
+    mode VARCHAR(20) DEFAULT 'standard',
     name VARCHAR(255),
     graph_data JSONB DEFAULT '{}'::jsonb,
     completed_steps JSONB DEFAULT '[]'::jsonb,
@@ -30,6 +31,9 @@ CREATE TABLE IF NOT EXISTS workflow_app_pool (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_app_pool_app_id ON workflow_app_pool(app_id) WHERE deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_workflow_app_pool_app_mode_status ON workflow_app_pool(app_mode, status) WHERE deleted = 0;
+
+-- 每个 user/task/mode 组合唯一，允许同一用户在标准/实验模式各自有一条记录
+CREATE UNIQUE INDEX IF NOT EXISTS idx_student_workflow_user_task_mode ON student_workflow(user_id, task_id, mode) WHERE deleted = 0;
 
 -- 工作流 App 池审计表
 CREATE TABLE IF NOT EXISTS workflow_app_pool_audit (

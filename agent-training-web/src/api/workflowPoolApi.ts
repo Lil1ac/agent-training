@@ -1,5 +1,65 @@
 import request from '@/utils/request'
 
+/**
+ * fetch 版 EventSource，支持自定义 Authorization header（原生 EventSource 不支持 Header）。
+ */
+export class FetchEventSource {
+  private controller: AbortController
+  public onopen: (() => void) | null = null
+  public onerror: ((e: Event) => void) | null = null
+  private listeners: Map<string, Array<(e: MessageEvent) => void>> = new Map()
+
+  constructor(url: string) {
+    this.controller = new AbortController()
+    const customToken = localStorage.getItem('custom_auth_token')
+    const headers: Record<string, string> = {}
+    if (customToken) headers['Authorization'] = `Bearer ${customToken}`
+
+    fetch(url, {
+      headers,
+      signal: this.controller.signal,
+      credentials: 'include'
+    }).then(async (response) => {
+      if (!response.ok) {
+        this.onerror?.(new Event('error'))
+        return
+      }
+      this.onopen?.()
+      const reader = response.body?.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (reader) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          if (line.startsWith('data:')) {
+            const data = line.slice(5).trim()
+            if (data) {
+              const event = new MessageEvent('message', { data })
+              this.listeners.get('message')?.forEach(fn => fn(event))
+              this.listeners.get(data)?.forEach(fn => fn(event))
+            }
+          }
+        }
+      }
+    }).catch(() => {
+      if (!this.controller.signal.aborted) this.onerror?.(new Event('error'))
+    })
+  }
+
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    if (!this.listeners.has(type)) this.listeners.set(type, [])
+    this.listeners.get(type)!.push(fn)
+  }
+
+  close() {
+    this.controller.abort()
+  }
+}
+
 export interface PoolStats {
   appMode: string
   idleCount: number
@@ -65,8 +125,8 @@ const workflowPoolApi = {
   forceRelease(appId: string, reason?: string) {
     return request.post<any, any>(`/lab/admin/pool/slots/${encodeURIComponent(appId)}/force-release`, { reason })
   },
-  subscribeQueue(userId: string): EventSource {
-    return new EventSource(`/api/lab/pool/queue/subscribe?userId=${encodeURIComponent(userId)}`)
+  subscribeQueue(userId: string) {
+    return new FetchEventSource(`/agent/api/lab/pool/queue/subscribe?userId=${encodeURIComponent(userId)}`)
   }
 }
 
