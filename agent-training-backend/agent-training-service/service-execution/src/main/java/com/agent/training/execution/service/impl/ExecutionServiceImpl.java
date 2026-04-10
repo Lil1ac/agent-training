@@ -10,10 +10,12 @@ import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskOverviewItem;
+import com.agent.training.execution.dto.TaskStatsAggregateDTO;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.mapper.ExecutionTraceMapper;
+import com.agent.training.execution.mapper.ExecutionTraceStatsMapper;
 import com.agent.training.execution.service.ExecutionService;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
@@ -53,6 +55,9 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     @Autowired
     private ExecutionTraceConverter executionTraceConverter;
+
+    @Autowired
+    private ExecutionTraceStatsMapper executionTraceStatsMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -106,54 +111,61 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     @Override
     public DashboardStatsResponse getDashboardStats(UUID userId, UUID taskId) {
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0);
-        if (userId != null) {
-            q.eq("user_id", userId);
+        if (userId == null) {
+            return new DashboardStatsResponse(0, 0, null, null, null, 0);
         }
+        TaskStatsAggregateDTO row;
         if (taskId != null) {
-            q.eq("task_id", taskId);
+            List<TaskStatsAggregateDTO> rows =
+                    executionTraceStatsMapper.aggregateByUserAndTaskIds(userId, new UUID[]{taskId});
+            row = rows.isEmpty() ? null : rows.get(0);
+        } else {
+            row = executionTraceStatsMapper.aggregateByUser(userId);
         }
-        q.orderByDesc("created_at");
-        List<ExecutionTrace> list = list(q);
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
-        long todayCount = list.stream()
-                .filter(t -> t.getCreatedAt() != null
-                        && t.getCreatedAt().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().equals(today))
-                .count();
-        long totalCount = list.size();
-        long succeeded = list.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
-        long failed = list.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
-        long stopped = list.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
+        return toDashboardStats(row);
+    }
+
+    private DashboardStatsResponse toDashboardStats(TaskStatsAggregateDTO row) {
+        if (row == null) {
+            return new DashboardStatsResponse(0, 0, null, null, null, 0);
+        }
+        long succeeded = row.getSucceededCount();
+        long failed = row.getFailedCount();
+        long stopped = row.getStoppedCount();
         long finished = succeeded + failed + stopped;
         Double successRate = finished == 0 ? null : (double) succeeded / finished;
-        Double avgDurationMs = list.stream()
-                .filter(t -> t.getDurationMs() != null)
-                .mapToLong(ExecutionTrace::getDurationMs)
-                .average()
-                .orElse(Double.NaN);
-        if (Double.isNaN(avgDurationMs)) {
-            avgDurationMs = null;
+        return new DashboardStatsResponse(
+                row.getTodayCount(),
+                row.getTotalCount(),
+                successRate,
+                row.getAvgDurationMs(),
+                row.getAvgTokens(),
+                row.getSatisfiedCount(),
+                succeeded,
+                failed,
+                stopped
+        );
+    }
+
+    @Override
+    public Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(UUID userId, List<UUID> taskIds) {
+        Map<UUID, DashboardStatsResponse> result = new LinkedHashMap<>();
+        if (taskIds == null || taskIds.isEmpty()) {
+            return result;
         }
-        long satisfiedCount = list.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
-        List<Long> tokenList = list.stream()
-                .map(ExecutionTrace::getParsedLogs)
-                .filter(pl -> pl != null && pl instanceof Map)
-                .map(pl -> {
-                    Object summary = ((Map<?, ?>) pl).get("summary");
-                    if (summary instanceof Map) {
-                        Object t = ((Map<?, ?>) summary).get("total_tokens");
-                        if (t instanceof Number) return ((Number) t).longValue();
-                    }
-                    return null;
-                })
-                .filter(t -> t != null && t > 0)
-                .toList();
-        Double avgTokens = tokenList.isEmpty() ? null : tokenList.stream().mapToLong(Long::longValue).average().orElse(Double.NaN);
-        if (avgTokens != null && Double.isNaN(avgTokens)) {
-            avgTokens = null;
+        List<TaskStatsAggregateDTO> rows;
+        if (userId != null) {
+            rows = executionTraceStatsMapper.aggregateByUserAndTaskIds(userId, taskIds.toArray(new UUID[0]));
+        } else {
+            rows = executionTraceStatsMapper.aggregateByTaskIds(taskIds.toArray(new UUID[0]));
         }
-        return new DashboardStatsResponse(todayCount, totalCount, successRate, avgDurationMs, avgTokens, satisfiedCount, succeeded, failed, stopped);
+        for (TaskStatsAggregateDTO row : rows) {
+            if (row.getTaskId() != null) {
+                UUID tid = UUID.fromString(row.getTaskId());
+                result.put(tid, toDashboardStats(row));
+            }
+        }
+        return result;
     }
 
     @Override
@@ -198,28 +210,20 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         if (taskIds == null || taskIds.isEmpty()) {
             return result;
         }
-        // 使用单次查询获取所有任务的统计数据，避免 N+1 问题
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.in("task_id", taskIds).eq("deleted", 0);
-        List<ExecutionTrace> allTraces = list(q);
-
-        // 按 taskId 分组统计
-        Map<UUID, List<ExecutionTrace>> tracesByTask = allTraces.stream()
-                .collect(Collectors.groupingBy(ExecutionTrace::getTaskId));
-
-        for (UUID taskId : taskIds) {
-            List<ExecutionTrace> traces = tracesByTask.getOrDefault(taskId, List.of());
-            long total = traces.size();
-            long succeeded = traces.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
-            long failed = traces.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
-            long stopped = traces.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
-            long satisfiedCount = traces.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
-            Double avgDurationMs = traces.isEmpty() ? null : traces.stream()
-                    .filter(t -> t.getDurationMs() != null)
-                    .mapToLong(ExecutionTrace::getDurationMs)
-                    .average()
-                    .orElse(0);
-            result.put(taskId, new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs, satisfiedCount));
+        List<TaskStatsAggregateDTO> rows =
+                executionTraceStatsMapper.aggregateByTaskIds(taskIds.toArray(new UUID[0]));
+        for (TaskStatsAggregateDTO row : rows) {
+            if (row.getTaskId() != null) {
+                UUID tid = UUID.fromString(row.getTaskId());
+                result.put(tid, new TaskStatsResponse(
+                        row.getTotalCount(),
+                        row.getSucceededCount(),
+                        row.getFailedCount(),
+                        row.getStoppedCount(),
+                        row.getAvgDurationMs(),
+                        row.getSatisfiedCount()
+                ));
+            }
         }
         return result;
     }

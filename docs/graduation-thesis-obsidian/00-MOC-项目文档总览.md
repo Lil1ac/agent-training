@@ -51,4 +51,4 @@
 ## 仓库桥接
 
 - `agent-training-backend/docs/architecture/workflow-architecture.md`
-- [`docs/00_Thesis_Vault/README.md`](../00_Thesis_Vault/README.md)（论文素材索引与代码锚点表）
+- 本目录 `graduation-thesis-obsidian/` 即为论文素材权威来源

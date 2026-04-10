@@ -480,16 +480,27 @@ async function loadData() {
     lastRunByTaskId.value = lastByTask
 
     const taskStats = new Map<string, { totalCount: number; successRate: number | null }>()
-    await Promise.all(
-      tasks.value.map(async task => {
-        try {
-          const s = await executionTraceApi.getDashboardStats({ userId: currentUserId.value, taskId: task.id })
-          taskStats.set(task.id, { totalCount: s?.totalCount ?? 0, successRate: s?.successRate ?? null })
-        } catch {
+    if (tasks.value.length > 0) {
+      try {
+        const taskIdList = tasks.value.map(t => t.id)
+        const batchResult = await executionTraceApi.getDashboardStatsBatch({
+          userId: currentUserId.value,
+          taskIds: taskIdList
+        })
+        for (const task of tasks.value) {
+          const s = batchResult[task.id]
+          if (s) {
+            taskStats.set(task.id, { totalCount: s.totalCount ?? 0, successRate: s.successRate ?? null })
+          } else {
+            taskStats.set(task.id, { totalCount: 0, successRate: null })
+          }
+        }
+      } catch {
+        for (const task of tasks.value) {
           taskStats.set(task.id, { totalCount: 0, successRate: null })
         }
-      })
-    )
+      }
+    }
     taskStatsByTask.value = taskStats
     try {
       const modeRes = await executionTraceApi.getStatsByMode({ userId: currentUserId.value })

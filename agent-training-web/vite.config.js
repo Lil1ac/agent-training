@@ -7,11 +7,10 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 export default defineConfig({
   plugins: [
     vue(),
-    // 按需导入 element-plus 组件（大幅减少 JS 体积）
     Components({
       resolvers: [
         ElementPlusResolver({
-          importStyle: false, // CSS 已通过 index.css 全局引入，不再单独导入
+          importStyle: false,
         })
       ]
     })
@@ -23,13 +22,14 @@ export default defineConfig({
     }
   },
   optimizeDeps: {
-    include: ['echarts', 'vue-echarts', 'element-plus']
+    include: ['element-plus']
   },
   build: {
     rollupOptions: {
       output: {
         manualChunks: {
-          'echarts': ['echarts', 'vue-echarts'],
+          // 注意：echarts 不放在 manualChunks 里，否则 Vite 会自动为它添加
+          // <link rel="modulepreload">，导致登录页等不需要 echarts 的页面也下载它
           'element-plus': ['element-plus'],
           'vue-flow': ['@vue-flow/core', '@vue-flow/background', '@vue-flow/controls'],
           'codemirror': ['codemirror', '@codemirror/lang-javascript', '@codemirror/lang-python', '@codemirror/theme-one-dark', 'vue-codemirror'],

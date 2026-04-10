@@ -15,10 +15,12 @@
     "jsx": "preserve",
 
     /* Linting */
+    "ignoreDeprecations": "6.0",
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
     
     "baseUrl": ".",
     "paths": {

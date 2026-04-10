@@ -36,6 +36,11 @@ public interface ExecutionService extends IService<ExecutionTrace> {
     DashboardStatsResponse getDashboardStats(UUID userId, UUID taskId);
 
     /**
+     * 批量获取任务维度的 Dashboard 统计（解决 N+1 查询问题）
+     */
+    Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(UUID userId, List<UUID> taskIds);
+
+    /**
      * 从 Dify 拉取某次运行的实时状态与 outputs（需 taskId 取 apiKey）
      */
     WorkflowRunStatusResponse getRunDetail(UUID taskId, String workflowRunId);

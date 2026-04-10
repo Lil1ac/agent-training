@@ -3,6 +3,7 @@ package com.agent.training.execution.controller;
 import com.agent.training.common.annotation.Audited;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DailyStatItem;
+import com.agent.training.execution.dto.DashboardStatsBatchRequest;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.BadCaseStatItem;
@@ -61,6 +62,15 @@ public class ExecutionTraceController {
             @RequestParam("userId") UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId) {
         return executionService.getDashboardStats(userId, taskId);
+    }
+
+    /**
+     * 批量获取任务维度的 Dashboard 统计（解决前端 N+1 问题）。
+     * body: { userId, taskIds }
+     */
+    @PostMapping("/dashboard-stats/batch")
+    public Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(@RequestBody DashboardStatsBatchRequest request) {
+        return executionService.getDashboardStatsBatch(request.getUserId(), request.getTaskIds());
     }
 
     @GetMapping("/{id}")

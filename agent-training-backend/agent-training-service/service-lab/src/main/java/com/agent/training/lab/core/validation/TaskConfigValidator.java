@@ -296,7 +296,6 @@ public class TaskConfigValidator {
         return map;
     }
 
-    @SuppressWarnings("unchecked")
     private String getNodeType(Map<String, Object> node) {
         if (node == null) return null;
         Object typeObj = node.get("type");

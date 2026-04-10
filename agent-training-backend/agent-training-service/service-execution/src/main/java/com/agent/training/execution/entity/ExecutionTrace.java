@@ -7,7 +7,7 @@ import com.agent.training.common.handler.JacksonTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import java.util.UUID;
-import java.util.Map;
+
 
 @Data
 @EqualsAndHashCode(callSuper = true)

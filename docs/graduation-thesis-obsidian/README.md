@@ -32,4 +32,4 @@
 | `文生图接入总结.md` | 文生图：Dify Tool 插件、工具节点、结果直显 |
 | `modules/M01-*.md` …（单文件模块） | 其余微服务/子域分模块详述 |
 
-**论文索引与代码锚点**：[docs/00_Thesis_Vault/README.md](../00_Thesis_Vault/README.md)。**论文章节 ↔ 工程路径**：[Obsidian章节与仓库素材映射.md](../00_Thesis_Vault/Obsidian章节与仓库素材映射.md)。
+**论文索引与代码锚点**：本目录即为论文素材权威来源；论文章节结构见 `00-MOC-项目文档总览.md`，代码锚点见各 `modules/M*.md`。

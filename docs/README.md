@@ -34,10 +34,9 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| [00_Thesis_Vault/README.md](00_Thesis_Vault/README.md) | 论文素材库：架构文档锚点、实现类索引 |
-| [00_Thesis_Vault/Obsidian章节与仓库素材映射.md](00_Thesis_Vault/Obsidian章节与仓库素材映射.md) | 论文章节 ↔ 仓库技术源对照 |
-| [graduation-thesis-obsidian/README.md](graduation-thesis-obsidian/README.md) | 可合并复制到 Obsidian 的分模块详述 + PowerShell 示例 |
-| [graduation-thesis-obsidian/modules/README.md](graduation-thesis-obsidian/modules/README.md) | M01–M13 模块详解（与 Obsidian `modules\` 双向同步） |
+| [graduation-thesis-obsidian/README.md](graduation-thesis-obsidian/README.md) | 论文总览与索引，可直接作为 Obsidian 库根打开 |
+| [graduation-thesis-obsidian/modules/README.md](graduation-thesis-obsidian/modules/README.md) | M01–M13 模块详解 |
+| [graduation-thesis-obsidian/00-MOC-项目文档总览.md](graduation-thesis-obsidian/00-MOC-项目文档总览.md) | 按论文章节组织的文档映射（MOC） |
 
 **Obsidian**：以 `graduation-thesis-obsidian/` 为唯一权威；若曾在 `D:\学习\毕业设计\项目文档` 维护过副本，请改用语义联接或整库迁移，勿双端手写同一批文件。
 

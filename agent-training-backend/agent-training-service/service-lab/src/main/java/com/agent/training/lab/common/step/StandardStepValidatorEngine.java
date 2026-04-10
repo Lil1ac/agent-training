@@ -161,11 +161,6 @@ public final class StandardStepValidatorEngine {
     }
 
     private static void addError(List<StepValidationResultDTO.ValidationErrorDTO> errors,
-                                 StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String nodeId, String message) {
-        addError(errors, v, code, fieldPath, nodeId, message, null, null, null);
-    }
-
-    private static void addError(List<StepValidationResultDTO.ValidationErrorDTO> errors,
                                  StandardStepProtocolDTO.ValidatorDTO v, String code, String fieldPath, String nodeId, String message,
                                  String nodeType, String sourceNodeType, String targetNodeType) {
         StepValidationResultDTO.ValidationErrorDTO e = new StepValidationResultDTO.ValidationErrorDTO();

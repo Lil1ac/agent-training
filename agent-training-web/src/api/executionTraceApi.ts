@@ -74,6 +74,11 @@ const executionTraceApi = {
     return request.get<any, DashboardStatsResponse>('/execution-trace/dashboard-stats', { params })
   },
 
+  /** 批量获取任务维度的 Dashboard 统计（解决 N+1 问题） */
+  getDashboardStatsBatch: (params: { userId: string; taskIds: string[] }) => {
+    return request.post<any, Record<string, DashboardStatsResponse>>('/execution-trace/dashboard-stats/batch', params)
+  },
+
   // 获取执行跟踪详情（本系统存储的记录）
   getExecutionTraceById: (traceId: string) => {
     return request.get<any, ExecutionTrace>(`/execution-trace/${traceId}`)

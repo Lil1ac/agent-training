@@ -82,6 +82,73 @@ flowchart LR
 - **全量保存**：与 [[M08-lab-workflow-学生工作流与自由实验]] 一致，避免后端 merge。
 - **节点侧栏**：`NodeSidebar` / 工具区维护节点 `defaultData` 符合 Dify 结构（`workflow-architecture.md` §9）。
 
+### 5.1 画布核心架构（Vue Flow）
+
+平台画布基于 **Vue Flow**（`@vue-flow/core`）实现，核心文件为 `WorkflowCanvas.vue`。
+
+**节点类型注册机制** — 采用元数据驱动，22 种节点类型统一在配置表中声明，新增类型只需修改配置无需改渲染代码：
+
+```typescript
+export const metaList: NodeMeta[] = [
+  { type: 'start', label: '开始', icon: 'Play', defaultData: {...} },
+  { type: 'llm', label: '大模型', icon: 'Robot', defaultData: {...} },
+  // ...
+]
+export const CONFIG_MAP = Object.fromEntries(CONFIG_COMPONENTS)
+```
+
+**通用节点 CustomNode** — 所有节点基于 `CustomNode.vue` 统一渲染，通过 CSS 变量 `--node-type-*` 实现类型差异化，运行时状态（running/success/failed）由底部边框颜色反映。
+
+**动态多出口节点** — if-else、question-classifier 等节点的分出的分支数量不固定，通过 `handleTopPct()` 函数计算垂直均匀分布的连接点位置。
+
+**容器节点嵌套** — loop/iteration 在 Dify 中是嵌套结构（loop 容器 → loop-start → 子节点 → loop-end），前端通过 `parentNode` 建立父子关系，实现坐标系统共享与拖拽调整尺寸。
+
+### 5.2 拖拽放置与坐标转换
+
+Vue Flow 使用笛卡尔坐标系（Y 轴向下），HTML5 拖拽 API 返回屏幕坐标，`project()` 函数完成转换：
+
+```typescript
+const position = project({
+  x: event.clientX - bounds.left,
+  y: event.clientY - bounds.top
+})
+```
+
+放置时通过 `findLoopContainerAtPosition()` 检测落点是否在容器内，自动设置 `parentNode` 和 `zIndex: 1002` 实现嵌套。
+
+### 5.3 增量变更追踪
+
+传统方案每次传输整个图 JSON（可能数十 KB），平台实现字段级增量追踪：
+
+```typescript
+// 字段级变更
+const recordChange = (nodeId, path, value) => {
+  changedData.value[nodeId][path] = value
+}
+// 差异生成时从原始数据出发，只覆盖变更字段
+```
+
+这大幅减少了网络传输量，同时支持细粒度的撤销恢复能力。
+
+### 5.4 变量上下文分析
+
+变量选择器需要知道"当前节点之前有哪些节点输出了哪些变量"，通过 **BFS 有向图遍历**实现：
+
+```typescript
+const getPredecessorNodeIds = (nodeId: string): string[] => {
+  const visited = new Set<string>()
+  const queue = [nodeId]
+  while (queue.length) {
+    const current = queue.shift()!
+    const predecessors = inEdges.filter(e => e.target === current).map(e => e.source)
+    for (const pred of predecessors) {
+      if (!visited.has(pred)) { visited.add(pred); queue.push(pred) }
+    }
+  }
+  return [...visited]
+}
+```
+
 ---
 
 ## 六、SSE 与流式运行
@@ -140,6 +207,12 @@ Hook、回溯、对比实验、调试运行等 **入口与测试步骤**：
 - `src/views/WorkflowWorkbench.vue`、`StandardTraining.vue`、`ExecutionTrace.vue`
 - `src/composables/useWorkflowRun.ts`
 - `src/utils/request.ts`、`src/utils/difySSE.ts`
+- `src/components/workflow/WorkflowCanvas.vue`（画布主组件）
+- `src/components/workflow/CustomNode.vue`（通用节点）
+- `src/components/workflow/nodes/index.ts`（节点类型注册）
+- `src/stores/taskStore.ts`（增量状态管理）
+- `src/utils/workflowSerializer.ts`（增量序列化）
+- `src/utils/workflowTransformer.ts`（Dify DSL → Vue Flow 转换）
 
 ---
 
