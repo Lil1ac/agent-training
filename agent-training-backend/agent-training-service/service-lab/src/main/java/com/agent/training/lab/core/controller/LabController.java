@@ -71,7 +71,7 @@ public class LabController {
     }
 
     /**
-     * 删除工作流（experiment 模式）
+     * 删除工作流（两模式通用）
      */
     @DeleteMapping("/{mode}/workflow/{id}")
     public Boolean deleteWorkflow(@PathVariable("mode") String mode,
@@ -147,7 +147,7 @@ public class LabController {
     }
 
     /**
-     * 阻塞执行（experiment 模式）
+     * 阻塞执行（两模式通用）
      */
     @PostMapping("/{mode}/execute")
     public LabStateDTO execute(@PathVariable("mode") String mode,
@@ -185,10 +185,10 @@ public class LabController {
         return labService.getAppInfo(taskId);
     }
 
-    // ========== 实验模式特有 ==========
+    // ========== 查询 ==========
 
     /**
-     * 列表（experiment 模式）
+     * 列表（两模式通用）
      */
     @GetMapping("/{mode}/list")
     public List<StudentWorkflowDTO> listWorkflows(@PathVariable("mode") String mode,
@@ -198,7 +198,7 @@ public class LabController {
     }
 
     /**
-     * 按 ID 获取（experiment 模式）
+     * 按 ID 获取（两模式通用）
      */
     @GetMapping("/{mode}/workflow/by-id/{id}")
     public LabStateDTO getWorkflowById(@PathVariable("mode") String mode,
@@ -207,7 +207,7 @@ public class LabController {
     }
 
     /**
-     * 获取执行结果（experiment 模式）
+     * 获取执行结果（两模式通用）
      */
     @GetMapping("/{mode}/execution-result/{id}")
     public LabStateDTO getExecutionResult(@PathVariable("mode") String mode,

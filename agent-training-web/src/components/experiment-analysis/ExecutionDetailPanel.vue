@@ -403,6 +403,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   grid-template-rows: 1fr;
   gap: 0;
   overflow: hidden;
+  height: 100%;
 }
 
 /* 左侧步骤列表：独立滚动，不与右侧联动 */

@@ -25,8 +25,26 @@
         <section v-if="task || taskId || loadingTask" class="task-bar" aria-label="当前任务">
           <div v-if="!task && !taskId" class="task-bar__empty">请从实训首页选择任务</div>
           <div v-else-if="loadingTask" class="task-bar__loading">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>加载中...</span>
+            <div class="skeleton-dots">
+              <span class="skeleton-dot"></span>
+              <span class="skeleton-dot"></span>
+              <span class="skeleton-dot"></span>
+            </div>
+            <span class="loading-text">
+              <span class="loading-word">正</span>
+              <span class="loading-word">在</span>
+              <span class="loading-word">加</span>
+              <span class="loading-word">载</span>
+              <span class="loading-word">任</span>
+              <span class="loading-word">务</span>
+              <span class="loading-word">信</span>
+              <span class="loading-word">息</span>
+              <span class="loading-dots">
+                <span class="loading-dot"></span>
+                <span class="loading-dot"></span>
+                <span class="loading-dot"></span>
+              </span>
+            </span>
           </div>
           <div v-else-if="task" class="task-bar__body">
             <div class="task-bar__row">
@@ -678,6 +696,110 @@ function goExperiment() {
 
   .mode-card {
     padding: 14px 16px;
+  }
+}
+
+/* 加载动画 */
+.task-bar__loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.skeleton-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.skeleton-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0d5c54, #0d9488);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.skeleton-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.loading-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--panel-text);
+  font-size: 13px;
+}
+
+.loading-word {
+  animation: word-fade 1.6s ease-in-out infinite;
+  display: inline-block;
+}
+
+.loading-word:nth-child(2) { animation-delay: 0.05s; }
+.loading-word:nth-child(3) { animation-delay: 0.1s; }
+.loading-word:nth-child(4) { animation-delay: 0.15s; }
+.loading-word:nth-child(5) { animation-delay: 0.2s; }
+.loading-word:nth-child(6) { animation-delay: 0.25s; }
+.loading-word:nth-child(7) { animation-delay: 0.3s; }
+.loading-word:nth-child(8) { animation-delay: 0.35s; }
+
+@keyframes word-fade {
+  0%, 100% {
+    opacity: 0.4;
+    color: var(--panel-muted);
+  }
+  50% {
+    opacity: 1;
+    color: #0d5c54;
+  }
+}
+
+.loading-dots {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.loading-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #0d9488;
+  animation: dot-bounce 1.2s ease-in-out infinite;
+}
+
+.loading-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.loading-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes dot-bounce {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translateY(-4px);
+    opacity: 1;
   }
 }
 </style>

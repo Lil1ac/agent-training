@@ -105,10 +105,10 @@ const labApi = {
   // ========== 执行 ==========
 
   /**
-   * 预检（standard 模式）
+   * 预检（两模式通用）
    */
-  getRunPreflight: (userId: string) => {
-    return request.get<any, { running: boolean }>(`/lab/standard/run/preflight?userId=${userId}`)
+  getRunPreflight: (userId: string, mode: 'standard' | 'experiment' = 'standard') => {
+    return request.get<any, { running: boolean }>(`/lab/${mode}/run/preflight?userId=${userId}`)
   },
 
   /**

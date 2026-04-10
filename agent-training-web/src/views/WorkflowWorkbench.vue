@@ -70,6 +70,7 @@ const {
   loadTraceList,
   onTracePageChange,
   openRunDetail,
+  clearDetailTrace,
   fillInputsFromTrace
 } = useStandardTrainingTraceHistory(taskId, currentUserId)
 
@@ -138,6 +139,7 @@ function createFillInputsFromTraceAndCloseDrawer(
 const workbenchRunHistory = {
   runHistoryDrawerVisible,
   setRunHistoryDrawerVisible: (v: boolean) => { runHistoryDrawerVisible.value = v },
+  clearDetailTrace,
   traceList,
   traceListLoading,
   traceTotal,

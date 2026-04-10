@@ -4,7 +4,7 @@ export interface StudentWorkflow {
   taskId: string
   name: string
   graphData: Record<string, any> // 来自后端的 Map<String, Object>
-  completedSteps?: number[] // 已完成的步骤 Order
+  completedSteps?: string[] // 已完成的步骤 stepId
   appId?: string
   hash?: string
   status?: string

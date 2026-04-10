@@ -3,8 +3,9 @@ package com.agent.training.lab.core.service;
 import com.agent.training.lab.common.options.RunOptions;
 import com.agent.training.lab.common.options.RunStreamOptions;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
+import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
+import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
-import com.agent.training.lab.core.dto.StudentStandardStateDTO;
 import com.agent.training.lab.core.dto.StepValidationResultDTO;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
@@ -32,8 +33,6 @@ public interface LabWorkflowService {
 
     void saveGraph(StudentTaskProgress progress, String graphData);
 
-    void saveGraph(UUID progressId, String graphData);
-
     void resetProgress(UUID userId, UUID taskId, TaskDTO task, String mode);
 
     boolean removeProgress(UUID progressId);
@@ -44,7 +43,7 @@ public interface LabWorkflowService {
      * 批量获取实训视图（仅进度状态），用于解决前端 N+1 查询问题。
      * 返回 Map：taskId -> StandardViewBatchItemDTO(currentStepIndex, totalSteps, status)
      */
-    Map<UUID, com.agent.training.lab.core.dto.StandardViewBatchItemDTO> getViewBatch(UUID userId, List<UUID> taskIds, String mode);
+    Map<UUID, StandardViewBatchItemDTO> getViewBatch(UUID userId, List<UUID> taskIds, String mode);
 
     /** 返回当前步骤校验结果（不抛异常）；进度不存在时抛 BusinessException。 */
     StepValidationResultDTO getStepValidationResult(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode);
@@ -52,9 +51,6 @@ public interface LabWorkflowService {
     void validateStep(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode);
 
     StudentTaskProgress completeStep(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode);
-
-    /** 获取状态 DTO。 */
-    StudentStandardStateDTO getStateDTO(UUID userId, UUID taskId, String mode);
 
     Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Map<String, Object> graph,
                                             DifyWorkflowRunRequest request, RunStreamOptions options, String mode);
@@ -68,5 +64,5 @@ public interface LabWorkflowService {
     Object getExecutionResult(UUID progressId);
 
     /** 检查用户是否正在运行工作流（用于前端 preflight 检查）。 */
-    com.agent.training.lab.core.dto.StandardRunPreflightDTO runPreflight(UUID userId);
+    StandardRunPreflightDTO runPreflight(UUID userId);
 }

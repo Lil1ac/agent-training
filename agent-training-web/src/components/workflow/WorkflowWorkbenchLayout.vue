@@ -211,16 +211,46 @@
       </div>
 
       <!-- 自由模式无 taskId 时的空状态 -->
-      <div v-else-if="!workbench.isStandardMode" class="empty-selection">
-        <div class="empty-content">
-          <el-icon class="empty-icon"><Files /></el-icon>
-          <h3>请从左侧侧边栏选择一个实验任务</h3>
-          <p>选择任务后，您将看到详细的指导书和操作工作台。</p>
+      <div v-else-if="!workbench.isStandardMode && !workbench.hasContent" class="empty-selection">
+        <div class="empty-content loading-prepare">
+          <div class="loading-orb">
+            <div class="orb-ring orb-ring--outer"></div>
+            <div class="orb-ring orb-ring--middle"></div>
+            <div class="orb-ring orb-ring--inner"></div>
+            <div class="orb-core"></div>
+          </div>
+          <h3 class="loading-title">
+            <span class="loading-title-word">正</span>
+            <span class="loading-title-word">在</span>
+            <span class="loading-title-word">加</span>
+            <span class="loading-title-word">载</span>
+            <span class="loading-title-word">实</span>
+            <span class="loading-title-word">验</span>
+            <span class="loading-title-word">.</span>
+            <span class="loading-title-word">.</span>
+            <span class="loading-title-word">.</span>
+          </h3>
         </div>
       </div>
       <div v-else-if="workbench.isStandardMode && !workbench.hasContent" class="empty-selection">
-        <div class="empty-content">
-          <h3>加载中...</h3>
+        <div class="empty-content loading-prepare">
+          <div class="loading-orb">
+            <div class="orb-ring orb-ring--outer"></div>
+            <div class="orb-ring orb-ring--middle"></div>
+            <div class="orb-ring orb-ring--inner"></div>
+            <div class="orb-core"></div>
+          </div>
+          <h3 class="loading-title">
+            <span class="loading-title-word">正</span>
+            <span class="loading-title-word">在</span>
+            <span class="loading-title-word">准</span>
+            <span class="loading-title-word">备</span>
+            <span class="loading-title-word">演</span>
+            <span class="loading-title-word">练</span>
+            <span class="loading-title-word">.</span>
+            <span class="loading-title-word">.</span>
+            <span class="loading-title-word">.</span>
+          </h3>
         </div>
       </div>
 
@@ -1053,6 +1083,116 @@ const floatingInspectorStyle = computed(() => {
   font-size: 48px;
   color: #cbd5e1;
   margin-bottom: 16px;
+}
+
+.empty-loading-icon {
+  font-size: 36px;
+  color: var(--panel-accent);
+  margin-bottom: 12px;
+}
+
+/* 演练准备加载动画 */
+.loading-prepare {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.loading-orb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+}
+
+.orb-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  animation: orb-rotate 2s linear infinite;
+}
+
+.orb-ring--outer {
+  inset: 0;
+  border-top-color: #0d5c54;
+  border-right-color: #0d9488;
+}
+
+.orb-ring--middle {
+  inset: 8px;
+  border-bottom-color: rgba(13, 92, 84, 0.5);
+  border-left-color: rgba(13, 148, 136, 0.3);
+  animation-duration: 1.5s;
+  animation-direction: reverse;
+}
+
+.orb-ring--inner {
+  inset: 18px;
+  border-top-color: rgba(13, 148, 136, 0.6);
+  border-right-color: rgba(13, 148, 136, 0.8);
+  animation-duration: 1s;
+}
+
+.orb-core {
+  position: absolute;
+  inset: 24px;
+  background: radial-gradient(circle, #0d9488 0%, #0d5c54 100%);
+  border-radius: 50%;
+  animation: core-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes orb-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes core-pulse {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.loading-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  color: #0f172a;
+  letter-spacing: 0.02em;
+  display: flex;
+  gap: 4px;
+}
+
+.loading-title-word {
+  display: inline-block;
+  animation: title-wave 2s ease-in-out infinite;
+  color: var(--panel-muted);
+}
+
+.loading-title-word:nth-child(1) { animation-delay: 0s; }
+.loading-title-word:nth-child(2) { animation-delay: 0.08s; }
+.loading-title-word:nth-child(3) { animation-delay: 0.16s; }
+.loading-title-word:nth-child(4) { animation-delay: 0.24s; }
+.loading-title-word:nth-child(5) { animation-delay: 0.32s; }
+.loading-title-word:nth-child(6) { animation-delay: 0.4s; }
+.loading-title-word:nth-child(7) { animation-delay: 0.6s; color: #0d9488; }
+.loading-title-word:nth-child(8) { animation-delay: 0.8s; color: #0d9488; }
+.loading-title-word:nth-child(9) { animation-delay: 1s; color: #0d9488; }
+
+@keyframes title-wave {
+  0%, 100% {
+    opacity: 0.5;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+    color: #0d5c54;
+  }
 }
 
 /* 节点库 Popover：高度缩短，内容可滚动 */

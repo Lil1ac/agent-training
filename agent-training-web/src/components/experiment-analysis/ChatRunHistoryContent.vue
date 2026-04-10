@@ -105,7 +105,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import { traceStatusLabel, traceInputPreview, traceInputPreviewFull, getStatusTagType, formatDateTime } from '@/utils/executionTraceFormat'
 import { hasNodeSteps } from '@/utils/executionTraceParse'
@@ -131,11 +131,12 @@ const props = defineProps<{
 
 const taskNameForDetail = computed(() => props.taskName?.trim() || '')
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'tracePageChange', page: number): void
   (e: 'openRunDetail', trace: ExecutionTrace): void
   (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
   (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
+  (e: 'clearDetailTrace'): void
 }>()
 
 const chatPreviewOpt = { isChatWorkflow: true }
@@ -183,6 +184,11 @@ const selectedSessionKey = ref<string | null>(null)
 const selectedGroup = computed<ConversationGroup | null>(() => {
   if (!selectedSessionKey.value) return null
   return conversationGroups.value.find(g => g.key === selectedSessionKey.value) ?? null
+})
+
+// 切换会话时清除详情，只有用户主动点某条 Q&A 才填充 detailTrace
+watch(selectedSessionKey, () => {
+  emit('clearDetailTrace')
 })
 
 function selectSession(group: ConversationGroup) {

@@ -212,21 +212,25 @@ defineExpose({ messagesScrollRef })
 </script>
 
 <style scoped>
-/* 编辑/工具感：克制的配色、清晰层级、无渐变与卡通气泡 */
+/* 暖色调：融入米黄色面板，与右侧 run-panel 统一 */
 .workflow-chat-panel {
-  --chat-bg: #f6f5f3;
-  --chat-surface: #fefefe;
-  --chat-border: #e4e2de;
-  --chat-border-focus: #2c2c2c;
-  --chat-text: #1c1c1c;
-  --chat-text-muted: #6b6b6b;
-  --chat-user-bg: #1c1c1c;
+  --chat-bg: #f6f5f2;
+  --chat-surface: #fdfcfb;
+  --chat-border: #e4e0d9;
+  --chat-border-focus: #0c5c54;
+  --chat-text: #252320;
+  --chat-text-muted: #6b6560;
+  --chat-user-bg: #0c5c54;
+  --chat-user-hover: #0a4a43;
   --chat-assistant-border: #c9c6c0;
-  --chat-radius: 6px;
+  --chat-radius: 8px;
+  --chat-radius-lg: 14px;
   --chat-space-xs: 6px;
   --chat-space-sm: 12px;
   --chat-space-md: 16px;
   --chat-space-lg: 20px;
+  --chat-primary: #0c5c54;
+  --chat-primary-light: rgba(12, 92, 84, 0.08);
 
   display: flex;
   flex-direction: column;
@@ -248,9 +252,9 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--chat-text);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--chat-primary);
   letter-spacing: 0.02em;
 }
 
@@ -263,20 +267,14 @@ defineExpose({ messagesScrollRef })
 .chat-messages {
   flex: 1;
   min-height: 0;
-  padding: var(--chat-space-lg);
-  border: 1px solid var(--chat-border);
+  padding: var(--chat-space-md);
   border-radius: var(--chat-radius);
   background: var(--chat-surface);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--chat-space-lg);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.chat-messages:focus-within {
-  border-color: var(--chat-border-focus);
-  box-shadow: 0 0 0 1px var(--chat-border-focus);
+  gap: 4px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
 .chat-message {
@@ -328,8 +326,9 @@ defineExpose({ messagesScrollRef })
 
 .chat-message--user .chat-message__bubble {
   background: var(--chat-user-bg);
-  color: var(--chat-surface);
-  border: 1px solid var(--chat-user-bg);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 3px 12px rgba(12, 92, 84, 0.2);
 }
 
 .chat-message--assistant .chat-message__bubble {
@@ -342,7 +341,6 @@ defineExpose({ messagesScrollRef })
 
 .chat-message__bubble--streaming {
   border-left-color: var(--chat-border-focus);
-  box-shadow: 0 0 0 1px var(--chat-border);
 }
 
 .chat-typing-dots {
@@ -357,7 +355,7 @@ defineExpose({ messagesScrollRef })
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--chat-text-muted);
+  background: var(--chat-primary);
   animation: chat-typing-bounce 1.2s ease-in-out infinite both;
 }
 
@@ -432,15 +430,15 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-tts-btn:hover:not(:disabled) {
-  border-color: var(--chat-border-focus);
-  color: var(--chat-text);
-  background: var(--chat-bg);
+  border-color: var(--chat-primary);
+  color: var(--chat-primary);
+  background: var(--chat-primary-light);
 }
 
 .chat-tts-btn--playing {
-  border-color: #2563eb;
-  color: #2563eb;
-  background: #eff6ff;
+  border-color: var(--chat-primary);
+  color: var(--chat-primary);
+  background: var(--chat-primary-light);
 }
 
 .chat-tts-btn:disabled {
@@ -458,7 +456,7 @@ defineExpose({ messagesScrollRef })
 .chat-tts-eq__bar {
   width: 2.5px;
   border-radius: 1px;
-  background: #2563eb;
+  background: var(--chat-primary);
   animation: chat-tts-eq-bounce 0.8s ease-in-out infinite alternate;
 }
 
@@ -489,9 +487,9 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-mic-btn:hover:not(:disabled):not(.chat-mic-btn--recording) {
-  border-color: var(--chat-border-focus);
-  color: var(--chat-text);
-  background: var(--chat-bg);
+  border-color: var(--chat-primary);
+  color: var(--chat-primary);
+  background: var(--chat-primary-light);
 }
 
 .chat-mic-btn:active:not(:disabled) {
@@ -518,9 +516,9 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-mic-btn--processing {
-  border-color: #2563eb;
-  color: #2563eb;
-  background: #eff6ff;
+  border-color: var(--chat-primary);
+  color: var(--chat-primary);
+  background: var(--chat-primary-light);
   cursor: wait;
 }
 
@@ -569,20 +567,6 @@ defineExpose({ messagesScrollRef })
   .chat-typing-dots__dot { animation: none; opacity: 0.7; }
 }
 
-.chat-message__content :deep(pre),
-.chat-message__content :deep(code) {
-  background: rgba(0, 0, 0, 0.06);
-  border-radius: 4px;
-  padding: 2px 6px;
-  font-size: 12px;
-  font-family: ui-monospace, 'SF Mono', Monaco, monospace;
-}
-
-.chat-message--user .chat-message__content :deep(pre),
-.chat-message--user .chat-message__content :deep(code) {
-  background: rgba(255, 255, 255, 0.18);
-}
-
 .chat-empty-state {
   flex: 1;
   display: flex;
@@ -610,18 +594,19 @@ defineExpose({ messagesScrollRef })
 
 .chat-input-wrap :deep(.el-textarea__inner) {
   resize: none;
-  border-radius: var(--chat-radius);
+  border-radius: var(--chat-radius-lg);
   border: 1px solid var(--chat-border);
   background: var(--chat-surface);
   color: var(--chat-text);
   font-size: 13px;
   line-height: 1.5;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
 .chat-input-wrap :deep(.el-textarea__inner:focus) {
-  border-color: var(--chat-border-focus);
-  box-shadow: 0 0 0 1px var(--chat-border-focus);
+  border-color: var(--chat-primary);
+  box-shadow: 0 0 0 2px rgba(12, 92, 84, 0.12);
   outline: none;
 }
 
@@ -643,18 +628,19 @@ defineExpose({ messagesScrollRef })
 
 .chat-send-btn--primary {
   background: var(--chat-user-bg);
-  border: 1px solid var(--chat-user-bg);
-  color: var(--chat-surface);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(12, 92, 84, 0.2);
 }
 
 .chat-send-btn--primary:not(:disabled):hover {
-  background: #333;
-  border-color: #333;
+  background: var(--chat-user-hover);
+  box-shadow: 0 4px 10px rgba(12, 92, 84, 0.25);
+  transform: translateY(-1px);
 }
 
 .chat-send-btn--primary:disabled {
   background: var(--chat-border);
-  border-color: var(--chat-border);
   color: var(--chat-text-muted);
 }
 
@@ -666,7 +652,7 @@ defineExpose({ messagesScrollRef })
 
 .chat-send-btn--stop:hover {
   border-color: var(--chat-text-muted);
-  background: var(--chat-bg);
+  background: rgba(0, 0, 0, 0.03);
 }
 
 .chat-send-btn:not(:disabled):active {

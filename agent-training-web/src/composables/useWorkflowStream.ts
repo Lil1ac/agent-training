@@ -2,6 +2,26 @@ import { ref } from 'vue'
 import { sseRequest } from '@/utils/request'
 import labApi from '@/api/labApi'
 
+/** 解析 SSE data 字符串为 JSON 对象（处理多段拼 JSON 情况）。返回 Promise 让调用方让出事件循环。 */
+function parseSseData(data: string, onEvent: (eventData: any) => void): Promise<void> {
+  try {
+    const parts = data.split('}{')
+    if (parts.length > 1) {
+      for (let i = 0; i < parts.length; i++) {
+        let part = parts[i]
+        if (i > 0) part = '{' + part
+        if (i < parts.length - 1) part = part + '}'
+        onEvent(JSON.parse(part))
+      }
+    } else {
+      onEvent(JSON.parse(data))
+    }
+  } catch {
+    // 单条解析失败忽略
+  }
+  return new Promise<void>((resolve) => setTimeout(resolve, 0))
+}
+
 export interface RunStreamOptions {
   signal?: AbortSignal
   /** 'standard' or 'experiment' - if provided, uses labApi.executeStream */
@@ -47,24 +67,7 @@ export function useWorkflowStream() {
         url,
         { body: JSON.stringify(body), signal: options?.signal },
         (data: string) => {
-          // 解析 SSE data 字符串为 JSON 对象
-          try {
-            const parts = data.split('}{')
-            if (parts.length > 1) {
-              for (let i = 0; i < parts.length; i++) {
-                let part = parts[i]
-                if (i > 0) part = '{' + part
-                if (i < parts.length - 1) part = part + '}'
-                onEvent(JSON.parse(part))
-              }
-            } else {
-              onEvent(JSON.parse(data))
-            }
-          } catch {
-            // 单条解析失败忽略
-          }
-          // 让出事件循环，使 Vue 能及时刷新 UI
-          return new Promise<void>((resolve) => setTimeout(resolve, 0))
+          return parseSseData(data, onEvent)
         },
         (err: any) => {
           if (err?.name === 'AbortError' || err?.message?.includes('abort')) {
@@ -111,24 +114,7 @@ export function useWorkflowStream() {
         labRequest,
         mode,
         (dataStr: string) => {
-          // labApi.executeStream 传递的是原始 SSE data 字符串
-          // 需要解析为 JSON 对象再传给 onEvent
-          try {
-            const parts = dataStr.split('}{')
-            if (parts.length > 1) {
-              for (let i = 0; i < parts.length; i++) {
-                let part = parts[i]
-                if (i > 0) part = '{' + part
-                if (i < parts.length - 1) part = part + '}'
-                onEvent(JSON.parse(part))
-              }
-            } else {
-              onEvent(JSON.parse(dataStr))
-            }
-          } catch {
-            // 单条解析失败忽略
-          }
-          return new Promise<void>((resolve) => setTimeout(resolve, 0))
+          return parseSseData(dataStr, onEvent)
         },
         (err: any) => {
           if (err?.name === 'AbortError' || err?.message?.includes('abort')) {

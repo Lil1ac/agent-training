@@ -15,6 +15,7 @@ import com.agent.training.lab.core.service.LabWorkflowService;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
+import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
 import com.agent.training.lab.core.dto.StandardStepProtocolDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
@@ -84,11 +85,6 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     @Override
     public void saveGraph(StudentTaskProgress progress, String graphData) {
         progressService.saveGraph(progress, graphData);
-    }
-
-    @Override
-    public void saveGraph(UUID progressId, String graphData) {
-        progressService.saveGraph(progressId, graphData);
     }
 
     @Override
@@ -213,11 +209,6 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     @Override
-    public StudentStandardStateDTO getStateDTO(UUID userId, UUID taskId, String mode) {
-        return toStateDTO(progressService.get(userId, taskId, mode));
-    }
-
-    @Override
     public StudentTaskProgress completeStep(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode) {
         StudentTaskProgress progress = progressService.get(userId, taskId, mode);
         if (progress == null) throw new BusinessException("standard_state_not_found", "未找到进度记录");
@@ -231,8 +222,10 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         }
         StandardStepProtocolDTO protocol = stepValidator.parseProtocol(task, progress.getTaskId());
         StandardStepProtocolDTO.StepDTO step = stepValidator.getCurrentStep(protocol, progress.getCurrentStepIndex());
-        StepValidationResultDTO validation = stepValidator.validateCurrentStep(progress, task);
-        if (!validation.isPassed()) throw new BusinessException("step_validation_failed", "当前步骤校验未通过");
+        if (!"experiment".equals(mode)) {
+            StepValidationResultDTO validation = stepValidator.validateCurrentStep(progress, task);
+            if (!validation.isPassed()) throw new BusinessException("step_validation_failed", "当前步骤校验未通过");
+        }
         stepValidator.completeCurrentStep(progress, task, step);
         return progressService.get(userId, taskId, mode);
     }
@@ -349,11 +342,11 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     @Override
-    public com.agent.training.lab.core.dto.StandardRunPreflightDTO runPreflight(UUID userId) {
+    public StandardRunPreflightDTO runPreflight(UUID userId) {
         String lockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
         boolean lockHeld = workflowRunLockManager.isLocked(lockKey);
         boolean registered = runningWorkflowRegistry.isRunning(userId);
-        com.agent.training.lab.core.dto.StandardRunPreflightDTO dto = new com.agent.training.lab.core.dto.StandardRunPreflightDTO();
+        StandardRunPreflightDTO dto = new StandardRunPreflightDTO();
         dto.setRunning(lockHeld || registered);
         return dto;
     }

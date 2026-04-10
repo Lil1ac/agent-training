@@ -71,17 +71,23 @@ public class ChatWorkflowStreamEventParser {
     }
 
     /**
-     * 流式回复块：answer 在根节点，追加到 fullText。
+     * 流式回复块：answer 在根节点，追加到 fullText；同时提取 conversation_id 供审计上下文使用。
      */
     private void onMessage(JsonNode root, WorkflowStreamAuditContext ctx) {
         String answer = getText(root, "answer");
         if (answer != null && !answer.isEmpty()) {
             ctx.getFullText().get().append(answer);
         }
+        // conversation_id 在 message 事件根节点出现，首条消息即携带
+        String conversationId = root.has("conversation_id") ? root.path("conversation_id").asText(null) : null;
+        if (conversationId != null && !conversationId.isBlank()) {
+            ctx.getConversationId().set(conversationId);
+        }
     }
 
     /**
      * 消息结束：metadata 含 usage 等，可合并进 summary。
+     * conversation_id 已由父类 parseEvent 顶部统一提取，无需重复处理。
      */
     private void onMessageEnd(JsonNode root, WorkflowStreamAuditContext ctx) {
         JsonNode metadata = root.path("metadata");

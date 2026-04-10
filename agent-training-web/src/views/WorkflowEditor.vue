@@ -19,7 +19,7 @@
       />
     </template>
     <!-- 调试功能已关闭，插槽保留避免布局报错 -->
-    <template #guide-all-completed-extra>
+    <template v-if="isStandardMode" #all-completed-extra>
       <el-button type="primary" size="small" class="guide-go-free-btn" @click="goToFreeMode">
         进入自由实验
       </el-button>
@@ -60,79 +60,47 @@
       />
     </template>
     <template #right-panel>
-      <!-- 标准模式：聊天工作流 -->
-      <template v-if="isStandardMode">
-        <WorkflowChatPanel
-          v-if="isChatWorkflow"
-          v-model="chatInput"
-          :messages="chatMessages"
-          :loading="runLoading"
-          speech-enabled
-          :audio-playing-index="chatSpeechAudioPlayingIndex"
-          :stt-loading="chatSttLoading"
-          @send="runStandardChat"
-          @stop="stopChatGeneration"
-          @play-audio="handleChatPlayAudio"
-          @stop-audio="handleChatStopAudio"
-          @voice-input="handleChatVoiceInput"
-        />
-        <RunInputAndResultPanel
-          v-else
-          :input-list="inputList"
-          :last-run-result-text="lastRunResultText"
-          :last-run-error="lastRunError"
-          :run-loading="runLoading"
-          :stop-loading="stopLoading"
-          :can-run="canRun"
-          :has-file-upload="hasFileUpload"
-          :uploaded-file-name="uploadedFileName"
-          :file-upload-loading="fileUploadLoading"
-          :last-workflow-run-id="lastWorkflowRunId"
-          :run-just-finished="runJustFinished"
-          :retrieval-context="lastRunRetrievalContext"
-          @run="runStandard"
-          @stop="stopRunClick"
-          @show-run-result="showRunResultByRunId"
-          @file-upload="doUploadFile"
-          @file-clear="clearUploadedFile"
-        />
-      </template>
-      <!-- 实验模式：聊天工作流 -->
-      <template v-else>
-        <WorkflowChatPanel
-          v-if="isChatWorkflow"
-          v-model="experimentChatInput"
-          :messages="experimentChatMessages"
-          :loading="experimentRunLoading"
-          speech-enabled
-          :audio-playing-index="experimentChatSpeechAudioPlayingIndex"
-          :stt-loading="experimentChatSttLoading"
-          @send="runChatWorkflow"
-          @stop="experimentStopChatGeneration"
-          @play-audio="experimentHandleChatPlayAudio"
-          @stop-audio="experimentHandleChatStopAudio"
-          @voice-input="handleChatVoiceInput"
-        />
-        <RunInputAndResultPanel
-          v-else
-          :input-list="experimentInputList"
-          :last-run-result-text="lastRunResultTextStudent"
-          :last-run-error="lastRunError"
-          :run-loading="experimentRunLoading"
-          :can-run="!!studentWorkflow?.id && !!studentWorkflow?.graphData"
-          :has-file-upload="hasFileUpload"
-          :uploaded-file-name="uploadedFileName"
-          :file-upload-loading="fileUploadLoading"
-          editable-params
-          :show-stop="false"
-          :show-view-result="false"
-          @run="runWorkflow"
-          @add-param="addInputParam"
-          @remove-param="removeInputParam"
-          @file-upload="doUploadFile"
-          @file-clear="clearUploadedFile"
-        />
-      </template>
+      <!-- 聊天工作流面板 -->
+      <WorkflowChatPanel
+        v-if="isChatWorkflow"
+        v-model="rightPanelChatInput"
+        :messages="rightPanelChatMessages"
+        :loading="rightPanelRunLoading"
+        speech-enabled
+        :audio-playing-index="rightPanelChatAudioIndex"
+        :stt-loading="rightPanelChatSttLoading"
+        @send="rightPanelRunHandler"
+        @stop="rightPanelStopHandler"
+        @play-audio="rightPanelPlayAudioHandler"
+        @stop-audio="rightPanelStopAudioHandler"
+        @voice-input="handleChatVoiceInput"
+      />
+      <!-- 普通工作流输入/结果面板 -->
+      <RunInputAndResultPanel
+        v-else
+        :input-list="rightPanelInputList"
+        :last-run-result-text="rightPanelResultText"
+        :last-run-error="lastRunError"
+        :run-loading="rightPanelRunLoading"
+        :can-run="rightPanelCanRun"
+        :has-file-upload="hasFileUpload"
+        :uploaded-file-name="uploadedFileName"
+        :file-upload-loading="fileUploadLoading"
+        :retrieval-context="isStandardMode ? lastRunRetrievalContext : undefined"
+        :last-workflow-run-id="isStandardMode ? lastWorkflowRunId : undefined"
+        :run-just-finished="isStandardMode ? runJustFinished : undefined"
+        :stop-loading="isStandardMode ? stopLoading : undefined"
+        :show-stop="isExperimentMode ? false : undefined"
+        :show-view-result="isExperimentMode ? false : undefined"
+        editable-params
+        @run="rightPanelRunHandler"
+        @stop="isStandardMode ? stopRunClick : undefined"
+        @show-run-result="isStandardMode ? showRunResultByRunId : undefined"
+        @add-param="isExperimentMode ? addInputParam : undefined"
+        @remove-param="isExperimentMode ? removeInputParam : undefined"
+        @file-upload="doUploadFile"
+        @file-clear="clearUploadedFile"
+      />
     </template>
     <template #run-history-drawer>
       <RunHistoryDrawerContent
@@ -154,6 +122,7 @@
         @open-run-detail="openRunDetail"
         @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
         @set-feedback="onSetFeedback"
+        @clear-detail-trace="localClearDetailTrace"
       />
     </template>
   </WorkflowWorkbenchLayout>
@@ -202,12 +171,12 @@ import {
   useWorkflowPool,
   isPoolUnavailableError,
   isWorkflowRunningError,
-  useStandardWorkflowRunPreflight
+  useWorkflowRunPreflight
 } from '@/composables/useWorkflowRun'
-import { useChatTtsPlayback } from '@/composables/useChatTtsPlayback'
 import { useWorkflowStream } from '@/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/composables/useWorkflowRunAnimation'
 import { normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
+import { useWorkflowChat } from '@/composables/useWorkflowChat'
 
 const props = withDefaults(defineProps<{ taskId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
 const route = useRoute()
@@ -253,8 +222,8 @@ const showGuide = ref(true)
 
 /** 实验模式：学员工作流数据 */
 const studentWorkflow = ref<StudentWorkflow | null>(null)
-/** 实验模式：本地记录的已完成步骤索引（不调校验接口，仅前端标记） */
-const freeModeCompletedSteps = ref<number[]>([])
+/** 实验模式：本地记录的已完成步骤 ID（不调校验接口，仅前端标记） */
+const freeModeCompletedSteps = ref<string[]>([])
 const experimentSaveLoading = ref(false)
 const restoreLoading = ref(false)
 const resetToTemplateLoading = ref(false)
@@ -303,6 +272,7 @@ const stopLoading = ref(false)
 const injectedRunHistory = inject<{
   runHistoryDrawerVisible: Ref<boolean>
   setRunHistoryDrawerVisible: (v: boolean) => void
+  clearDetailTrace: () => void
   traceList: Ref<any[]>
   traceListLoading: Ref<boolean>
   traceTotal: Ref<number>
@@ -348,6 +318,15 @@ const {
   fillInputsFromTrace: localFillInputsFromTrace
 } = useStandardTrainingTraceHistory(taskId, currentUserId)
 
+const localClearDetailTrace = () => {
+  if (injectedRunHistory) {
+    injectedRunHistory.clearDetailTrace()
+  } else {
+    localDetailTrace.value = null
+    localSelectedTraceForDetail.value = null
+  }
+}
+
 const localSelectedTraceIdsForCompare = ref<Set<string>>(new Set())
 const localCompareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
 const localCompareTracesLoading = ref(false)
@@ -392,7 +371,6 @@ const selectedTraceForDetailRef = injectedRunHistory ? (injectedRunHistory as an
 const tracePageRef = injectedRunHistory ? injectedRunHistory.tracePage : localTracePage
 const toggleTraceForCompare = (trace: ExecutionTrace, selected: boolean) =>
   injectedRunHistory ? injectedRunHistory.toggleTraceForCompare(trace, selected) : localToggleTraceForCompare(trace, selected)
-const openCompareFromHistory = () => (injectedRunHistory ? injectedRunHistory.openCompareFromHistory() : localOpenCompareFromHistory())
 const onSetFeedback = (traceId: string, feedback: 'satisfied' | 'unsatisfied') =>
   injectedRunHistory ? injectedRunHistory.onSetFeedback(traceId, feedback) : localOnSetFeedback(traceId, feedback)
 const fillInputsFromTraceAndCloseDrawer = injectedRunHistory
@@ -459,38 +437,58 @@ const lastRunResultText = ref('')
 /** 本次运行失败时的错误信息（workflow_finished status 为 failed 时设置） */
 const lastRunError = ref('')
 
-/** 聊天工作流：对话消息列表、输入框、会话 ID（两模式共用） */
-const chatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
-const chatInput = ref('')
-const conversationId = ref<string | null>(null)
-const parentMessageId = ref<string | null>(null)
+/** 聊天工作流（两模式统一状态） */
+const {
+  chatMessages,
+  chatInput,
+  conversationId,
+  parentMessageId,
+  ttsAudioChunks,
+  chatSttLoading,
+  abortController: chatAbortController,
+  chatSpeechAudioPlayingIndex,
+  handleChatPlayAudio,
+  handleChatStopAudio,
+  clearTtsCache: _clearTtsCache,
+  playBlobForIndex: _playBlobForIndex,
+  pushUserMessage: _pushUserMessage,
+  pushAssistantPlaceholder: _pushAssistantPlaceholder,
+  clearChat: _clearChat,
+  stopGeneration: chatStopGeneration
+} = useWorkflowChat({ getUserId: () => currentUserId.value })
 
-/** 聊天工作流：TTS/STT（Console + Pool） */
-const ttsAudioChunks = ref<string[]>([])
-const chatSttLoading = ref(false)
+/** 池负载监控 */
 const {
   poolLoadLabel, poolLoadBadgeClass,
   refreshPoolLoad, startPolling: startPoolPolling, stopPolling: stopPoolPolling
 } = useWorkflowPool({ isChatWorkflow })
 
-const {
-  chatSpeechAudioPlayingIndex,
-  handleChatPlayAudio,
-  handleChatStopAudio,
-  clearTtsCache,
-  playBlobForIndex
-} = useChatTtsPlayback({
-  getUserId: () => currentUserId.value,
-  getMessages: () => chatMessages.value
-})
-
-const { assertPreflightNotRunning } = useStandardWorkflowRunPreflight({
+const { assertPreflightNotRunning } = useWorkflowRunPreflight({
   getUserId: () => currentUserId.value,
   onPreflightBlocked: (message) => appendLog(message, 'info')
 })
 
-/** 共用的 SSE 事件处理器 */
-const handleSSEEvent = (eventData: any) => {
+async function handleChatVoiceInput(blob: Blob) {
+  if (!currentUserId.value) {
+    ElMessage.warning('未登录')
+    return
+  }
+  chatSttLoading.value = true
+  try {
+    const text = await labSpeechApi.audioToText(currentUserId.value, blob)
+    const t = (text || '').trim()
+    if (t) {
+      chatInput.value = chatInput.value ? `${chatInput.value.trimEnd()} ${t}` : t
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.message || '语音识别失败')
+  } finally {
+    chatSttLoading.value = false
+  }
+}
+
+/** 统一的 SSE 事件处理器（标准/实验统一） */
+function handleSSEEvent(eventData: any) {
   processDifySSEEvent(eventData, {
     pushEntry,
     appendLog,
@@ -518,12 +516,13 @@ const handleSSEEvent = (eventData: any) => {
         const blob = base64ChunksToAudioBlob(chunks)
         const idx = chatMessages.value.length - 1
         if (idx >= 0 && chatMessages.value[idx]?.role === 'assistant') {
-          playBlobForIndex(idx, blob)
+          _playBlobForIndex(idx, blob)
         }
       } catch {
         /* ignore */
       }
     },
+    onWorkflowFinished: () => { clearActiveOnFinish() },
     onWorkflowFinishedWithStatus: (status, error) => {
       if (status === 'failed') lastRunError.value = error || '执行失败'
     }
@@ -539,89 +538,28 @@ const safeHandleEvent = (jsonStr: string) => {
   }
 }
 
-async function handleChatVoiceInput(blob: Blob) {
-  if (!currentUserId.value) {
-    ElMessage.warning('未登录')
-    return
-  }
-  chatSttLoading.value = true
-  try {
-    const text = await labSpeechApi.audioToText(currentUserId.value, blob)
-    const t = (text || '').trim()
-    if (t) {
-      chatInput.value = chatInput.value ? `${chatInput.value.trimEnd()} ${t}` : t
-    }
-  } catch (e: any) {
-    ElMessage.error(e?.message || '语音识别失败')
-  } finally {
-    chatSttLoading.value = false
-  }
-}
-
 /** ========== 实验模式专用变量 ========== */
 const experimentRunLoading = ref(false)
 const experimentInputList = ref<InputParam[]>([])
-const experimentChatMessages = ref<{ role: 'user' | 'assistant'; content: string }[]>([])
-const experimentChatInput = ref('')
-const experimentConversationId = ref<string | null>(null)
-const experimentParentMessageId = ref<string | null>(null)
-const experimentTtsAudioChunks = ref<string[]>([])
-const experimentChatSttLoading = ref(false)
-const experimentChatAbortController = ref<AbortController | null>(null)
-const lastRunResultTextStudent = ref('')
 
-/** 实验模式 TTS 播放 */
-const {
-  chatSpeechAudioPlayingIndex: experimentChatSpeechAudioPlayingIndex,
-  handleChatPlayAudio: experimentHandleChatPlayAudio,
-  handleChatStopAudio: experimentHandleChatStopAudio,
-  playBlobForIndex: experimentPlayBlobForIndex
-} = useChatTtsPlayback({
-  getUserId: () => currentUserId.value,
-  getMessages: () => experimentChatMessages.value
+/** ========== 右侧面板统一数据（两模式共用） ========== */
+const rightPanelInputList = computed(() => isExperimentMode.value ? experimentInputList.value : inputList.value)
+const rightPanelResultText = lastRunResultText
+const rightPanelRunLoading = computed(() => isExperimentMode.value ? experimentRunLoading.value : runLoading.value)
+const rightPanelCanRun = computed(() => isExperimentMode.value
+  ? (!!studentWorkflow.value?.id && !!studentWorkflow.value?.graphData)
+  : canRun.value)
+const rightPanelRunHandler = computed(() => {
+  if (isExperimentMode.value) return isChatWorkflow.value ? runChatWorkflow : runWorkflow
+  return isChatWorkflow.value ? runStandardChat : runStandard
 })
-
-/** 实验模式 SSE 处理器 */
-const experimentHandleSSEEvent = (eventData: any) => {
-  processDifySSEEvent(eventData, {
-    pushEntry,
-    appendLog,
-    addChunkText: (text) => { lastRunResultTextStudent.value += text },
-    appendStreamChunk: (text, assistantPlain) => {
-      lastRunResultTextStudent.value += text
-      const lastMsg = experimentChatMessages.value[experimentChatMessages.value.length - 1]
-      if (lastMsg && lastMsg.role === 'assistant' && assistantPlain) lastMsg.content += assistantPlain
-    },
-    onWorkflowFinished: clearActiveOnFinish,
-    onWorkflowFinishedWithStatus: (status, error) => {
-      if (status === 'failed') lastRunError.value = error || '执行失败'
-    },
-    setConversationId: (id) => { experimentConversationId.value = id },
-    setParentMessageId: (id) => { experimentParentMessageId.value = id },
-    appendAssistantChunk: (text) => {
-      const lastMsg = experimentChatMessages.value[experimentChatMessages.value.length - 1]
-      if (lastMsg && lastMsg.role === 'assistant') lastMsg.content += text
-    },
-    onTtsAudioChunk: (b64) => {
-      if (isChatWorkflow.value && b64) experimentTtsAudioChunks.value.push(b64)
-    },
-    onTtsEnd: () => {
-      if (!isChatWorkflow.value) return
-      const chunks = [...experimentTtsAudioChunks.value]
-      experimentTtsAudioChunks.value = []
-      if (chunks.length === 0) return
-      try {
-        const blob = base64ChunksToAudioBlob(chunks)
-        const idx = experimentChatMessages.value.length - 1
-        if (idx >= 0 && experimentChatMessages.value[idx]?.role === 'assistant') {
-          experimentPlayBlobForIndex(idx, blob)
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-  })
-}
+const rightPanelChatInput = chatInput
+const rightPanelChatMessages = chatMessages
+const rightPanelChatAudioIndex = chatSpeechAudioPlayingIndex
+const rightPanelChatSttLoading = chatSttLoading
+const rightPanelStopHandler = chatStopGeneration
+const rightPanelPlayAudioHandler = handleChatPlayAudio
+const rightPanelStopAudioHandler = handleChatStopAudio
 
 /** useWorkflowStream */
 const { runStream } = useWorkflowStream()
@@ -796,10 +734,10 @@ const workbenchContext = computed(() => {
       if (steps.length === 0) return []
       const completed = freeModeCompletedSteps.value
       const sorted = [...steps].sort((a, b) => (a.index || 0) - (b.index || 0))
-      const firstUndoneIndex = sorted.findIndex(s => !completed.includes(s.index || 0))
+      const firstUndoneIndex = sorted.findIndex(s => !completed.includes(s.stepId))
       return sorted.map((s, idx) => {
         let status: 'wait' | 'done' | 'active' = 'wait'
-        if (completed.includes(s.index || 0)) status = 'done'
+        if (completed.includes(s.stepId)) status = 'done'
         else if (firstUndoneIndex === idx) status = 'active'
         return { id: s.stepId, title: s.title, guide: s.guide, status, canSkip: false }
       })
@@ -1475,8 +1413,15 @@ const validateStep = async () => {
   }
 }
 
-const completeStep = async () => {
-  if (!currentUserId.value) return
+const completeStep = async (mode: 'standard' | 'experiment' = 'standard') => {
+  if (!currentUserId.value) {
+    ElMessage.error('用户未登录或登录已过期')
+    return
+  }
+  if (!taskId.value) {
+    ElMessage.error('任务 ID 无效')
+    return
+  }
   try {
     completeLoading.value = true
     const graphData = generateDiff()
@@ -1484,10 +1429,24 @@ const completeStep = async () => {
       userId: currentUserId.value,
       taskId: taskId.value,
       graphData
-    }, 'standard') as any
-    if (viewData.value) viewData.value.state = state as any
+    }, mode) as any
+
+    if (!state) {
+      ElMessage.error('服务器返回数据异常')
+      return
+    }
+
+    if (mode === 'standard') {
+      if (viewData.value) viewData.value.state = state as any
+    } else {
+      if (studentWorkflow.value) {
+        studentWorkflow.value.graphData = state.graphData
+        studentWorkflow.value.completedSteps = state.completedSteps
+      }
+    }
     taskStore.setTaskData(processGraphData(state.graphData), undefined, [])
     taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
+    freeModeCompletedSteps.value = state.completedSteps ?? []
     ElMessage.success('已完成本步')
   } catch (e: any) {
     ElMessage.error(e?.message || '完成失败')
@@ -1603,6 +1562,8 @@ const runStandardChat = async (retryAttempt = 0) => {
   currentDifyTaskId.value = null
   lastWorkflowRunId.value = null
   runAbortController.value = null
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   clearLogEntries()
   lastRunResultText.value = ''
   lastRunError.value = ''
@@ -1689,10 +1650,6 @@ const runStandardChat = async (retryAttempt = 0) => {
   runAbortController.value = controller ?? null
 }
 
-function stopChatGeneration() {
-  runAbortController.value?.abort()
-}
-
 const stopRunClick = async () => {
   if (!currentUserId.value || !currentDifyTaskId.value) return
   try {
@@ -1745,6 +1702,15 @@ watch(() => route.params.taskId, (newId) => {
   }
 }, { immediate: true })
 
+/** 监听模式变化，切换模式时加载对应数据 */
+watch(() => effectiveMode.value, (newMode) => {
+  if (newMode === 'experiment') {
+    experimentHandleTaskSelect(effectiveTaskId.value)
+  } else {
+    loadView()
+  }
+})
+
 /** 处理任务选择（实验模式） */
 const experimentHandleTaskSelect = async (id: string) => {
   clearLogEntries()
@@ -1754,10 +1720,10 @@ const experimentHandleTaskSelect = async (id: string) => {
   freeModeCompletedSteps.value = []
   conversationVariablesList.value = []
   setGlobalVarsDrawerVisible(false)
-  experimentChatMessages.value = []
-  experimentConversationId.value = null
-  experimentParentMessageId.value = null
-  experimentChatInput.value = ''
+  chatMessages.value = []
+  conversationId.value = null
+  parentMessageId.value = null
+  chatInput.value = ''
   taskStore.clearChanges()
   taskStore.setStepPolicy(null)
 
@@ -1789,6 +1755,7 @@ const fetchStudentWorkflow = async () => {
   try {
     const res = await labApi.getOrCreateWorkflow(currentUserId.value, effectiveTaskId.value, 'experiment')
     if (res) studentWorkflow.value = res as any
+    freeModeCompletedSteps.value = studentWorkflow.value?.completedSteps ?? []
     const graphData = studentWorkflow.value?.graphData || currentTask.value?.templateGraph
     const graphObj = graphData ? processGraphData(graphData) : null
     taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
@@ -1970,8 +1937,9 @@ const runWorkflow = async () => {
     ElMessage.warning(studentWorkflow.value?.id ? '请先保存配置' : '工作流未初始化')
     return
   }
+  if (!(await assertPreflightNotRunning('experiment'))) return
   clearLogEntries()
-  lastRunResultTextStudent.value = ''
+  lastRunResultText.value = ''
   lastRunError.value = ''
   clearActiveOnFinish()
   appendLog('开始执行（自由实验）...', 'info')
@@ -1990,16 +1958,11 @@ const runWorkflow = async () => {
   }
   try {
     await runWithPoolRetry(
-      () => runStream('', req, (eventData) => experimentHandleSSEEvent(eventData), { mode: 'experiment' }),
+      () => runStream('', req, (eventData) => handleSSEEvent(eventData), { mode: 'experiment' }),
       '工作流'
     )
     appendLog('执行完成', 'success')
   } catch (error: any) {
-    if (isWorkflowRunningError(error)) {
-      ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
-      appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
-      return
-    }
     ElMessage.error(getRunFailureMessage(error, '工作流执行'))
     appendLog(`执行失败: ${error?.message || '未知错误'}`, 'error')
   }
@@ -2016,17 +1979,21 @@ const runChatWorkflow = async () => {
     ElMessage.warning('请先保存配置')
     return
   }
-  const query = experimentChatInput.value?.trim() || ''
+  if (!(await assertPreflightNotRunning('experiment'))) return
+  const query = chatInput.value?.trim() || ''
   if (!query) {
     ElMessage.warning('请输入消息')
     return
   }
-  experimentChatMessages.value.push({ role: 'user', content: query })
-  experimentChatMessages.value.push({ role: 'assistant', content: '' })
-  experimentChatInput.value = ''
-  experimentTtsAudioChunks.value = []
+  chatMessages.value.push({ role: 'user', content: query })
+  chatMessages.value.push({ role: 'assistant', content: '' })
+  chatInput.value = ''
+  ttsAudioChunks.value = []
+  experimentRunLoading.value = true
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   clearLogEntries()
-  lastRunResultTextStudent.value = ''
+  lastRunResultText.value = ''
   lastRunError.value = ''
   clearActiveOnFinish()
   appendLog('开始对话...', 'info')
@@ -2049,23 +2016,23 @@ const runChatWorkflow = async () => {
     query,
     inputs: {},
     files: [],
-    conversation_id: experimentConversationId.value ?? undefined,
-    parent_message_id: experimentParentMessageId.value ?? undefined
+    conversation_id: conversationId.value ?? undefined,
+    parent_message_id: parentMessageId.value ?? undefined
   }
-  experimentChatAbortController.value = new AbortController()
+  chatAbortController.value = new AbortController()
   try {
     await runWithPoolRetry(
-      () => runStream('', req, experimentHandleSSEEvent, {
-        signal: experimentChatAbortController.value?.signal,
+      () => runStream('', req, (eventData) => handleSSEEvent(eventData), {
+        signal: chatAbortController.value?.signal,
         mode: 'experiment'
       }),
       '对话'
     )
     await nextTick()
-    const lastMsg = experimentChatMessages.value[experimentChatMessages.value.length - 1]
+    const lastMsg = chatMessages.value[chatMessages.value.length - 1]
     if (lastMsg && lastMsg.role === 'assistant') {
       if (!lastMsg.content.trim()) {
-        const replyText = lastRunResultTextStudent.value?.trim() || ''
+        const replyText = lastRunResultText.value?.trim() || ''
         lastMsg.content = replyText || '(无回复内容)'
       }
     }
@@ -2074,43 +2041,44 @@ const runChatWorkflow = async () => {
     if ((error?.name === 'AbortError') || (error?.message?.includes?.('abort'))) {
       appendLog('已停止生成', 'info')
     } else {
-      if (isWorkflowRunningError(error)) {
-        ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
-        appendLog('该学生已有正在运行的实验，请稍后重试', 'info')
-        return
-      }
       ElMessage.error(getRunFailureMessage(error, '对话执行'))
       appendLog(`执行失败: ${error?.message || '未知错误'}`, 'error')
-      const lastMsg = experimentChatMessages.value[experimentChatMessages.value.length - 1]
+      const lastMsg = chatMessages.value[chatMessages.value.length - 1]
       if (lastMsg && lastMsg.role === 'assistant') lastMsg.content = `错误: ${error?.message || '未知错误'}`
     }
   } finally {
-    experimentChatAbortController.value = null
+    experimentRunLoading.value = false
+    chatAbortController.value = null
   }
 }
 
-function experimentStopChatGeneration() {
-  if (experimentChatAbortController.value) {
-    experimentChatAbortController.value.abort()
-  }
+/** 实验模式：步骤完成（保存到数据库） */
+const experimentHandleStepComplete = () => {
+  void completeStep('experiment')
 }
 
-/** 实验模式：步骤完成（本地标记） */
-const experimentHandleStepComplete = (_step?: GuideStep, index?: number) => {
-  if (index == null) return
-  const taskProtocolVal = normalizeProtocol((currentTask.value as any)?.standardStepProtocol)
-  const steps = taskProtocolVal?.steps || []
-  const sorted = [...steps].sort((a, b) => (a.index || 0) - (b.index || 0))
-  const stepIndex = sorted[index]?.index
-  if (stepIndex == null) return
-  if (!freeModeCompletedSteps.value.includes(stepIndex)) {
-    freeModeCompletedSteps.value = [...freeModeCompletedSteps.value, stepIndex]
+/** 实验模式：重置步骤（调用后端 API 重置进度） */
+const experimentHandleStepsReset = async () => {
+  if (!currentUserId.value) {
+    ElMessage.error('用户未登录或登录已过期')
+    return
   }
-}
-
-/** 实验模式：重置步骤 */
-const experimentHandleStepsReset = () => {
-  freeModeCompletedSteps.value = []
+  try {
+    await labApi.resetState(currentUserId.value, taskId.value, 'experiment')
+    freeModeCompletedSteps.value = []
+    // 重置后重新获取工作流数据
+    const res = await labApi.getOrCreateWorkflow(currentUserId.value, taskId.value, 'experiment')
+    if (res) {
+      studentWorkflow.value = res as any
+      freeModeCompletedSteps.value = (res as any).completedSteps ?? []
+      const graphData = (res as any).graphData || currentTask.value?.templateGraph
+      const graphObj = graphData ? processGraphData(graphData) : null
+      taskStore.setTaskData(toStoreGraph(graphObj) ?? { nodes: [], edges: [] }, undefined, [])
+    }
+    ElMessage.success('已重置')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '重置失败')
+  }
 }
 
 /** normalizeProtocol */

@@ -66,6 +66,12 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
     loadTraceList()
   }
 
+  const clearDetailTrace = () => {
+    detailTrace.value = null
+    runDetailData.value = null
+    selectedTraceForDetail.value = null
+  }
+
   const openRunDetail = (trace: ExecutionTrace) => {
     const tid = toValue(taskId)
     selectedTraceForDetail.value = trace
@@ -116,6 +122,7 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
     loadTraceList,
     onTracePageChange,
     openRunDetail,
+    clearDetailTrace,
     fillInputsFromTrace
   }
 }

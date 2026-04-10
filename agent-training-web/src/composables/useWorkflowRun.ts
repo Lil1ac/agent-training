@@ -2,24 +2,26 @@ import { ElMessage } from 'element-plus'
 import labApi from '@/api/labApi'
 export { useWorkflowPool, isPoolUnavailableError, isWorkflowRunningError } from '@/composables/useWorkflowPool'
 
-export interface UseStandardWorkflowRunOptions {
+export interface UseWorkflowRunPreflightOptions {
   getUserId: () => string
-  /** 可选：标准演练里向执行流追加提示（如 appendLog） */
+  /** 预检被阻止时向执行流追加提示（如 appendLog） */
   onPreflightBlocked?: (message: string) => void
+  /** 模式，默认 standard */
+  mode?: 'standard' | 'experiment'
 }
 
 /**
- * 标准演练运行前置逻辑：预检是否已有进行中的实验（与后端 Redis 锁/登记一致）。
- * 自由实验若无对等 API，请继续使用 isPoolUnavailableError / isWorkflowRunningError 与池重试逻辑。
+ * 运行前置检查：预检用户是否已有进行中的实验（与后端 Redis 锁/登记一致）。
+ * 两模式（standard / experiment）通用。
  */
-export function useStandardWorkflowRunPreflight(options: UseStandardWorkflowRunOptions) {
-  const { getUserId, onPreflightBlocked } = options
+export function useWorkflowRunPreflight(options: UseWorkflowRunPreflightOptions) {
+  const { getUserId, onPreflightBlocked, mode = 'standard' } = options
 
-  async function assertPreflightNotRunning(): Promise<boolean> {
+  async function assertPreflightNotRunning(runMode?: 'standard' | 'experiment'): Promise<boolean> {
     const userId = getUserId()
     if (!userId) return false
     try {
-      const pre = await labApi.getRunPreflight(userId)
+      const pre = await labApi.getRunPreflight(userId, runMode ?? mode)
       if (pre.running) {
         const msg = '该学生已有正在运行的实验，请稍后重试'
         ElMessage.warning(msg)
