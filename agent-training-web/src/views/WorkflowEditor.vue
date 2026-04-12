@@ -30,7 +30,7 @@
         <el-button @click="handleReset" type="danger" plain :loading="resetLoading">重置进度</el-button>
         <el-button @click="saveGraph" :loading="saveLoading">保存进度</el-button>
         <el-button @click="validateStep" :loading="validateLoading" :disabled="isAllStepsCompleted">校验本步</el-button>
-        <el-button type="primary" @click="completeStep" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
+        <el-button type="primary" @click="() => completeStep()" :loading="completeLoading" :disabled="isAllStepsCompleted">完成本步</el-button>
         <el-button type="success" :loading="submitLoading" :disabled="!canSubmit" @click="handleSubmitTask">提交任务</el-button>
       </el-button-group>
       <!-- 自由实验工具栏 -->

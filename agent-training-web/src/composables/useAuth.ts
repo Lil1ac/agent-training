@@ -5,10 +5,12 @@ import { ElMessage } from 'element-plus'
 import router from '../router'
 
 const STORAGE_KEY_TOKEN = 'custom_auth_token'
+const STORAGE_KEY_REFRESH_TOKEN = 'custom_refresh_token'
 const STORAGE_KEY_USER = 'custom_user'
 
 const state = reactive({
   token: localStorage.getItem(STORAGE_KEY_TOKEN) || '',
+  refreshToken: localStorage.getItem(STORAGE_KEY_REFRESH_TOKEN) || '',
   user: (() => {
     try {
       const userStr = localStorage.getItem(STORAGE_KEY_USER)
@@ -32,25 +34,19 @@ export default function useAuth() {
     try {
       let result: UserDTO | SsoLoginResponse
 
-      if (method === 'local') {
-        // 本地账号登录
-        result = await loginLocalApi(form)
-        const localResult = result as SsoLoginResponse
-        const userWithId = { ...localResult, id: localResult.userId || (localResult as any).id }
-        state.user = userWithId
-        state.token = localResult.token
-        localStorage.setItem(STORAGE_KEY_TOKEN, localResult.token)
-        localStorage.setItem('custom_user', JSON.stringify(userWithId))
+      result = method === 'local' ? await loginLocalApi(form) : await loginApi(form)
+      const loginResult = result as SsoLoginResponse
+      const userWithId = { ...loginResult, id: loginResult.userId || (loginResult as any).id }
+      state.user = userWithId
+      state.token = loginResult.token
+      state.refreshToken = loginResult.refreshToken || ''
+      localStorage.setItem(STORAGE_KEY_TOKEN, loginResult.token)
+      if (loginResult.refreshToken) {
+        localStorage.setItem(STORAGE_KEY_REFRESH_TOKEN, loginResult.refreshToken)
       } else {
-        // 水杉SSO登录
-        result = await loginApi(form)
-        const ssoResult = result as SsoLoginResponse
-        const userWithId = { ...ssoResult, id: ssoResult.userId || (ssoResult as any).id }
-        state.token = ssoResult.token
-        localStorage.setItem(STORAGE_KEY_TOKEN, ssoResult.token)
-        state.user = userWithId
-        localStorage.setItem('custom_user', JSON.stringify(userWithId))
+        localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN)
       }
+      localStorage.setItem('custom_user', JSON.stringify(userWithId))
 
       ElMessage.success('登录成功')
       router.push('/learning/dashboard')
@@ -63,8 +59,10 @@ export default function useAuth() {
 
   const logout = () => {
     state.token = ''
+    state.refreshToken = ''
     state.user = null
     localStorage.removeItem(STORAGE_KEY_TOKEN)
+    localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN)
     localStorage.removeItem('custom_user')
     ElMessage.success('已退出登录')
     router.push('/login')

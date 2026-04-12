@@ -31,12 +31,12 @@
 
 | 实体语义 | 表/字段（以仓库为准） | 说明 |
 |----------|----------------------|------|
-| 学生标准状态 | `student_standard_state` 或 `student_task_progress` 等 | 与任务、用户绑定 |
+| 学生标准状态 | `student_workflow`（mode='standard'） | 与任务、用户绑定 |
 | 进度指针 | `current_step_index` | UI 与后端一致 |
 | 已完成步骤 | `completed_steps`（json 数组） | 存 stepId 列表 |
 | 教学用图 | `graph_data`（jsonb） | 全量 Dify DSL |
 | 协议版本 | `protocol_version` | 任务协议升级用 |
-| 执行关联 | `execution_trace.standard_state_id` | 区分 EXPERIMENT 的 `workflow_id` |
+| 执行关联 | `execution_trace.workflow_id` + `execution_mode` | execution_mode='standard' 区分 EXPERIMENT |
 
 ---
 

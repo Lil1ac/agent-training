@@ -209,7 +209,51 @@ JwtUtils.generateToken() 生成 JWT
 
 ---
 
-## 四、已知问题与注意事项
+## 四、前端 Token 刷新优化（2026-04-12）
+
+### 设计目标
+
+JWT Access Token 过期后，若采用纯被动刷新（等到 401 再换 token），浏览器会将 HTTP 401 强制打印为网络错误，无法被 JS 屏蔽。优化目标是让请求在发出前就持有有效 token，彻底消除控制台的 401 错误。
+
+### 双路径 + 单例队列架构
+
+所有刷新调用统一经过 `enqueueRefresh()`，共享模块级的 `isRefreshing` 标志和 `refreshQueue` 队列：
+
+```
+doRefreshToken()   — 纯 HTTP 刷新，无队列逻辑
+enqueueRefresh()   — 队列总入口（所有路径的唯一调用点）
+  ├─ isRefreshing=false → 首个触发者：同步上锁 → 发请求 → 通知队列
+  └─ isRefreshing=true  → 后来者：入队等待，不重复发请求
+
+请求拦截器（主动）  ─┐
+响应拦截器（被动）  ─┤─ 均调用 enqueueRefresh()
+SSE 401 处理       ─┘
+```
+
+**主动刷新**（请求拦截器）：检测到 token 将在 60 秒内过期时，在请求发出前换好新 token：
+
+```typescript
+if (customToken && isTokenExpiringSoon(customToken)) {
+  const newToken = await enqueueRefresh()
+  if (newToken) customToken = newToken
+}
+```
+
+**被动兜底**（响应拦截器）：主动刷新未覆盖的极端情况（如 token 在网络传输途中恰好过期）仍由 401 处理路径兜底，刷新后自动重试原请求。
+
+### 并发安全保证
+
+`isRefreshing = true` 在 `enqueueRefresh` 内第一个 `await` 之前**同步执行**。JavaScript 单线程保证：当第二个拦截器微任务开始运行时，锁已由第一个拦截器持有，后续请求只会入队等待，不会触发额外的刷新请求。
+
+这对后端启用 Refresh Token Rotation（刷新后旧 RT 立即失效）的场景尤为重要——整个生命周期只发一次刷新请求，不存在旧 RT 被第二次使用导致用户意外登出的风险。
+
+### 相关文件
+
+- `agent-training-web/src/utils/request.ts`
+
+---
+
+## 五、已知问题与注意事项
 
 1. **生产环境必须设置 JWT_SECRET**：生产环境务必通过环境变量设置长度 >= 32 字符的密钥
 2. **水杉 base-url**：测试环境为 `https://test.shuishan.net.cn`，生产环境为 `https://www.shuishan.net.cn`
@@ -218,7 +262,7 @@ JwtUtils.generateToken() 生成 JWT
 
 ---
 
-## 五、文件清单
+## 六、文件清单
 
 | 文件 | 变更类型 |
 |------|----------|

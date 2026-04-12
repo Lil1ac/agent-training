@@ -5,13 +5,11 @@
 
 export type DiffSegment = { type: 'same' | 'diff'; text: string }
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+export function escapeHtml(s: string): string {
+  if (!s) return ''
+  const div = document.createElement('div')
+  div.textContent = s
+  return div.innerHTML
 }
 
 /**

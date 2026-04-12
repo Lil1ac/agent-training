@@ -36,7 +36,7 @@
 | durationMs | 总耗时 |
 | executionMode | **区分 STANDARD / EXPERIMENT** 等 |
 | inputs / outputs / parsedLogs | JSON/jsonb，含 token 统计等 |
-| 关联 id | STANDARD → `standard_state_id`；EXPERIMENT → `workflow_id`（见 `standard-training.md` 数据模型） |
+| 关联 id | `workflow_id` + `execution_mode` 区分（execution_mode='standard' 为 STANDARD） |
 
 **具体列名以仓库 Entity 为准**。
 

@@ -16,8 +16,8 @@
 
 ### 2.2 学生标准演练教学状态（STANDARD）
 
-- 表：`student_standard_state`（实际实现中与进度表 `student_task_progress` 等对应）
-- 语义：一个学生在某个任务上的“步骤进度 + 教学用图数据”；该图数据既用于步骤校验，也用于运行时同步到 Dify 执行（动态工作流）。
+- 表：`student_workflow`（mode='standard'）
+- 语义：一个学生在某个任务上的”步骤进度 + 教学用图数据”；该图数据既用于步骤校验，也用于运行时同步到 Dify 执行（动态工作流）。
 - 核心字段：
   - `user_id` / `task_id`：绑定学生与关卡
   - `current_step_index`：当前步骤指针（UI 驱动与后端校验的唯一真相）
@@ -30,8 +30,8 @@
 - 表：`execution_trace`
 - 语义：一次真实执行的审计记录（inputs/outputs/status/duration/run_id）。
 - 关联规则：
-  - EXPERIMENT：`workflow_id` 指向 `student_workflow.id`
-  - STANDARD：`standard_state_id` 指向 `student_standard_state.id`
+  - `workflow_id` 指向 `student_workflow.id`
+  - `execution_mode` 字段区分 standard / experiment
 
 ## 3. Step Protocol（步骤协议）
 
@@ -70,10 +70,10 @@ Step Protocol 属于“任务定义”，不属于学生状态。
 
 - 标准演练逻辑位于 **service-lab** 模块内（`StandardTrainingServiceImpl` 等），无独立微服务 `service-standard-training`。
 - 职责：
-  - 维护 `student_standard_state`（或与 `student_task_progress` 等进度表对应）
+  - 维护 `student_workflow`（mode='standard'）
   - 读取 Task 的 `standard_step_protocol`
   - 提供 step 校验/推进 API（教学状态机）
-  - 从 App 池分配实例，将学生 `graph_data` 同步为 Draft 后执行（动态工作流），执行完毕释放回池，并写入 `execution_trace`（STANDARD）
+  - 从 App 池分配实例，将学生 `graph_data` 同步为 Draft 后执行（动态工作流），执行完毕释放回池，并写入 `execution_trace`（execution_mode='standard'）
 
 ## 5. API 约定（STANDARD）
 

@@ -32,6 +32,8 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/agent/api/lab/speech/**
+          filters:
+            - StripPrefix=1
         - id: lab-core
           uri: lb://agent-service-lab
           predicates:
@@ -40,10 +42,6 @@ spring:
             - AddResponseHeader=X-Accel-Buffering, no
             - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
             - StripPrefix=1
-        - id: lab-general
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/lab/**
         - id: training-workflow-alias
           uri: lb://agent-service-lab
           predicates:
@@ -66,6 +64,10 @@ spring:
           uri: lb://agent-service-user
           predicates:
             - Path=/agent/api/users/**
+        - id: auth-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/auth/**
         - id: audit-service
           uri: lb://agent-service-user
           predicates:
@@ -87,4 +89,5 @@ management:
 # JWT配置（与service-user保持一致）
 jwt:
   secret: ${JWT_SECRET:dev-secret-key-for-local-use-only-change-in-production-32chars}
-  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  access-token-validity-ms: ${JWT_ACCESS_TOKEN_VALIDITY_MS:900000}
+  refresh-token-validity-ms: ${JWT_REFRESH_TOKEN_VALIDITY_MS:604800000}

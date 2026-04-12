@@ -169,8 +169,8 @@ Key classes:
 **STANDARD (标准演练):**
 - Same dynamic workflow approach as EXPERIMENT
 - Adds step protocol constraints for teaching
-- Maintains `student_standard_state` with progress
-- Execution associated with `standard_state_id` for audit
+- Maintains `student_workflow` (mode='standard') with progress (current_step_index, completed_steps)
+- Execution associated with `workflow_id` + `execution_mode='standard'` for audit
 
 #### 5. Frontend Styling
 

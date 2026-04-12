@@ -411,7 +411,10 @@ const sectionOpen = ref<boolean[]>([])
 watch(
   taskDescriptionSections,
   (sections) => {
-    sectionOpen.value = sections.map((_, i) => i === 0)
+    // 保留现有展开/折叠状态，新增章节默认展开
+    sectionOpen.value = sections.map((_, i) =>
+      i < sectionOpen.value.length ? sectionOpen.value[i] : true
+    )
   },
   { immediate: true }
 )

@@ -14,6 +14,8 @@ export interface UserDTO {
 
 export interface SsoLoginResponse {
   token: string
+  /** Refresh Token，7天有效期 */
+  refreshToken?: string
   userId: string
   username: string
   role: string

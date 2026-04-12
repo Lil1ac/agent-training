@@ -39,6 +39,14 @@ function extractReasoningDelta(data: any): string {
       data.delta?.reasoning
   )
   if (fromFields) return fromFields
+  // 兼容：Dify 将 reasoning 放在 outputs 中
+  const outputs = data?.outputs
+  if (outputs) {
+    const fromOutputs = normalizeReasoningPayload(
+      outputs.reasoning_content ?? outputs.reasoning ?? outputs.thought
+    )
+    if (fromOutputs) return fromOutputs
+  }
   if (typeof data.thought === 'string' && data.thought) return data.thought
   return ''
 }
@@ -391,6 +399,7 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     handlers.onWorkflowFinished?.()
     handlers.onWorkflowFinishedWithStatus?.(status, error)
 
+    // 追加 workflow_finished 中的 reasoning_content（如果 message_end 还没处理过）
     const finalText = getChunkTextFromEvent(event, data)
     if (finalText && !streamTextAppended) {
       if (handlers.appendStreamChunk) handlers.appendStreamChunk(finalText, finalText)
@@ -400,7 +409,29 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     return
   }
 
-  if (event === 'message_end') return
+  if (event === 'message_end') {
+    // Dify 在 message_end 事件中发送完整的 reasoning_content（思考链），
+    // 而不是在每个 text_chunk 中增量发送，需要在此处追加到流式输出
+    const reasoning = extractReasoningDelta(data)
+    if (reasoning) {
+      let text = ''
+      if (!reasoningStreamOpen) {
+        text += THINK_TAG_OPEN
+        reasoningStreamOpen = true
+      }
+      text += reasoning
+      text += THINK_TAG_CLOSE
+      reasoningStreamOpen = false
+      if (handlers.appendStreamChunk) {
+        handlers.appendStreamChunk(text, '')
+      } else {
+        handlers.addChunkText?.(text)
+      }
+      // 注意：不设 streamTextAppended，让 workflow_finished 仍可追加
+      // 如果 workflow_finished 也有 reasoning，两者会合并
+    }
+    return
+  }
 
   if (event === 'error') {
     flushOpenReasoningStream(handlers)

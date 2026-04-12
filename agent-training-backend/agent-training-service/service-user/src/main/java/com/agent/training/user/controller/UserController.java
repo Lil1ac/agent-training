@@ -4,6 +4,7 @@ import com.agent.training.user.entity.User;
 import com.agent.training.common.annotation.Audited;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.utils.JwtUtils;
+import com.agent.training.common.utils.JwtUtils.TokenPair;
 import com.agent.training.user.dto.SsoLoginResponse;
 import com.agent.training.user.dto.UserDTO;
 import com.agent.training.user.dto.UserListResponse;
@@ -54,9 +55,14 @@ public class UserController {
         if (loggedInUser == null) {
             throw new BusinessException("invalid_credentials", "用户名或密码错误");
         }
-        String token = jwtUtils.generateToken(loggedInUser.getId(), loggedInUser.getUsername(), loggedInUser.getRole());
+        TokenPair tokenPair = jwtUtils.generateTokenPair(
+                loggedInUser.getId(),
+                loggedInUser.getUsername(),
+                loggedInUser.getRole()
+        );
         return new SsoLoginResponse(
-                token,
+                tokenPair.accessToken(),
+                tokenPair.refreshToken(),
                 loggedInUser.getId(),
                 loggedInUser.getUsername(),
                 loggedInUser.getRole(),

@@ -51,12 +51,17 @@ public class SsoLoginServiceImpl implements SsoLoginService {
         // 3. 获取或创建本地影子用户
         User localUser = userService.getOrCreateFederatedUser(userInfo);
 
-        // 4. 生成并返回本地 JWT token（payload含本地UUID）
-        String localToken = jwtUtils.generateToken(localUser.getId(), localUser.getUsername(), localUser.getRole());
+        // 4. 生成并返回本地 JWT token对（payload含本地UUID）
+        JwtUtils.TokenPair tokenPair = jwtUtils.generateTokenPair(
+                localUser.getId(),
+                localUser.getUsername(),
+                localUser.getRole()
+        );
         log.info("[SSO] 水杉登录成功, shuiShanUserId={}, username={}, localUserId={}",
                 userInfo.getId(), userInfo.getUsername(), localUser.getId());
         return new SsoLoginResponse(
-                localToken,
+                tokenPair.accessToken(),
+                tokenPair.refreshToken(),
                 localUser.getId(),
                 localUser.getUsername(),
                 localUser.getRole(),

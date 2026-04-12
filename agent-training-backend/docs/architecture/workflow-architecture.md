@@ -43,9 +43,9 @@
     *   **动态工作流 + App 池**：从池中分配 App → 将数据库中的学生工作流同步为该 App 的 Draft → 立即运行 Draft → 执行完毕释放回池。
     *   **运行互斥**：同一学生同一时间只允许运行一次（后端 Redis 锁 + 前端按钮禁用）。
 *   **标准演练模式 (STANDARD)**:
-    *   **动态工作流 + App 池**：同样从池中分配 App，将学生当前 `student_standard_state.graph_data` 同步为 Draft 后执行，用毕释放；即 STANDARD 也运行学生编辑的图，并非仅“发布态固定 App”。
-    *   **教学状态机**：STANDARD 进度存放在 `student_standard_state`（含 `graph_data`、步骤进度、协议版本等），用于步骤校验与审计。
-    *   **执行审计关联**：STANDARD 运行写入 `execution_trace.standard_state_id`（EXPERIMENT 使用 `workflow_id`）。
+    *   **动态工作流 + App 池**：同样从池中分配 App，将学生当前 `student_workflow.graph_data`（mode='standard'）同步为 Draft 后执行，用毕释放；即 STANDARD 也运行学生编辑的图，并非仅”发布态固定 App”。
+    *   **教学状态机**：STANDARD 进度存放在 `student_workflow`（含 `graph_data`、步骤进度、协议版本等），用于步骤校验与审计。
+    *   **执行审计关联**：STANDARD 运行写入 `execution_trace`（execution_mode='standard'），EXPERIMENT 使用 `workflow_id` 关联。
     *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。发布态 API（API Key）用于独立联调、第三方集成等，与教学主路径（Console 草稿 + App 池）分离。
 
 ## 3. 分层架构规范 (Layered Architecture Standard)
@@ -130,7 +130,7 @@ sequenceDiagram
         FE->>CTL: POST /standard-training/run/stream
         CTL->>SVC: runStream(userId, taskId, inputs)
         SVC->>SVC: 从 App 池分配 App
-        SVC->>DB: Load student_standard_state & Step Protocol
+        SVC->>DB: Load student_workflow (standard) & Step Protocol
         SVC->>Dify: Sync Draft (state graph_data) + Run Draft (SSE)
         SVC->>SVC: 释放 App 回池
         Dify-->>SVC: Stream
@@ -156,7 +156,7 @@ workflowAppPoolService.release(difyAppId);
 ```
 
 ### 6.2 StandardTrainingService（STANDARD）
-STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_standard_state`、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于独立联调等场景，非课堂主路径。
+STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_workflow`（mode='standard'）、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于独立联调等场景，非课堂主路径。
 
 ## 8. 近期补充
 

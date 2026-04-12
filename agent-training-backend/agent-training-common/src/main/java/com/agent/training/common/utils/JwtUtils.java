@@ -14,34 +14,71 @@ import java.util.UUID;
 /**
  * JWT token工具类
  * 用于生成和验证本地平台JWT token
+ *
+ * 双token机制：
+ * - Access Token（访问令牌）：包含用户信息，15分钟有效期，用于API认证
+ * - Refresh Token（刷新令牌）：仅包含用户ID，7天有效期，用于获取新的Access Token
  */
 @Component
 public class JwtUtils {
 
+    /** Token类型声明 */
+    private static final String TYPE_ACCESS = "access";
+    private static final String TYPE_REFRESH = "refresh";
+
     private final SecretKey secretKey;
-    private final long expirationMs;
+    private final long accessTokenValidityMs;
+    private final long refreshTokenValidityMs;
 
     public JwtUtils(
             @Value("${jwt.secret:default-secret-key-change-in-production-min-32-chars}") String secret,
-            @Value("${jwt.expiration-ms:86400000}") long expirationMs) {
+            @Value("${jwt.access-token-validity-ms:900000}") long accessTokenValidityMs,
+            @Value("${jwt.refresh-token-validity-ms:604800000}") long refreshTokenValidityMs) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-        this.expirationMs = expirationMs;
+        this.accessTokenValidityMs = accessTokenValidityMs;
+        this.refreshTokenValidityMs = refreshTokenValidityMs;
     }
 
     /**
-     * 生成JWT token，payload包含本地用户ID
+     * 生成Access Token（访问令牌）
      */
-    public String generateToken(UUID userId, String username, String role) {
+    public String generateAccessToken(UUID userId, String username, String role) {
         Date now = new Date();
-        Date expiry = new Date(now.getTime() + expirationMs);
+        Date expiry = new Date(now.getTime() + accessTokenValidityMs);
         return Jwts.builder()
                 .subject(userId.toString())
                 .claim("username", username)
                 .claim("role", role)
+                .claim("type", TYPE_ACCESS)
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(secretKey)
                 .compact();
+    }
+
+    /**
+     * 生成Refresh Token（刷新令牌）- 仅包含用户ID
+     */
+    public String generateRefreshToken(UUID userId) {
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + refreshTokenValidityMs);
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("type", TYPE_REFRESH)
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(secretKey)
+                .compact();
+    }
+
+    /**
+     * 生成Token对（Access + Refresh）
+     */
+    public TokenPair generateTokenPair(UUID userId, String username, String role) {
+        return new TokenPair(
+                generateAccessToken(userId, username, role),
+                generateRefreshToken(userId)
+        );
     }
 
     /**
@@ -80,6 +117,31 @@ public class JwtUtils {
         }
     }
 
+    /**
+     * 验证Refresh Token是否有效（仅验证签名和过期，不验证类型）
+     */
+    public boolean validateRefreshToken(String token) {
+        try {
+            Claims claims = parseToken(token);
+            return TYPE_REFRESH.equals(claims.get("type", String.class));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 获取Access Token剩余有效时间（毫秒），用于前端判断是否需要提前刷新
+     */
+    public long getAccessTokenRemainingMs(String token) {
+        try {
+            Claims claims = parseToken(token);
+            Date expiry = claims.getExpiration();
+            return Math.max(0, expiry.getTime() - System.currentTimeMillis());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     private Claims parseToken(String token) {
         return Jwts.parser()
                 .verifyWith(secretKey)
@@ -87,4 +149,9 @@ public class JwtUtils {
                 .parseSignedClaims(token)
                 .getPayload();
     }
+
+    /**
+     * Token对，包含Access和Refresh Token
+     */
+    public record TokenPair(String accessToken, String refreshToken) {}
 }

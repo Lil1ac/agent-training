@@ -187,7 +187,7 @@ router.beforeEach((to, _from, next) => {
 
   // 3. 未登录访问受保护页面 → 跳转登录
   if (to.matched.some(record => record.meta.requiresAuth) && !token) {
-    next({ name: 'login', query: { redirect: to.fullPath } })
+    next({ name: 'login' })
     return
   }
 

@@ -10,7 +10,10 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SsoLoginResponse {
+    /** Access Token，15分钟有效期 */
     private String token;
+    /** Refresh Token，7天有效期 */
+    private String refreshToken;
     private UUID userId;
     private String username;
     private String role;
