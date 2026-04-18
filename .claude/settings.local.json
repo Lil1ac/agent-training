@@ -1,7 +1,18 @@
 {
   "permissions": {
     "allow": [
-      "Bash(mvn compile:*)"
+      "Bash(mvn compile:*)",
+      "Read(//d/学习/毕业设计/**)",
+      "Bash(dir \"D:\\\\学习\\\\毕业设计\\\\中期答辩文件夹\\\\\" 2>/dev/null)",
+      "Read(//d/_研究/毕业设计/**)",
+      "Read(//c/d/_研究/毕业设计/**)",
+      "Bash(python C:/Users/zwh/.claude/plugins/cache/anthropic-agent-skills/document-skills/ca1e7dc13c0a/skills/pptx/scripts/office/pack.py /d/学习/毕业设计/中期答辩/output/ /d/学习/毕业设计/中期答辩/中期PPT_新.pptx --original /d/学习/毕业设计/中期答辩/东华大学答辩通用PPT模板.pptx)",
+      "Bash(rm -rf \"/d/学习/毕业设计/中期答辩/output2/ppt/theme/\")",
+      "Bash(cp -r \"/d/学习/毕业设计/中期答辩/unpacked_template/ppt/theme/\" \"/d/学习/毕业设计/中期答辩/output2/ppt/\")",
+      "Bash(rm -rf \"/d/学习/毕业设计/中期答辩/output2/ppt/slideMasters/\")",
+      "Bash(cp -r \"/d/学习/毕业设计/中期答辩/unpacked_template/ppt/slideMasters/\" \"/d/学习/毕业设计/中期答辩/output2/ppt/\")",
+      "Bash(rm -rf \"/d/学习/毕业设计/中期答辩/output2/ppt/slideLayouts/\")",
+      "Bash(pandoc \"d:/prog/agent-training/docs/thesis/参考模板/本科毕业论文参考模版（2025版）.doc\" -o \"d:/prog/agent-training/docs/thesis/参考模板/本科毕业论文参考模版（2025版）.md\")"
     ]
   }
 }
