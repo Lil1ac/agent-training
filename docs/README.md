@@ -16,7 +16,10 @@
 
 ## 论文写作入口
 
-
+1. **[thesis/](thesis/README.md)** — 论文写作首页
+   - 按章节索引素材
+   - 图表导出（mermaid.live）
+   - 写作进度追踪
 
 2. **[graduation-thesis-obsidian/](graduation-thesis-obsidian/README.md)** — 素材库
    - Obsidian 直接打开
