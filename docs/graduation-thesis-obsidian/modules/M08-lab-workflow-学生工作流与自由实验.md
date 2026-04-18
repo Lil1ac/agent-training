@@ -14,13 +14,10 @@
 2. **运行**：**Sync-Before-Run**——仅在点击运行时把当前图同步到 Dify 草稿再执行，避免编辑中途频繁打 Dify。
 3. **与 STANDARD 隔离**：`student_workflow` 与标准演练进度 **不同表/不同服务边界**，禁止互相覆盖。
 
-**HTTP 前缀**：
+**HTTP 前缀**：`/api/lab/{mode}/**`（mode=standard/experiment）
+> **注**：原 `/api/student-workflow/**`、`/api/free-mode/**` 已统一合并到 `LabController`（`/api/lab/{mode}/**`）
 
-- `/api/student-workflow/**`（网关 `training-workflow`）
-- `/api/workflow/**` → 重写为 `student-workflow`（别名）
-- `/api/free-mode/**`（`free-mode`）
-
-**包路径**：`com.agent.training.lab.workflow`、`com.agent.training.lab.freemode`
+**包路径**：`com.agent.training.lab.core.controller`（`LabController` 统一入口）
 
 ---
 
@@ -64,14 +61,14 @@ flowchart TD
 
 ---
 
-## 四、workflow 与 freemode 分工
+## 四、workflow 与 freemode 分工（已合并到 LabController）
 
 | 子包 | 典型职责 |
 |------|----------|
-| `lab.workflow` | 学生工作流 CRUD、与任务底图/任务 ID 绑定 |
-| `lab.freemode` | 自由模式特有 API 或编排（以 `FreeModeWorkflowController` 为准） |
+| `lab.core.LabController` | 统一 HTTP 入口（standard/experiment 双模式） |
+| `lab.core.LabService` | 核心业务逻辑（与标准/自由模式复用） |
 
-论文若篇幅有限，可合并叙述为 **「lab 学生侧工作流子系统」**，用一张表区分 Controller。
+> **注**：原 `StudentWorkflowController`、`FreeModeWorkflowController` 已合并为统一的 `LabController`
 
 ---
 
@@ -118,7 +115,7 @@ flowchart TD
 ## 十、仓库延伸阅读
 
 - `agent-training-backend/docs/architecture/workflow-architecture.md`
-- `StudentWorkflowController`、`LabWorkflowServiceImpl`、`FreeModeWorkflowController`
+- `LabController`、`LabService`（已合并原 StudentWorkflow/FreeMode 控制器）
 
 ---
 

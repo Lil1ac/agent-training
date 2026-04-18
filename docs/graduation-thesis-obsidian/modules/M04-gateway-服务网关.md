@@ -24,17 +24,18 @@
 | route id | 匹配路径 | 目标服务名 | 备注 |
 |----------|----------|------------|------|
 | task-service | `/api/task/**` | `agent-service-task` | 任务与任务管理 |
-| training-workflow | `/api/student-workflow/**` | `agent-service-lab` | 学生工作流 |
-| free-mode | `/api/free-mode/**` | `agent-service-lab` | 自由实验 |
-| training-standard | `/api/standard-training/**` | `agent-service-lab` | 标准演练；**附加响应头** |
-| lab-speech | `/api/lab/speech/**` | `agent-service-lab` | 语音（宜排在 lab-general 前） |
-| lab-general | `/api/lab/**` | `agent-service-lab` | 池队列等其余 lab |
-| training-workflow-alias | `/api/workflow/**` | `agent-service-lab` | **RewritePath** 到 `student-workflow` |
+| training-workflow | `/api/student-workflow/**` | `agent-service-lab` | 学生工作流（**旧路由**，已合并） |
+| free-mode | `/api/free-mode/**` | `agent-service-lab` | 自由实验（**旧路由**，已合并） |
+| training-standard | `/api/standard-training/**` | `agent-service-lab` | 标准演练（**旧路由**，已合并） |
+| lab-general | `/api/lab/{mode}/**` | `agent-service-lab` | **统一路由**（mode=standard/experiment） |
+| lab-speech | `/api/lab/speech/**` | `agent-service-lab` | 语音 |
 | app-management | `/api/app/**` | `agent-service-dify-admin` | Dify 应用管理 |
 | knowledge-service | `/api/knowledge/**` | `agent-service-dify-admin` | 知识库 |
 | execution-service | `/api/executions/**`, `/api/execution-trace/**` | `agent-service-execution` | 执行与轨迹 |
 | user-service | `/api/users/**` | `agent-service-user` | 用户 |
 | audit-service | `/api/audit/**` | `agent-service-user` | 审计 |
+
+> **注**：原 `standard-training`、`student-workflow`、`free-mode` 已统一合并为 `LabController` 的 `/api/lab/{mode}/**` 路由
 
 `discovery.locator.enabled: true` 时还可按约定额外暴露服务，但本系统 **以显式 routes 为主**，便于审计与论文制表。
 

@@ -26,33 +26,14 @@
 
 **毕设向长篇**（App 池设计全文、语音实现附录、DSL 叙事）：集中在全仓 [`docs/graduation-thesis-obsidian/`](../graduation-thesis-obsidian/README.md) 的 `modules/M09-lab-pool-应用池与并发/`、`modules/M10-lab-speech-实训语音/` 与根目录 `工作流DSL与Dify同步.md`；与本目录 `workflow-architecture.md`（§8 池与锁）分工，避免重复维护。
 
-## 三、内部（非论文引用）
-
-| 文档 | 说明 |
-|------|------|
-| [internal/README.md](internal/README.md) | 本目录用途说明 |
-| [internal/VIBE_RULES.md](internal/VIBE_RULES.md) | AI 协作守则（原 `architecture/VIBE_RULES.md`） |
-
-## 四、Dify 与 API 分析（参考）
+## 三、Dify 与 API 分析（参考）
 
 | 文档 | 说明 |
 |------|------|
 | [DIFY_WORKFLOW_DSL_ANALYSIS.md](DIFY_WORKFLOW_DSL_ANALYSIS.md) | Dify 工作流 **DSL YAML 结构**分析（字段/节点形态参考） |
-| [DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md](DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md) | **Console 草稿执行 vs Training 传 graph** 两条路径与知识库上下文差异（与上表互补，非重复） |
+| [DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md](DIFY_DSL_ENGINE_AND_KNOWLEDGE_SUMMARY.md) | **Console 草稿执行 vs Training 传 graph** 两条路径与知识库上下文差异 |
 | [DIFY_API_ANALYSIS.md](DIFY_API_ANALYSIS.md) | Dify API 分析 |
-| [DIFY-app-api/](DIFY-app-api/) | 发布态 Workflow/文件/parameters 等 API 说明（DIFY工作流API、聊天工作流API、知识库API 等） |
-
-## 五、历史与迁移
-
-| 文档 | 说明 |
-|------|------|
-| [history/REFACTOR_LOG.md](history/REFACTOR_LOG.md) | 重构复盘：从单体到多模块与微服务的演进、当前模块与端口；**§8** 含原 VIBE_PROGRESS 合并摘录 |
-
-（早期「迁移 Checklist」与 `refactor_v1` 草稿已移除；细节以 `REFACTOR_LOG` 为准。）
-
-## 六、数据库与脚本
-
-- [sql/](sql/)：建表、约束、迁移等 SQL 脚本（如 `V20240101_add_task_constraints.sql`、`add_completed_steps.sql`、`allow_null_graph_data.sql`）
+| [DIFY-app-api/](DIFY-app-api/) | 发布态 Workflow/文件/parameters 等 API 说明 |
 
 ---
 

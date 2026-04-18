@@ -1,9 +1,12 @@
 {
   "dependencies": {
+    "docx": "^9.6.1",
     "echarts": "^6.0.0",
+    "pptxgenjs": "^4.0.1",
     "vue-echarts": "^8.0.1"
   },
   "devDependencies": {
     "uipro-cli": "^2.2.3"
   }
+  
 }

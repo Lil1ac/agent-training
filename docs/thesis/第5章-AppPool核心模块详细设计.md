@@ -46,9 +46,9 @@ CREATE TABLE workflow_app_pool (
 | `workflow` | 普通工作流（ DAG 编排） | 自由实验、标准演练的 DAG 编排执行 |
 | `advanced-chat` | 聊天工作流（多轮对话） | 多轮对话、语音交互（TTS/STT） |
 
-通过 `app_mode` 字段，系统维护两个独立的池：
-- **workflow 池**：用于普通工作流执行
-- **advanced-chat 池**：用于支持语音功能的复杂对话场景
+通过 `app_mode` 字段区分槽位类型：
+- **`workflow`**：用于普通工作流执行
+- **`advanced-chat`**：用于支持语音功能的复杂对话场景
 
 ### 5.1.3 原子分配：SELECT FOR UPDATE SKIP LOCKED
 
