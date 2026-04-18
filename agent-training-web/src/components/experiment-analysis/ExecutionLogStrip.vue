@@ -83,8 +83,6 @@
               <CodeStepCard
                 v-else-if="isCodeStep(nodeToStep(item.node))"
                 :step="nodeToStep(item.node)"
-                :trace="trace"
-                :node-config="(nodeConfigByNodeId && item.node.nodeId) ? nodeConfigByNodeId[item.node.nodeId] : undefined"
               />
               <AssignerStepCard v-else-if="isAssignerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
               <VariableAggregatorStepCard v-else-if="isVariableAggregatorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />

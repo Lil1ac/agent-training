@@ -14,8 +14,10 @@
 
 **误区澄清**：标准演练 **不是**「只能跑老师固定发布 App」；发布态 API Key 可用于联调/对比，**教学主路径** 仍是池化草稿（见 `workflow-architecture.md`）。
 
-**包路径**：`com.agent.training.lab.standard`  
-**HTTP 前缀**：`/api/standard-training`（网关路由 `training-standard`，带 SSE 友好头，见 [[M04-gateway-服务网关]]）
+**包路径**：`com.agent.training.lab.core.controller`（已合并到 `LabController`）  
+**HTTP 前缀**：`/api/lab/standard/**`（网关路由 `training-standard`，带 SSE 友好头，见 [[M04-gateway-服务网关]]）
+
+> **注**：原 `StandardTrainingController` 已合并为统一的 `LabController`，路由 `/api/lab/{mode}/**`（mode=standard/experiment）
 
 ---
 
@@ -42,7 +44,7 @@
 
 ## 四、REST 与 SSE 接口全表
 
-**实现类**：`StandardTrainingController` → `StandardTrainingServiceImpl`。
+**实现类**：`LabController`（已合并原 `StandardTrainingController`） → `LabService` → `StandardTrainingServiceImpl`（业务编排）。
 
 ### 4.1 只读与聚合
 
@@ -117,10 +119,10 @@ Step Protocol 或任务级配置 **Pre/Post Hook**：在调用 Dify 前后注入
 
 | 类 | 职责 |
 |----|------|
-| `StandardTrainingController` | HTTP 契约、SSE 响应头（可与网关双保险） |
-| `StandardTrainingServiceImpl` | 编排：调 task、进度服务、池、Dify、execution |
+| `LabController` | 统一 HTTP 入口（standard/experiment 双模式路由） |
+| `StandardTrainingServiceImpl` | 业务编排：调 task、进度服务、池、Dify、execution |
 | `StandardStepValidator`（及同类） | 将协议 validators 落到图数据检查 |
-| `LabWorkflowService` | 部分视图/执行与标准模式复用 |
+| `LabService` | 核心业务逻辑（与标准/自由模式复用） |
 
 ---
 

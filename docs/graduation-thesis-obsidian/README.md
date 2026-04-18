@@ -1,35 +1,63 @@
-# 毕设论文向 Markdown（仓库权威）
+# 毕设论文素材库（Obsidian）
 
-**全仓文档地图**：[docs/README.md](../README.md)（运维、论文索引、与本目录的关系）。
+> 本目录为论文素材权威来源，与工程内 `agent-training-backend/docs/architecture` 互补
 
-本目录存放 **加细后的论文向 Markdown**，与工程内 `agent-training-backend/docs/architecture` 互补：后者偏 **实现与权威**；本目录偏 **分模块叙述、答辩话术、图表与锚点**。
+---
 
-## 与 Obsidian 的配合（避免双份维护）
+## 目录结构
 
-**推荐**：在 Obsidian 中把 **本文件夹** 直接作为库根打开；若习惯使用 `D:\学习\毕业设计\项目文档`，请在该路径创建 **指向本目录的目录联接**（junction），不要同时在两处各保存一份 `modules\` 再手动同步。
+```
+graduation-thesis-obsidian/
+├── 00-MOC-项目文档总览.md    ← 导航总览（必读）
+├── modules/                   ← 13个模块文档（M01-M13）
+│   ├── M01-common-公共模块与统一响应.md
+│   ├── M02-api-Feign与DTO契约.md
+│   ├── M03-infrastructure-Dify双通道SDK.md
+│   ├── M04-gateway-服务网关.md
+│   ├── M05-user-用户与审计.md
+│   ├── M06-task-任务仓库与教学定义.md
+│   ├── M07-lab-standard-标准演练.md
+│   ├── M08-lab-workflow-学生工作流与自由实验.md
+│   ├── M09-lab-pool-应用池与并发/        ← App池核心（长文+概览）
+│   ├── M10-lab-speech-实训语音/          ← 语音模块
+│   ├── M11-execution-执行轨迹与统计.md
+│   ├── M12-dify-admin-Dify管理面.md
+│   ├── M13-web-前端工程.md
+│   └── M13-knowledge-base-知识库核心模块.md
+├── 运维观测/                  ← 可观测性文档
+├── 功能清单-与实现对照-当前版.md  ← 功能 ↔ 代码对照
+├── 系统模块总览与数据流.md      ← 服务模块速查
+├── 微服务架构与Feign边界.md    ← 微服务划分
+├── 工作流DSL与Dify同步.md      ← Sync-Before-Run
+├── 沐曦GPU插件开发总结.md      ← Dify插件开发
+└── 文生图接入总结.md           ← 文生图Tool插件
+```
 
-若必须一次性拷贝到其它机器，可用 PowerShell 将整个 `graduation-thesis-obsidian` 复制到目标库根（含 `modules\`、`运维观测\`）。
+---
 
-## 根目录主要文件
+## 论文输出
 
-| 文件 | 用途 |
+| 文件 | 说明 |
 |------|------|
-| `00-MOC-项目文档总览.md` | 总目录 + 论文章节映射 |
-| `系统模块总览与数据流.md` | Maven 模块、service-lab 子域、Mermaid 数据流 |
-| `功能清单-与实现对照-当前版.md` | 能力 ↔ 代码锚点 |
-| `工作流DSL与Dify同步.md` | DSL 同步（论文向）；工程权威见 `agent-training-backend/docs/architecture/workflow-architecture.md` |
-| `微服务架构与Feign边界.md` | 微服务与 Feign 详述 |
-| `架构重构-计划完成度核对.md` | 对照重构计划与落地取舍 |
-| `沐曦GPU插件开发总结.md` | Dify 沐曦算力插件（与主平台并列） |
-| `文生图接入总结.md` | MuXi 文生图 Tool 插件与实训系统适配总结 |
-| `运维观测/app-pool-observability.md` | 指标与告警 |
-| `运维观测/app-pool-ops-sop.md` | 运维 SOP |
-| `modules/README.md` | M01–M13 模块笔记索引 |
-| `modules/M09-lab-pool-应用池与并发/概览与论文要点.md` | App 池：系统上下文 + 论文提纲 |
-| `modules/M09-lab-pool-应用池与并发/设计与优化-长文.md` | App 池：设计与并发长篇 |
-| `modules/M10-lab-speech-实训语音/语音模块.md` | 语音：架构与论文要点 |
-| `modules/M10-lab-speech-实训语音/实现与技术附录.md` | 语音：实现长文与排障 |
-| `文生图接入总结.md` | 文生图：Dify Tool 插件、工具节点、结果直显 |
-| `modules/M01-*.md` …（单文件模块） | 其余微服务/子域分模块详述 |
+| [docs/thesis/论文完整大纲.md](../thesis/论文完整大纲.md) | 7章完整大纲 |
+| [docs/thesis/论文架构图集.md](../thesis/论文架构图集.md) | 18张 Mermaid 图表 |
+| [docs/thesis/论文关键代码片段.md](../thesis/论文关键代码片段.md) | SQL/Java/TS 代码 |
+| [docs/thesis/已完成功能与待完成工作.md](../thesis/已完成功能与待完成工作.md) | 功能清单 |
+| [docs/thesis/论文写作核心逻辑链.md](../thesis/论文写作核心逻辑链.md) | **"现状-缺失-设计-改进"问题导向型写作框架** |
 
-**论文索引与代码锚点**：本目录即为论文素材权威来源；论文章节结构见 `00-MOC-项目文档总览.md`，代码锚点见各 `modules/M*.md`。
+---
+
+## 使用方法
+
+1. **Obsidian 打开**：直接用 Obsidian 打开本目录作为库根
+2. **论文章节定位**：打开 `00-MOC-项目文档总览.md`，按章节索引查找
+3. **代码锚点**：各模块文档内含仓库路径，定位到具体类/方法
+
+---
+
+## 与工程文档的分工
+
+| 类型 | 位置 | 特点 |
+|------|------|------|
+| **论文素材（高层叙述）** | 本目录 | 按模块组织，偏叙述、答辩话术、图表锚点 |
+| **工程实现（代码权威）** | `agent-training-backend/docs/architecture/` | 详细实现、API规范、代码级权威 |
