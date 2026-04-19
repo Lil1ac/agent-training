@@ -243,7 +243,7 @@ RETURNING app_id
 
 #### 3.5.1 Step Protocol（步骤协议）
 
-定义于 `task_repository.step_protocol`（jsonb）：
+定义于 `task_repository.standard_step_protocol`（jsonb）：
 
 ```json
 {
@@ -286,17 +286,23 @@ LOCKED → VALIDATABLE → VALIDATED → COMPLETED
 ```sql
 CREATE TABLE task_repository (
     id                      UUID PRIMARY KEY,
-    title                   VARCHAR(255) NOT NULL,
+    name                    VARCHAR(255),
     description             TEXT,
-    base_graph              JSONB,                -- 任务初始工作流 DSL
-    step_protocol           JSONB,                -- 步骤协议
-    allowed_modes           VARCHAR(50)[],        -- 'experiment' | 'standard' | both
-    dify_app_id             VARCHAR(255),          -- 关联的 Dify 应用 ID
+    dify_app_id             VARCHAR(255),         -- 关联的 Dify 应用 ID
     dify_api_key            VARCHAR(255),         -- 任务级 Dify API Key
-    publish_status          VARCHAR(20),           -- DRAFT | PUBLISHED
+    template_graph          JSONB DEFAULT '{}'::jsonb, -- 任务初始工作流 DSL
+    task_type               VARCHAR(50),          -- 任务类型
+    standard_step_protocol  JSONB DEFAULT '{}'::jsonb, -- 标准演练步骤协议
+    difficulty              VARCHAR(50),
     tags                    VARCHAR(255),         -- 标签，逗号分隔
-    sort_order              INTEGER,              -- 显示顺序
-    test_cases              JSONB,               -- 测试用例
+    sort_order              INTEGER DEFAULT 0,    -- 显示顺序
+    dify_graph              JSONB DEFAULT '{}'::jsonb, -- 参考答案或 Dify 图数据
+    publish_status          VARCHAR(20) DEFAULT 'DRAFT', -- DRAFT | PUBLISHED
+    published_at            TIMESTAMPTZ,
+    dify_app_name           VARCHAR(255),
+    dify_app_mode           VARCHAR(50),
+    dify_graph_updated_at   TIMESTAMPTZ,
+    test_cases              JSONB DEFAULT '[]'::jsonb, -- 测试用例
     created_at              TIMESTAMPTZ,
     updated_at              TIMESTAMPTZ,
     deleted                 INTEGER DEFAULT 0

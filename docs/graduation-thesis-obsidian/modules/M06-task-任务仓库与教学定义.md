@@ -21,10 +21,9 @@
 
 | 概念 | 存储归属 | 说明 |
 |------|----------|------|
-| 任务元数据 | task 服务 DB | 标题、描述、关联 Dify app、任务级 API Key 等 |
-| 底图 `graph_data` | 任务表 jsonb | 老师预设完整 Dify DSL，作模板基线 |
-| `allowed_nodes` | 任务表 jsonb | 学生允许使用的节点类型白名单 |
-| `graph_config` | 任务表 jsonb | 节点级/类型级/全局编辑权限（见教学网关文档） |
+| 任务元数据 | task 服务 DB | `name`、`description`、关联 Dify app、任务级 API Key 等 |
+| 底图 `template_graph` | 任务表 jsonb | 老师预设完整 Dify DSL，作模板基线 |
+| `task_type` / `dify_app_mode` | 任务表字段 | 区分任务类型与 Dify 应用类型 |
 | `standard_step_protocol` | 任务表 jsonb | **标准演练步骤协议**（步骤、policy、validators） |
 | 学生标准进度 + 学生图 | **lab 库** | `current_step_index`、`completed_steps`、`graph_data` 等，与任务表 **外键关联** 但不同表 |
 
@@ -155,7 +154,7 @@ sequenceDiagram
 
 ## 十三、JSONB 字段的 Schema 演进
 
-`graph_config`、`standard_step_protocol` 随产品迭代 **频繁变更**。建议论文写：
+`template_graph`、`standard_step_protocol` 随产品迭代 **频繁变更**。建议论文写：
 
 1. **协议 `version`** 字段；
 2. 后端 **向后兼容** 解析（未知 validator 类型跳过或默认通过）；
@@ -165,7 +164,7 @@ sequenceDiagram
 
 ## 十四、与 Dify 应用生命周期的绑定
 
-创建任务时常伴随 **Dify 侧创建 App**（经 [[M12-dify-admin-Dify管理面]]），任务表存 **`difyAppId` / API Key**。删除任务时需考虑 **池内槽位** 是否仍引用该 App（见 [[M09-lab-pool-应用池与并发/设计与优化-长文]] 运维节）。
+创建任务时常伴随 **Dify 侧创建 App**（经 [[M12-dify-admin-Dify管理面]]），任务表存 **`dify_app_id` / `dify_api_key`**。删除任务时需考虑 **池内槽位** 是否仍引用该 App（见 [[M09-lab-pool-应用池与并发/设计与优化-长文]] 运维节）。
 
 ---
 

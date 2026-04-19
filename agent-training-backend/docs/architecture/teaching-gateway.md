@@ -8,11 +8,14 @@
 ## 2. 核心数据模型
 
 ### 2.1 数据库扩展 (TaskRepository)
-在 `task_repository` 表中新增了三个核心 JSONB 字段：
+
+> 说明：本节保留的是“教学网关/受控编辑”的历史设计思路。当前主路径已经采用学生工作流全量透传保存与运行前同步，`task_repository` 的实际字段以 `template_graph`、`standard_step_protocol`、`task_type`、`dify_app_mode` 等为准；`allowed_nodes`、`graph_config` 不属于当前数据库表结构中的稳定字段。
+
+历史设计中的受控编辑模型包含以下概念字段：
 
 | 字段名 | 类型 | 说明 |
 | :--- | :--- | :--- |
-| `graph_data` | JSONB | **任务底图 (Template)**: 老师预设的完整 Dify DSL，包含所有节点、边及默认配置。 |
+| `template_graph` | JSONB | **任务底图 (Template)**: 老师预设的完整 Dify DSL，包含所有节点、边及默认配置。 |
 | `allowed_nodes` | JSONB | **准入白名单**: 定义学生允许使用的节点类型列表（如 `['llm', 'retriever']`）。 |
 | `graph_config` | JSONB | **三层权限配置**: 定义节点锁定、可编辑字段及全局操作权限。 |
 

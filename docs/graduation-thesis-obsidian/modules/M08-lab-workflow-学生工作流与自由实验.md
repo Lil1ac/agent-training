@@ -75,7 +75,7 @@ flowchart TD
 ## 五、与教学网关（WorkflowAdapter）的边界
 
 - **运行主路径**不依赖 Adapter merge。
-- **校验场景**（仅允许改 prompt 等）仍可用 **graph_config + Adapter**（`teaching-gateway.md`）。
+- **校验场景**若需要受控编辑，可参考历史 **teaching-gateway + Adapter** 思路；当前数据库主路径不依赖 `graph_config` 字段。
 
 答辩时准备一句：**「合并用于教学校验与兼容，不用于日常 save 主路径。」**
 

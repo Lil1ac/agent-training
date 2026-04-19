@@ -18,7 +18,7 @@
 |------|------|
 | [architecture/ARCH_PRINCIPLES.md](architecture/ARCH_PRINCIPLES.md) | 架构宪法：模块职责、Facade 入口、认证/执行流、依赖与安全 |
 | [architecture/workflow-architecture.md](architecture/workflow-architecture.md) | 工作流保存与执行架构：全量透传、执行前即时同步、EXPERIMENT/STANDARD 双模式、分层与 MapStruct |
-| [architecture/teaching-gateway.md](architecture/teaching-gateway.md) | 教学网关：任务底图、allowed_nodes、graph_config、WorkflowAdapter 合并与校验（与全量透传的关系见文档内说明） |
+| [architecture/teaching-gateway.md](architecture/teaching-gateway.md) | 教学网关历史设计：任务底图、受控编辑概念与 WorkflowAdapter 合并/校验思路（当前主路径以全量透传与 `template_graph`、`standard_step_protocol` 为准） |
 | [architecture/standard-training.md](architecture/standard-training.md) | 标准演练模式设计（含完整 REST 清单与预检/池交叉引用） |
 | [architecture/lab-frontend-backend-map.md](architecture/lab-frontend-backend-map.md) | Lab 相关 API 前缀与前后端路由对照 |
 | [architecture/ERROR_HANDLING.md](architecture/ERROR_HANDLING.md) | 错误处理 |
