@@ -1,0 +1,226 @@
+<mxfile host="app.diagrams.net" modified="2026-04-20T15:10:00.000Z" agent="Codex" version="24.7.17" type="device">
+  <diagram id="fig-1-1" name="图1-1 研究问题与解决思路逻辑图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title1" value="图 1-1 研究问题与解决思路逻辑图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1">
+          <mxGeometry x="320" y="30" width="640" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1" value="教学痛点" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontColor=#1f2937;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="110" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2" value="需求归纳" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontColor=#1f2937;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="370" y="110" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3" value="本文方案" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontColor=#1f2937;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="110" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4" value="预期支撑" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f4f6;strokeColor=#4b5563;fontColor=#1f2937;fontSize=18;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="990" y="110" width="220" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="p1" value="通用平台偏向应用发布&lt;br&gt;不适合课堂高频试错" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="60" y="220" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="p2" value="编辑态与运行态可能不一致&lt;br&gt;反馈链路较长" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="60" y="315" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="p3" value="过程记录不足&lt;br&gt;教师难以复盘学习过程" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="60" y="410" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="r1" value="需要编辑-执行-反馈闭环" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="370" y="220" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="r2" value="需要多学生并发下的资源复用" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="370" y="315" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="r3" value="需要可观察、可追踪、可评价的过程数据" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="370" y="410" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="s1" value="Sync-Before-Run&lt;br&gt;运行前同步" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="220" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="s2" value="App Pool&lt;br&gt;应用池化调度" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="315" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="s3" value="双模式实训&lt;br&gt;步骤协议与自由实验" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=14;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="680" y="410" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="o1" value="学生获得即时反馈" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="990" y="220" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="o2" value="课堂资源可控复用" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="990" y="315" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="o3" value="教学过程可复盘评价" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="990" y="410" width="220" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="p2" target="r1" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="r1" target="s1" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="s1" target="o1" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="p1" target="r2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="r2" target="s2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="s2" target="o2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="p3" target="r3" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="r3" target="s3" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="s3" target="o3" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fig-2-1" name="图2-1 技术体系支撑关系图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title2" value="图 2-1 技术体系支撑关系图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1"><mxGeometry x="330" y="30" width="620" height="40" as="geometry"/></mxCell>
+        <mxCell id="center2" value="Agent 实训平台&lt;br&gt;教学运行底座" style="ellipse;whiteSpace=wrap;html=1;fillColor=#1f4e79;strokeColor=#1f4e79;fontColor=#ffffff;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="520" y="290" width="240" height="120" as="geometry"/></mxCell>
+        <mxCell id="t21" value="智能体与工作流编排&lt;br&gt;任务分解、节点连接、流程控制" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1"><mxGeometry x="90" y="150" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="t22" value="Dify 平台&lt;br&gt;草稿态运行、发布态能力、知识库" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="510" y="120" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="t23" value="前端可视化编辑&lt;br&gt;Vue 3、TypeScript、Vue Flow" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1"><mxGeometry x="930" y="150" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="t24" value="后端微服务治理&lt;br&gt;Spring Cloud、Gateway、Nacos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontSize=14;" vertex="1" parent="1"><mxGeometry x="90" y="470" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="t25" value="实时通信与数据管理&lt;br&gt;SSE、PostgreSQL JSONB、Redis" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f4f6;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1"><mxGeometry x="510" y="520" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="t26" value="实训教学理论&lt;br&gt;建构主义、探究式学习、支架式教学" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="930" y="470" width="260" height="90" as="geometry"/></mxCell>
+        <mxCell id="te21" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t21" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="te22" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t22" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="te23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t23" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="te24" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t24" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="te25" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t25" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="te26" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="t26" target="center2" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fig-3-1" name="图3-1 系统角色与核心用例总览图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title31" value="图 3-1 系统角色与核心用例总览图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1"><mxGeometry x="300" y="30" width="680" height="40" as="geometry"/></mxCell>
+        <mxCell id="sys31" value="Agent 实训平台" style="swimlane;html=1;startSize=36;rounded=1;fillColor=#f8fafc;strokeColor=#6b7280;fontSize=18;fontStyle=1;fontColor=#1f2937;" vertex="1" parent="1"><mxGeometry x="300" y="110" width="720" height="470" as="geometry"/></mxCell>
+        <mxCell id="student31" value="学生" style="ellipse;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="180" width="120" height="70" as="geometry"/></mxCell>
+        <mxCell id="teacher31" value="教师" style="ellipse;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="340" width="120" height="70" as="geometry"/></mxCell>
+        <mxCell id="admin31" value="管理员" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="500" width="120" height="70" as="geometry"/></mxCell>
+        <mxCell id="s311" value="查看任务" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="55" y="70" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="s312" value="标准演练" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="210" y="70" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="s313" value="自由实验" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="365" y="70" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="s314" value="运行并复盘" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="520" y="70" width="130" height="50" as="geometry"/></mxCell>
+        <mxCell id="t311" value="创建任务" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="55" y="230" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="t312" value="配置步骤" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="210" y="230" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="t313" value="查看进度" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="365" y="230" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="t314" value="分析统计" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="520" y="230" width="130" height="50" as="geometry"/></mxCell>
+        <mxCell id="a311" value="维护资源" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="95" y="390" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="a312" value="用户权限" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="300" y="390" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="a313" value="审计日志" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="sys31"><mxGeometry x="505" y="390" width="120" height="50" as="geometry"/></mxCell>
+        <mxCell id="ue31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="student31" target="s311" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue32" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="student31" target="s312" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue33" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="student31" target="s313" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="student31" target="s314" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue35" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="teacher31" target="t311" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue36" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="teacher31" target="t312" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue37" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="teacher31" target="t313" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue38" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="teacher31" target="t314" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue39" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="admin31" target="a311" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue40" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="admin31" target="a312" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="ue41" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="admin31" target="a313" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fig-3-2" name="图3-2 功能需求分解结构图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title3" value="图 3-2 功能需求分解结构图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1"><mxGeometry x="330" y="30" width="620" height="40" as="geometry"/></mxCell>
+        <mxCell id="root3" value="Agent 实训平台功能需求" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1f4e79;strokeColor=#1f4e79;fontColor=#ffffff;fontSize=20;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="470" y="100" width="340" height="70" as="geometry"/></mxCell>
+        <mxCell id="m31" value="教学组织" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="80" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="m32" value="工作流实践" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="300" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="m33" value="运行执行" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="520" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="m34" value="资源管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f4f6;strokeColor=#4b5563;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="740" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="m35" value="复盘评价" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=16;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="960" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="d31" value="任务创建&lt;br&gt;任务发布&lt;br&gt;学习步骤配置" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="1"><mxGeometry x="80" y="350" width="180" height="110" as="geometry"/></mxCell>
+        <mxCell id="d32" value="节点编辑&lt;br&gt;连线编排&lt;br&gt;参数配置&lt;br&gt;上下文分析" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=13;" vertex="1" parent="1"><mxGeometry x="300" y="350" width="180" height="110" as="geometry"/></mxCell>
+        <mxCell id="d33" value="运行前同步&lt;br&gt;草稿态执行&lt;br&gt;SSE 事件反馈&lt;br&gt;语音能力衔接" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="520" y="350" width="180" height="110" as="geometry"/></mxCell>
+        <mxCell id="d34" value="App Pool 分配&lt;br&gt;运行互斥&lt;br&gt;异常释放&lt;br&gt;资源状态展示" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;fontSize=13;" vertex="1" parent="1"><mxGeometry x="740" y="350" width="180" height="110" as="geometry"/></mxCell>
+        <mxCell id="d35" value="执行轨迹&lt;br&gt;历史对比&lt;br&gt;统计聚合&lt;br&gt;学习复盘" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=13;" vertex="1" parent="1"><mxGeometry x="960" y="350" width="180" height="110" as="geometry"/></mxCell>
+        <mxCell id="role3" value="角色覆盖：学生参与实训与复盘，教师组织任务与分析过程，管理员维护用户、资源和审计" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6b7280;fontSize=14;" vertex="1" parent="1"><mxGeometry x="210" y="560" width="860" height="60" as="geometry"/></mxCell>
+        <mxCell id="re31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="root3" target="m31" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re32" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="root3" target="m32" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re33" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="root3" target="m33" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="root3" target="m34" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re35" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="root3" target="m35" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re36" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="m31" target="d31" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re37" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="m32" target="d32" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re38" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="m33" target="d33" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re39" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="m34" target="d34" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="re40" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="m35" target="d35" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fig-4-1" name="图4-1 系统总体分层架构图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title41" value="图 4-1 系统总体分层架构图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1"><mxGeometry x="330" y="30" width="620" height="40" as="geometry"/></mxCell>
+        <mxCell id="l411" value="接入层" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="105" width="160" height="70" as="geometry"/></mxCell>
+        <mxCell id="l412" value="学生端 Web&lt;br&gt;教师端 Web&lt;br&gt;工作流编辑与运行观察" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e79;fontSize=14;" vertex="1" parent="1"><mxGeometry x="310" y="100" width="830" height="80" as="geometry"/></mxCell>
+        <mxCell id="l421" value="网关层" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="205" width="160" height="70" as="geometry"/></mxCell>
+        <mxCell id="l422" value="service-gateway：统一入口、路由转发、身份校验、SSE 转发" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="310" y="200" width="830" height="80" as="geometry"/></mxCell>
+        <mxCell id="l431" value="业务服务层" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="305" width="160" height="70" as="geometry"/></mxCell>
+        <mxCell id="l432" value="service-task&lt;br&gt;任务与步骤" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="310" y="305" width="135" height="70" as="geometry"/></mxCell>
+        <mxCell id="l433" value="service-lab&lt;br&gt;实训与运行组织" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="475" y="305" width="145" height="70" as="geometry"/></mxCell>
+        <mxCell id="l434" value="service-execution&lt;br&gt;轨迹与统计" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="650" y="305" width="145" height="70" as="geometry"/></mxCell>
+        <mxCell id="l435" value="service-user&lt;br&gt;用户与审计" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="825" y="305" width="135" height="70" as="geometry"/></mxCell>
+        <mxCell id="l436" value="service-dify-admin&lt;br&gt;外部平台管理" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=13;" vertex="1" parent="1"><mxGeometry x="990" y="305" width="150" height="70" as="geometry"/></mxCell>
+        <mxCell id="l441" value="能力支撑层" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="405" width="160" height="70" as="geometry"/></mxCell>
+        <mxCell id="l442" value="Dify Console SDK：应用管理、草稿读取、草稿同步、Draft Run" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="310" y="400" width="400" height="80" as="geometry"/></mxCell>
+        <mxCell id="l443" value="Dify Published SDK：发布态运行、应用信息、文件上传" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="740" y="400" width="400" height="80" as="geometry"/></mxCell>
+        <mxCell id="l451" value="基础设施层" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3f4f6;strokeColor=#4b5563;fontSize=18;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="90" y="515" width="160" height="70" as="geometry"/></mxCell>
+        <mxCell id="l452" value="PostgreSQL&lt;br&gt;业务数据与 JSONB 图数据" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffffff;strokeColor=#4b5563;fontSize=13;" vertex="1" parent="1"><mxGeometry x="310" y="510" width="180" height="90" as="geometry"/></mxCell>
+        <mxCell id="l453" value="Redis&lt;br&gt;运行锁与临时状态" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffffff;strokeColor=#4b5563;fontSize=13;" vertex="1" parent="1"><mxGeometry x="530" y="510" width="180" height="90" as="geometry"/></mxCell>
+        <mxCell id="l454" value="Nacos&lt;br&gt;注册发现与配置" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffffff;strokeColor=#4b5563;fontSize=13;" vertex="1" parent="1"><mxGeometry x="750" y="510" width="180" height="90" as="geometry"/></mxCell>
+        <mxCell id="l455" value="Dify 平台&lt;br&gt;工作流能力来源" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffffff;strokeColor=#4b5563;fontSize=13;" vertex="1" parent="1"><mxGeometry x="970" y="510" width="180" height="90" as="geometry"/></mxCell>
+        <mxCell id="le41" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="l412" target="l422" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="le42" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="l422" target="l433" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="le43" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="l433" target="l442" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="le44" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="l442" target="l455" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="le45" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;dashed=1;" edge="1" source="l433" target="l452" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="le46" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;dashed=1;" edge="1" source="l433" target="l453" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fig-4-3" name="图4-3 工作流运行前同步与执行链路图">
+    <mxGraphModel dx="1300" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title4" value="图 4-3 工作流运行前同步与执行链路图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=24;fontStyle=1;fontColor=#1f4e79;" vertex="1" parent="1"><mxGeometry x="290" y="30" width="700" height="40" as="geometry"/></mxCell>
+        <mxCell id="u4" value="学生端 Web&lt;br&gt;编辑并点击运行" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=14;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="70" y="160" width="170" height="80" as="geometry"/></mxCell>
+        <mxCell id="g4" value="service-gateway&lt;br&gt;鉴权与路由" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=14;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="290" y="160" width="170" height="80" as="geometry"/></mxCell>
+        <mxCell id="lab4" value="service-lab&lt;br&gt;运行组织" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7db;strokeColor=#c99700;fontSize=14;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="510" y="160" width="170" height="80" as="geometry"/></mxCell>
+        <mxCell id="pool4" value="App Pool&lt;br&gt;分配临时 Dify App" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1"><mxGeometry x="510" y="330" width="170" height="80" as="geometry"/></mxCell>
+        <mxCell id="sdk4" value="Dify Console SDK&lt;br&gt;读取 Hash / 更新草稿" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8f6f3;strokeColor=#2a9d8f;fontSize=14;" vertex="1" parent="1"><mxGeometry x="760" y="160" width="190" height="80" as="geometry"/></mxCell>
+        <mxCell id="dify4" value="Dify Draft Run&lt;br&gt;草稿态执行" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eaf2f8;strokeColor=#1f4e79;fontSize=14;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="1000" y="160" width="190" height="80" as="geometry"/></mxCell>
+        <mxCell id="redis4" value="Redis&lt;br&gt;运行锁与占用状态" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f3f4f6;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1"><mxGeometry x="280" y="330" width="170" height="90" as="geometry"/></mxCell>
+        <mxCell id="exe4" value="service-execution&lt;br&gt;轨迹记录与统计" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#c99700;fontSize=14;" vertex="1" parent="1"><mxGeometry x="760" y="330" width="190" height="80" as="geometry"/></mxCell>
+        <mxCell id="pg4" value="PostgreSQL&lt;br&gt;工作流与执行轨迹" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#f3f4f6;strokeColor=#4b5563;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1010" y="325" width="170" height="90" as="geometry"/></mxCell>
+        <mxCell id="note4" value="核心顺序：获取当前草稿 Hash -> 注入本地工作流 JSON -> 更新 Dify 草稿 -> 发起 Draft Run -> 流式返回并落库" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6b7280;fontSize=14;" vertex="1" parent="1"><mxGeometry x="170" y="540" width="940" height="70" as="geometry"/></mxCell>
+        <mxCell id="fe41" value="运行请求" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="u4" target="g4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe42" value="转发" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="g4" target="lab4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe43" value="申请资源" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="lab4" target="pool4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe44" value="运行互斥" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="lab4" target="redis4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe45" value="同步草稿" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="lab4" target="sdk4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe46" value="Draft Run" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="sdk4" target="dify4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe47" value="运行事件" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#2a9d8f;endArrow=block;endFill=1;dashed=1;" edge="1" source="dify4" target="u4" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1095" y="90"/>
+              <mxPoint x="155" y="90"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe48" value="写入轨迹" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="lab4" target="exe4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="fe49" value="持久化" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#4b5563;endArrow=block;endFill=1;" edge="1" source="exe4" target="pg4" parent="1"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -80,12 +80,12 @@ Console API 要求每个学生独占一个 Dify App（草稿与运行绑定同�
 
 | 服务名 | 端口 | 核心职责 | 关键 API 前缀 |
 |--------|------|----------|---------------|
-| service-gateway | 8080 | 统一入口、JWT 验证、路由、SSE 头 | `/api/**` |
-| service-task | 8081 | 任务定义、Step Protocol 管理 | `/api/task/**` |
-| service-lab | 8084 | App 池、双模式实训、语音 | `/api/lab/**`, `/api/student-workflow/**`, `/api/standard-training/**` |
-| service-execution | 8083 | 执行轨迹、统计聚合 | `/api/executions/**` |
-| service-user | 8086 | 用户管理、审计日志 | `/api/users/**`, `/api/audit/**` |
-| service-dify-admin | 8088 | Dify Console SDK 封装 | `/api/app/**` |
+| service-gateway | 8080 | 统一入口、JWT 验证、路由、SSE 头 | `/agent/api/**` |
+| service-task | 8081 | 任务定义、Step Protocol 管理 | `/agent/api/task/**` |
+| service-lab | 8084 | App 池、双模式实训、语音 | `/agent/api/lab/**`, `/agent/api/student-workflow/**`, `/agent/api/standard-training/**`, `/agent/api/workflow/**` |
+| service-execution | 8083 | 执行轨迹、统计聚合 | `/agent/api/executions/**`, `/agent/api/execution-trace/**` |
+| service-user | 8086 | 用户管理、认证、审计日志、SSO | `/agent/api/users/**`, `/agent/api/auth/**`, `/agent/api/audit/**`, `/agent/api/sso/**` |
+| service-dify-admin | 8088 | Dify Console SDK 封装 | `/agent/api/app/**`, `/agent/api/knowledge/**` |
 
 ### 2.4 Maven 多模块结构
 
@@ -364,10 +364,77 @@ CREATE TABLE execution_trace (
     parsed_logs             JSONB,                -- 节点级日志
     feedback                VARCHAR(20),          -- satisfied | unsatisfied
     bad_case_tag            VARCHAR(50),          -- logic_hallucination | retrieval_fail | format_error | timeout | other
+    comparison_group_id     UUID,                 -- 对比复盘分组
+    conversation_id         VARCHAR(255),         -- 聊天/多轮会话 ID
     created_at              TIMESTAMPTZ,
+    updated_at              TIMESTAMPTZ,
     deleted                 INTEGER DEFAULT 0
 );
-CREATE INDEX ix_et_user_task ON execution_trace (user_id, task_id) WHERE deleted = 0;
+CREATE INDEX ix_execution_trace_comparison ON execution_trace (comparison_group_id);
+```
+
+#### 4.1.5 users（用户表）
+
+```sql
+CREATE TABLE users (
+    id              UUID PRIMARY KEY,
+    username        VARCHAR(255) NOT NULL UNIQUE,
+    password        VARCHAR(255),
+    email           VARCHAR(255),
+    avatar          VARCHAR(255),
+    role            VARCHAR(50),
+    external_id     VARCHAR(255),
+    external_type   VARCHAR(50),
+    external_info   JSONB,
+    created_at      TIMESTAMPTZ,
+    updated_at      TIMESTAMPTZ,
+    deleted         INTEGER DEFAULT 0
+);
+```
+
+#### 4.1.6 audit_log（审计日志）
+
+```sql
+CREATE TABLE audit_log (
+    id              BIGSERIAL PRIMARY KEY,
+    operator_id     UUID,
+    action          VARCHAR(64),
+    target_id       VARCHAR(255),
+    summary         VARCHAR(512),
+    ip              VARCHAR(64),
+    created_at      TIMESTAMPTZ
+);
+```
+
+#### 4.1.7 workflow_app_pool_audit（应用池审计）
+
+```sql
+CREATE TABLE workflow_app_pool_audit (
+    id                  UUID PRIMARY KEY,
+    app_id              VARCHAR(255) NOT NULL,
+    app_mode            VARCHAR(50) NOT NULL,
+    action              VARCHAR(50) NOT NULL,
+    operator_user_id    UUID,
+    reason              TEXT,
+    before_status       VARCHAR(20),
+    after_status        VARCHAR(20),
+    created_at          TIMESTAMPTZ
+);
+```
+
+#### 4.1.8 execution_snapshot（执行快照）
+
+```sql
+CREATE TABLE execution_snapshot (
+    id                  UUID PRIMARY KEY,
+    execution_trace_id  UUID NOT NULL,
+    user_id             UUID NOT NULL,
+    task_id             UUID NOT NULL,
+    node_id             VARCHAR(255) NOT NULL,
+    node_index          INTEGER NOT NULL,
+    snapshot_data       JSONB NOT NULL,
+    created_at          TIMESTAMPTZ
+);
 ```
 
 ### 4.2 实体关系图
@@ -380,7 +447,12 @@ erDiagram
     TASK_REPOSITORY ||--o{ EXECUTION_TRACE : "关联"
     STUDENT_WORKFLOW ||--o{ EXECUTION_TRACE : "产生"
     WORKFLOW_APP_POOL ||--o| USERS : "占用"
+    WORKFLOW_APP_POOL ||--o{ WORKFLOW_APP_POOL_AUDIT : "记录变更"
+    EXECUTION_TRACE ||--o{ EXECUTION_SNAPSHOT : "包含"
+    USERS ||--o{ AUDIT_LOG : "操作"
 ```
+
+该图表达业务逻辑关系，不表示所有关系都在 SQL 层定义了物理外键。当前实现主要通过业务字段和索引维护查询关联。
 
 ---
 
@@ -392,19 +464,19 @@ erDiagram
 # service-gateway 路由规则
 routes:
   - uri: lb://service-lab
-    predicates: Path=/api/lab/**,/api/student-workflow/**,/api/standard-training/**
+    predicates: Path=/agent/api/lab/**,/agent/api/student-workflow/**,/agent/api/standard-training/**
   - uri: lb://service-task
-    predicates: Path=/api/task/**
+    predicates: Path=/agent/api/task/**
   - uri: lb://service-execution
-    predicates: Path=/api/executions/**
+    predicates: Path=/agent/api/executions/**,/agent/api/execution-trace/**
   - uri: lb://service-user
-    predicates: Path=/api/users/**,/api/audit/**
+    predicates: Path=/agent/api/users/**,/agent/api/auth/**,/agent/api/audit/**,/agent/api/sso/**
   - uri: lb://service-dify-admin
-    predicates: Path=/api/app/**
+    predicates: Path=/agent/api/app/**,/agent/api/knowledge/**
 filters:
-  - StripPrefix=1                    # 去掉 /api 前缀
-  - name: X-Accel-Buffering           # 关闭 Nginx 缓冲，SSE 实时
-    args: enabled: false
+  - StripPrefix=1                    # 去掉 /agent 前缀，转发到服务内部 /api 路径
+  - AddResponseHeader=X-Accel-Buffering, no
+  - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
 ```
 
 ### 5.2 统一响应格式
@@ -426,7 +498,7 @@ filters:
   "status": "error",
   "message": "Service temporarily unavailable",
   "error": {
-    "code": "APP_POOL_EXHAUSTED",
+    "code": "workflow_pool_exhausted",
     "message": "执行环境繁忙，已进入队列"
   }
 }
@@ -436,10 +508,11 @@ filters:
 
 | error.code | HTTP code | 触发场景 |
 |------------|-----------|----------|
-| APP_POOL_EXHAUSTED | 503 | 池耗尽且无可回收槽位 |
-| APP_POOL_QUEUED | 202 | 成功入队等待 |
-| APP_RUN_LOCKED | 409 | 同用户并发运行 |
-| APP_NOT_OWNED | 403 | 非占用者尝试释放 |
+| `workflow_pool_exhausted` | 503 | 池耗尽且未进入队列，或队列未启用 |
+| `app_pool_queued` | 202 | 池满，请求已入队等待通知 |
+| `app_pool_unavailable` | 503 | 分配前或运行链路中暂无可用 App |
+| `app_pool_slot_busy` | 409 | 管理应用池槽位时目标槽位正在被占用 |
+| `app_pool_slot_not_found` | 404 | 管理应用池槽位时目标槽位不存在 |
 
 ---
 
@@ -575,19 +648,9 @@ Dify 的 `run-draft` API 返回 SSE 格式流，本系统通过 Spring 的 `SseE
 - **背压处理**：Dify SSE → Lab Service → 前端，多跳透传避免缓冲区堆积
 - **错误恢复**：SSE 流异常断开时，前端通过指数退避重试（3s → 6s → 12s）
 
-### 8.3 前端增量变更追踪
+### 8.3 前端变更追踪与全量透传保存
 
-为减少网络传输开销，前端实现了字段级 diff：
-
-```typescript
-// 检测变更字段（如仅修改了某节点的 prompt）
-const delta = changedNodes.map(id => ({
-  id,
-  data: workflowNodes.value.find(n => n.id === id)?.data
-}))
-// 仅提交变更字段
-return labApi.saveWorkflowIncremental({ workflowId, delta })
-```
+前端会在编辑器状态中追踪节点、边和字段变化，用于界面提示、校验和调试；但当前保存链路以全量图数据为准，调用 `POST /agent/api/lab/{mode}/workflow` 将序列化后的完整 `graph_data` 写入 PostgreSQL。后端不再合并增量 DSL，避免 Dify 工作流深层字段在多次保存中丢失。
 
 ### 8.4 BFS 变量上下文分析
 
