@@ -1,0 +1,85 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-5-8" name="图5-8 BFS 变量上下文分析流程图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t1" value="图5-8 BFS 变量上下文分析流程图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="260" y="28" width="760" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="s1" value="获取当前节点nodeId" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="520" y="100" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s2" value="初始化BFS队列" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="520" y="180" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" value="取出待分析节点" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="520" y="260" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="d4" value="是否已访问" style="rhombus;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="540" y="340" width="120" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="d10" value="队列是否为空" style="rhombus;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="540" y="460" width="120" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="s5" value="查找target为当前节点的入边" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="760" y="350" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s6" value="获取入边source节点" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="760" y="430" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s7" value="加入队列并记录可用变量" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="760" y="510" width="200" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s8" value="返回前序节点变量上下文" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="520" y="580" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s9" value="供变量选择器使用" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="520" y="660" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s1" target="s2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s2" target="s3" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s3" target="d4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="d4" target="d10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="d4" target="s5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s5" target="s6" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s6" target="s7" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s7" target="d10" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="660" y="535" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="d10" target="s3" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="500" />
+              <mxPoint x="340" y="285" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="d10" target="s8" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="s8" target="s9" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

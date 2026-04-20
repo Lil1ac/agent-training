@@ -1,0 +1,113 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-4-6" name="图4-6 Redis 综合应用图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t1" value="图4-6 Redis 综合应用图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="260" y="20" width="760" height="42" as="geometry" />
+        </mxCell>
+
+        <!-- String 类型：运行互斥锁 -->
+        <mxCell id="str-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;arcSize=12;" vertex="1">
+          <mxGeometry x="40" y="90" width="560" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="str-type" value="String" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#000000;spacing=6;arcSize=10;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;fontStyle=1;" vertex="1">
+          <mxGeometry x="60" y="110" width="100" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="str-title" value="运行互斥锁" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="170" y="110" width="200" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="str-desc" value="SETNX + TTL&#xa;避免同一学生重复触发并发执行" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;spacing=6;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="60" y="155" width="520" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- Hash 类型：运行登记表 -->
+        <mxCell id="hash-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;arcSize=12;" vertex="1">
+          <mxGeometry x="680" y="90" width="560" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="hash-type" value="Hash" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#000000;spacing=6;arcSize=10;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;fontStyle=1;" vertex="1">
+          <mxGeometry x="700" y="110" width="100" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="hash-title" value="运行登记表" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="810" y="110" width="200" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="hash-desc" value="记录 userId、taskId、appId&#xa;支持多实例共享运行态和超时回收" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;spacing=6;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="700" y="155" width="520" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- List 类型：池耗尽等待队列 -->
+        <mxCell id="list-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;arcSize=12;" vertex="1">
+          <mxGeometry x="40" y="240" width="560" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="list-type" value="List" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#000000;spacing=6;arcSize=10;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;fontStyle=1;" vertex="1">
+          <mxGeometry x="60" y="260" width="100" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="list-title" value="池耗尽等待队列" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="170" y="260" width="250" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="list-desc" value="支持App池耗尽后的排队通知" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;spacing=6;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="60" y="305" width="520" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- String/Hash 类型：认证缓存 -->
+        <mxCell id="auth-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;arcSize=12;" vertex="1">
+          <mxGeometry x="680" y="240" width="560" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-type" value="String/Hash" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=15;fontColor=#000000;spacing=6;arcSize=10;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;fontStyle=1;" vertex="1">
+          <mxGeometry x="700" y="260" width="120" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-title" value="认证缓存" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="830" y="260" width="200" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="auth-desc" value="会话、JWT与Console认证缓存&#xa;降低认证与会话访问开销" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;spacing=6;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="700" y="305" width="520" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- 中间连接箭头 -->
+        <mxCell id="arrow1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="320" y="210" as="sourcePoint" />
+            <mxPoint x="320" y="240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="arrow2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="960" y="210" as="sourcePoint" />
+            <mxPoint x="960" y="240" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 底部总结 -->
+        <mxCell id="summary-bg" value="" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=2;arcSize=14;" vertex="1">
+          <mxGeometry x="40" y="400" width="1200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="summary-title" value="Redis 在系统中的核心作用" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="40" y="410" width="1200" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="summary-desc" value="分布式运行协调（互斥、注册） + 高效认证缓存（会话、令牌）" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;" vertex="1">
+          <mxGeometry x="40" y="440" width="1200" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- 左列详细说明 -->
+        <mxCell id="detail1" value="String：SETNX + EXPIRE 实现分布式锁，TTL 控制自动释放，防止学生重复执行。" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=5;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="40" y="510" width="560" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="detail2" value="Hash：HSET 存储运行上下文（userId_taskId → {appId, startTime}），支持超时 LBS 回收。" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=5;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="680" y="510" width="560" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="detail3" value="List：LPUSH/BRPOP 实现等待队列，池资源释放时主动通知等待学生。" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=5;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="40" y="560" width="560" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="detail4" value="String/Hash：JWT token 缓存、Console Session 缓存，减少 Dify 接口调用频率。" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=5;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1;" vertex="1">
+          <mxGeometry x="680" y="560" width="560" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- Redis logo text -->
+        <mxCell id="redis-label" value="Redis" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;spacing=6;arcSize=10;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.5;fontStyle=1;" vertex="1">
+          <mxGeometry x="560" y="620" width="160" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="fig-5-7-variable-context-analysis" name="图5-7 变量上下文分析示意图">
+    <mxGraphModel dx="1200" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="current" value="当前节点 nodeId" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="80" y="240" width="160" height="60" as="geometry"/></mxCell>
+        <mxCell id="queue" value="初始化 BFS 队列" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="300" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="pop" value="取出待分析节点" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="540" y="240" width="180" height="60" as="geometry"/></mxCell>
+        <mxCell id="visited" value="已访问?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=6;" vertex="1" parent="1"><mxGeometry x="780" y="230" width="130" height="80" as="geometry"/></mxCell>
+        <mxCell id="incoming" value="查找入边&lt;br/&gt;target = 当前节点" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="980" y="240" width="210" height="70" as="geometry"/></mxCell>
+        <mxCell id="source" value="收集 source 节点输出变量" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="980" y="90" width="230" height="70" as="geometry"/></mxCell>
+        <mxCell id="push" value="加入队列继续向前追溯" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="700" y="90" width="220" height="70" as="geometry"/></mxCell>
+        <mxCell id="output" value="返回可用变量上下文" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" vertex="1" parent="1"><mxGeometry x="420" y="90" width="220" height="70" as="geometry"/></mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="current" target="queue"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="queue" target="pop"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="pop" target="visited"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="visited" target="incoming"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="incoming" target="source"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="source" target="push"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="push" target="pop"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" value="队列为空" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" edge="1" parent="1" source="visited" target="output"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,63 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-5-7" name="图5-7 Vue Flow 增量变更追踪示意图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t1" value="图5-7 Vue Flow 增量变更追踪示意图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="260" y="28" width="760" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="s1" value="Canvas&#xa;(Vue Flow画布)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="40" y="140" width="200" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="n1" value="Start节点" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="80" y="200" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n2" value="LLM节点" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="80" y="320" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" value="Answer/End节点" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="80" y="440" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s2" value="Change&#xa;(变更追踪)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="400" y="280" width="200" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="diff" value="changedData&#xa;Map&lt;nodeId, path, value&gt;" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="440" y="320" width="120" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" value="Persist&#xa;(保存与执行数据)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=14;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="760" y="140" width="240" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="full" value="完整graph_data&#xa;保存时全量持久化" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="800" y="240" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="delta" value="字段级变更&#xa;用于局部编辑状态维护" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="800" y="400" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="修改输入变量" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="n1" target="diff" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="修改提示词或模型参数" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="n2" target="diff" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="修改输出配置" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="n3" target="diff" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="diff" target="delta" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="660" y="400" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="diff" target="full" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="660" y="280" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

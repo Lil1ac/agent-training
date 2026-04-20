@@ -1,0 +1,85 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-5-9" name="图5-9 语音模块数据流图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t1" value="图5-9 语音模块数据流图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="260" y="28" width="760" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="t2" value="文字转语音流程" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="80" y="90" width="400" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="语音转文字流程" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=16;fontColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="700" y="90" width="400" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="fe1" value="FE&#xa;(前端应用)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="80" y="160" width="100" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="lab1" value="Lab&#xa;(agent-service-lab)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="280" y="160" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="pool1" value="Pool&#xa;(App池)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="520" y="160" width="100" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="console1" value="Console&#xa;(Dify Console Speech)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="720" y="160" width="180" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="fe2" value="FE&#xa;(前端应用)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="80" y="440" width="100" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="lab2" value="Lab&#xa;(agent-service-lab)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="280" y="440" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="pool2" value="Pool&#xa;(App池)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="520" y="440" width="100" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="console2" value="Console&#xa;(Dify Console Speech)" style="rounded=1;whiteSpace=wrap;html=1;align=center;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="720" y="440" width="180" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="m1" value="POST /agent/api/lab/speech/text-to-audio" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="fe1" target="lab1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m2" value="allocate(userId, advanced-chat)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab1" target="pool1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m3" value="appId" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="pool1" target="lab1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m4" value="textToAudioBlocking(appId, text)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab1" target="console1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m5" value="audio bytes" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="console1" target="lab1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m6" value="release(appId, userId)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab1" target="pool1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m7" value="audio bytes" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="lab1" target="fe1" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m8" value="POST /agent/api/lab/speech/audio-to-text" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="fe2" target="lab2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m9" value="allocate(userId, advanced-chat)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab2" target="pool2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m10" value="appId" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="pool2" target="lab2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m11" value="audioToTextBlocking(appId, file)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab2" target="console2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m12" value="text" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="console2" target="lab2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m13" value="release(appId, userId)" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;" parent="1" source="lab2" target="pool2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m14" value="text" style="endArrow=block;endFill=1;strokeWidth=1.4;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=10;dashed=1;" parent="1" source="lab2" target="fe2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

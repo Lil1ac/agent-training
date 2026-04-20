@@ -1,0 +1,145 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-4-2" name="图4-2 系统模块图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="系统模块图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontColor=#000000;fontSize=22;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="260" y="24" width="760" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="uiGroup" value="用户界面模块" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="60" y="90" width="1160" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="ui1" value="学生端&lt;br/&gt;任务查看 / 工作流编辑 / 实验运行" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="120" y="132" width="270" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="ui2" value="教师端&lt;br/&gt;任务发布 / 学生进度 / 执行查看" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="505" y="132" width="270" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="ui3" value="管理端&lt;br/&gt;用户管理 / Dify 资源 / 审计追踪" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="890" y="132" width="270" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="coreGroup" value="" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="60" y="320" width="820" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="e_shHr7sVJev274kIsal-4" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;核心业务模块&lt;/font&gt;&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=1;strokeColor=none;fillColor=none;" vertex="1" parent="coreGroup">
+          <mxGeometry x="349.9996610169492" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="core1" value="用户与权限模块&lt;br/&gt;登录认证 / 角色权限 / 操作审计" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="105" y="375" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="core2" value="任务资源模块&lt;br/&gt;任务仓库 / 模板图 / 步骤协议" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="360" y="375" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="core3" value="工作流编辑模块&lt;br/&gt;画布编排 / JSON 保存 / 草稿管理" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="615" y="375" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="core4" value="标准演练模块&lt;br/&gt;步骤约束 / 进度记录 / 教学反馈" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="105" y="475" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="core5" value="自由实验模块&lt;br/&gt;学生工作流 / 运行锁 / 实验提交" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="360" y="475" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="core6" value="执行分析模块&lt;br/&gt;执行记录 / 节点快照 / 统计分析" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="615" y="475" width="220" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="difyGroup" value="" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="925" y="320" width="295" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="e_shHr7sVJev274kIsal-5" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;Dify资源管理模块&lt;/font&gt;&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=1;strokeColor=none;fillColor=none;" vertex="1" parent="difyGroup">
+          <mxGeometry x="72.49966101694918" width="150" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="dify1" value="应用管理&lt;br/&gt;应用创建 / API Key / 草稿同步" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="965" y="375" width="215" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="dify2" value="知识库管理&lt;br/&gt;数据集 / 文档 / 外部能力配置" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="965" y="480" width="215" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="supportGroup" value="" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;container=1;pointerEvents=0;align=center;" vertex="1" parent="1">
+          <mxGeometry x="50" y="690" width="820" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="kzqDmRsb9s8G8zNCGwuZ-2" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;运行支撑模块&lt;/font&gt;&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=1;strokeColor=none;fillColor=none;" vertex="1" parent="supportGroup">
+          <mxGeometry x="350" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="support1" value="应用池调度" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="100" y="735" width="155" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="support2" value="草稿同步执行" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="295" y="735" width="155" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="support3" value="执行轨迹采集" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="490" y="735" width="155" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="support4" value="审计日志记录" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="685" y="735" width="155" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="baseGroup" value="" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=14;fontStyle=1;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;container=1;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="900" y="690" width="360" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="kzqDmRsb9s8G8zNCGwuZ-3" value="&lt;b&gt;&lt;font style=&quot;font-size: 16px;&quot;&gt;基础支撑模块&lt;/font&gt;&lt;/b&gt;" style="text;html=1;align=center;verticalAlign=middle;resizable=0;points=[];autosize=1;strokeColor=none;fillColor=none;" vertex="1" parent="baseGroup">
+          <mxGeometry x="106.77966101694915" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="base3" value="Dify" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;spacing=8;arcSize=8;fillColor=#FFFFFF;strokeColor=#000000;" vertex="1" parent="baseGroup">
+          <mxGeometry x="289.99999999999994" y="45" width="52.8" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="e_shHr7sVJev274kIsal-2" value="Nacos" style="shape=cylinder3;whiteSpace=wrap;boundedLbl=1;backgroundOutline=1;size=15;html=1;fontFamily=Microsoft YaHei;fontSize=12;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="baseGroup">
+          <mxGeometry x="196.79999999999998" y="45" width="67.2" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="base1" value="PostgreSQL" style="shape=cylinder3;whiteSpace=wrap;boundedLbl=1;backgroundOutline=1;size=15;html=1;fontFamily=Microsoft YaHei;fontSize=12;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="baseGroup">
+          <mxGeometry x="15.580800000000018" y="45" width="91.2" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="base2" value="Redis" style="shape=cylinder3;whiteSpace=wrap;boundedLbl=1;backgroundOutline=1;size=15;html=1;fontFamily=Microsoft YaHei;fontSize=12;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="baseGroup">
+          <mxGeometry x="120" y="45" width="67.2" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="角色入口" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="ui1" target="core3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="255" y="240" />
+              <mxPoint x="725" y="240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" value="教学管理" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="ui2" target="core2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="资源维护" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="ui3" target="dify1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="运行组织" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="core4" target="support1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="实验运行" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="core5" target="support2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="637" />
+              <mxPoint x="360" y="637" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" value="结果分析" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="support3" target="core6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="外部能力" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="support2" target="dify1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="382" y="600" />
+              <mxPoint x="900" y="600" />
+              <mxPoint x="900" y="404" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" value="数据与状态" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="support4" target="base1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="平台资源" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.3;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" edge="1" parent="1" source="dify2" target="base3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1090" y="639" />
+              <mxPoint x="1213" y="639" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

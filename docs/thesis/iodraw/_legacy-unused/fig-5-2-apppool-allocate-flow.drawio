@@ -1,0 +1,191 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2" pages="1">
+  <diagram id="fig-5-2" name="图5-2 App 池分配与释放流程图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="图5-2 App 池分配与释放流程图" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Microsoft YaHei;fontSize=22;fontColor=#000000;fontStyle=1;" vertex="1">
+          <mxGeometry x="240" y="20" width="800" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="Start" value="学生触发运行" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="520" y="80" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Lock" value="获取 Redis 运行锁 tryAcquire(userId)" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="480" y="150" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="LockOk" value="是否获取成功" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=10;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="500" y="220" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="Reject" value="返回运行冲突提示" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="780" y="230" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Allocate" value="按 app_mode 分配 App 池槽位" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="480" y="340" width="200" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="AllocOk" value="是否分配成功" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=10;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="500" y="410" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="Register" value="登记运行态 RunningWorkflowRegistry" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="460" y="530" width="240" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Reclaim" value="是否启用分配前回收" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=10;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="160" y="415" width="160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="ReclaimSlots" value="回收超时 busy 槽位" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="20" y="530" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Retry" value="重试分配" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="20" y="610" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Queue" value="是否启用等待队列" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=10;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="800" y="415" width="160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="Enqueue" value="写入 Redis 等待队列" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="1020" y="430" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="PoolExhausted" value="返回池资源不足提示" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="800" y="530" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Sync" value="同步 Dify 草稿" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="460" y="610" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Run" value="调用 Dify 执行接口" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="460" y="680" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Stream" value="向前端返回 SSE 事件流" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="760" y="610" width="180" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Finally" value="结束处理：释放槽位、注销登记、释放运行锁" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="420" y="760" width="280" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="Notify" value="是否存在等待用户" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=10;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="470" y="840" width="160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="NotifyUser" value="发送可重试通知" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="200" y="850" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="End" value="运行结束" style="rounded=1;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;arcSize=12;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="720" y="850" width="120" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="120" as="sourcePoint" />
+            <mxPoint x="580" y="150" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="190" as="sourcePoint" />
+            <mxPoint x="580" y="220" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="660" y="260" as="sourcePoint" />
+            <mxPoint x="780" y="250" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="300" as="sourcePoint" />
+            <mxPoint x="580" y="340" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="380" as="sourcePoint" />
+            <mxPoint x="580" y="410" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="660" y="450" as="sourcePoint" />
+            <mxPoint x="800" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="490" as="sourcePoint" />
+            <mxPoint x="580" y="530" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="580" y="570" as="sourcePoint" />
+            <mxPoint x="580" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="650" as="sourcePoint" />
+            <mxPoint x="760" y="630" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="940" y="630" as="sourcePoint" />
+            <mxPoint x="940" y="760" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="940" y="800" as="sourcePoint" />
+            <mxPoint x="630" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="875" as="sourcePoint" />
+            <mxPoint x="360" y="875" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="630" y="875" as="sourcePoint" />
+            <mxPoint x="720" y="870" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="500" y="490" as="sourcePoint" />
+            <mxPoint x="320" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e15" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="240" y="485" as="sourcePoint" />
+            <mxPoint x="240" y="530" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e16" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="100" y="570" as="sourcePoint" />
+            <mxPoint x="100" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e17" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="180" y="550" as="sourcePoint" />
+            <Array as="points">
+              <mxPoint x="180" y="680" />
+              <mxPoint x="180" y="680" />
+            </Array>
+            <mxPoint x="460" y="680" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e18" value="否" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="880" y="485" as="sourcePoint" />
+            <mxPoint x="880" y="530" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e19" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=1.5;strokeColor=#000000;" edge="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="880" y="485" as="sourcePoint" />
+            <mxPoint x="1020" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

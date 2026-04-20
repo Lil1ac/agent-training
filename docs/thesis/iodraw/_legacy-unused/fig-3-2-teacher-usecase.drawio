@@ -1,0 +1,163 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-3-2" name="图3-2 教师与管理员用例图">
+    <mxGraphModel dx="3638" dy="1079" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="a2" value="教师" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;strokeColor=#000000;" parent="1" vertex="1">
+          <mxGeometry x="80" y="235" width="50" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="a3" value="系统管理员" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontFamily=Microsoft YaHei;fontSize=13;fontColor=#000000;strokeColor=#000000;" parent="1" vertex="1">
+          <mxGeometry x="-80" y="241" width="50" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="登录系统" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="110" y="60" width="150" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="查看工作台概览" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="230" y="170" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="查看执行统计" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="260" y="327" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="分析执行记录" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="270" y="425" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="查看学生进度" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="110" y="537" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="查看资源状态" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-70" y="500" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="管理实训任务" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="695" y="305" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="从 Dify 添加任务" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="575" y="120" width="170" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" value="配置基础信息" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="460" y="210" width="150" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="配置模板图" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="590" y="455" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" value="配置标准协议" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="820" y="455" width="150" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="预览答案图" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="955" y="325" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="发布任务" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="815" y="120" width="130" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="取消发布任务" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="1010" y="150" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" value="调整任务展示顺序" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="980" y="245" width="170" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="查看执行详情" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="510" y="361" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" value="导出执行报表" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="350" y="545" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" value="管理用户角色" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-170" y="30" width="160" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" value="查看审计日志" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-350" y="98" width="160" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" value="监控 App 池" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=12;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-270" y="390" width="160" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" value="添加池槽位" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-385" y="235" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" value="强制释放槽位" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-520" y="442" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" value="删除池槽位" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-520" y="331" width="145" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" value="查看池运维审计" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;fillColor=#FFFFFF;strokeColor=#000000;spacing=6;" parent="1" vertex="1">
+          <mxGeometry x="-310" y="545" width="160" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="x28" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e4" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x29" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e5" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x30" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e6" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x31" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e7" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x32" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e8" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x34" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a2" target="e10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x35" value="" style="html=0;endArrow=block;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a3" target="a2" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x36" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a3" target="e21" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x37" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a3" target="e22" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x38" value="" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.2;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;" parent="1" source="a3" target="e23" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x39" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e10" target="e12" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x40" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e10" target="e13" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x41" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e10" target="e14" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x42" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e10" target="e15" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x43" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e16" target="e10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x44" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e17" target="e10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x45" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e11" target="e10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x46" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e18" target="e10" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x47" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e7" target="e19" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x48" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e20" target="e7" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x49" value="&lt;&lt;include&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e23" target="e9" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x50" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e24" target="e23" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x51" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e25" target="e23" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x52" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e26" target="e23" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x53" value="&lt;&lt;extend&gt;&gt;" style="html=0;endArrow=open;endFill=0;rounded=0;strokeWidth=1.1;strokeColor=#000000;fontFamily=Microsoft YaHei;fontSize=11;dashed=1;dashPattern=4 4;" parent="1" source="e27" target="e23" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

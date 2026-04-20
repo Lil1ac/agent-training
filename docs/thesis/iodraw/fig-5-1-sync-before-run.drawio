@@ -1,0 +1,58 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-5-1-sync-before-run" name="图5-1 Sync-Before-Run 运行前同步链路时序图">
+    <mxGraphModel dx="1562" dy="917" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="save" value="保存阶段&lt;br/&gt;前端提交完整 graph_data" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="80" y="60" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="local" value="本地事实源&lt;br/&gt;student_workflow.graph_data" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=15;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;" parent="1" vertex="1">
+          <mxGeometry x="390" y="60" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="run" value="运行请求&lt;br/&gt;学生触发 execute/stream" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="80" y="210" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="pool" value="App Pool&lt;br/&gt;分配 Dify App 槽位" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="270" y="380" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="hash" value="获取 Dify draft_hash" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="760" y="420" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="inject" value="注入 hash&lt;br/&gt;生成可提交草稿" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="910" y="540" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="update" value="Console API&lt;br/&gt;更新 Dify 草稿" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="710" y="150" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="execute" value="执行 API&lt;br/&gt;返回 SSE 事件流" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;spacing=8;arcSize=8;" parent="1" vertex="1">
+          <mxGeometry x="600" y="570" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="save" target="local" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="run" target="pool" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="pool" target="hash" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="local" target="inject" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="hash" target="inject" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="inject" target="update" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;" parent="1" source="update" target="execute" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="SSE" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#000000;fontColor=#000000;endArrow=block;endFill=1;dashed=1;" parent="1" source="execute" target="run" edge="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

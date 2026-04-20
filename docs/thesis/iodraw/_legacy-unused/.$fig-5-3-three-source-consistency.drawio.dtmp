@@ -1,0 +1,12 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/25.0.2 Chrome/128.0.6613.186 Electron/32.2.5 Safari/537.36" version="25.0.2">
+  <diagram id="fig-5-3" name="图5-3 三源一致性交互时序图">
+    <mxGraphModel dx="1077" dy="632" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="1" pageScale="1" pageWidth="1280" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="m16Label" value="forceClearLock(staleUserIds)" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;fontFamily=Microsoft YaHei;fontSize=11;fontColor=#000000;" vertex="1" connectable="0">
+          <mxGeometry x="215" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="1" parent="m16Label" />
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
