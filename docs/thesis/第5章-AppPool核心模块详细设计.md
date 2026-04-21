@@ -83,11 +83,11 @@ RETURNING p.app_id
 
 **优化效果：**
 
-| 指标 | 优化前（两段式） | 优化后（原子SQL） | 提升 |
-|------|------------------|-------------------|------|
-| DB 往返次数 | 2次（SELECT + UPDATE） | 1次 | 50% |
-| 行锁持有时间 | SELECT获取锁 → Java处理 → UPDATE释放 | 单条SQL内完成 | 数量级提升 |
-| 事务粒度 | 较粗（跨Java代码） | 极细（DB端） | - |
+| 指标      | 优化前（两段式）                      | 优化后（原子SQL） | 提升    |
+| ------- | ----------------------------- | ---------- | ----- |
+| DB 往返次数 | 2次（SELECT + UPDATE）           | 1次         | 50%   |
+| 行锁持有时间  | SELECT获取锁 → Java处理 → UPDATE释放 | 单条SQL内完成   | 数量级提升 |
+| 事务粒度    | 较粗（跨Java代码）                   | 极细（DB端）    | -     |
 
 ### 5.1.4 运行互斥：Redis 分布式锁
 
@@ -138,11 +138,11 @@ public void register(UUID userId, UUID taskId, String difyApiKey) {
 
 **表 5-5 三源一致性分析**
 
-| 数据源 | 作用 | 不一致诱因 |
-|--------|------|------------|
-| PostgreSQL `workflow_app_pool` | 槽位 idle/busy 真相 | 进程崩溃未执行 release |
-| Redis **运行互斥锁** | 用户级并发互斥 | 锁 TTL 与执行时长不匹配 |
-| Redis **运行登记表** | 谁在跑、taskId、startTime | 与 DB 更新顺序竞态 |
+| 数据源                            | 作用                   | 不一致诱因           |
+| ------------------------------ | -------------------- | --------------- |
+| PostgreSQL `workflow_app_pool` | 槽位 idle/busy 真相      | 进程崩溃未执行 release |
+| Redis **运行互斥锁**                | 用户级并发互斥              | 锁 TTL 与执行时长不匹配  |
+| Redis **运行登记表**                | 谁在跑、taskId、startTime | 与 DB 更新顺序竞态     |
 
 **不一致场景分析：**
 
