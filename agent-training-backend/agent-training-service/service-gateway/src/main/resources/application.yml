@@ -91,3 +91,9 @@ jwt:
   secret: ${JWT_SECRET:dev-secret-key-for-local-use-only-change-in-production-32chars}
   access-token-validity-ms: ${JWT_ACCESS_TOKEN_VALIDITY_MS:900000}
   refresh-token-validity-ms: ${JWT_REFRESH_TOKEN_VALIDITY_MS:604800000}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

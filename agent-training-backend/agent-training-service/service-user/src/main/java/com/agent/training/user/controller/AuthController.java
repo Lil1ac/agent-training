@@ -6,6 +6,8 @@ import com.agent.training.common.utils.JwtUtils.TokenPair;
 import com.agent.training.user.dto.SsoLoginResponse;
 import com.agent.training.user.entity.User;
 import com.agent.training.user.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
+@Tag(name = "认证", description = "Token刷新")
 public class AuthController {
 
     private final JwtUtils jwtUtils;
@@ -28,6 +31,7 @@ public class AuthController {
      * 刷新Access Token
      * 使用Refresh Token获取新的Access Token（同时颁发新的Refresh Token实现滚动刷新）
      */
+    @Operation(summary = "刷新Access Token")
     @PostMapping("/refresh")
     public SsoLoginResponse refresh(@RequestBody RefreshRequest request) {
         String refreshToken = request.refreshToken();

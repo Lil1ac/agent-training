@@ -1,9 +1,11 @@
 package com.agent.training.lab.pool.controller;
 
-import com.agent.training.lab.pool.dto.PoolStats;
 import com.agent.training.lab.pool.dto.PoolAuditRecord;
 import com.agent.training.lab.pool.dto.PoolQueueStats;
+import com.agent.training.lab.pool.dto.PoolStats;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +18,7 @@ import java.util.UUID;
  * 工作流 App 池管理 API：查询池状态、手动回收僵死槽位。
  * 建议在网关或反向代理层对该路径做管理员鉴权（仅管理员可调）。
  */
+@Tag(name = "应用池管理", description = "工作流App池管理与监控")
 @RestController
 @RequestMapping("/api/lab/admin/pool")
 @RequiredArgsConstructor
@@ -29,6 +32,7 @@ public class WorkflowAppPoolController {
      * @param appMode 可选，workflow | advanced-chat；不传则返回所有类型
      * @param includeSlots 是否包含槽位列表，默认 false
      */
+    @Operation(summary = "获取池统计")
     @GetMapping("/stats")
     public List<PoolStats> getPoolStats(
             @RequestParam(required = false) String appMode,
@@ -41,6 +45,7 @@ public class WorkflowAppPoolController {
      * @param appMode 查询参数或请求体，workflow | advanced-chat；不传则回收 workflow
      * @param body 可选请求体 {"appMode": "workflow"}，与 query 参数二选一，query 优先
      */
+    @Operation(summary = "手动回收僵死槽位")
     @PostMapping("/reclaim")
     public Map<String, Object> reclaimStale(
             @RequestParam(required = false) String appMode,
@@ -55,6 +60,7 @@ public class WorkflowAppPoolController {
         return Map.of("appMode", mode, "reclaimed", reclaimed);
     }
 
+    @Operation(summary = "添加池槽位")
     @PostMapping("/slots")
     public Map<String, Object> addSlot(@RequestBody Map<String, String> body,
                                        @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
@@ -65,6 +71,7 @@ public class WorkflowAppPoolController {
         return Map.of("appId", appId, "appMode", appMode == null ? "workflow" : appMode, "status", "created");
     }
 
+    @Operation(summary = "移除池槽位")
     @DeleteMapping("/slots/{appId}")
     public Map<String, Object> removeSlot(@PathVariable String appId,
                                           @RequestParam(required = false) String reason,
@@ -73,6 +80,7 @@ public class WorkflowAppPoolController {
         return Map.of("appId", appId, "status", "removed");
     }
 
+    @Operation(summary = "强制释放槽位")
     @PostMapping("/slots/{appId}/force-release")
     public Map<String, Object> forceRelease(@PathVariable String appId,
                                             @RequestBody(required = false) Map<String, String> body,
@@ -82,11 +90,13 @@ public class WorkflowAppPoolController {
         return Map.of("appId", appId, "status", "released");
     }
 
+    @Operation(summary = "获取队列统计")
     @GetMapping("/queue-stats")
     public List<PoolQueueStats> queueStats(@RequestParam(required = false) String appMode) {
         return workflowAppPoolService.getQueueStats(appMode);
     }
 
+    @Operation(summary = "获取池审计记录")
     @GetMapping("/audits")
     public List<PoolAuditRecord> audits(@RequestParam(defaultValue = "50") int limit) {
         return workflowAppPoolService.listRecentAudits(limit);

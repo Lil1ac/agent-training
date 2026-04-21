@@ -3,6 +3,8 @@ package com.agent.training.user.controller;
 import com.agent.training.user.dto.SsoLoginResponse;
 import com.agent.training.user.dto.SsoPwdLoginRequest;
 import com.agent.training.user.service.SsoLoginService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 @RestController
 @RequestMapping("/api/sso")
 @RequiredArgsConstructor
+@Tag(name = "SSO登录", description = "山窗SSO登录")
 public class SsoLoginController {
 
     private final SsoLoginService ssoLoginService;
@@ -36,6 +39,7 @@ public class SsoLoginController {
     /**
      * ShuiShan callback login.
      */
+    @Operation(summary = "SSO回调登录")
     @GetMapping("/login")
     public void login(@RequestParam("token") String token, HttpServletResponse response) throws IOException {
         SsoLoginResponse loginResponse = ssoLoginService.loginByShuiShanToken(token);
@@ -52,6 +56,7 @@ public class SsoLoginController {
     /**
      * ShuiShan username/password login.
      */
+    @Operation(summary = "用户名密码登录")
     @PostMapping("/pwd-login")
     public SsoLoginResponse pwdLogin(@RequestBody @Valid SsoPwdLoginRequest request) {
         log.info("[SSO] Password login request, username={}", request.getUsername());

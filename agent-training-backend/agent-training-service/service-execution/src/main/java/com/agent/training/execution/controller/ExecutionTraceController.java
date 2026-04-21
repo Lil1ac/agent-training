@@ -14,6 +14,8 @@ import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.service.ExecutionService;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+@Tag(name = "执行追踪", description = "执行记录查询与统计")
 @RestController
 @RequestMapping("/api/execution-trace")
 @Slf4j
@@ -40,6 +43,7 @@ public class ExecutionTraceController {
     /**
      * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback、executionMode 可选。
      */
+    @Operation(summary = "分页查询执行记录")
     @GetMapping("/list")
     public ExecutionTraceListResponse getExecutionTraceList(
             @RequestParam("userId") UUID userId,
@@ -57,6 +61,7 @@ public class ExecutionTraceController {
      * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。
      * 可选 taskId 限定任务。
      */
+    @Operation(summary = "获取Dashboard统计")
     @GetMapping("/dashboard-stats")
     public DashboardStatsResponse getDashboardStats(
             @RequestParam("userId") UUID userId,
@@ -68,11 +73,13 @@ public class ExecutionTraceController {
      * 批量获取任务维度的 Dashboard 统计（解决前端 N+1 问题）。
      * body: { userId, taskIds }
      */
+    @Operation(summary = "批量获取Dashboard统计")
     @PostMapping("/dashboard-stats/batch")
     public Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(@RequestBody DashboardStatsBatchRequest request) {
         return executionService.getDashboardStatsBatch(request.getUserId(), request.getTaskIds());
     }
 
+    @Operation(summary = "根据ID获取执行记录")
     @GetMapping("/{id}")
     public ExecutionTraceDTO getExecutionTraceById(@PathVariable UUID id) {
         return executionTraceConverter.toDTO(executionService.getById(id));
@@ -81,6 +88,7 @@ public class ExecutionTraceController {
     /**
      * 从 Dify 拉取某次运行的实时状态与 outputs。
      */
+    @Operation(summary = "获取运行详情")
     @GetMapping("/run-detail")
     public WorkflowRunStatusResponse getRunDetail(
             @RequestParam("taskId") UUID taskId,
@@ -91,6 +99,7 @@ public class ExecutionTraceController {
     /**
      * 按任务聚合执行统计（总次数、成功/失败/停止、平均耗时）
      */
+    @Operation(summary = "获取任务执行统计")
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
@@ -99,6 +108,7 @@ public class ExecutionTraceController {
     /**
      * 批量获取任务统计，用于解决前端 N+1 查询问题
      */
+    @Operation(summary = "批量获取任务执行统计")
     @PostMapping("/stats/batch")
     public Map<UUID, TaskStatsResponse> getStatsBatch(@RequestBody List<UUID> taskIds) {
         return executionService.getTaskStatsBatch(taskIds);
@@ -107,6 +117,7 @@ public class ExecutionTraceController {
     /**
      * 按执行模式统计：标准演练 vs 自由实验。taskId、userId 可选。
      */
+    @Operation(summary = "按模式获取执行统计")
     @GetMapping("/stats/by-mode")
     public StatsByModeResponse getStatsByMode(
             @RequestParam(value = "taskId", required = false) UUID taskId,
@@ -117,6 +128,7 @@ public class ExecutionTraceController {
     /**
      * 教师端：按日执行次数统计。taskId 可选；from/to 格式 yyyy-MM-dd，默认近 14 天。
      */
+    @Operation(summary = "按日获取执行统计")
     @GetMapping("/stats/daily")
     public List<DailyStatItem> getStatsDaily(
             @RequestParam(value = "taskId", required = false) UUID taskId,
@@ -130,6 +142,7 @@ public class ExecutionTraceController {
     /**
      * 学生端：按用户近 N 天的每日执行次数统计。taskId 可选限定任务。
      */
+    @Operation(summary = "获取Dashboard每日统计")
     @GetMapping("/dashboard-stats/daily")
     public List<DailyStatItem> getDashboardStatsDaily(
             @RequestParam("userId") UUID userId,
@@ -142,6 +155,7 @@ public class ExecutionTraceController {
     /**
      * 更新执行记录的结果评价（满意/不满意）
      */
+    @Operation(summary = "更新执行评价")
     @PatchMapping("/{id}/feedback")
     public void updateFeedback(@PathVariable UUID id, @RequestParam(required = false) String feedback) {
         String value = (feedback != null && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) ? feedback : null;
@@ -151,6 +165,7 @@ public class ExecutionTraceController {
     /**
      * 更新执行记录的 Bad Case 标记（逻辑幻觉/检索失败/格式错误/超时/其他）。传空则清除。
      */
+    @Operation(summary = "更新Bad Case标记")
     @PatchMapping("/{id}/bad-case-tag")
     public void updateBadCaseTag(@PathVariable UUID id, @RequestParam(value = "badCaseTag", required = false) String badCaseTag) {
         executionService.updateBadCaseTag(id, badCaseTag);
@@ -159,6 +174,7 @@ public class ExecutionTraceController {
     /**
      * 学生端：按用户统计各 Bad Case 标签数量，用于「我的统计」薄弱环节。taskId 可选。
      */
+    @Operation(summary = "获取Bad Case统计")
     @GetMapping("/dashboard-stats/bad-case")
     public List<BadCaseStatItem> getBadCaseStats(
             @RequestParam("userId") UUID userId,
@@ -169,6 +185,7 @@ public class ExecutionTraceController {
     /**
      * 教师端：分页查询执行记录。userId 可选（不传则查全部）；taskId、status、keyword、feedback、executionMode 可选。
      */
+    @Operation(summary = "教师端分页查询执行记录")
     @GetMapping("/teacher/executions")
     public ExecutionTraceListResponse getTeacherExecutions(
             @RequestParam(value = "userId", required = false) UUID userId,
@@ -186,6 +203,7 @@ public class ExecutionTraceController {
      * 教师端：导出执行记录报表（CSV）。参数同 teacher/executions，最多导出 5000 条。
      */
     @Audited(action = "export_report", summary = "导出执行记录报表")
+    @Operation(summary = "导出执行记录报表")
     @GetMapping("/teacher/report/export")
     public ResponseEntity<byte[]> exportReport(
             @RequestParam(value = "userId", required = false) UUID userId,
@@ -235,6 +253,7 @@ public class ExecutionTraceController {
     /**
      * 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表（含每任务统计）。
      */
+    @Operation(summary = "获取教师端工作台概览")
     @GetMapping("/teacher/overview")
     public TeacherOverviewResponse getTeacherOverview(
             @RequestParam(value = "days", defaultValue = "7") int days) {
@@ -245,6 +264,7 @@ public class ExecutionTraceController {
     /**
      * 教师端：按 (userId, taskId) 聚合执行汇总，用于「学生×任务」进度视图。taskId 可选。
      */
+    @Operation(summary = "获取学生任务执行汇总")
     @GetMapping("/teacher/student-task-summary")
     public List<StudentTaskSummaryItem> getStudentTaskSummary(
             @RequestParam(value = "taskId", required = false) UUID taskId) {

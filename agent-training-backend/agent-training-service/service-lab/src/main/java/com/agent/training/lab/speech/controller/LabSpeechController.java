@@ -2,6 +2,8 @@ package com.agent.training.lab.speech.controller;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.speech.service.LabSpeechService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ import java.util.UUID;
 @RequestMapping("/api/lab/speech")
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "语音服务", description = "语音转文字与文字转语音")
 public class LabSpeechController {
 
     private final LabSpeechService labSpeechService;
@@ -40,6 +43,7 @@ public class LabSpeechController {
         }
     }
 
+    @Operation(summary = "文字转语音")
     @PostMapping("/text-to-audio")
     public ResponseEntity<byte[]> textToAudio(@RequestBody TextToAudioBody body) {
         if (body == null || body.getUserId() == null) {
@@ -52,6 +56,7 @@ public class LabSpeechController {
                 .body(audio);
     }
 
+    @Operation(summary = "语音转文字")
     @PostMapping(value = "/audio-to-text", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AudioToTextResponse audioToText(
             @RequestParam("userId") UUID userId,

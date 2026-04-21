@@ -7,6 +7,8 @@ import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.service.TaskService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.agent.training.common.exception.BusinessException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +20,7 @@ import java.util.stream.Collectors;
 /**
  * 任务管理控制器
  */
+@Tag(name = "学生任务", description = "学生端获取任务列表")
 @RestController
 @RequestMapping("/api/task")
 @Slf4j
@@ -33,6 +36,7 @@ public class TaskController implements TaskClient {
      * 获取任务列表
      */
     @Override
+    @Operation(summary = "获取学生任务列表")
     @GetMapping("/list")
     public List<TaskDTO> getTaskList() {
         log.info("获取学生可见任务列表");
@@ -50,6 +54,7 @@ public class TaskController implements TaskClient {
      * 根据ID获取任务。内部服务（知识库列表、执行等）需按 id 查任务取 difyApiKey，故不要求已发布。
      */
     @Override
+    @Operation(summary = "根据ID获取任务")
     @GetMapping("/{id}")
     public TaskDTO getTaskById(@PathVariable("id") UUID id) {
         log.info("根据ID获取任务: id={}", id);

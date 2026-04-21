@@ -10,6 +10,8 @@ import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.model.FromAppTaskRequest;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
@@ -22,18 +24,21 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/task/manage")
 @RequiredArgsConstructor
 @Slf4j
+@Tag(name = "任务管理", description = "教师端任务CRUD")
 public class TaskManageController {
 
     private final TaskService taskService;
     private final TaskManageService taskManageService;
     private final TaskConverter taskConverter;
 
+    @Operation(summary = "获取所有任务")
     @GetMapping("/list")
     public List<TaskVO> listAll() {
         log.info("获取任务管理列表");
         return taskService.getAllTasks().stream().map(taskConverter::toVO).collect(Collectors.toList());
     }
 
+    @Operation(summary = "分页获取任务列表")
     @GetMapping("/list-page")
     public PageResult<TaskVO> listPage(
             @RequestParam(defaultValue = "1") int page,
@@ -46,12 +51,14 @@ public class TaskManageController {
     }
 
     @Audited(action = "delete_task", targetIdParam = "id", summary = "删除任务")
+    @Operation(summary = "删除任务")
     @DeleteMapping("/{id}")
     public void deleteTask(@PathVariable("id") UUID id) {
         log.info("删除任务: id={}", id);
         taskService.deleteTask(id);
     }
 
+    @Operation(summary = "获取任务详情")
     @GetMapping("/{id}")
     public TaskVO getById(@PathVariable("id") UUID id) {
         log.info("任务管理获取任务详情: id={}", id);
@@ -60,6 +67,7 @@ public class TaskManageController {
     }
 
     @Audited(action = "task_from_app", summary = "从应用创建/获取草稿任务")
+    @Operation(summary = "从应用创建/获取草稿任务")
     @PostMapping("/from-app")
     public TaskVO createOrGetDraftTaskByApp(@RequestBody FromAppTaskRequest request) {
         if (request == null || request.getDifyAppId() == null || request.getDifyAppId().trim().isEmpty()) {
@@ -71,6 +79,7 @@ public class TaskManageController {
     }
 
     @Audited(action = "update_task", targetIdParam = "id", summary = "更新任务")
+    @Operation(summary = "更新任务")
     @PutMapping("/{id}")
     public TaskVO updateTask(@PathVariable("id") UUID id, @RequestBody TaskDTO taskDTO) {
         log.info("任务管理更新任务: id={}", id);
@@ -79,6 +88,7 @@ public class TaskManageController {
     }
 
     @Audited(action = "pull_task_answer", targetIdParam = "id", summary = "拉取任务答案")
+    @Operation(summary = "拉取任务答案")
     @PostMapping("/{id}/pull-answer")
     public TaskVO pullAnswer(@PathVariable("id") UUID id) {
         log.info("拉取任务答案（Dify 实际 graph）: taskId={}", id);
@@ -87,6 +97,7 @@ public class TaskManageController {
     }
 
     @Audited(action = "publish_task", targetIdParam = "id", summary = "发布任务")
+    @Operation(summary = "发布任务")
     @PostMapping("/{id}/publish")
     public TaskVO publish(@PathVariable("id") UUID id) {
         log.info("发布任务: taskId={}", id);
@@ -95,6 +106,7 @@ public class TaskManageController {
     }
 
     @Audited(action = "unpublish_task", targetIdParam = "id", summary = "下架任务")
+    @Operation(summary = "下架任务")
     @PostMapping("/{id}/unpublish")
     public TaskVO unpublish(@PathVariable("id") UUID id) {
         log.info("下架任务: taskId={}", id);
@@ -107,6 +119,7 @@ public class TaskManageController {
      * 请求体为任务 ID 数组，顺序即为学生端展示顺序。
      */
     @Audited(action = "update_task_order", summary = "更新任务展示顺序")
+    @Operation(summary = "更新任务展示顺序")
     @PutMapping("/order")
     public void updateOrder(@RequestBody List<UUID> taskIdsInOrder) {
         log.info("更新发布顺序: {} 个任务", taskIdsInOrder != null ? taskIdsInOrder.size() : 0);
