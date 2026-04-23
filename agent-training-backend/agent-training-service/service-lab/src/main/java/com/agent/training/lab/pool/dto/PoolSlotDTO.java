@@ -18,6 +18,7 @@ import java.util.UUID;
 public class PoolSlotDTO {
 
     private String appId;
+    private String name;
     private String appMode;
     private String status;
     private OffsetDateTime lockedAt;

@@ -69,6 +69,7 @@ export interface PoolStats {
 
 export interface PoolSlot {
   appId: string
+  name?: string | null
   appMode: string
   status: 'idle' | 'busy'
   lockedAt?: string | null
@@ -117,6 +118,12 @@ const workflowPoolApi = {
   },
   createSlot(payload: { appId: string; appMode: string; reason?: string }) {
     return request.post<any, any>('/lab/admin/pool/slots', payload)
+  },
+  batchCreate(payload: { count: number; appMode: string }) {
+    return request.post<any, { count: number; appIds: string[]; appMode: string; status: string }>('/lab/admin/pool/slots/batch-create', payload)
+  },
+  batchRemove(count: number, appMode?: string) {
+    return request.delete<any, { count: number; appMode: string; status: string }>(`/lab/admin/pool/slots/batch?count=${count}&appMode=${appMode || 'workflow'}`)
   },
   removeSlot(appId: string, reason?: string) {
     const qs = reason ? `?reason=${encodeURIComponent(reason)}` : ''

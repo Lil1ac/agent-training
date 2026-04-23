@@ -62,7 +62,7 @@
     </update>
 
     <select id="selectByAppId" resultType="com.agent.training.lab.pool.entity.WorkflowAppPool">
-        SELECT id, app_id, app_mode, status, locked_at, locked_by_user_id, created_at, updated_at, deleted
+        SELECT id, app_id, name, app_mode, status, locked_at, locked_by_user_id, created_at, updated_at, deleted
         FROM workflow_app_pool
         WHERE app_id = #{appId} AND deleted = 0
         LIMIT 1
@@ -74,5 +74,28 @@
         WHERE deleted = 0 AND app_mode = #{appMode}
           AND status = 'busy'
           AND (locked_at IS NULL OR locked_at &lt; #{olderThan})
+    </select>
+
+    <!-- 按创建时间倒序删除 idle 槽位（从大到小删） -->
+    <delete id="deleteIdleSlotsByModeOrdered">
+        DELETE FROM workflow_app_pool
+        WHERE id IN (
+            SELECT id FROM workflow_app_pool
+            WHERE app_mode = #{appMode} AND status = 'idle' AND deleted = 0
+            ORDER BY created_at DESC
+            LIMIT #{limit}
+        )
+    </delete>
+
+    <select id="selectNamesByMode" resultType="string">
+        SELECT name FROM workflow_app_pool
+        WHERE app_mode = #{appMode} AND deleted = 0 AND name IS NOT NULL
+    </select>
+
+    <select id="selectAppIdsByModeOrdered" resultType="string">
+        SELECT app_id FROM workflow_app_pool
+        WHERE app_mode = #{appMode} AND status = 'idle' AND deleted = 0
+        ORDER BY created_at DESC
+        LIMIT #{limit}
     </select>
 </mapper>

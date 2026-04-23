@@ -49,6 +49,24 @@ public interface WorkflowAppPoolService {
     void addSlot(String appId, String appMode, UUID operatorUserId, String reason);
 
     /**
+     * 批量创建 App 并添加到池（自动生成序号名称如 App-workflow-pool-1）。
+     * @param count 数量
+     * @param appMode Dify App 模式：workflow | advanced-chat
+     * @param operatorUserId 操作人
+     * @return 创建的 Dify App ID 列表
+     */
+    List<String> batchCreateAndAdd(int count, String appMode, UUID operatorUserId);
+
+    /**
+     * 批量删除 idle 槽位（按创建时间倒序，从最新创建的开始删）。
+     * @param count 数量
+     * @param appMode Dify App 模式：workflow | advanced-chat
+     * @param operatorUserId 操作人
+     * @return 删除的槽位数量
+     */
+    int batchRemove(int count, String appMode, UUID operatorUserId);
+
+    /**
      * 管理员删除槽位（仅 idle 可删）。
      */
     void removeSlot(String appId, UUID operatorUserId, String reason);

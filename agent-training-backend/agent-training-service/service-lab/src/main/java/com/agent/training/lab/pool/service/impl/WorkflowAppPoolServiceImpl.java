@@ -16,6 +16,8 @@ import com.agent.training.lab.pool.service.AppPoolQueueNotifyService;
 import com.agent.training.lab.pool.service.AppPoolWaitQueueService;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import com.agent.training.lab.pool.event.PoolAuditEvent;
+import com.dify.infra.console.client.DifyAppClient;
+import com.dify.infra.console.model.DifyApp;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -71,6 +73,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final RunningWorkflowRegistry runningWorkflowRegistry;
     private final WorkflowRunLockManager workflowRunLockManager;
+    private final DifyAppClient difyAppClient;
 
     // 缓存各 mode 的 idle/busy 数量，供 gauge 使用，由定时任务刷新
     private final AtomicInteger cachedIdleWorkflow = new AtomicInteger(0);
@@ -319,6 +322,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private PoolSlotDTO toSlotDTO(WorkflowAppPool e) {
         return PoolSlotDTO.builder()
                 .appId(e.getAppId())
+                .name(e.getName())
                 .appMode(e.getAppMode())
                 .status(e.getStatus())
                 .lockedAt(e.getLockedAt())
@@ -371,8 +375,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         slot.setAppId(appId);
         slot.setAppMode(mode);
         slot.setStatus(WorkflowAppPool.STATUS_IDLE);
-        slot.setLockedAt(null);
-        slot.setLockedByUserId(null);
         workflowAppPoolMapper.insert(slot);
         if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
             cachedIdleAdvancedChat.incrementAndGet();
@@ -381,6 +383,101 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         }
         applicationEventPublisher.publishEvent(new PoolAuditEvent(
                 appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<String> batchCreateAndAdd(int count, String appMode, UUID operatorUserId) {
+        if (count <= 0) {
+            throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "数量必须大于 0");
+        }
+        String mode = (appMode == null || appMode.isBlank()) ? WorkflowAppPool.APP_MODE_WORKFLOW : appMode;
+
+        // 查询当前最大序号
+        int startSeq = 1;
+        List<String> existingNames = workflowAppPoolMapper.selectNamesByMode(mode);
+        if (existingNames != null && !existingNames.isEmpty()) {
+            String prefix = "App-" + mode + "-pool-";
+            for (String n : existingNames) {
+                if (n != null && n.startsWith(prefix)) {
+                    try {
+                        int seq = Integer.parseInt(n.substring(prefix.length()));
+                        if (seq >= startSeq) {
+                            startSeq = seq + 1;
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // ignore
+                    }
+                }
+            }
+        }
+
+        List<String> createdAppIds = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String name = "App-" + mode + "-pool-" + (startSeq + i);
+            DifyApp difyApp = new DifyApp();
+            difyApp.setName(name);
+            difyApp.setMode(mode);
+            DifyApp created = difyAppClient.createApp(difyApp);
+            String appId = created.getId();
+            if (appId == null || appId.isBlank()) {
+                throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "Dify 创建 App 失败，未返回 App ID");
+            }
+
+            WorkflowAppPool existing = workflowAppPoolMapper.selectByAppId(appId);
+            if (existing != null) {
+                throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_EXISTS, "槽位已存在: " + appId);
+            }
+            WorkflowAppPool slot = new WorkflowAppPool();
+            slot.setAppId(appId);
+            slot.setName(name);
+            slot.setAppMode(mode);
+            slot.setStatus(WorkflowAppPool.STATUS_IDLE);
+            workflowAppPoolMapper.insert(slot);
+            createdAppIds.add(appId);
+
+            if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+                cachedIdleAdvancedChat.incrementAndGet();
+            } else {
+                cachedIdleWorkflow.incrementAndGet();
+            }
+            applicationEventPublisher.publishEvent(new PoolAuditEvent(
+                    appId, mode, ACTION_ADD, operatorUserId, "batch create", null, WorkflowAppPool.STATUS_IDLE));
+        }
+        return createdAppIds;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int batchRemove(int count, String appMode, UUID operatorUserId) {
+        if (count <= 0) {
+            throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "数量必须大于 0");
+        }
+        String mode = (appMode == null || appMode.isBlank()) ? WorkflowAppPool.APP_MODE_WORKFLOW : appMode;
+
+        // 先查询要删除的 appId 列表
+        List<String> appIdsToDelete = workflowAppPoolMapper.selectAppIdsByModeOrdered(mode, count);
+        if (appIdsToDelete == null || appIdsToDelete.isEmpty()) {
+            return 0;
+        }
+
+        // 先从 Dify 删除 App
+        for (String appId : appIdsToDelete) {
+            try {
+                difyAppClient.deleteApp(appId);
+                log.info("从 Dify 删除 App: {}", appId);
+            } catch (Exception e) {
+                log.warn("从 Dify 删除 App 失败: {}, 继续删除槽位记录", appId, e);
+            }
+        }
+
+        int deleted = workflowAppPoolMapper.deleteIdleSlotsByModeOrdered(mode, count);
+        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
+            cachedIdleAdvancedChat.addAndGet(-deleted);
+        } else {
+            cachedIdleWorkflow.addAndGet(-deleted);
+        }
+        return deleted;
     }
 
     @Override
@@ -395,6 +492,13 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         }
         if (!WorkflowAppPool.STATUS_IDLE.equals(existing.getStatus())) {
             throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_BUSY, "槽位忙碌，需先强制释放");
+        }
+        // 先从 Dify 删除 App
+        try {
+            difyAppClient.deleteApp(appId);
+            log.info("从 Dify 删除 App: {}", appId);
+        } catch (Exception e) {
+            log.warn("从 Dify 删除 App 失败: {}, 继续删除槽位记录", appId, e);
         }
         int removed = workflowAppPoolMapper.removeIdleSlot(appId);
         if (removed <= 0) {

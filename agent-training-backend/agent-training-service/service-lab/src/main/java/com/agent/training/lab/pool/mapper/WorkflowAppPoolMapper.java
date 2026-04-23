@@ -65,4 +65,22 @@ public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
      * 按阈值统计僵死 busy 槽位数量。
      */
     int countStaleBusySlots(@Param("appMode") String appMode, @Param("olderThan") OffsetDateTime olderThan);
+
+    /**
+     * 按创建时间倒序删除 idle 槽位（从大到小删），用于批量删除。
+     * @param appMode 池类型
+     * @param limit 删除数量
+     * @return 删除条数
+     */
+    int deleteIdleSlotsByModeOrdered(@Param("appMode") String appMode, @Param("limit") int limit);
+
+    /**
+     * 查询指定模式的所有槽位名称（用于计算序号）。
+     */
+    List<String> selectNamesByMode(@Param("appMode") String appMode);
+
+    /**
+     * 按创建时间倒序查询指定模式的 appId 列表（用于批量删除前获取待删除的 App ID）。
+     */
+    List<String> selectAppIdsByModeOrdered(@Param("appMode") String appMode, @Param("limit") int limit);
 }

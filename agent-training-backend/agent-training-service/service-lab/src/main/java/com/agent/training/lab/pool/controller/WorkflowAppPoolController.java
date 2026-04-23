@@ -60,7 +60,7 @@ public class WorkflowAppPoolController {
         return Map.of("appMode", mode, "reclaimed", reclaimed);
     }
 
-    @Operation(summary = "添加池槽位")
+    @Operation(summary = "添加池槽位（手动指定 appId）")
     @PostMapping("/slots")
     public Map<String, Object> addSlot(@RequestBody Map<String, String> body,
                                        @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
@@ -69,6 +69,25 @@ public class WorkflowAppPoolController {
         String reason = body == null ? null : body.get("reason");
         workflowAppPoolService.addSlot(appId, appMode, parseUserId(operatorUserId), reason);
         return Map.of("appId", appId, "appMode", appMode == null ? "workflow" : appMode, "status", "created");
+    }
+
+    @Operation(summary = "批量创建 App 并添加到池")
+    @PostMapping("/slots/batch-create")
+    public Map<String, Object> batchCreateAndAdd(@RequestBody Map<String, Object> body,
+                                                 @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
+        Integer count = body == null ? 1 : (Integer) body.getOrDefault("count", 1);
+        String appMode = body == null ? null : (String) body.get("appMode");
+        List<String> appIds = workflowAppPoolService.batchCreateAndAdd(count, appMode, parseUserId(operatorUserId));
+        return Map.of("count", appIds.size(), "appIds", appIds, "appMode", appMode == null ? "workflow" : appMode, "status", "created");
+    }
+
+    @Operation(summary = "批量删除 idle 槽位（按创建时间倒序）")
+    @DeleteMapping("/slots/batch")
+    public Map<String, Object> batchRemove(@RequestParam int count,
+                                           @RequestParam(required = false) String appMode,
+                                           @RequestHeader(value = "X-User-Id", required = false) String operatorUserId) {
+        int deleted = workflowAppPoolService.batchRemove(count, appMode, parseUserId(operatorUserId));
+        return Map.of("count", deleted, "appMode", appMode == null ? "workflow" : appMode, "status", "deleted");
     }
 
     @Operation(summary = "移除池槽位")

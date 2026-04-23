@@ -61,21 +61,33 @@
         <template #header>
           <div class="panel-head">
             <span>槽位扩缩容</span>
-            <span class="panel-sub">新增 Dify App 槽位</span>
+            <span class="panel-sub">自动在 Dify 创建 App 并按序号管理</span>
           </div>
         </template>
-        <el-form label-position="top">
-          <el-form-item label="Dify App ID">
-            <el-input v-model="createForm.appId" placeholder="输入 Dify App ID" />
-          </el-form-item>
-          <el-form-item label="App 模式">
-            <el-select v-model="createForm.appMode">
+        <div class="quick-actions">
+          <div class="action-row">
+            <span class="action-label">快速增加：</span>
+            <el-button type="primary" @click="handleBatchCreate(1)">+1</el-button>
+            <el-button type="primary" @click="handleBatchCreate(5)">+5</el-button>
+            <el-button type="primary" @click="handleBatchCreate(10)">+10</el-button>
+          </div>
+          <div class="action-row">
+            <span class="action-label">快速删除：</span>
+            <el-button type="danger" plain @click="handleBatchRemove(1)">-1</el-button>
+            <el-button type="danger" plain @click="handleBatchRemove(5)">-5</el-button>
+            <el-button type="danger" plain @click="handleBatchRemove(10)">-10</el-button>
+          </div>
+          <div class="action-tip">* 删除从最新创建的槽位开始，仅删除 Idle 状态的槽位</div>
+        </div>
+        <el-divider />
+        <el-form label-position="top" class="manual-form">
+          <el-form-item label="手动添加已有 App ID">
+            <el-input v-model="createForm.appId" placeholder="输入 Dify App ID" style="width: 300px" />
+            <el-select v-model="createForm.appMode" style="width: 140px; margin-left: 8px">
               <el-option label="workflow" value="workflow" />
               <el-option label="advanced-chat" value="advanced-chat" />
             </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="handleCreateSlot">新增槽位</el-button>
+            <el-button type="primary" @click="handleCreateSlot" style="margin-left: 8px">添加</el-button>
           </el-form-item>
         </el-form>
       </el-card>
@@ -89,7 +101,8 @@
         </div>
       </template>
       <el-table :data="slots" border stripe>
-        <el-table-column prop="appId" label="App ID" min-width="280" />
+        <el-table-column prop="appId" label="App ID" min-width="220" />
+        <el-table-column prop="name" label="名称" min-width="160" />
         <el-table-column prop="appMode" label="模式" width="140" />
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
@@ -227,6 +240,29 @@ async function handleCreateSlot() {
   ElMessage.success('新增成功')
   createForm.value.appId = ''
   await refreshAll()
+}
+
+async function handleBatchCreate(count: number) {
+  try {
+    const result = await workflowPoolApi.batchCreate({ count, appMode: createForm.value.appMode })
+    ElMessage.success(`已创建 ${result.count} 个 App 并添加到池`)
+    await refreshAll()
+  } catch (e: any) {
+    ElMessage.error(e?.message || '批量创建失败')
+  }
+}
+
+async function handleBatchRemove(count: number) {
+  try {
+    await ElMessageBox.confirm(`确认删除最近创建的 ${count} 个 Idle 槽位？`, '提示', { type: 'warning' })
+    const result = await workflowPoolApi.batchRemove(count, createForm.value.appMode)
+    ElMessage.success(`已删除 ${result.count} 个槽位`)
+    await refreshAll()
+  } catch (e: any) {
+    if (e !== 'cancel') {
+      ElMessage.error(e?.message || '批量删除失败')
+    }
+  }
 }
 
 async function handleForceRelease(appId: string) {
@@ -411,6 +447,34 @@ onUnmounted(() => {
 .queue-meta {
   color: #64748b;
   font-size: 12px;
+}
+
+.quick-actions {
+  padding: 8px 0;
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.action-label {
+  font-weight: 600;
+  color: #0f172a;
+  width: 80px;
+  font-size: 14px;
+}
+
+.action-tip {
+  color: #94a3b8;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.manual-form {
+  margin-top: 12px;
 }
 
 .queue-values {

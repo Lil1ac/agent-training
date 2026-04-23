@@ -1,0 +1,25 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1776924217559,61509,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924217560,1832,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924217560,17,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924218560,61617,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924218560,23396,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924218560,198,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924219561,61771,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924219561,30961,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924219561,194,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924220561,61822,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924220561,23897,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924220561,88,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924221570,61835,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924221570,16010,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924221570,58,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924222574,61841,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924222574,12855,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924222574,110,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924223588,61846,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924223588,4779,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924223588,22,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0
+1776924224590,61841,localhost Memory,,,,,true,,0,0,0,0,null,0,0,0
+1776924224590,4287,localhost CPU,,,,,true,,0,0,0,0,null,0,0,0
+1776924224590,30,localhost Disks I/O,,,,,true,,0,0,0,0,null,0,0,0

@@ -22,6 +22,10 @@ public class WorkflowAppPool extends BaseEntity {
     @TableField("app_id")
     private String appId;
 
+    /** App 名称（由系统自动生成，如 App-workflow-pool-1） */
+    @TableField("name")
+    private String name;
+
     /** Dify App 模式：workflow（普通工作流）| advanced-chat（聊天工作流） */
     @TableField("app_mode")
     private String appMode;

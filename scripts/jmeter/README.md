@@ -1,151 +1,139 @@
-# JMeter 论文测试脚本说明
+# JMeter 第六章测试说明
 
-本目录提供一套适合论文第6章采数的 JMeter 压测脚本。
+本目录脚本按论文正文《第6章 系统测试与分析》组织，其中 `6.4` 已调整为“主要高频接口性能测试”的口径。
 
-## 文件说明
+## 对应关系
 
-- `agent-training-thesis-test-plan.jmx`
-  - 主测试计划
-  - 每个线程组先自动登录，再动态提取 `token` 和 `userId`
-- `test-data.example.csv`
-  - 参数模板
-  - 需要替换为你自己的账号、密码、任务 ID
+### 6.4 主要高频接口性能测试
 
-## 默认覆盖接口
+正文 `6.4` 需要的 5 组高频接口，当前在 `agent-training-thesis-test-plan.jmx` 中对应为：
 
-- `POST /api/users/login`
-- `GET /api/task/list`
-- `GET /api/execution-trace/list`
-- `GET /api/execution-trace/dashboard-stats`
-- `POST /api/lab/standard/step/validate`
+- `TG-Task List API`
+- `TG-Workflow View API`
+- `TG-Run Preflight API`
+- `TG-Task Stats API`
+- `TG-Standard Step Validate API`
 
-## 设计方式
+这 5 组分别对应：
 
-每个线程组都采用相同模式：
+- 任务列表入口
+- 学生进入任务后的工作流视图加载
+- 点击运行前的预检
+- 统计页聚合数据查询
+- 标准演练步骤校验
 
-1. 读取 CSV 中的测试账号
-2. 调用登录接口
-3. 从响应 JSON 中提取：
-   - `$.data.token`
-   - `$.data.userId`
-4. 在后续请求头中自动带上：
-   - `Authorization: Bearer ${auth_token}`
-   - `X-User-Id: ${user_id}`
-5. 调用目标接口
+另外保留了这些辅助线程组：
 
-这种方式适合论文采数，因为：
+- `TG-Login API`
+- `TG-Execution Trace List API`
+- `TG-Dashboard Stats API`
 
-- 不需要手工准备固定 token
-- 每个线程组都能独立运行
-- 便于分别统计不同接口的响应指标
+它们可以作为补充采样使用，但正文表 `6-4` 回填时优先使用前面那 5 组。
 
-## 使用前需要修改的内容
+### 6.5 课堂并发场景下的工作流运行链路测试
 
-### 1. 修改 CSV 数据
+正文 `6.5` 不继续使用短接口压测计划，应单独使用：
 
-把 `test-data.example.csv` 复制一份，或直接修改其中内容：
+- `agent-training-classroom-run-chain.jmx`
 
-- `username`
-- `password`
-- `task_id`
+## 默认环境
 
-其中：
-
-- `task_id` 必须替换成真实任务 UUID
-- `graph_data_json` 如果你要测步骤校验接口，建议替换成真实的 `graphData` JSON
-
-如果 `graph_data_json` 保持 `{}`，脚本仍然能发请求，但业务上可能无法通过真实步骤校验。这种情况下更适合做“接口链路与负载”测试，不适合作为“步骤校验功能通过”的证据。
-
-### 2. 修改主机配置
-
-在 JMeter 中打开 `agent-training-thesis-test-plan.jmx` 后，检查测试计划中的变量：
-
-- `protocol`
-- `host`
-- `port`
-- `api_prefix`
-
-默认值为：
+`agent-training-thesis-test-plan.jmx` 默认按本地测试环境设置：
 
 - `protocol=http`
 - `host=localhost`
 - `port=8080`
 - `api_prefix=/api`
+- `default_mode=standard`
 
-如果你通过前端代理访问，可能需要改成：
+如果你需要改环境，直接修改测试计划里的用户变量即可。
 
-- `port=5173`
-- `api_prefix=/agent/api`
+## 鉴权方式
 
-## 并发建议
+当前脚本保持每个线程组内部自动登录的稳定方案：
 
-论文测试建议按以下档位执行：
+- 每个业务线程组内部都有自己的 `Once Only Login`
+- 每个线程先调用 `/api/users/login`
+- 从响应中提取 `$.data.token` 和 `$.data.userId`
+- 后续请求自动带 `Authorization: Bearer ${auth_token}` 和 `X-User-Id: ${user_id}`
+
+这样不需要单独准备 JWT 数据文件。
+
+## 测试数据
+
+默认数据文件：
+
+- `test-data.example.csv`
+
+字段：
+
+- `username`
+- `password`
+- `task_id`
+- `mode`
+- `keyword`
+- `page`
+- `size`
+- `graph_data_json`
+
+其中：
+
+- `task_id` 需要替换成真实任务 ID
+- `graph_data_json` 如果要测步骤校验，建议换成真实工作流 JSON
+- `mode` 默认建议使用 `standard`
+
+## 并发口径
+
+正文 `6.4` 建议直接按这三档采样：
 
 - 10 并发
 - 20 并发
 - 50 并发
-- 必要时 100 并发
 
-每个线程组都可以单独修改：
+当前线程组默认使用：
 
-- `Number of Threads`
-- `Ramp-Up Period`
-- `Loop Count`
+- `LoopController.loops = -1`
+- `Duration = 180s`
 
-推荐初始配置：
+也就是更适合论文采数的持续压测口径。
 
-- 线程数：10
-- Ramp-Up：10
-- Loop：10
+## 结果记录
 
-后续再改成 20、50、100 进行多轮测试。
-
-## 结果采集
-
-脚本中已经默认放入以下监听器：
-
-- `View Results Tree`
-- `Summary Report`
-- `Aggregate Report`
-
-论文中重点记录这些指标：
+正文表 `6-4` 重点回填：
 
 - `Average`
 - `95% Line`
 - `Throughput`
 - `Error %`
 
-## 建议测试顺序
+CPU 和内存占用仍需要结合 `VisualVM / JConsole` 或系统监控手工记录。
 
-1. 先单独跑 `TG-Login API`
-   - 确认登录成功
+## 建议执行顺序
+
+1. 先跑 `TG-Login API`，确认账号和环境可用
 2. 再跑 `TG-Task List API`
-   - 确认 token 提取和鉴权正常
-3. 再跑 `TG-Execution Trace List API`
-4. 再跑 `TG-Dashboard Stats API`
-5. 最后跑 `TG-Standard Step Validate API`
+3. 再跑 `TG-Workflow View API`
+4. 再跑 `TG-Run Preflight API`
+5. 再跑 `TG-Task Stats API`
+6. 最后跑 `TG-Standard Step Validate API`
 
-## 与论文第6章对应关系
+如果你要补充附表，再额外跑：
 
-- `TG-Login API`、`TG-Task List API`
-  - 可用于论文表6-7中的基础接口性能记录
-- `TG-Dashboard Stats API`
-  - 可用于论文中的统计接口性能和压力测试
 - `TG-Execution Trace List API`
-  - 可用于运行记录查询接口性能测试
-- `TG-Standard Step Validate API`
-  - 可用于标准演练步骤校验接口性能测试
+- `TG-Dashboard Stats API`
 
-## 注意事项
+## 命令行示例
 
-- 不要直接在论文里写“高并发性能优异”之类结论。
-- 更稳妥的写法是：
-  - “在中低并发教学场景下运行稳定”
-  - “统计类接口在较高并发下响应时间上升明显”
-  - “系统能够满足实验教学场景下的基本使用需求”
+```powershell
+jmeter -n `
+  -t scripts/jmeter/agent-training-thesis-test-plan.jmx `
+  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/test-data.csv
+```
 
-如果你下一步要我继续，我可以直接帮你补第二版：
+`6.5` 链路脚本示例：
 
-1. 增加 `dashboard-stats/batch` 批量统计接口线程组
-2. 增加 `teacher/executions` 教师端分页查询线程组
-3. 增加一个专门导出 CSV 结果的版本
+```powershell
+jmeter -n `
+  -t scripts/jmeter/agent-training-classroom-run-chain.jmx `
+  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/classroom-run-chain-data.csv
+```
