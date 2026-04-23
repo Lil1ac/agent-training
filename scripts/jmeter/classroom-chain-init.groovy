@@ -21,6 +21,7 @@ def resetKeys = [
         'classroom.queueObserved',
         'classroom.firstPacketSumMs',
         'classroom.completeSumMs',
+        'classroom.completeCount',
         'classroom.firstPacketMaxMs',
         'classroom.completeMaxMs',
         'classroom.slotReleaseOk',
@@ -38,6 +39,7 @@ props.put('classroom.runtimeRejected', '0')
 props.put('classroom.queueObserved', '0')
 props.put('classroom.firstPacketSumMs', '0')
 props.put('classroom.completeSumMs', '0')
+props.put('classroom.completeCount', '0')
 props.put('classroom.firstPacketMaxMs', '0')
 props.put('classroom.completeMaxMs', '0')
 props.put('classroom.slotReleaseOk', 'UNKNOWN')

@@ -1,6 +1,7 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -95,9 +96,10 @@ def observerQueueSize = {
     return -1L
 }
 
-def failSample = { int code, String message, String body = '' ->
-    SampleResult.sampleEnd()
-    incProp('classroom.streamFailed', 1L)
+def failSample = { int code, String message, String body = '', boolean countAsRunFailed = true ->
+    if (countAsRunFailed) {
+        incProp('classroom.streamFailed', 1L)
+    }
     SampleResult.setSuccessful(false)
     SampleResult.setResponseCode(String.valueOf(code))
     SampleResult.setResponseMessage(message)
@@ -113,8 +115,6 @@ def inputs = parseJsonText(vars.get('inputs_json'), [:])
 def query = vars.get('query')
 
 props.put('classroom.targetConcurrency', String.valueOf(ctx.getThreadGroup().getNumThreads()))
-
-SampleResult.sampleStart()
 
 try {
     def loginResp = request('POST', '/users/login', null, null, [username: username, password: password])
@@ -153,7 +153,6 @@ try {
         SampleResult.setResponseCode('200')
         SampleResult.setResponseMessage('Preflight blocked by running workflow')
         SampleResult.setResponseData(JsonOutput.toJson([result: 'preflight_blocked', userId: userId]), StandardCharsets.UTF_8.name())
-        SampleResult.sampleEnd()
         return
     }
 
@@ -182,7 +181,7 @@ try {
         if (queueSize > 0) {
             incProp('classroom.queueObserved', 1L)
         }
-        failSample(code, "运行请求被拒绝 code=${code}", errText)
+        failSample(code, "运行请求被拒绝 code=${code}", errText, false)
         return
     }
 
@@ -226,6 +225,7 @@ try {
 
     long completeMs = ((System.nanoTime() - startNs) / 1_000_000L)
     addProp('classroom.completeSumMs', completeMs)
+    incProp('classroom.completeCount', 1L)
     maxProp('classroom.completeMaxMs', completeMs)
 
     if (firstPacketSeen && !runFailed) {
@@ -234,7 +234,6 @@ try {
         incProp('classroom.streamFailed', 1L)
     }
 
-    SampleResult.sampleEnd()
     SampleResult.setSuccessful(!runFailed)
     SampleResult.setResponseCode('200')
     SampleResult.setResponseMessage(runFailed ? 'Stream finished with failure event' : 'Stream completed')
@@ -245,6 +244,9 @@ try {
             completeMs    : completeMs,
             runFailed     : runFailed
     ]), StandardCharsets.UTF_8.name())
+} catch (SocketTimeoutException ex) {
+    failSample(500, '前置链路超时（15s）', ex.toString())
+    log.warn("6.5 课堂并发运行链路测试出现前置链路超时：${ex.message}")
 } catch (Exception ex) {
     failSample(500, ex.getMessage(), ex.toString())
     log.error('6.5 课堂并发运行链路测试执行失败', ex)

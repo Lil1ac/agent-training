@@ -1,0 +1,10 @@
+run_time,api_code,api_label,concurrency,sample_count,error_count,error_rate_pct,avg_ms,p95_ms,min_ms,max_ms,throughput_req_s
+2026/4/23 21:26,task_list,GET /api/task/list,10,141,0,0,17219,36701,2395,67077,0.44
+2026-04-23 21:33:11,task_list,GET /api/task/list,20,81,9,11.11,32885,65977,49,160378,0.43
+2026-04-23 21:39:26,task_list,GET /api/task/list,50,94,16,17.02,73066,142925,1685,234308,0.39
+2026-04-23 21:47:53,workflow_view,GET /api/lab/standard/view,10,3065,3,0.10,770,1771,23,116827,7.64
+2026-04-23 21:56:17,workflow_view,GET /api/lab/standard/view,20,2972,0,0.00,1590,3647,36,55712,8.64
+2026-04-23 22:04:02,workflow_view,GET /api/lab/standard/view,50,1440,4,0.28,4209,13696,38,117215,9.04
+2026-04-23 22:15:44,step_validate,POST /api/lab/standard/step/validate,10,4891,0,0.00,227,707,23,5003,40.27
+2026-04-23 22:18:59,step_validate,POST /api/lab/standard/step/validate,20,4922,0,0.00,430,1469,25,26874,39.78
+2026-04-23 22:25:31,step_validate,POST /api/lab/standard/step/validate,50,4820,1,0.02,664,1836,24,120561,29.22

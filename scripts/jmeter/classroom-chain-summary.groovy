@@ -60,10 +60,11 @@ long runtimeRejected = asLong('classroom.runtimeRejected')
 long queueObserved = asLong('classroom.queueObserved')
 long firstPacketSumMs = asLong('classroom.firstPacketSumMs')
 long completeSumMs = asLong('classroom.completeSumMs')
+long completeCount = asLong('classroom.completeCount')
 long concurrency = asLong('classroom.targetConcurrency')
 
 BigDecimal avgFirstPacketSec = started > 0 ? (firstPacketSumMs / started) / 1000G : 0G
-BigDecimal avgCompleteSec = (completed + failed) > 0 ? (completeSumMs / (completed + failed)) / 1000G : 0G
+BigDecimal avgCompleteSec = completeCount > 0 ? (completeSumMs / completeCount) / 1000G : 0G
 
 boolean slotReleaseOk = false
 String slotReleaseRemark = 'unknown'
