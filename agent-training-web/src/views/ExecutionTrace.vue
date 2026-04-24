@@ -231,12 +231,14 @@ function totalTokens(trace: ExecutionTrace): string {
 }
 
 function totalTokensNumber(trace: ExecutionTrace): number {
+  if (trace.totalTokens != null) return trace.totalTokens
   const summary = getSummaryFromParsedLogs(trace.parsedLogs)
   const t = summary?.total_tokens
   return t != null ? Number(t) : -1
 }
 
 function experimentSnippet(trace: ExecutionTrace): string {
+  if (trace.inputPreview) return trace.inputPreview.length <= 50 ? trace.inputPreview : trace.inputPreview.slice(0, 50) + '…'
   return traceInputPreview(trace, 50)
 }
 
@@ -366,7 +368,7 @@ const onFilterChange = () => {
 }
 
 const runIdShort = (trace: ExecutionTrace) =>
-  (trace.runId || trace.executionId || trace.id || '').toString().substring(0, 8) || 'N/A'
+  trace.runIdShort || (trace.runId || trace.executionId || trace.id || '').toString().substring(0, 8) || 'N/A'
 
 async function ensureTaskNameInMap(taskId: string | undefined) {
   if (!taskId || taskMap.value[taskId]) return
@@ -394,10 +396,15 @@ const emptyDescription = computed(() =>
   hasActiveFilters.value ? '未找到匹配的记录，可尝试调整筛选条件' : '完成一次编排运行后，记录会出现在这里'
 )
 
-const viewTrace = (trace: ExecutionTrace) => {
+const viewTrace = async (trace: ExecutionTrace) => {
   selectedTraceIds.value = new Set()
   syncTableSelection()
-  currentTrace.value = trace
+  try {
+    const fullTrace = await executionTraceApi.getExecutionTraceById(trace.id)
+    currentTrace.value = fullTrace
+  } catch {
+    currentTrace.value = trace
+  }
 }
 
 const copyRunId = async () => {

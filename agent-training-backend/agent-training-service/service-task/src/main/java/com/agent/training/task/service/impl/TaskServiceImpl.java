@@ -81,4 +81,17 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
             }
         }
     }
+
+    @Override
+    public List<TaskRepository> getPublishedTaskList() {
+        return list(new LambdaQueryWrapper<TaskRepository>()
+                .select(TaskRepository.class, c ->
+                        !"difyGraph".equals(c) &&
+                        !"templateGraph".equals(c) &&
+                        !"testCases".equals(c) &&
+                        !"difyApiKey".equals(c))
+                .eq(TaskRepository::getPublishStatus, "PUBLISHED")
+                .orderByAsc(TaskRepository::getSortOrder)
+                .orderByAsc(TaskRepository::getId));
+    }
 }

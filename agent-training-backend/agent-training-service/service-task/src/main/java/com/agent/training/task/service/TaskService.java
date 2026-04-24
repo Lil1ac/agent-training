@@ -57,4 +57,10 @@ public interface TaskService extends IService<TaskRepository> {
      * @param taskIdsInOrder 任务 ID 列表，顺序即为展示顺序
      */
     void updateSortOrder(List<UUID> taskIdsInOrder);
+
+    /**
+     * 获取已发布任务列表（不含大字段，供列表展示用）
+     * @return 任务列表
+     */
+    List<TaskRepository> getPublishedTaskList();
 }

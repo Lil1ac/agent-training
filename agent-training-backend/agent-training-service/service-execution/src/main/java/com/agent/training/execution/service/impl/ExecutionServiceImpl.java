@@ -6,6 +6,7 @@ import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
@@ -19,9 +20,8 @@ import com.agent.training.execution.mapper.ExecutionTraceStatsMapper;
 import com.agent.training.execution.service.ExecutionService;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
+import com.agent.training.task.dto.TaskListDTO;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
 import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
@@ -59,6 +59,9 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     @Autowired
     private ExecutionTraceStatsMapper executionTraceStatsMapper;
 
+    @Autowired
+    private ExecutionTraceMapper executionTraceMapper;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ExecutionTrace saveTrace(ExecutionTrace trace) {
@@ -71,41 +74,13 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     @Override
     public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size) {
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0);
-        if (userId != null) {
-            q.eq("user_id", userId);
-        }
-        if (taskId != null) {
-            q.eq("task_id", taskId);
-        }
-        if (status != null && !status.isBlank()) {
-            q.eq("status", status);
-        }
-        if (executionMode != null && !executionMode.isBlank()) {
-            String mode = executionMode.toUpperCase();
-            if ("STANDARD".equals(mode) || "EXPERIMENT".equals(mode)) {
-                q.eq("execution_mode", mode);
-            }
-        }
-        if (keyword != null && !keyword.isBlank()) {
-            String k = keyword.trim();
-            q.and(w -> w.like("run_id", k).or().apply("inputs::text ILIKE CONCAT('%', {0}, '%')", k));
-        }
-        if (feedback != null && !feedback.isBlank() && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) {
-            q.eq("feedback", feedback);
-        }
         int safeSize = size <= 0 ? 20 : Math.min(size, 100);
         int safePage = page <= 0 ? 1 : page;
-        // COUNT 查询不能带 ORDER BY（PostgreSQL 会报错），先查总数再加排序
-        long total = count(q);
-        q.orderByDesc("created_at");
-        Page<ExecutionTrace> pageParam = new Page<>(safePage, safeSize);
-        pageParam.setSearchCount(false);
-        IPage<ExecutionTrace> p = page(pageParam, q);
-        List<ExecutionTraceDTO> dtoList = p.getRecords().stream()
-                .map(executionTraceConverter::toDTO)
-                .toList();
+        int offset = (safePage - 1) * safeSize;
+
+        long total = executionTraceMapper.countTraces(userId, taskId, status, keyword, feedback, executionMode);
+        List<ExecutionTraceListDTO> dtoList = executionTraceMapper.searchTraces(
+                userId, taskId, status, keyword, feedback, executionMode, safeSize, offset);
         return new ExecutionTraceListResponse(dtoList, total);
     }
 
@@ -357,7 +332,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         LocalDate to = LocalDate.now(ZoneId.systemDefault());
         LocalDate from = to.minusDays(safeDays - 1);
 
-        List<TaskDTO> taskList;
+        List<TaskListDTO> taskList;
         try {
             taskList = taskClient.getTaskList();
         } catch (Exception e) {
@@ -374,7 +349,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         long totalSucceeded = 0;
         long totalFinished = 0;
         List<TaskOverviewItem> tasks = new ArrayList<>();
-        for (TaskDTO task : taskList) {
+        for (TaskListDTO task : taskList) {
             UUID taskId = task.getId();
             TaskStatsResponse stats = getTaskStats(taskId);
             totalRuns += stats.getTotal();

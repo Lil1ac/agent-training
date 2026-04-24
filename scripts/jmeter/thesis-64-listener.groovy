@@ -8,6 +8,7 @@ def tracked = [
     'GET /api/lab/standard/view'            : 'workflow_view',
     'POST /api/lab/standard/step/validate'  : 'step_validate',
     'GET /api/lab/standard/run/preflight'   : 'run_preflight',
+    'GET /api/execution-trace/list'         : 'execution_trace_list',
     'GET /api/execution-trace/stats'        : 'task_stats'
 ]
 

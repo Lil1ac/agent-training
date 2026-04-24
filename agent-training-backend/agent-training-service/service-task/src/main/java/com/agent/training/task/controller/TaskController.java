@@ -2,16 +2,17 @@ package com.agent.training.task.controller;
 
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
+import com.agent.training.task.dto.TaskListDTO;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.service.TaskService;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.agent.training.common.exception.BusinessException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
 
 import java.util.List;
 import java.util.UUID;
@@ -38,15 +39,11 @@ public class TaskController implements TaskClient {
     @Override
     @Operation(summary = "获取学生任务列表")
     @GetMapping("/list")
-    public List<TaskDTO> getTaskList() {
+    public List<TaskListDTO> getTaskList() {
         log.info("获取学生可见任务列表");
-        return taskService.list(
-                new LambdaQueryWrapper<TaskRepository>()
-                        .eq(TaskRepository::getPublishStatus, "PUBLISHED")
-                        .orderByAsc(TaskRepository::getSortOrder)
-                        .orderByAsc(TaskRepository::getId))
+        return taskService.getPublishedTaskList()
                 .stream()
-                .map(taskConverter::toDTO)
+                .map(taskConverter::toListDTO)
                 .collect(Collectors.toList());
     }
 

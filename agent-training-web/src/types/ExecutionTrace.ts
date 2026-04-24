@@ -22,6 +22,12 @@ export interface ExecutionTrace {
   conversationId?: string | null
   /** 对比实验组 ID，同组两条记录相同 */
   comparisonGroupId?: string | null
+  /** 预计算的输入预览文本（后端从 inputs 提取） */
+  inputPreview?: string | null
+  /** 预计算的总 Token 数（后端从 outputs 提取） */
+  totalTokens?: number | null
+  /** 预计算的 runId 短版本（前8位） */
+  runIdShort?: string | null
 }
 
 /** 从 trace.parsedLogs 解析出的单步（node_started / node_finished / loop_started），与 Dify workflow 事件对齐 */

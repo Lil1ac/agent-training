@@ -418,7 +418,7 @@ import executionTraceApi from '@/api/executionTraceApi'
 import labApi from '@/api/labApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
-import type { Task, StudentWorkflow, ExecutionTrace } from '@/api/types'
+import type { Task, ExecutionTrace } from '@/api/types'
 import { traceStatusLabel } from '@/utils/executionTraceFormat'
 import { ElMessage } from 'element-plus'
 import StatusDot from '@/components/common/StatusDot.vue'
@@ -449,7 +449,6 @@ const isTeacher = computed(() => {
 })
 
 const tasks = ref<Task[]>([])
-const workflows = ref<StudentWorkflow[]>([])
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const recentTraces = ref<ExecutionTrace[]>([])
 const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
@@ -507,21 +506,17 @@ const successRateText = computed(() => {
   return `${(r * 100).toFixed(1)}%`
 })
 
-// 关卡任务：顺序由后端 sortOrder 保证，完成度来自标准演练的步骤进展，状态来自 state.status
+// 关卡任务：顺序由后端 sortOrder 保证，完成度来自标准演练的步骤进展，状态来自 stepProgress.status
 const levelTasks = computed((): LevelTask[] => {
   const stepProgress = stepProgressByTaskId.value
   return tasks.value.map(t => {
-    const w = workflows.value.find(wf => wf.taskId === t.id)
     const step = stepProgress.get(t.id)
     let progress = 0
     if (step && step.totalSteps > 0) {
       const completed = Math.min(step.currentStepIndex, step.totalSteps)
       progress = Math.round((completed / step.totalSteps) * 100)
-    } else {
-      const isDone = w?.status === 'completed' || w?.status === 'success'
-      progress = isDone ? 100 : 0
     }
-    const taskStatus = step?.status ?? w?.status ?? 'pending'
+    const taskStatus = step?.status ?? 'pending'
     return {
       ...t,
       progress,
@@ -808,12 +803,8 @@ const radarOption = computed(() => {
 
 async function fetchData() {
   try {
-    const [tasksRes, workflowsRes] = await Promise.all([
-      taskApi.getAllTasks(),
-      currentUserId.value ? labApi.listWorkflows(currentUserId.value) : Promise.resolve([])
-    ])
+    const tasksRes = await taskApi.getAllTasks()
     tasks.value = tasksRes || []
-    workflows.value = Array.isArray(workflowsRes) ? workflowsRes : []
 
     if (!currentUserId.value) {
       dashboardStats.value = null

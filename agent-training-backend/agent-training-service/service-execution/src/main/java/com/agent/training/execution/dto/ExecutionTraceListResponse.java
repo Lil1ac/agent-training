@@ -6,10 +6,10 @@ import java.util.List;
 
 @Data
 public class ExecutionTraceListResponse {
-    private List<ExecutionTraceDTO> list;
+    private List<ExecutionTraceListDTO> list;
     private long total;
 
-    public ExecutionTraceListResponse(List<ExecutionTraceDTO> list, long total) {
+    public ExecutionTraceListResponse(List<ExecutionTraceListDTO> list, long total) {
         this.list = list;
         this.total = total;
     }

@@ -2,6 +2,7 @@ package com.agent.training.task.converter;
 
 import com.agent.training.task.dto.TestCaseDTO;
 import com.agent.training.task.dto.TaskDTO;
+import com.agent.training.task.dto.TaskListDTO;
 import com.agent.training.task.dto.TaskVO;
 import com.agent.training.task.entity.TaskRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -147,5 +148,20 @@ public class TaskConverter {
             log.error("将实体 JSON 字段转换为 VO 时出错", e);
         }
         return vo;
+    }
+
+    /** 转换为列表 DTO（不包含大字段 difyGraph、templateGraph、testCases、standardStepProtocol） */
+    public TaskListDTO toListDTO(TaskRepository entity) {
+        if (entity == null) return null;
+        TaskListDTO dto = new TaskListDTO();
+        dto.setId(entity.getId());
+        dto.setName(entity.getName());
+        dto.setDescription(entity.getDescription());
+        dto.setTaskType(entity.getTaskType());
+        dto.setDifficulty(entity.getDifficulty());
+        dto.setTags(tagsFromString(entity.getTags()));
+        dto.setSortOrder(entity.getSortOrder() != null ? entity.getSortOrder() : 0);
+        dto.setPublishStatus(entity.getPublishStatus());
+        return dto;
     }
 }

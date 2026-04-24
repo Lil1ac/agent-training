@@ -2,6 +2,7 @@ package com.agent.training.task.client;
 
 import com.agent.training.common.config.FeignInnerConfig;
 import com.agent.training.task.dto.TaskDTO;
+import com.agent.training.task.dto.TaskListDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,7 +13,7 @@ import java.util.UUID;
 public interface TaskClient {
 
     @GetMapping("/list")
-    List<TaskDTO> getTaskList();
+    List<TaskListDTO> getTaskList();
 
     @GetMapping("/{id}")
     TaskDTO getTaskById(@PathVariable("id") UUID id);

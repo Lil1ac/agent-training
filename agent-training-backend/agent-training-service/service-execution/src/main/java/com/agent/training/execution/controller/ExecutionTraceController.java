@@ -6,6 +6,7 @@ import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsBatchRequest;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
@@ -233,10 +234,10 @@ public class ExecutionTraceController {
         return s;
     }
 
-    private static String buildCsv(List<ExecutionTraceDTO> list) {
+    private static String buildCsv(List<ExecutionTraceListDTO> list) {
         StringBuilder sb = new StringBuilder();
         sb.append("id,userId,taskId,runId,status,executionMode,durationMs,createdAt\n");
-        for (ExecutionTraceDTO dto : list) {
+        for (ExecutionTraceListDTO dto : list) {
             sb.append(escapeCsv(dto.getId() != null ? dto.getId().toString() : ""))
                     .append(",").append(escapeCsv(dto.getUserId() != null ? dto.getUserId().toString() : ""))
                     .append(",").append(escapeCsv(dto.getTaskId() != null ? dto.getTaskId().toString() : ""))
