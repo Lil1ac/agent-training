@@ -1,27 +1,26 @@
 # 论文 Mermaid 图集
 
-本文档按 `docs/thesis/论文正文/` 当前正文中的插图占位重新整理，优先参考 `docs/thesis/iodraw/_legacy-unused/chapter-1-4-thesis-diagrams.drawio` 中的用例图和前四章图稿，并以当前代码结构、路由、Controller、SQL 表和前端组件为准。正式插入 Word 时，正文中保留图题和编号，图片内部不写题注。
+本文档按论文正文中的插图占位整理，优先表达系统结构、业务流程和关键机制。正式插入 Word 时，正文中保留图题和编号，图片内部不写题注。
 
 ## 总表
 
 | 图号 | 图名 | 正文位置 | 来源依据 | 处理方式 |
 |---|---|---|---|---|
-| 图2-1 | 工作流 DAG 示例图 | 2.1 | legacy 图2-1、Vue Flow 节点代码 | Mermaid |
-| 图3-1 | 学生用例图 | 3.5.1 | legacy 图3-1、学生端路由与 Lab API | 重新绘制 |
-| 图3-2 | 教师与管理员用例图 | 3.5.2 | legacy 图3-2、教师端路由与管理接口 | 重新绘制 |
-| 图3-3 | 系统核心业务流程图 | 3.5.3 | legacy 图3-3、Task/Lab/Execution 服务 | Mermaid |
-| 图4-1 | 系统总体架构图 | 4.1.1 | legacy 图4-1、后端架构文档 | Mermaid |
-| 图4-2 | 系统模块图 | 4.2.2 | 当前前端、网关、微服务、SDK 与数据层 | 重新绘制 |
-| 图4-3 | 数据库 ER 图 | 4.3.1 | 各服务 `schema.sql` | Mermaid ER |
-| 图4-4 | 关键运行链路图 | 4.5 | `LabController`、App Pool、Dify SDK、Execution | Mermaid sequence |
-| 图5-1 | Sync-Before-Run 运行前同步时序图 | 5.1.3 | `ConsoleDraftSyncService`、`LabWorkflowExecutionService` | Mermaid sequence |
-| 图5-2 | App Pool 模块结构图 | 5.2.1 | `WorkflowAppPoolServiceImpl`、Pool Controller、队列通知组件、Redis 组件 | Mermaid |
-| 图5-3 | App Pool 原子分配流程图 | 5.2.3 | `WorkflowAppPoolMapper.xml`、运行锁 | Mermaid |
+| 图2-1 | 工作流 DAG 示例图 | 2.1 | 工作流基本结构 | Mermaid |
+| 图3-1 | 学生用例图 | 3.5.1 | 学生端核心用例 | 重新绘制 |
+| 图3-2 | 教师与管理员用例图 | 3.5.2 | 教师端与管理端核心用例 | 重新绘制 |
+| 图3-3 | 系统核心业务流程图 | 3.5.3 | 教学实训主流程 | Mermaid |
+| 图4-1 | 系统总体架构图 | 4.1.1 | 平台分层架构 | Mermaid |
+| 图4-2 | 系统模块图 | 4.2.2 | 前端、网关、业务服务、数据层 | 重新绘制 |
+| 图4-3 | 数据库 ER 图 | 4.3.1 | 核心业务实体 | Mermaid ER |
+| 图4-4 | 关键运行链路图 | 4.5 | 工作流运行主链路 | Mermaid sequence |
+| 图5-1 | Sync-Before-Run 运行前同步时序图 | 5.1.3 | 运行前同步机制 | Mermaid sequence |
+| 图5-2 | App Pool 模块结构图 | 5.2.1 | 应用池调度、等待队列、队列通知、Redis 组件 | Mermaid |
+| 图5-3 | App Pool 原子分配流程图 | 5.2.3 | 原子分配、运行锁、等待队列 | Mermaid |
 | 图5-4 | App Pool 三源一致性、队列通知与异常补偿关系图 | 5.2.6 / 5.2.7 | 池表、运行登记、运行锁、等待队列、通知补偿、回收调度 | Mermaid |
-| 图5-5 | 标准演练步骤校验与状态推进流程图 | 5.3 | Step Protocol、`StandardStepValidatorEngine` | Mermaid |
-| 图5-6 | 工作流编辑器模块结构图 | 5.5.1 | `WorkflowWorkbench.vue`、`components/workflow/` | Mermaid |
-| 图5-7 | 执行轨迹写入与查询链路图 | 5.6.1 | `ExecutionTraceController`、`ExecutionServiceImpl` | Mermaid |
-| 图5-8 | 外部模型能力插件化接入架构图 | 5.7.2 | `muxi` 插件文档、Dify 插件链路、前端工具适配 | Mermaid |
+| 图5-5 | 标准演练步骤校验与状态推进流程图 | 5.3 | 步骤协议与进度推进机制 | Mermaid |
+| 图5-6 | 工作流编辑器模块结构图 | 5.4.1 | 可视化编辑器分层结构 | Mermaid |
+| 图5-7 | 变量上下文分析示意图 | 5.4.3 | BFS 有向图遍历前序节点与变量提取 | Mermaid |
 | 图6-1 | 测试环境部署与压测链路图 | 6.1.2 | 第6章测试环境、部署依赖 | Mermaid |
 | 图6-2 | 典型页面 Lighthouse 测试结果截图 | 6.3 | 真实 Lighthouse 截图 | 运行截图，不建议 Mermaid 替代 |
 | 图6-3 | 高频接口并发测试响应时间对比图 | 6.4.1 | 表6-5 | Mermaid xyChart |
@@ -293,7 +292,7 @@ flowchart TD
     end
 
     subgraph runtime["运行支撑层"]
-        graphData["工作流图数据管理<br/>graph_data 保存与恢复"]
+        graphData["工作流图数据管理<br/>图结构保存与恢复"]
         step["步骤约束管理<br/>Step Protocol 校验与推进"]
         pool["资源池调度<br/>槽位分配 / 并发互斥 / 超时回收"]
         event["运行态采集<br/>SSE 事件 / 执行日志 / 运行快照"]
@@ -333,46 +332,46 @@ flowchart TD
 
 ## 图4-2 系统模块图
 
-该图按实际代码组织重画，区分前端页面/组件、Gateway、业务服务、共享模块、SDK 适配层和基础设施。
+该图从系统职责角度划分前端展示、统一接入、业务服务、平台适配和基础设施，避免展开具体文件与类名。
 
 ```mermaid
 flowchart TD
-    subgraph web["agent-training-web"]
-        views["views<br/>TrainingDashboard / WorkflowWorkbench / TaskManage / ExecutionManage / PoolMonitor"]
-        components["components<br/>workflow / experiment-analysis / task-manage / execution-trace"]
-        apis["api<br/>taskApi / labApi / executionTraceApi / workflowPoolApi / userApi"]
-        router["router / layout / stores<br/>角色路由、学生布局、教师布局、Pinia 状态"]
+    subgraph web["前端应用层"]
+        pages["业务页面<br/>学生实训 / 教师管理 / 执行复盘 / 资源监控"]
+        components["交互组件<br/>工作流画布 / 任务配置 / 结果分析"]
+        client["接口访问层<br/>REST 请求 / SSE 流式连接"]
+        state["前端状态与路由<br/>角色路由 / 页面布局 / 本地状态"]
     end
 
-    gateway["service-gateway<br/>统一入口、JWT 鉴权、路由转发、SSE 头处理"]
+    gateway["统一接入层<br/>鉴权、路由转发与流式响应处理"]
 
-    subgraph services["agent-training-service"]
-        taskSvc["service-task<br/>任务列表、任务管理、Dify App 导入、发布下架、排序"]
-        labSvc["service-lab<br/>标准演练、自由实验、工作流保存、运行编排、App Pool、语音代理"]
-        execSvc["service-execution<br/>执行轨迹、节点快照、统计聚合、报表导出"]
-        userSvc["service-user<br/>登录、SSO 回调、用户角色、操作审计"]
-        difySvc["service-dify-admin<br/>Dify 应用管理、API Key、知识库查询"]
+    subgraph services["业务服务层"]
+        taskSvc["任务管理服务<br/>任务仓库 / 模板配置 / 发布管理"]
+        labSvc["实训服务<br/>双模式实训 / 工作流保存 / 运行编排 / 资源池调度"]
+        execSvc["执行记录服务<br/>轨迹存储 / 节点快照 / 统计报表"]
+        userSvc["用户服务<br/>登录认证 / 角色权限 / 操作审计"]
+        difySvc["外部资源管理服务<br/>Dify 应用 / 知识库 / 能力配置"]
     end
 
-    subgraph shared["共享与契约模块"]
-        apiModule["agent-training-api<br/>Feign Client / DTO"]
-        common["agent-training-common<br/>PageResult、异常、审计注解、通用模型"]
+    subgraph shared["公共支撑模块"]
+        apiModule["服务契约<br/>跨服务调用与数据对象"]
+        common["通用能力<br/>分页、异常、审计和基础模型"]
     end
 
-    subgraph sdk["平台适配模块"]
-        consoleSdk["Dify Console SDK<br/>App CRUD、Draft 获取/同步、Draft Run、语音"]
-        publishedSdk["Dify Published SDK<br/>Workflow Stream、AppInfo、文件上传"]
+    subgraph sdk["平台适配层"]
+        consoleSdk["Dify 控制台通道<br/>应用管理 / 草稿同步 / 草稿运行"]
+        publishedSdk["Dify 服务通道<br/>发布态运行 / 应用信息 / 文件上传"]
     end
 
     subgraph data["数据与外部依赖"]
-        pg[("PostgreSQL<br/>schema.sql 持久化表")]
+        pg[("PostgreSQL<br/>业务数据持久化")]
         redis[("Redis<br/>运行锁、运行登记、等待队列、认证缓存")]
         nacos[("Nacos<br/>服务注册发现")]
         dify[("Dify<br/>工作流、知识库、插件、模型能力")]
     end
 
-    views --> components --> apis --> gateway
-    router --> views
+    pages --> components --> client --> gateway
+    state --> pages
     gateway --> taskSvc
     gateway --> labSvc
     gateway --> execSvc
@@ -484,29 +483,29 @@ erDiagram
 
 ```mermaid
 sequenceDiagram
-    participant FE as Vue Flow 前端
-    participant GW as service-gateway
-    participant LAB as service-lab
+    participant FE as 学生端
+    participant GW as 统一网关
+    participant LAB as 实训服务
     participant REDIS as Redis
     participant POOL as App Pool
-    participant DIFY as Dify Console
-    participant EXEC as service-execution
+    participant DIFY as Dify 平台
+    participant EXEC as 执行记录服务
     participant PG as PostgreSQL
 
     FE->>GW: 发起运行 / SSE
     GW->>LAB: 鉴权后路由到实训服务
     LAB->>REDIS: 获取用户运行锁
     LAB->>POOL: 租用 App 槽位
-    POOL->>PG: 原子分配 workflow_app_pool
-    PG-->>POOL: 返回 difyAppId
-    LAB->>PG: 保存/读取 student_workflow.graph_data
-    LAB->>DIFY: 读取 hash 并同步 Draft
-    LAB->>DIFY: 启动 Draft Run
+    POOL->>PG: 原子分配空闲槽位
+    PG-->>POOL: 返回可用应用
+    LAB->>PG: 读取当前工作流图数据
+    LAB->>DIFY: 同步当前草稿
+    LAB->>DIFY: 启动草稿运行
     DIFY-->>LAB: SSE 运行事件
     LAB-->>FE: 流式回传执行反馈
     LAB->>EXEC: 写入轨迹与快照
-    EXEC->>PG: 保存 execution_trace / execution_snapshot
-    LAB->>POOL: finally 释放槽位
+    EXEC->>PG: 保存执行记录
+    LAB->>POOL: 释放槽位
     LAB->>REDIS: 清理锁与运行登记
 ```
 
@@ -515,53 +514,55 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant FE as 学生端
-    participant LAB as Lab 执行服务
+    participant LAB as 实训服务
     participant PG as PostgreSQL
-    participant DRAFT as Dify Draft
-    participant RUN as Dify Run
+    participant DRAFT as Dify 草稿
+    participant RUN as Dify 运行接口
     participant TRACE as 执行轨迹模块
 
     FE->>LAB: 点击运行
-    LAB->>PG: 读取当前 graph_data
-    LAB->>DRAFT: 获取 Draft hash
-    DRAFT-->>LAB: 返回 hash
-    LAB->>LAB: 注入 hash 并生成草稿数据
-    LAB->>DRAFT: update-draft 同步当前图
+    LAB->>PG: 读取当前工作流图数据
+    LAB->>DRAFT: 获取草稿版本标识
+    DRAFT-->>LAB: 返回版本标识
+    LAB->>LAB: 生成待同步草稿数据
+    LAB->>DRAFT: 同步当前工作流图
     DRAFT-->>LAB: 同步成功
-    LAB->>RUN: 发起 Draft Run
+    LAB->>RUN: 发起草稿运行
     RUN-->>LAB: SSE 事件流
     LAB-->>FE: 转发运行输出与节点状态
     LAB->>TRACE: 组装执行结果、日志和耗时
-    TRACE->>PG: 写入 execution_trace / snapshot
+    TRACE->>PG: 写入执行记录与节点快照
 ```
 
 ## 图5-2 App Pool 模块结构图
 
 ```mermaid
 flowchart TD
-    runReq["学生工作流执行模块<br/>runStream / runChatStream / runBlocking"]
+    runReq["学生工作流执行模块<br/>流式运行 / 阻塞运行"]
 
     subgraph poolModule["App Pool 模块"]
-        controller["管理接口层<br/>WorkflowAppPoolController"]
-        queueController["队列通知接口<br/>WorkflowAppPoolQueueController"]
-        service["业务服务层<br/>WorkflowAppPoolServiceImpl"]
-        notify["队列通知服务<br/>AppPoolQueueNotifyService"]
-        mapper["资源存储层<br/>WorkflowAppPoolMapper<br/>WorkflowAppPoolAuditMapper"]
-        state["状态控制层<br/>WorkflowRunLockManager<br/>RunningWorkflowRegistry"]
+        controller["管理接口层<br/>槽位维护 / 强制释放 / 监控查询"]
+        queueController["队列订阅接口<br/>等待通知 / 释放提醒"]
+        service["应用池调度层<br/>申请 / 释放 / 回收 / 通知"]
+        waitQueue["等待队列服务<br/>入队 / 出队 / 队列统计"]
+        notify["队列通知服务<br/>在线推送 / 离线补发"]
+        mapper["资源存储层<br/>池表 / 审计表"]
+        state["状态控制层<br/>运行锁 / 运行登记"]
     end
 
     redis[("Redis<br/>运行锁 / 运行登记 / 等待队列")]
-    pg[("PostgreSQL<br/>workflow_app_pool<br/>workflow_app_pool_audit")]
-    dify["Dify App 实例<br/>workflow / advanced-chat"]
-    admin["教师/管理员池监控页<br/>PoolMonitorView"]
-    fe["前端工作流编辑器<br/>waitForPoolSlot / 自动重试"]
+    pg[("PostgreSQL<br/>应用池表 / 池审计表")]
+    dify["Dify App 实例<br/>普通工作流 / 对话工作流"]
+    admin["教师/管理员池监控页"]
+    fe["前端工作流编辑器<br/>订阅通知 / 自动重试"]
 
     runReq --> service
     fe --> queueController --> notify
     admin --> controller --> service
     service --> mapper --> pg
     service --> state --> redis
-    service --> notify --> redis
+    service --> waitQueue --> redis
+    service --> notify
     service --> dify
 ```
 
@@ -570,24 +571,25 @@ flowchart TD
 ```mermaid
 flowchart TD
     start["接收运行请求"]
-    mode["确定 app_mode<br/>workflow / advanced-chat"]
+    mode["确定应用类型<br/>普通工作流 / 对话工作流"]
     lock["获取用户运行锁"]
     locked{"锁获取成功?"}
     reject["返回重复运行提示"]
-    allocate["按 app_mode 查询 idle 槽位<br/>FOR UPDATE SKIP LOCKED"]
+    allocate["按应用类型查询空闲槽位<br/>行级锁保证原子分配"]
     found{"存在空闲槽位?"}
-    busy["更新状态为 busy<br/>写入 locked_by_user_id / locked_at"]
+    busy["标记槽位为占用<br/>记录占用用户和时间"]
     register["写入 Redis 运行登记"]
-    ok["返回 difyAppId"]
-    enqueue["写入 Redis 等待队列<br/>返回 app_pool_queued"]
-    sseError["SSE event:error<br/>保留 code/message"]
-    subscribe["前端订阅队列通知<br/>waitForPoolSlot"]
+    ok["返回可用应用标识"]
+    enqueue["写入等待队列<br/>返回排队错误码"]
+    sseError["通过 SSE 错误事件<br/>返回排队状态"]
+    subscribe["前端订阅队列通知"]
+    retry["收到槽位可用通知后<br/>自动重新发起运行"]
 
     start --> mode --> lock --> locked
     locked -->|否| reject
     locked -->|是| allocate --> found
     found -->|是| busy --> register --> ok
-    found -->|否| enqueue --> sseError --> subscribe
+    found -->|否| enqueue --> sseError --> subscribe --> retry --> start
 ```
 
 ## 图5-4 App Pool 三源一致性、队列通知与异常补偿关系图
@@ -595,27 +597,34 @@ flowchart TD
 ```mermaid
 flowchart TD
     db[("PostgreSQL<br/>workflow_app_pool<br/>idle / busy")]
-    reg[("Redis 运行登记<br/>userId-taskId-appId")]
-    lock[("Redis 运行锁<br/>userId mutex")]
-    queue[("Redis 等待队列<br/>按 app_mode 排队")]
-    pending[("待补发通知<br/>pendingNotificationsByUser")]
+    reg[("Redis 运行登记<br/>用户-任务-应用")]
+    lock[("Redis 运行锁<br/>用户级互斥")]
+    queue[("Redis 等待队列<br/>按应用类型排队")]
+    pending[("内存待补发通知<br/>用户未连接时暂存")]
 
-    normal["正常结束<br/>release + unregister + unlock"]
-    slot["释放槽位后唤醒下一位<br/>slot_available"]
-    frontend["前端订阅队列通知<br/>收到后自动重试"]
+    allocateFail["分配失败<br/>写入等待队列并返回排队状态"]
+    subscribe["前端订阅队列通知"]
+    normal["正常结束<br/>释放槽位 / 清理登记 / 释放运行锁"]
+    poll["释放槽位后<br/>取出下一位等待用户"]
+    notify["队列通知服务<br/>推送槽位可用事件"]
+    frontend["前端收到槽位可用通知<br/>自动重试运行"]
     stale["异常中断<br/>busy 槽位残留"]
-    scan["超时扫描<br/>WorkflowTimeoutScheduler"]
-    force["管理员强制释放<br/>forceRelease"]
+    scan["超时扫描<br/>识别异常占用"]
+    force["管理员强制释放"]
     compensate["补偿动作<br/>回收槽位 / 清登记 / 清锁 / 写审计"]
-    audit[("workflow_app_pool_audit<br/>池运维审计")]
+    audit[("池运维审计")]
 
     db -->|"分配成功"| reg
     reg -->|"运行期间"| lock
-    queue -->|"池满入队"| frontend
-    lock --> normal --> slot
-    slot -->|"用户已订阅"| frontend
-    slot -->|"用户未订阅"| pending --> frontend
+    db -->|"无空闲槽位"| allocateFail --> queue
+    allocateFail -->|"流式错误事件"| subscribe
+    lock --> normal
     normal --> db
+    normal --> poll
+    queue --> poll --> notify
+    notify -->|"用户已订阅"| frontend
+    notify -->|"用户未订阅"| pending
+    pending -->|"订阅后补发"| frontend
     db --> stale --> scan --> compensate
     force --> compensate
     compensate --> db
@@ -630,13 +639,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     enter["进入标准演练"]
-    load["加载任务 Step Protocol<br/>读取 student_workflow 进度"]
+    load["加载步骤协议<br/>读取当前学习进度"]
     edit["按当前步骤编辑工作流"]
-    save["保存 graph_data"]
+    save["保存工作流图数据"]
     validate["后端步骤校验"]
     pass{"校验通过?"}
     fail["返回校验失败信息<br/>保持当前步骤"]
-    complete["写入 completed_steps<br/>推进 current_step_index"]
+    complete["记录已完成步骤<br/>推进当前步骤"]
     allDone{"步骤全部完成?"}
     preflight["运行前预检<br/>运行锁与资源状态"]
     run["允许发起执行"]
@@ -653,28 +662,28 @@ flowchart TD
 ```mermaid
 flowchart LR
     subgraph render["画布渲染层"]
-        canvas["WorkflowCanvas<br/>Vue Flow 节点与连线"]
-        customNode["CustomNode<br/>统一节点外观"]
+        canvas["工作流画布<br/>节点与连线展示"]
+        customNode["统一节点视图<br/>节点外观与交互状态"]
         containers["Loop / Iteration 容器节点"]
     end
 
     subgraph meta["节点元数据层"]
-        nodeMeta["workflowNodeMeta.ts"]
-        nodeIndex["components/workflow/nodes/index.ts"]
-        defaults["各节点 meta.ts / Config.vue"]
+        nodeMeta["节点类型定义<br/>输入输出与配置项"]
+        nodeIndex["节点注册中心<br/>统一管理可用节点"]
+        defaults["默认配置<br/>节点初始参数与表单规则"]
     end
 
     subgraph config["属性配置层"]
-        panel["PropertyPanel"]
-        vars["VariableSelector"]
-        model["ModelSelectAndConfig"]
+        panel["属性面板"]
+        vars["变量选择器"]
+        model["模型与参数配置"]
     end
 
     subgraph io["图数据与运行交互层"]
-        serializer["workflowSerializer.ts"]
-        transformer["workflowTransformer.ts"]
-        labApi["labApi<br/>保存 / 预检 / 执行"]
-        stream["useWorkflowStream / useWorkflowRun"]
+        serializer["图数据序列化<br/>画布状态转工作流结构"]
+        transformer["图数据恢复<br/>后端数据转画布状态"]
+        labApi["实训接口<br/>保存 / 预检 / 执行"]
+        stream["流式运行处理<br/>事件解析与状态更新"]
     end
 
     nodeMeta --> nodeIndex --> canvas
@@ -689,102 +698,80 @@ flowchart LR
     labApi --> stream --> canvas
 ```
 
-## 图5-7 执行轨迹写入与查询链路图
+## 图5-7 变量上下文分析示意图
 
 ```mermaid
-flowchart TD
-    runEvent["工作流执行事件<br/>SSE / blocking result"]
-    build["轨迹构建<br/>inputs / outputs / parsed_logs / duration"]
-    trace[("execution_trace")]
-    snapshot[("execution_snapshot")]
+flowchart TB
+    Start["学生在属性配置面板中触发变量引用"] --> Input["获取当前节点与工作流图数据"]
 
-    subgraph query["查询聚合层"]
-        list["分页查询<br/>/execution-trace/list"]
-        detail["记录详情<br/>/execution-trace/{id}"]
-        stats["统计聚合<br/>stats / dashboard-stats / by-mode"]
-        report["报表导出<br/>teacher/report/export"]
+    subgraph Editor["工作流编辑器"]
+        direction TB
+        Canvas["工作流画布<br/>节点 / 连线 / 图数据"]
+        Panel["属性配置面板<br/>参数字段配置"]
+        Selector["变量选择器<br/>候选变量展示"]
     end
 
-    subgraph ui["前端展示层"]
-        student["学生端<br/>ExecutionTrace / MyExecutionStatistics"]
-        teacher["教师端<br/>ExecutionManage / ExecutionStatistics / TeacherDashboard"]
+    Input --> Locate["定位当前目标节点"]
+    Locate --> Init["初始化遍历<br/>Queue = 直接前驱节点<br/>Visited = 当前节点"]
+
+    subgraph BFS["前序节点遍历分析"]
+        direction TB
+        Pop["取出队首节点"]
+        Check{"是否已访问"}
+        Record["记录节点并标记已访问"]
+        FindPrev["查找该节点的前驱节点"]
+        Enqueue["前驱节点加入队列"]
+        EndLoop{"队列是否为空"}
     end
 
-    runEvent --> build
-    build --> trace
-    build --> snapshot
-    trace --> list
-    trace --> detail
-    trace --> stats
-    trace --> report
-    snapshot --> detail
-    list --> student
-    detail --> student
-    stats --> student
-    list --> teacher
-    stats --> teacher
-    report --> teacher
+    Init --> Pop
+    Pop --> Check
+    Check -->|"否"| Record
+    Record --> FindPrev
+    FindPrev --> Enqueue
+    Enqueue --> EndLoop
+    Check -->|"是"| EndLoop
+    EndLoop -->|"否"| Pop
+    EndLoop -->|"是"| Ancestors["得到前序节点集合"]
+
+    subgraph Resolve["变量解析与结果组织"]
+        direction TB
+        Parse["解析前序节点输出定义"]
+        Merge["合并系统变量<br/>输入变量 / 会话变量 / 全局变量"]
+        Build["变量去重、分类<br/>构建变量树"]
+        Filter["按当前字段类型筛选候选变量"]
+    end
+
+    Ancestors --> Parse
+    Parse --> Merge
+    Merge --> Build
+    Build --> Filter
+    Filter --> Selector
+    Selector -->|"选择变量并回填"| Panel
 ```
 
-## 图5-8 外部模型能力插件化接入架构图
+说明：该图展示变量选择器通过 BFS 遍历有向图找到当前节点的全部前序节点，并从前序节点输出中提取可用变量集合，供属性配置面板进行变量引用提示。
 
-该图用于论文 5.7，依据 `docs/graduation-thesis-obsidian/沐曦GPU插件开发总结.md` 和 `文生图接入总结.md`；实训系统侧的代码证据包括 `defaultModel.ts`、`components/workflow/tools/muxiImage.ts`、Tool 节点配置与 Dify SDK 调用链路。
+## 图5-8 SSE 事件分类表
 
-```mermaid
-flowchart LR
-    user["学生工作流 / 对话应用"]
-    training["Agent 实训平台<br/>工作流编辑、任务组织、运行观察"]
-    dify["Dify 编排层<br/>Workflow / Chatflow / Tool Node"]
-    daemon["Plugin Daemon<br/>插件生命周期与请求路由"]
+| 事件类型 | 事件名称 | 说明 | 前端映射 |
+|---|---|---|---|
+| 生命周期 | `workflow_started` | 工作流开始 | 重置画布状态、显示运行中 |
+| 生命周期 | `workflow_finished` | 工作流正常结束 | 显示完成状态、更新轨迹 |
+| 生命周期 | `workflow_stopped` | 工作流被停止 | 显示停止状态 |
+| 节点事件 | `node_started` | 节点开始执行 | 节点标记 running |
+| 节点事件 | `node_finished` | 节点执行成功 | 节点标记 success |
+| 节点事件 | `node_failed` | 节点执行失败 | 节点标记 failed、显示错误日志 |
+| 文本输出 | `text` | 流式文本分片 | 实时追加到输出区域 |
+| 文本输出 | `answer` | 最终答案 | 显示最终结果 |
+| 错误事件 | `error` | 执行异常 | 显示错误提示、记录失败状态 |
+| 队列通知 | `queue_notified` | 槽位可用通知 | 触发自动重试 |
 
-    subgraph plugins["自定义插件"]
-        muxi["muxi 模型供应商插件<br/>LLM / Embedding / Rerank / TTS / Speech2Text"]
-        imageTool["muxi-image-tool<br/>文生图 Tool"]
-    end
-
-    gitee["Gitee AI API<br/>OpenAI 兼容推理接口"]
-    gpu["沐曦 GPU 算力<br/>模型推理与多模态能力"]
-
-    user --> training --> dify --> daemon
-    daemon --> muxi --> gitee --> gpu
-    daemon --> imageTool --> gitee
-    gpu --> gitee --> muxi --> daemon --> dify --> training
-```
-
-## 图6-1 测试环境部署与压测链路图
-
-```mermaid
-flowchart LR
-    browser["Microsoft Edge<br/>功能验证 / Lighthouse"]
-    jmeter["Apache JMeter<br/>接口并发 / 课堂并发"]
-    network["公网带宽<br/>1 Mbps"]
-
-    subgraph server["云服务器 Ubuntu 22.04.5"]
-        gateway["service-gateway"]
-        services["后端微服务<br/>task / lab / execution / user / dify-admin"]
-        web["前端静态资源<br/>Vue 3 / Vite"]
-        pg[("PostgreSQL 18")]
-        redis[("Redis 8")]
-        nacos[("Nacos 2.2")]
-    end
-
-    dify["Dify 1.11.2<br/>私有部署工作流平台"]
-
-    browser --> network --> web
-    browser --> network --> gateway
-    jmeter --> network --> gateway
-    gateway --> services
-    services --> pg
-    services --> redis
-    services -.-> nacos
-    services --> dify
-```
-
-## 图6-2 典型页面 Lighthouse 测试结果截图
+## 图6-1 典型页面 Lighthouse 测试结果截图
 
 该图应使用真实 Lighthouse 截图，不建议用 Mermaid 替代。建议截图来源为登录页、学生任务首页、实训实验页或执行记录页中的一到两张报告截图，插入正文时只保留截图和图题。
 
-## 图6-3 高频接口并发测试响应时间对比图
+## 图6-2 高频接口并发测试响应时间对比图
 
 ```mermaid
 xychart-beta
@@ -798,7 +785,7 @@ xychart-beta
     line "执行轨迹列表" [544, 1096, 2917]
 ```
 
-## 图6-4 课堂并发运行成功数与失败数趋势图
+## 图6-3 课堂并发运行成功数与失败数趋势图
 
 ```mermaid
 xychart-beta
@@ -809,7 +796,7 @@ xychart-beta
     line "运行失败数" [0, 0, 0, 0, 0, 0, 2, 1, 7, 18]
 ```
 
-## 图6-5 课堂并发运行首包时间与完成时间趋势图
+## 图6-4 课堂并发运行首包时间与完成时间趋势图
 
 ```mermaid
 xychart-beta

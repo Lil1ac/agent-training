@@ -10,6 +10,10 @@ dist-ssr/
 build/
 *.egg-info/
 *.egg
+*.class
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
 
 # --- 依赖 ---
 node_modules/
@@ -47,6 +51,11 @@ Thumbs.db
 .trae/
 *.log
 logs/
+*.tmp
+*.temp
+*.bak
+*~
+.cache/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
