@@ -15,9 +15,9 @@
 | 图4-3 | 数据库 ER 图 | 4.3.1 | 各服务 `schema.sql` | Mermaid ER |
 | 图4-4 | 关键运行链路图 | 4.5 | `LabController`、App Pool、Dify SDK、Execution | Mermaid sequence |
 | 图5-1 | Sync-Before-Run 运行前同步时序图 | 5.1.3 | `ConsoleDraftSyncService`、`LabWorkflowExecutionService` | Mermaid sequence |
-| 图5-2 | App Pool 模块结构图 | 5.2.1 | `WorkflowAppPoolServiceImpl`、Pool Controller、Redis 组件 | Mermaid |
+| 图5-2 | App Pool 模块结构图 | 5.2.1 | `WorkflowAppPoolServiceImpl`、Pool Controller、队列通知组件、Redis 组件 | Mermaid |
 | 图5-3 | App Pool 原子分配流程图 | 5.2.3 | `WorkflowAppPoolMapper.xml`、运行锁 | Mermaid |
-| 图5-4 | App Pool 三源一致性与异常补偿关系图 | 5.2.6 | 池表、运行登记、运行锁、回收调度 | Mermaid |
+| 图5-4 | App Pool 三源一致性、队列通知与异常补偿关系图 | 5.2.6 / 5.2.7 | 池表、运行登记、运行锁、等待队列、通知补偿、回收调度 | Mermaid |
 | 图5-5 | 标准演练步骤校验与状态推进流程图 | 5.3 | Step Protocol、`StandardStepValidatorEngine` | Mermaid |
 | 图5-6 | 工作流编辑器模块结构图 | 5.5.1 | `WorkflowWorkbench.vue`、`components/workflow/` | Mermaid |
 | 图5-7 | 执行轨迹写入与查询链路图 | 5.6.1 | `ExecutionTraceController`、`ExecutionServiceImpl` | Mermaid |
@@ -542,21 +542,26 @@ flowchart TD
     runReq["学生工作流执行模块<br/>runStream / runChatStream / runBlocking"]
 
     subgraph poolModule["App Pool 模块"]
-        controller["管理接口层<br/>WorkflowAppPoolController<br/>WorkflowAppPoolQueueController"]
+        controller["管理接口层<br/>WorkflowAppPoolController"]
+        queueController["队列通知接口<br/>WorkflowAppPoolQueueController"]
         service["业务服务层<br/>WorkflowAppPoolServiceImpl"]
+        notify["队列通知服务<br/>AppPoolQueueNotifyService"]
         mapper["资源存储层<br/>WorkflowAppPoolMapper<br/>WorkflowAppPoolAuditMapper"]
-        state["状态控制层<br/>WorkflowRunLockManager<br/>RunningWorkflowRegistry<br/>WaitQueue"]
+        state["状态控制层<br/>WorkflowRunLockManager<br/>RunningWorkflowRegistry"]
     end
 
     redis[("Redis<br/>运行锁 / 运行登记 / 等待队列")]
     pg[("PostgreSQL<br/>workflow_app_pool<br/>workflow_app_pool_audit")]
     dify["Dify App 实例<br/>workflow / advanced-chat"]
     admin["教师/管理员池监控页<br/>PoolMonitorView"]
+    fe["前端工作流编辑器<br/>waitForPoolSlot / 自动重试"]
 
     runReq --> service
+    fe --> queueController --> notify
     admin --> controller --> service
     service --> mapper --> pg
     service --> state --> redis
+    service --> notify --> redis
     service --> dify
 ```
 
@@ -574,24 +579,30 @@ flowchart TD
     busy["更新状态为 busy<br/>写入 locked_by_user_id / locked_at"]
     register["写入 Redis 运行登记"]
     ok["返回 difyAppId"]
-    exhausted["返回池耗尽提示或等待通知"]
+    enqueue["写入 Redis 等待队列<br/>返回 app_pool_queued"]
+    sseError["SSE event:error<br/>保留 code/message"]
+    subscribe["前端订阅队列通知<br/>waitForPoolSlot"]
 
     start --> mode --> lock --> locked
     locked -->|否| reject
     locked -->|是| allocate --> found
     found -->|是| busy --> register --> ok
-    found -->|否| exhausted
+    found -->|否| enqueue --> sseError --> subscribe
 ```
 
-## 图5-4 App Pool 三源一致性与异常补偿关系图
+## 图5-4 App Pool 三源一致性、队列通知与异常补偿关系图
 
 ```mermaid
 flowchart TD
     db[("PostgreSQL<br/>workflow_app_pool<br/>idle / busy")]
     reg[("Redis 运行登记<br/>userId-taskId-appId")]
     lock[("Redis 运行锁<br/>userId mutex")]
+    queue[("Redis 等待队列<br/>按 app_mode 排队")]
+    pending[("待补发通知<br/>pendingNotificationsByUser")]
 
     normal["正常结束<br/>release + unregister + unlock"]
+    slot["释放槽位后唤醒下一位<br/>slot_available"]
+    frontend["前端订阅队列通知<br/>收到后自动重试"]
     stale["异常中断<br/>busy 槽位残留"]
     scan["超时扫描<br/>WorkflowTimeoutScheduler"]
     force["管理员强制释放<br/>forceRelease"]
@@ -600,13 +611,17 @@ flowchart TD
 
     db -->|"分配成功"| reg
     reg -->|"运行期间"| lock
-    lock --> normal
+    queue -->|"池满入队"| frontend
+    lock --> normal --> slot
+    slot -->|"用户已订阅"| frontend
+    slot -->|"用户未订阅"| pending --> frontend
     normal --> db
     db --> stale --> scan --> compensate
     force --> compensate
     compensate --> db
     compensate --> reg
     compensate --> lock
+    compensate --> queue
     compensate --> audit
 ```
 
@@ -804,4 +819,3 @@ xychart-beta
     line "平均首包返回时间" [0.320, 1.995, 4.280, 6.337, 7.067, 8.749, 10.007, 11.310, 11.372, 10.373]
     line "平均完成时间" [2.952, 6.924, 10.377, 12.735, 16.542, 17.812, 19.753, 20.723, 22.773, 24.316]
 ```
-

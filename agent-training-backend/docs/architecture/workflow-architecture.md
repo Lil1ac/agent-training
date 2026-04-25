@@ -192,6 +192,20 @@ STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：�
 *   **三源对齐**：PostgreSQL `workflow_app_pool`（槽位 busy/idle）、Redis `RunningWorkflowRegistry`（运行中登记）、Redis `WorkflowRunLockManager`（用户级互斥）在进程崩溃或僵死占用时可能短暂不一致。在**僵死槽位回收**（定时、手动、分配前抢收）及**强制释放**成功后，对受影响 `locked_by_user_id` 执行运行登记注销并删除运行锁键，使预检与互斥状态与池状态一致。
 *   **观察者式池审计**：池侧运维写审计由 `PoolAuditEvent` + `PoolAuditEventListener` 完成，与 `WorkflowAppPoolServiceImpl` 业务方法解耦，便于后续扩展异步或跨模块订阅。
 
+### 8.6 App 池耗尽排队与 SSE 错误闭环
+
+当 `workflow_app_pool` 中指定 `app_mode` 没有空闲槽位时，系统不再只返回“暂无可用执行环境”，而是进入可恢复的排队流程：
+
+1. `WorkflowAppPoolServiceImpl.allocate(userId, appMode)` 在重试和僵死槽位回收后仍无法获得 App 时，调用 `AppPoolWaitQueueService.enqueue(...)`，将 `userId + appMode + expireAtMs` 写入 Redis List，并抛出 `BusinessException(PoolErrorCodes.APP_POOL_QUEUED, ...)`。
+2. `LabWorkflowServiceImpl` 对 `APP_POOL_QUEUED` 保持语义码透传，避免把它改写成 `APP_POOL_UNAVAILABLE`，使前端能够区分“已排队等待通知”和“普通不可用”。
+3. App 槽位在正常释放、手动强制释放或僵死回收后，`notifyQueuedUsers(appMode, slots)` 从 Redis 等待队列中 `leftPop` 有效用户，并通过 `/api/lab/pool/queue/subscribe` 对应的 SSE 连接发送 `slot_available` 事件。
+4. 为避免释放发生在前端订阅之前导致通知丢失，`AppPoolQueueNotifyService` 对无连接用户记录一次 pending 通知；用户随后订阅时立即补发 `slot_available`。
+5. 前端收到 `app_pool_queued` 后调用 `waitForPoolSlot(userId)` 订阅队列通知；收到 `slot_available` 后重新发起当前运行请求，再次走“分配 App → 同步草稿 → 执行 → 释放”的主路径。
+
+SSE 运行接口还需要特殊处理业务异常。由于前端运行请求通常带有 `Accept: text/event-stream`，如果直接让 `BusinessException` 落入普通 `GlobalExceptionHandler`，Spring 可能尝试返回 JSON 并触发 `HttpMediaTypeNotAcceptableException`。因此 `LabController.sseResponse(...)` 会将 `BusinessException` 转为 SSE `event:error`，其中 `data` 保留 `code` 与 `message`；前端 `sseRequest` 再将该错误事件还原为 rejected error，继续进入排队/重试分支。
+
+> 说明：`draft_workflow_not_exist` 日志通常表示 Dify 中该 App 的 Draft 尚未初始化。当前同步服务会记录 warn 并尝试无 hash 同步；只要后续 `syncWorkflowDraft` 返回 success，该日志不是 App 池耗尽的根因。App 池耗尽的可编程信号以 `app_pool_queued` / `app_pool_unavailable` 为准。
+
 ## 9. 前端规范 (NodeSidebar)
 前端 `NodeSidebar.vue` 定义的 `defaultData` 必须严格符合 Dify 节点结构，以保证直接保存的数据是合法的。
 

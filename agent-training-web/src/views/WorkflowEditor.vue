@@ -170,7 +170,9 @@ import { base64ChunksToAudioBlob } from '@/composables/useSpeech'
 import {
   useWorkflowPool,
   isPoolUnavailableError,
+  isPoolQueuedError,
   isWorkflowRunningError,
+  waitForPoolSlot,
   useWorkflowRunPreflight
 } from '@/composables/useWorkflowRun'
 import { useWorkflowStream } from '@/composables/useWorkflowStream'
@@ -592,6 +594,21 @@ async function runWithPoolRetry(action: () => Promise<void>, contextText: string
       await action()
       return
     } catch (error: any) {
+      if (isPoolQueuedError(error) && currentUserId.value && attempt < delays.length) {
+        if (attempt === 0) {
+          await ElMessageBox.alert(
+            '当前执行环境繁忙，已进入队列。系统将在空闲 App 释放后自动重试，请保持页面打开。',
+            '执行环境排队中',
+            { confirmButtonText: '知道了', type: 'warning' }
+          )
+        }
+        attempt++
+        ElMessage.warning(`${contextText}已进入执行队列，轮到后将自动重试...`)
+        appendLog(`${contextText}已进入执行队列，等待空闲 App...`, 'info')
+        await waitForPoolSlot(currentUserId.value)
+        appendLog('检测到空闲 App，正在重新发起执行...', 'info')
+        continue
+      }
       if (!isPoolUnavailableError(error) || attempt >= delays.length) throw error
       if (attempt === 0) {
         await ElMessageBox.alert(
@@ -1515,10 +1532,34 @@ const runStandard = async (retryAttempt = 0) => {
         runAbortController.value = null
         return
       }
+      if (isPoolQueuedError(err) && retryAttempt < 3 && currentUserId.value) {
+        if (retryAttempt === 0) {
+          ElMessageBox.alert(
+            '当前执行环境繁忙，已进入队列。系统将在空闲 App 释放后自动重试，请保持页面打开。',
+            '执行环境排队中',
+            { confirmButtonText: '知道了', type: 'warning' }
+          ).catch(() => undefined)
+        }
+        ElMessage.warning('已进入执行队列，轮到后将自动重试...')
+        appendLog('已进入执行队列，等待空闲 App...', 'info')
+        runLoading.value = false
+        currentDifyTaskId.value = null
+        runAbortController.value = null
+        waitForPoolSlot(currentUserId.value)
+          .then(() => {
+            appendLog('检测到空闲 App，正在重新发起执行...', 'info')
+            void runStandard(retryAttempt + 1)
+          })
+          .catch((queueErr) => {
+            ElMessage.error(queueErr?.message || '排队通知失败，请稍后重试')
+            appendLog(`排队通知失败: ${queueErr?.message || '未知错误'}`, 'error')
+          })
+        return
+      }
       if (isPoolUnavailableError(err) && retryAttempt < 3) {
         if (retryAttempt === 0) {
           ElMessageBox.alert(
-            '当前执行环境暂无可用 App，系统将自动排队并重试，请稍候。',
+            '当前执行环境暂无可用 App，系统将自动重试，请稍候。',
             '执行环境繁忙',
             { confirmButtonText: '知道了', type: 'warning' }
           ).catch(() => undefined)
@@ -1615,10 +1656,38 @@ const runStandardChat = async (retryAttempt = 0) => {
         }
         return
       }
+      if (isPoolQueuedError(err) && retryAttempt < 3 && currentUserId.value) {
+        if (retryAttempt === 0) {
+          ElMessageBox.alert(
+            '当前执行环境繁忙，已进入队列。系统将在空闲 App 释放后自动重试，请保持页面打开。',
+            '执行环境排队中',
+            { confirmButtonText: '知道了', type: 'warning' }
+          ).catch(() => undefined)
+        }
+        ElMessage.warning('已进入执行队列，轮到后将自动重试...')
+        appendLog('已进入执行队列，等待空闲 App...', 'info')
+        runLoading.value = false
+        currentDifyTaskId.value = null
+        runAbortController.value = null
+        waitForPoolSlot(currentUserId.value)
+          .then(() => {
+            appendLog('检测到空闲 App，正在重新发起执行...', 'info')
+            void runStandardChat(retryAttempt + 1)
+          })
+          .catch((queueErr) => {
+            ElMessage.error(queueErr?.message || '排队通知失败，请稍后重试')
+            appendLog(`排队通知失败: ${queueErr?.message || '未知错误'}`, 'error')
+            const last = chatMessages.value[chatMessages.value.length - 1]
+            if (last && last.role === 'assistant' && !last.content.trim()) {
+              last.content = queueErr?.message || '排队通知失败，请稍后重试'
+            }
+          })
+        return
+      }
       if (isPoolUnavailableError(err) && retryAttempt < 3) {
         if (retryAttempt === 0) {
           ElMessageBox.alert(
-            '当前执行环境暂无可用 App，系统将自动排队并重试，请稍候。',
+            '当前执行环境暂无可用 App，系统将自动重试，请稍候。',
             '执行环境繁忙',
             { confirmButtonText: '知道了', type: 'warning' }
           ).catch(() => undefined)

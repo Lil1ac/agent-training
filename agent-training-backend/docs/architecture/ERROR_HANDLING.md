@@ -63,3 +63,23 @@ try {
 - **`GlobalResponseAdvice`**: 负责条件式响应包装。
 - **`FeignInnerConfig`**: 负责注入 Header 和注册 Decoder。
 - **`FeignInnerErrorDecoder`**: 负责将 HTTP 500 错误还原为 Java 异常。
+
+## 5. SSE / 流式接口的业务异常处理
+
+SSE 接口与普通 JSON 接口的异常处理边界不同。流式运行接口通常声明 `produces = text/event-stream`，前端也会带上 `Accept: text/event-stream`。如果业务异常直接冒泡到 `GlobalExceptionHandler`，后者会尝试返回 `ApiResponse` JSON；在客户端只接受事件流的情况下，Spring MVC 可能抛出 `HttpMediaTypeNotAcceptableException`，导致前端拿不到真正的业务错误码。
+
+因此流式 Controller 必须在 SSE 响应内部消化可预期业务异常：
+
+- 对 `BusinessException` 使用 `onErrorResume` 转为 `ServerSentEvent`。
+- 事件名统一为 `error`。
+- `data` 中保留机器可读 `code` 与用户可读 `message`。
+- 前端 SSE 封装收到 `event:error` 后，将其还原为 rejected error，并保留 `err.code` 与 `err.response.data.error.code`。
+
+示例：
+
+```text
+event: error
+data: {"event":"error","code":"app_pool_queued","message":"执行环境繁忙，已进入队列"}
+```
+
+`app_pool_queued` 是 App 池耗尽后进入 Redis 等待队列的可恢复状态，不应改写为通用 500，也不应只记录日志。前端拿到该语义码后会订阅 `/api/lab/pool/queue/subscribe`，等待 `slot_available` 通知后自动重试。

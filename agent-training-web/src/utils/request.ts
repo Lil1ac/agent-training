@@ -238,7 +238,7 @@ export const sseRequest = (
   const customToken = localStorage.getItem('custom_auth_token')
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    Accept: 'text/event-stream',
+    Accept: 'text/event-stream, application/json',
     'Cache-Control': 'no-cache',
     ...options.headers
   }
@@ -303,22 +303,51 @@ export const sseRequest = (
         }
 
         buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
+        const blocks = buffer.split(/\r?\n\r?\n/)
+        buffer = blocks.pop() || ''
 
-        for (const line of lines) {
-          const trimmedLine = line.trim()
-          if (!trimmedLine) continue
-          let data = ''
-          if (trimmedLine.startsWith('data:')) data = trimmedLine.slice(5).trim()
-          else if (trimmedLine.startsWith('{')) data = trimmedLine
-          if (data) onMessage?.(data)
+        for (const block of blocks) {
+          handleSseBlock(block, onMessage, onError, controller)
         }
       }
     })
     .catch((err) => onError?.(err))
 
   return controller
+}
+
+function handleSseBlock(
+  block: string,
+  onMessage?: (msg: string) => void,
+  onError?: (err: any) => void,
+  controller?: AbortController
+) {
+  let eventName = 'message'
+  const dataLines: string[] = []
+  for (const rawLine of block.split(/\r?\n/)) {
+    const trimmedLine = rawLine.trim()
+    if (!trimmedLine) continue
+    if (trimmedLine.startsWith('event:')) eventName = trimmedLine.slice(6).trim() || 'message'
+    else if (trimmedLine.startsWith('data:')) dataLines.push(trimmedLine.slice(5).trim())
+    else if (trimmedLine.startsWith('{')) dataLines.push(trimmedLine)
+  }
+  const data = dataLines.join('\n')
+  if (!data) return
+  if (eventName === 'error') {
+    const err: any = new Error('SSE error')
+    try {
+      const payload = JSON.parse(data)
+      err.message = payload?.message || err.message
+      err.code = payload?.code
+      err.response = { data: { error: { code: payload?.code, message: payload?.message } } }
+    } catch {
+      err.message = data
+    }
+    controller?.abort()
+    onError?.(err)
+    return
+  }
+  onMessage?.(data)
 }
 
 // ============================================================

@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.controller;
 
+import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.core.LabService;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.dto.LabStateDTO;
@@ -238,11 +239,22 @@ public class LabController {
     }
 
     private ResponseEntity<Flux<ServerSentEvent<String>>> sseResponse(Flux<ServerSentEvent<String>> flux) {
+        Flux<ServerSentEvent<String>> safeFlux = flux.onErrorResume(BusinessException.class, e -> Flux.just(
+                ServerSentEvent.<String>builder()
+                        .event("error")
+                        .data("{\"event\":\"error\",\"code\":\"" + escapeJson(e.getErrorCode()) + "\",\"message\":\"" + escapeJson(e.getMessage()) + "\"}")
+                        .build()
+        ));
         return ResponseEntity.ok()
                 .header("X-Accel-Buffering", "no")
                 .header("Cache-Control", "no-cache, no-store, no-transform")
                 .header("Connection", "keep-alive")
                 .contentType(MediaType.TEXT_EVENT_STREAM)
-                .body(flux);
+                .body(safeFlux);
+    }
+
+    private static String escapeJson(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

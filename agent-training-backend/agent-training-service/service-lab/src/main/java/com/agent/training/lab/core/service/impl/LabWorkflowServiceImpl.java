@@ -243,6 +243,9 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         String difyAppId;
         try {
             difyAppId = workflowAppPoolService.allocate(userId, appMode);
+        } catch (BusinessException e) {
+            workflowRunLockManager.release(lockHandle);
+            return Flux.error(e);
         } catch (Exception e) {
             workflowRunLockManager.release(lockHandle);
             return Flux.error(new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试"));
@@ -312,8 +315,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             return labWorkflowExecutionService.runBlocking(
                     difyAppId, appMode, graph, request, userId, taskId, progress.getId(), request.getInputs(), executionMode);
         } catch (BusinessException e) {
-            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
-                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())) {
                 throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;

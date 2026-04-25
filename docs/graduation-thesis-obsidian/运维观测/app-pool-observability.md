@@ -9,7 +9,7 @@
 ## 2. 设计目的
 
 - **容量管理**：一眼看到各 `app_mode` 下 idle/busy 槽位与占用率，支撑扩容决策。
-- **体验预警**：排队过长、僵死槽位增多、分配失败率升高时提前干预。
+- **体验预警**：僵死槽位增多、分配失败率升高或池占用率长期过高时提前干预。
 - **事后追溯**：结合审计与指标，复盘某次课堂高峰。
 
 ## 3. 指标总览与语义解释
@@ -19,7 +19,7 @@
 | Prometheus 风格名称 | 含义（论文可写） | 使用场景 |
 |---------------------|------------------|----------|
 | `workflow_app_pool_size{app_mode,status}` | 各模式下 idle/busy **槽位个数** | 容量面板、占用率 |
-| `workflow_app_pool_queue_size{app_mode}` | 当前 **排队等待分配** 的用户规模 | 体验与容量预警 |
+| `workflow_app_pool_exhausted_total{app_mode}` | 当前 **池耗尽/分配失败** 的累计次数 | 体验与容量预警 |
 | `workflow_app_pool_stale_count{app_mode}` | 被判定为 **僵死** 的 busy 槽位计数 | 客户端异常断开、需回收 |
 | `workflow_app_pool_allocate_total{app_mode,result}` | 分配结果计数（如 success、failure_exhausted） | 耗尽率、错误率 |
 | `workflow_app_pool_allocate_duration_seconds` | 分配耗时分布 | P95/P99、性能回归 |
@@ -40,9 +40,9 @@
 - 占用率：  
   `sum(workflow_app_pool_size{status="busy"}) by (app_mode) / clamp_min(sum(workflow_app_pool_size) by (app_mode), 1)`
 
-### 4.2 排队与回收
+### 4.2 池耗尽与回收
 
-- 排队：`sum(workflow_app_pool_queue_size) by (app_mode)`
+- 池耗尽：`sum(rate(workflow_app_pool_exhausted_total[5m])) by (app_mode)`
 - 僵死：`sum(workflow_app_pool_stale_count) by (app_mode)`
 - 近 10 分钟回收增量：`increase(workflow_app_pool_reclaim_total[10m])`
 
@@ -89,7 +89,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "App池排队积压 ({{ $labels.app_mode }})"
+summary: "App池分配失败率升高 ({{ $labels.app_mode }})"
           description: "检查僵死槽位与强制释放记录。"
 ```
 
@@ -97,7 +97,7 @@ groups:
 
 - 占用率 > 80%：界面提示「建议扩容」并给出大致槽位缺口（可按教学班级人数估算）。
 - `failure_exhausted` 速率升高：提示「执行环境紧张」并引导管理员查看池监控页。
-- 排队持续增长：联动 [[运维观测/app-pool-ops-sop]] 中的僵死回收与强释流程。
+- 分配失败率持续增长：联动 [[运维观测/app-pool-ops-sop]] 中的僵死回收与强释流程。
 
 ## 相关笔记
 

@@ -1,6 +1,12 @@
 import { ElMessage } from 'element-plus'
 import labApi from '@/api/labApi'
-export { useWorkflowPool, isPoolUnavailableError, isWorkflowRunningError } from '@/composables/useWorkflowPool'
+export {
+  useWorkflowPool,
+  isPoolUnavailableError,
+  isPoolQueuedError,
+  isWorkflowRunningError,
+  waitForPoolSlot
+} from '@/composables/useWorkflowPool'
 
 export interface UseWorkflowRunPreflightOptions {
   getUserId: () => string

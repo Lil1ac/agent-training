@@ -86,6 +86,8 @@ SYNC draft to Dify Console
 
 - 同步失败应阻断本次运行或返回明确业务错误（具体以 `LabWorkflowServiceImpl` / `StandardTrainingServiceImpl` 分支为准），避免「未同步却执行」。
 - 与 **PoolErrorCodes**、**app_pool_unavailable** 等的关系：同步前若无法获得 App，属于池与配额问题，见 App 池模块。
+- 若 Dify 返回 `draft_workflow_not_exist`，表示池中该 App 的 Console Draft 尚未初始化。当前实现会记录 warn 并尝试无 hash 同步；只要后续 `syncWorkflowDraft` 成功，该日志属于草稿初始化容错，不等同于 App 池不可用。
+- App 池耗尽时后端抛出 `app_pool_queued`，SSE 控制器会将其包装为 `event:error`，前端据此订阅队列通知并在收到 `slot_available` 后自动重试。该设计保证“没有空闲 appId”不会表现为普通 500，而是成为可恢复的排队状态。
 
 ## 8. 技术亮点（可用于「创新点 / 设计特点」）
 

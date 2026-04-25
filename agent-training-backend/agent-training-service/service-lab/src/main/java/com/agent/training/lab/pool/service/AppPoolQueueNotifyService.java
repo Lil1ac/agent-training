@@ -16,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class AppPoolQueueNotifyService {
 
     private final Map<UUID, List<SseEmitter>> emittersByUser = new ConcurrentHashMap<>();
+    private final Map<UUID, String> pendingNotificationsByUser = new ConcurrentHashMap<>();
 
     public SseEmitter subscribe(UUID userId) {
         SseEmitter emitter = new SseEmitter(70_000L);
@@ -25,6 +26,12 @@ public class AppPoolQueueNotifyService {
         emitter.onError(ex -> removeEmitter(userId, emitter));
         try {
             emitter.send(SseEmitter.event().name("ready").data("{\"status\":\"subscribed\"}"));
+            String pendingAppMode = pendingNotificationsByUser.remove(userId);
+            if (pendingAppMode != null) {
+                emitter.send(SseEmitter.event().name("slot_available").data(slotAvailablePayload(pendingAppMode)));
+                emitter.complete();
+                removeEmitter(userId, emitter);
+            }
         } catch (IOException e) {
             removeEmitter(userId, emitter);
         }
@@ -34,9 +41,10 @@ public class AppPoolQueueNotifyService {
     public void notifySlotAvailable(UUID userId, String appMode) {
         List<SseEmitter> emitters = emittersByUser.get(userId);
         if (emitters == null || emitters.isEmpty()) {
+            pendingNotificationsByUser.put(userId, appMode);
             return;
         }
-        String payload = "{\"type\":\"slot_available\",\"appMode\":\"" + appMode + "\"}";
+        String payload = slotAvailablePayload(appMode);
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name("slot_available").data(payload));
@@ -57,5 +65,9 @@ public class AppPoolQueueNotifyService {
         if (list.isEmpty()) {
             emittersByUser.remove(userId);
         }
+    }
+
+    private static String slotAvailablePayload(String appMode) {
+        return "{\"type\":\"slot_available\",\"appMode\":\"" + appMode + "\"}";
     }
 }

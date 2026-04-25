@@ -135,7 +135,7 @@ sequenceDiagram
 
 ## 七、`PoolErrorCodes` 与前端对齐
 
-App 池相关错误（耗尽、排队、不可用等）在后端定义为 **常量类**，前端维护 **`POOL_ERROR_CODES` Set** 或等价结构，用于：
+App 池相关错误（耗尽、不可用等）在后端定义为 **常量类**，前端维护 **`POOL_ERROR_CODES` Set** 或等价结构，用于：
 
 - 统一弹窗文案（「执行环境繁忙」+ 退避重试，见 [[M09-lab-pool-应用池与并发/设计与优化-长文]] 4.8 节）。
 - 与 Prometheus 告警规则中的 label 或日志关键字协同（若部署了观测栈）。

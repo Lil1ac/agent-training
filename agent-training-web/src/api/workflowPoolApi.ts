@@ -32,19 +32,13 @@ export class FetchEventSource {
         const { done, value } = await reader.read()
         if (done) break
         buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
-        for (const line of lines) {
-          if (line.startsWith('data:')) {
-            const data = line.slice(5).trim()
-            if (data) {
-              const event = new MessageEvent('message', { data })
-              this.listeners.get('message')?.forEach(fn => fn(event))
-              this.listeners.get(data)?.forEach(fn => fn(event))
-            }
-          }
+        const events = buffer.split(/\r?\n\r?\n/)
+        buffer = events.pop() ?? ''
+        for (const rawEvent of events) {
+          this.dispatchEventBlock(rawEvent)
         }
       }
+      if (buffer.trim()) this.dispatchEventBlock(buffer)
     }).catch(() => {
       if (!this.controller.signal.aborted) this.onerror?.(new Event('error'))
     })
@@ -57,6 +51,21 @@ export class FetchEventSource {
 
   close() {
     this.controller.abort()
+  }
+
+  private dispatchEventBlock(rawEvent: string) {
+    let eventName = 'message'
+    const dataLines: string[] = []
+    for (const rawLine of rawEvent.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (line.startsWith('event:')) eventName = line.slice(6).trim() || 'message'
+      if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+    }
+    const data = dataLines.join('\n')
+    if (!data) return
+    const event = new MessageEvent(eventName, { data })
+    this.listeners.get('message')?.forEach(fn => fn(event))
+    if (eventName !== 'message') this.listeners.get(eventName)?.forEach(fn => fn(event))
   }
 }
 

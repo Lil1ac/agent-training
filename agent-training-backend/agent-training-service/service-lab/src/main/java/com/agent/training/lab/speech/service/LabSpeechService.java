@@ -34,8 +34,7 @@ public class LabSpeechService {
         try {
             appId = workflowAppPoolService.allocate(userId, WorkflowAppPool.APP_MODE_ADVANCED_CHAT);
         } catch (BusinessException e) {
-            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
-                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())) {
                 throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;
@@ -62,8 +61,7 @@ public class LabSpeechService {
         try {
             appId = workflowAppPoolService.allocate(userId, WorkflowAppPool.APP_MODE_ADVANCED_CHAT);
         } catch (BusinessException e) {
-            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())
-                    || PoolErrorCodes.APP_POOL_QUEUED.equals(e.getErrorCode())) {
+            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())) {
                 throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
             }
             throw e;

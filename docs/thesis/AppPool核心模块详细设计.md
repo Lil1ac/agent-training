@@ -201,8 +201,8 @@ private String doAllocate(UUID lockedByUserId, String mode) {
         }
         if (appId != null) return appId;
     }
-    // 无空闲且无法回收，入队等待
-    throw new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "执行环境繁忙，已进入队列");
+    // 无空闲且无法回收，快速失败并提示稍后重试
+    throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "执行环境繁忙，请稍后重试");
 }
 ```
 
@@ -222,51 +222,9 @@ private String doAllocate(UUID lockedByUserId, String mode) {
 - 优点：零等待，主动清理
 - 副作用：分配耗时略有增加，但提升整体吞吐量
 
-### 5.1.7 池耗尽排队与 SSE 通知
+### 5.1.7 池耗尽快速失败与前端提示
 
-当池耗尽且无法回收时，传统方案直接报错，用户体验差。本系统实现**排队机制**：
-
-**Redis List 队列：**
-
-```java
-// 入队
-public int enqueue(String appMode, UUID userId, Duration timeout) {
-    String queueKey = "agent-training:pool:queue:" + appMode;
-    long expireAt = System.currentTimeMillis() + timeout.toMillis();
-    redisTemplate.opsForList().leftPush(queueKey, userId.toString());
-    redisTemplate.expire(queueKey, timeout);
-    return getPosition(userId); // 返回排队位置
-}
-
-// 出队通知
-public UUID pollNextValidUser(String appMode) {
-    String queueKey = "agent-training:pool:queue:" + appMode;
-    return redisTemplate.opsForList().rightPop(queueKey);
-}
-```
-
-**SSE 实时通知：**
-
-```java
-// Spring SSE
-@GetMapping("/queue/subscribe")
-public SseEmitter subscribe(@RequestParam UUID userId) {
-    SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
-    notifyService.register(userId, emitter);
-    emitter.onCompletion(() -> notifyService.remove(userId));
-    return emitter;
-}
-
-// 有槽位释放时
-public void notifySlotAvailable(UUID userId, String appMode) {
-    SseEmitter emitter = getEmitter(userId);
-    if (emitter != null) {
-        emitter.send(SseEmitter.event()
-            .name("slot_available")
-            .data(Map.of("appMode", appMode)));
-    }
-}
-```
+当池耗尽且无法回收僵死槽位时，系统采用快速失败策略：后端返回明确的池资源不可用错误码，前端据此展示“执行环境繁忙，请稍后重试”等提示，并可按指数退避策略再次发起运行请求。该策略避免请求在后端长时间阻塞，也降低跨实例通知、取消排队和超时清理带来的状态一致性风险。
 
 **前端指数退避重试：**
 
@@ -303,7 +261,6 @@ App 池通过 Micrometer 暴露 Prometheus 兼容指标：
 | `workflow.app.pool.allocate.total` | Counter | app_mode, result | 分配成功/失败次数 |
 | `workflow.app.pool.reclaim.total` | Counter | app_mode | 回收次数 |
 | `workflow.app.pool.force_release.total` | Counter | app_mode, result | 强制释放次数 |
-| `workflow.app.pool.queue.size` | Gauge | app_mode | 排队人数 |
 
 **指标预注册（避免热路径 GC 压力）：**
 
@@ -332,7 +289,6 @@ public void release(String appId, UUID lockedByUserId) {
     int released = workflowAppPoolMapper.releaseOwned(appId, lockedByUserId);
     if (released > 0) {
         incrementIdleDecrementBusy(mode);
-        notifyQueuedUsers(mode, 1);
     }
 }
 ```
@@ -384,7 +340,6 @@ sequenceDiagram
     PG-->>Lab: OK
     Lab->>Redis: unregister(userId)
     Lab->>Redis: release(userId)
-    Lab->>Pool: notifyQueuedUsers()  ★通知排队者
 
     Note over FE,Dify: 僵死回收路径（定时调度）
 
@@ -400,7 +355,7 @@ App Pool 应用池通过以下核心机制，在 Console API + Sync-Before-Run �
 1. **PostgreSQL `FOR UPDATE SKIP LOCKED`**：实现无等待的行级锁，单条 SQL 完成原子分配
 2. **Redis 双保险**：运行互斥锁 + 运行登记表，保证同一用户不并发运行
 3. **三源一致性补偿**：定时回收 + 分配前回收 + 强制释放，同步清理 PostgreSQL 和 Redis 状态
-4. **排队通知机制**：池耗尽时入队等待，SSE 实时通知，实现零失败体验
-5. **Micrometer 可观测性**：Prometheus/Grafana 监控覆盖分配、回收、排队全链路
+4. **池耗尽处理机制**：池耗尽时返回明确错误码，前端展示繁忙提示并按退避策略重试
+5. **Micrometer 可观测性**：Prometheus/Grafana 监控覆盖分配、回收和池耗尽全链路
 
 该模块作为本系统的**核心创新点**，已支撑教学高峰场景下的稳定运行，详见第 6 章系统测试结果。
