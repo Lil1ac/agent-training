@@ -596,41 +596,53 @@ flowchart TD
 
 ```mermaid
 flowchart TD
+    start["开始运行请求"]
+
     db[("PostgreSQL<br/>workflow_app_pool<br/>idle / busy")]
-    reg[("Redis 运行登记<br/>用户-任务-应用")]
-    lock[("Redis 运行锁<br/>用户级互斥")]
-    queue[("Redis 等待队列<br/>按应用类型排队")]
-    pending[("内存待补发通知<br/>用户未连接时暂存")]
+    reg[("Redis运行登记<br/>用户-任务-应用")]
+    lock[("Redis运行锁<br/>用户级互斥")]
+    queue[("Redis等待队列<br/>按应用类型排队")]
+    pending[("待补发通知缓存<br/>用户未连接时暂存")]
+    audit[("池运维审计")]
 
     allocateFail["分配失败<br/>写入等待队列并返回排队状态"]
     subscribe["前端订阅队列通知"]
-    normal["正常结束<br/>释放槽位 / 清理登记 / 释放运行锁"]
+    normal["正常结束<br/>释放槽位 / 清登记 / 清锁"]
     poll["释放槽位后<br/>取出下一位等待用户"]
     notify["队列通知服务<br/>推送槽位可用事件"]
     frontend["前端收到槽位可用通知<br/>自动重试运行"]
-    stale["异常中断<br/>busy 槽位残留"]
+    stale["异常中断<br/>busy槽位残留"]
     scan["超时扫描<br/>识别异常占用"]
     force["管理员强制释放"]
     compensate["补偿动作<br/>回收槽位 / 清登记 / 清锁 / 写审计"]
-    audit[("池运维审计")]
 
+    start --> lock
+    lock -->|"加锁成功"| db
     db -->|"分配成功"| reg
-    reg -->|"运行期间"| lock
-    db -->|"无空闲槽位"| allocateFail --> queue
-    allocateFail -->|"流式错误事件"| subscribe
-    lock --> normal
-    normal --> db
-    normal --> poll
-    queue --> poll --> notify
+
+    db -->|"无空闲槽位"| allocateFail
+    allocateFail --> queue
+    allocateFail -->|"返回排队状态"| subscribe
+
+    reg -->|"运行完成"| normal
+    normal -->|"释放槽位"| db
+    normal -->|"取出等待用户"| poll
+
+    queue --> poll
+    poll --> notify
     notify -->|"用户已订阅"| frontend
     notify -->|"用户未订阅"| pending
     pending -->|"订阅后补发"| frontend
-    db --> stale --> scan --> compensate
+    frontend -->|"重新发起运行"| lock
+
+    db --> stale
+    stale --> scan
+    scan --> compensate
     force --> compensate
+
     compensate --> db
     compensate --> reg
     compensate --> lock
-    compensate --> queue
     compensate --> audit
 ```
 

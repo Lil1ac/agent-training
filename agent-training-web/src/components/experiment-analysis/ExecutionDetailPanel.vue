@@ -134,6 +134,7 @@ import { formatDurationMs, traceStatusLabel } from '@/utils/executionTraceFormat
 import { getSummaryFromParsedLogs, parseNodeStepsHierarchical } from '@/utils/executionTraceParse'
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import type { TimelineItem } from '@/utils/executionTraceParse'
+import executionTraceApi from '@/api/executionTraceApi'
 import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
 import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
@@ -186,6 +187,21 @@ const activeNodeIndex = ref(0)
 /** 时间轴中每个循环项选中的轮次（timeline 索引 -> roundIndex） */
 const loopSelectedRoundMap = ref<Record<number, number>>({})
 
+/** 执行快照（从后端 snapshot 表获取） */
+const snapshots = ref<Record<string, unknown>[]>([])
+
+async function fetchSnapshots(traceId: string) {
+  try {
+    snapshots.value = await executionTraceApi.getExecutionSnapshots(traceId)
+  } catch {
+    snapshots.value = []
+  }
+}
+
+watch(() => props.trace?.id, (id) => {
+  if (id) fetchSnapshots(id)
+}, { immediate: true })
+
 function setCardRef(el: HTMLElement | null, idx: number) {
   cardRefs.value[idx] = el
 }
@@ -219,7 +235,74 @@ const statusTagType = computed(() => {
   return 'info'
 })
 
-const timelineItems = computed(() => parseNodeStepsHierarchical(props.trace))
+const timelineItems = computed((): TimelineItem[] => {
+  // 优先使用 snapshot API 数据，降级用 parsedLogs
+  if (snapshots.value.length > 0) {
+    const steps: ParsedStep[] = snapshots.value.map((s) => s.snapshotData as ParsedStep)
+    return buildTimelineFromSteps(steps)
+  }
+  return parseNodeStepsHierarchical(props.trace)
+})
+
+/** 从步骤数组构建层级时间轴（snapshot 路径复用，与 parseNodeStepsHierarchical 逻辑一致） */
+function buildTimelineFromSteps(steps: ParsedStep[]): TimelineItem[] {
+  if (steps.length === 0) return []
+  const items: TimelineItem[] = []
+  let i = 0
+
+  while (i < steps.length) {
+    const step = steps[i]
+    const loopId = step.loop_id != null ? String(step.loop_id) : undefined
+    const iterationId = step.iteration_id != null ? String(step.iteration_id) : (step.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((step.execution_metadata as Record<string, unknown>).iteration_id) : undefined
+
+    if (loopId) {
+      const block: ParsedStep[] = []
+      while (i < steps.length) {
+        const s = steps[i]
+        const inLoop = s.loop_id != null && String(s.loop_id) === loopId
+        const isLoopStep = (s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId
+        if (inLoop || isLoopStep) { block.push(s); i++ } else break
+      }
+      const loopStep = block.find((s) => (s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId)
+      const bodySteps = block.filter((s) => !((s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId))
+      const roundsMap = new Map<number, ParsedStep[]>()
+      for (const s of bodySteps) {
+        const idx = s.loop_index !== undefined ? Number(s.loop_index) : ((s.execution_metadata as Record<string, unknown>)?.loop_index != null ? Number((s.execution_metadata as Record<string, unknown>).loop_index) : 0)
+        const list = roundsMap.get(idx) ?? []; list.push(s); roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
+      const fallbackLoopStep: ParsedStep = loopStep ?? { ...bodySteps[0], node_id: loopId, node_type: 'loop', title: '循环' }
+      items.push({ type: 'loop', loopStep: loopStep ?? fallbackLoopStep, rounds })
+      continue
+    }
+
+    if (iterationId != null) {
+      const block: ParsedStep[] = []
+      while (i < steps.length) {
+        const s = steps[i]
+        const sIterId = s.iteration_id != null ? String(s.iteration_id) : (s.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((s.execution_metadata as Record<string, unknown>).iteration_id) : undefined
+        const isIterStep = (s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId
+        if (sIterId === iterationId || isIterStep) { block.push(s); i++ } else break
+      }
+      const iterationStep = block.find((s) => (s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId)
+      const bodySteps = block.filter((s) => !((s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId))
+      const roundsMap = new Map<number, ParsedStep[]>()
+      for (const s of bodySteps) {
+        const idx = s.iteration_index !== undefined ? Number(s.iteration_index) : ((s.execution_metadata as Record<string, unknown>)?.iteration_index != null ? Number((s.execution_metadata as Record<string, unknown>).iteration_index) : 0)
+        const list = roundsMap.get(idx) ?? []; list.push(s); roundsMap.set(idx, list)
+      }
+      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
+      const fallbackIterationStep: ParsedStep = iterationStep ?? { ...bodySteps[0], node_id: iterationId, node_type: 'iteration', title: '迭代' }
+      items.push({ type: 'iteration', iterationStep: iterationStep ?? fallbackIterationStep, rounds })
+      continue
+    }
+
+    items.push({ type: 'step', step })
+    i++
+  }
+
+  return items
+}
 
 /** 扁平步骤列表（用于 RagStepCard 的 all-steps 等） */
 const flatStepsForRag = computed(() => {

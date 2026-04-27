@@ -6,6 +6,7 @@ import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
+import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
@@ -18,6 +19,7 @@ import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.mapper.ExecutionTraceMapper;
 import com.agent.training.execution.mapper.ExecutionTraceStatsMapper;
 import com.agent.training.execution.service.ExecutionService;
+import com.agent.training.execution.service.SnapshotService;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.dto.TaskListDTO;
@@ -62,11 +64,42 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     @Autowired
     private ExecutionTraceMapper executionTraceMapper;
 
+    @Autowired
+    private SnapshotService snapshotService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ExecutionTrace saveTrace(ExecutionTrace trace) {
         log.info("保存执行记录: {}", trace);
         save(trace);
+
+        // 写入节点快照
+        Object parsedLogs = trace.getParsedLogs();
+        if (parsedLogs instanceof Map) {
+            Object stepsObj = ((Map<?, ?>) parsedLogs).get("steps");
+            if (stepsObj instanceof List) {
+                for (Object step : (List<?>) stepsObj) {
+                    if (step instanceof Map) {
+                        Map<?, ?> stepMap = (Map<?, ?>) step;
+                        String event = String.valueOf(stepMap.get("event"));
+                        if ("node_finished".equals(event)) {
+                            ExecutionSnapshotDTO snap = new ExecutionSnapshotDTO();
+                            snap.setExecutionTraceId(trace.getId());
+                            snap.setUserId(trace.getUserId());
+                            snap.setTaskId(trace.getTaskId());
+                            snap.setNodeId(String.valueOf(stepMap.get("node_id")));
+                            Object index = stepMap.get("index");
+                            if (index instanceof Number) {
+                                snap.setNodeIndex(((Number) index).intValue());
+                            }
+                            snap.setSnapshotData(stepMap);
+                            snapshotService.saveSnapshot(snap);
+                        }
+                    }
+                }
+            }
+        }
+
         return trace;
     }
 

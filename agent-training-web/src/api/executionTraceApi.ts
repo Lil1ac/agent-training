@@ -104,6 +104,11 @@ const executionTraceApi = {
     return request.get<any, { standard: number; experiment: number }>('/execution-trace/stats/by-mode', { params })
   },
 
+  /** 获取执行快照列表（节点级数据） */
+  getExecutionSnapshots: (traceId: string) => {
+    return request.get<any, any[]>(`/snapshots`, { params: { traceId } })
+  },
+
   /** 教师端：按日执行次数统计，taskId 可选，from/to 为 yyyy-MM-dd */
   getStatsDaily: (params: { taskId?: string; from?: string; to?: string }) => {
     return request.get<any, DailyStatItem[]>('/execution-trace/stats/daily', { params })
