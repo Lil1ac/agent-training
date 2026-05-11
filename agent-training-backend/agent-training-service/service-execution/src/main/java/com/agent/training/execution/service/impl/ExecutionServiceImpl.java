@@ -1,6 +1,7 @@
 package com.agent.training.execution.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.model.PageResult;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
@@ -8,7 +9,6 @@ import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
-import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskOverviewItem;
@@ -106,7 +106,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     private static final List<String> BAD_CASE_TAGS = Arrays.asList("logic_hallucination", "retrieval_fail", "format_error", "timeout", "other");
 
     @Override
-    public ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size) {
+    public PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size) {
         int safeSize = size <= 0 ? 20 : Math.min(size, 100);
         int safePage = page <= 0 ? 1 : page;
         int offset = (safePage - 1) * safeSize;
@@ -114,7 +114,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         long total = executionTraceMapper.countTraces(userId, taskId, status, keyword, feedback, executionMode);
         List<ExecutionTraceListDTO> dtoList = executionTraceMapper.searchTraces(
                 userId, taskId, status, keyword, feedback, executionMode, safeSize, offset);
-        return new ExecutionTraceListResponse(dtoList, total);
+        return new PageResult<>(dtoList, total, safePage, safeSize);
     }
 
     @Override

@@ -3,8 +3,9 @@ package com.agent.training.user.service.impl;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.model.PageResult;
+import com.agent.training.user.converter.UserConverter;
 import com.agent.training.user.dto.UserDTO;
-import com.agent.training.user.dto.UserListResponse;
 import com.agent.training.user.entity.User;
 import com.agent.training.user.entity.ShuiShanUserInfo;
 import com.agent.training.user.mapper.UserMapper;
@@ -18,13 +19,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
+
+    private final UserConverter userConverter;
 
     @Override
     public User register(User user) {
@@ -45,7 +46,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public UserListResponse listUsers(String role, String keyword, int page, int size) {
+    public PageResult<UserDTO> listUsers(String role, String keyword, int page, int size) {
         LambdaQueryWrapper<User> q = new LambdaQueryWrapper<>();
         if (StrUtil.isNotBlank(role)) {
             q.eq(User::getRole, role);
@@ -58,10 +59,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         int safePage = page <= 0 ? 1 : page;
         Page<User> pageParam = new Page<>(safePage, safeSize);
         IPage<User> result = page(pageParam, q);
-        List<UserDTO> dtoList = result.getRecords().stream()
-                .map(this::toDTOWithoutPassword)
-                .collect(Collectors.toList());
-        return new UserListResponse(dtoList, result.getTotal());
+        return new PageResult<>(result.getRecords(), result.getTotal(), safePage, safeSize)
+                .map(userConverter::toDTO);
     }
 
     @Override
@@ -81,21 +80,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         updateById(user);
         return user;
-    }
-
-    private UserDTO toDTOWithoutPassword(User user) {
-        UserDTO dto = new UserDTO();
-        dto.setId(user.getId());
-        dto.setUsername(user.getUsername());
-        dto.setEmail(user.getEmail());
-        dto.setAvatar(user.getAvatar());
-        dto.setRole(user.getRole());
-        dto.setCreatedAt(user.getCreatedAt());
-        dto.setUpdatedAt(user.getUpdatedAt());
-        dto.setExternalId(user.getExternalId());
-        dto.setExternalType(user.getExternalType());
-        // never expose password
-        return dto;
     }
 
     @Override

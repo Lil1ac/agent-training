@@ -10,7 +10,7 @@ import com.agent.training.dify.client.DifyAdminClient;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.dify.infra.app.common.appinfo.manager.DifyAppInfoManager;
+import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
 import com.dify.infra.console.client.DifyWorkflowClient;
 import com.dify.infra.console.model.DifyApp;
 import com.dify.infra.console.model.DifyWorkflowDraft;
@@ -34,7 +34,7 @@ public class TaskManageServiceImpl implements TaskManageService {
     private final TaskConverter taskConverter;
     private final DifyAdminClient difyAdminClient;
     private final DifyWorkflowClient difyWorkflowClient;
-    private final DifyAppInfoManager difyAppInfoManager;
+    private final DifyAppInfoClient difyAppInfoClient;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -165,7 +165,7 @@ public class TaskManageServiceImpl implements TaskManageService {
         }
 
         try {
-            difyAppInfoManager.getParameters(task.getDifyApiKey().trim()).block();
+            difyAppInfoClient.getParametersBlocking(task.getDifyApiKey().trim());
         } catch (Exception e) {
             log.error("校验 dify_api_key 失败", e);
             throw new BusinessException("bad_request", "dify_api_key 校验失败，请确认 Key 正确且可访问: " + e.getMessage());

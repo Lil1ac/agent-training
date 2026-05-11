@@ -559,4 +559,22 @@ const leave = (el: Element) => {
 .logout-btn:hover {
   color: #b91c1c;
 }
+
+[data-density="compact"] .unified-sidebar {
+  width: 220px;
+}
+
+[data-density="compact"] .sidebar-header {
+  height: 48px;
+  min-height: 48px;
+}
+
+[data-density="compact"] .nav-item {
+  min-height: 38px;
+  height: 38px;
+}
+
+[data-density="compact"] .nav-menu {
+  padding: 10px 8px;
+}
 </style>

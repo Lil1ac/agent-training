@@ -141,15 +141,14 @@
               @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
               @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
             />
-            <div v-else class="eaw-detail-board">
-              <TraceDetailFallback
-                :trace="detailTrace"
-                :task-name="taskNameForDetail"
-                :feedback-loading="feedbackLoading"
-                @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
-                @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
-              />
-            </div>
+            <TraceDetailFallback
+              v-else
+              :trace="detailTrace"
+              :task-name="taskNameForDetail"
+              :feedback-loading="feedbackLoading"
+              @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
+              @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
+            />
           </template>
           <div v-else class="eaw-detail-placeholder">
             <p>点击左侧记录查看详情</p>
@@ -490,15 +489,6 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   padding: 0;
 }
 
-.eaw-detail-board {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 16px;
-}
-
 .eaw-detail-board-header {
   display: flex;
   align-items: center;
@@ -697,8 +687,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   border: 1px solid var(--eaw-border);
 }
 
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body) {
   color: var(--eaw-text);
   position: relative;
   isolation: isolate;
@@ -709,38 +698,32 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   overflow-wrap: break-word;
 }
 
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body *),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body *) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body *) {
   max-width: 100%;
   box-sizing: border-box;
 }
 
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body img),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body img) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body img) {
   display: block;
   max-width: 100% !important;
   height: auto !important;
   object-fit: contain;
 }
 
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body table),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body table) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body table) {
   display: block;
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
 }
 
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body pre),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body pre) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body pre) {
   max-width: 100%;
   overflow-x: auto;
 }
 
 .run-history-drawer-content :deep(.eaw-history-right .markdown-body [style*='position:absolute']),
-.run-history-drawer-content :deep(.eaw-history-right .markdown-body [style*='position: absolute']),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body [style*='position:absolute']),
-.run-history-drawer-content :deep(.eaw-detail-board .markdown-body [style*='position: absolute']) {
+.run-history-drawer-content :deep(.eaw-history-right .markdown-body [style*='position: absolute']) {
   position: absolute !important;
   max-width: 100%;
 }

@@ -3,6 +3,7 @@ package com.agent.training.lab.core;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.common.options.RunOptions;
 import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
@@ -49,6 +50,7 @@ public class LabServiceImpl implements LabService {
     private final DifyAppInfoClient difyAppInfoClient;
     private final DifyAppFilesClient difyAppFilesClient;
     private final ObjectMapper objectMapper;
+    private final StudentTaskProgressConverter progressConverter;
 
     /** 聊天工作流内置变量名 */
     private static final Set<String> CHAT_SYS_INPUT_KEYS = Set.of("query", "files");
@@ -69,7 +71,7 @@ public class LabServiceImpl implements LabService {
     public LabStateDTO getOrCreateWorkflow(UUID userId, UUID taskId, String mode) {
         TaskDTO task = taskClient.getTaskById(taskId);
         StudentTaskProgress progress = labWorkflowService.getOrCreateProgress(userId, taskId, task, mode);
-        LabStateDTO dto = toLabStateDTO(progress);
+        LabStateDTO dto = progressConverter.toLabStateDTO(progress);
         if (Boolean.TRUE.equals(progressService.isGraphEmpty(progress.getGraphData())) && task != null && task.getTemplateGraph() != null) {
             dto.setGraphData(task.getTemplateGraph());
         } else {
@@ -104,7 +106,7 @@ public class LabServiceImpl implements LabService {
         labWorkflowService.saveGraph(progress, graphJson);
         progress.setGraphData(graphJson);
         progressService.updateProgress(progress);
-        return toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
+        return progressConverter.toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
     }
 
     // ========== 执行 ==========
@@ -204,7 +206,7 @@ public class LabServiceImpl implements LabService {
             throw new BusinessException("execution_failed", res.getError() != null ? res.getError() : "工作流执行失败");
         }
         StudentTaskProgress progress = labWorkflowService.getProgress(userId, taskId, mode);
-        return toLabStateDTO(progress);
+        return progressConverter.toLabStateDTO(progress);
     }
 
     // ========== 标准模式特有 ==========
@@ -224,7 +226,7 @@ public class LabServiceImpl implements LabService {
         if (progress == null) throw new BusinessException("state_not_found", "未找到进度记录");
         TaskDTO task = getTaskOrThrow(progress.getTaskId());
         labWorkflowService.completeStep(userId, taskId, task, toMap(graphOverride), mode);
-        return toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
+        return progressConverter.toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
     }
 
     @Override
@@ -315,14 +317,16 @@ public class LabServiceImpl implements LabService {
 
     @Override
     public List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId) {
-        return labWorkflowService.listProgress(userId, taskId, "standard").stream().map(this::toStudentWorkflowDTO).toList();
+        return labWorkflowService.listProgress(userId, taskId, "standard").stream()
+                .map(progressConverter::toStudentWorkflowDTO)
+                .toList();
     }
 
     @Override
     public LabStateDTO getWorkflowById(UUID id) {
         StudentTaskProgress progress = labWorkflowService.getProgressById(id);
         if (progress == null) throw new BusinessException("workflow_not_found", "未找到学生工作流: " + id);
-        return toLabStateDTO(progress);
+        return progressConverter.toLabStateDTO(progress);
     }
 
     @Override
@@ -337,7 +341,7 @@ public class LabServiceImpl implements LabService {
         String lastRunId = progress.getLastRunId();
         if (lastRunId == null) throw new BusinessException("no_execution_record", "未找到该学生工作流的执行记录");
         labWorkflowService.getExecutionResult(progress.getId());
-        return toLabStateDTO(progress);
+        return progressConverter.toLabStateDTO(progress);
     }
 
     // ========== Helper Methods ==========
@@ -408,42 +412,4 @@ public class LabServiceImpl implements LabService {
         dto.setGraphData(graphMap);
     }
 
-    private LabStateDTO toLabStateDTO(StudentTaskProgress p) {
-        if (p == null) return null;
-        LabStateDTO dto = new LabStateDTO();
-        dto.setId(p.getId());
-        dto.setUserId(p.getUserId());
-        dto.setTaskId(p.getTaskId());
-        dto.setName(p.getName());
-        dto.setLastRunId(p.getLastRunId());
-        dto.setStatus(p.getStatus());
-        dto.setCurrentStepIndex(p.getCurrentStepIndex());
-        dto.setProtocolVersion(p.getProtocolVersion());
-        dto.setCreatedAt(p.getCreatedAt());
-        dto.setUpdatedAt(p.getUpdatedAt());
-        dto.setMode(p.getMode());
-        try {
-            if (p.getGraphData() != null) dto.setGraphData(objectMapper.readValue(p.getGraphData(), Object.class));
-            if (p.getCompletedSteps() != null) dto.setCompletedSteps(objectMapper.readValue(p.getCompletedSteps(), List.class));
-        } catch (Exception e) { log.warn("进度转 DTO 解析 JSON 失败", e); }
-        return dto;
-    }
-
-    private StudentWorkflowDTO toStudentWorkflowDTO(StudentTaskProgress p) {
-        if (p == null) return null;
-        StudentWorkflowDTO dto = new StudentWorkflowDTO();
-        dto.setId(p.getId());
-        dto.setUserId(p.getUserId());
-        dto.setTaskId(p.getTaskId());
-        dto.setName(p.getName());
-        dto.setLastRunId(p.getLastRunId());
-        dto.setStatus(p.getStatus());
-        dto.setCreatedAt(p.getCreatedAt());
-        dto.setUpdatedAt(p.getUpdatedAt());
-        try {
-            if (p.getGraphData() != null) dto.setGraphData(objectMapper.readValue(p.getGraphData(), java.util.Map.class));
-            if (p.getCompletedSteps() != null) dto.setCompletedSteps(objectMapper.readValue(p.getCompletedSteps(), List.class));
-        } catch (Exception e) { log.warn("进度转 DTO 解析 JSON 失败", e); }
-        return dto;
-    }
 }

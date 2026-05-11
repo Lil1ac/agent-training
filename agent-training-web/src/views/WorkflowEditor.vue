@@ -2178,7 +2178,7 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 
 <style scoped>
 .text-secondary {
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 13px;
 }
 
@@ -2191,7 +2191,7 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #f8fafc;
+  background-color: var(--panel-bg);
   padding: 0;
   box-sizing: border-box;
 }
@@ -2241,40 +2241,40 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 }
 
 .pool-load-badge.is-normal {
-  color: #166534;
-  background: #dcfce7;
-  border-color: #86efac;
+  color: var(--status-success-color);
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
 }
 
 .pool-load-badge.is-normal .pool-load-dot {
-  background: #16a34a;
+  background: var(--status-success-color);
 }
 
 .pool-load-badge.is-busy {
   color: #92400e;
-  background: #fef3c7;
-  border-color: #fcd34d;
+  background: rgba(255, 153, 0, 0.12);
+  border-color: rgba(255, 153, 0, 0.35);
 }
 
 .pool-load-badge.is-busy .pool-load-dot {
-  background: #f59e0b;
+  background: var(--el-color-warning);
 }
 
 .pool-load-badge.is-critical {
-  color: #991b1b;
-  background: #fee2e2;
-  border-color: #fca5a5;
+  color: var(--status-fail-color);
+  background: var(--status-fail-bg);
+  border-color: var(--status-fail-border);
 }
 
 .pool-load-badge.is-critical .pool-load-dot {
-  background: #ef4444;
+  background: var(--status-fail-color);
 }
 
 .current-task-title {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--panel-text);
 }
 
 .workbench-main {
@@ -2304,10 +2304,10 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 
 .run-panel {
   flex-shrink: 0;
-  width: 420px;
-  min-width: 320px;
-  background: #f8fafc;
-  border-left: 1px solid #e2e8f0;
+  width: clamp(320px, 32vw, 420px);
+  min-width: min(320px, 42vw);
+  background: var(--panel-bg);
+  border-left: 1px solid var(--panel-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2323,7 +2323,7 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
   height: 120px;
   min-height: 90px;
   max-height: 200px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--panel-border);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2351,7 +2351,7 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
   position: absolute;
   right: 20px;
   top: 20px;
-  width: 360px;
+  width: min(360px, calc(100% - 40px));
   height: calc(100% - 40px);
   background: var(--panel-surface, #fdfcfa);
   border-radius: 12px;
@@ -2389,6 +2389,20 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 
 .floating-actions--top {
   top: 16px;
+}
+
+@media (max-width: 980px) {
+  .workbench-top {
+    flex-direction: column;
+  }
+
+  .run-panel {
+    width: 100%;
+    min-width: 0;
+    height: min(42vh, 360px);
+    border-left: 0;
+    border-top: 1px solid var(--panel-border);
+  }
 }
 
 </style>

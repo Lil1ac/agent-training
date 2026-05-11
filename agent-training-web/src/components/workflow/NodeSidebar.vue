@@ -233,27 +233,27 @@ function onDragStart(event: DragEvent, node: any) {
   flex-shrink: 0;
 }
 
-.node-icon.start { background: #2563eb; }
-.node-icon.end { background: #dc2626; }
-.node-icon.llm { background: #7c3aed; }
-.node-icon.knowledge-retrieval { background: #059669; }
-.node-icon.if-else { background: #d97706; }
-.node-icon.code { background: #4f46e5; }
-.node-icon.http-request { background: #475569; }
-.node-icon.agent { background: #0d9488; }
-.node-icon.template-transform { background: #b45309; }
-.node-icon.question-classifier { background: #7c3aed; }
-.node-icon.tool { background: #15803d; }
-.node-icon.variable-aggregator { background: #0369a1; }
-.node-icon.assigner { background: #64748b; }
-.node-icon.parameter-extractor { background: #0d9488; }
-.node-icon.document-extractor { background: #059669; }
-.node-icon.list-operator { background: #4f46e5; }
-.node-icon.human-input { background: #2563eb; }
-.node-icon.loop { background: #0369a1; }
-.node-icon.iteration { background: #0e7490; }
-.node-icon.loop-end { background: #0369a1; }
-.node-icon.answer { background: #2563eb; }
+.node-icon.start { background: var(--node-type-start); }
+.node-icon.end { background: var(--node-type-end); }
+.node-icon.llm { background: var(--node-type-llm); }
+.node-icon.knowledge-retrieval { background: var(--node-type-knowledge-retrieval); }
+.node-icon.if-else { background: var(--node-type-if-else); }
+.node-icon.code { background: var(--node-type-code); }
+.node-icon.http-request { background: var(--node-type-http-request); }
+.node-icon.agent { background: var(--node-type-agent); }
+.node-icon.template-transform { background: var(--node-type-template-transform); }
+.node-icon.question-classifier { background: var(--node-type-question-classifier); }
+.node-icon.tool { background: var(--node-type-tool); }
+.node-icon.variable-aggregator { background: var(--node-type-variable-aggregator); }
+.node-icon.assigner { background: var(--node-type-assigner); }
+.node-icon.parameter-extractor { background: var(--node-type-parameter-extractor); }
+.node-icon.document-extractor { background: var(--node-type-document-extractor); }
+.node-icon.list-operator { background: var(--node-type-list-operator); }
+.node-icon.human-input { background: var(--node-type-human-input); }
+.node-icon.loop { background: var(--node-type-loop); }
+.node-icon.iteration { background: var(--node-type-iteration); }
+.node-icon.loop-end { background: var(--node-type-loop-end); }
+.node-icon.answer { background: var(--node-type-answer); }
 
 .node-name {
   flex: 1;

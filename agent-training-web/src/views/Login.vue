@@ -183,18 +183,18 @@ const handleLocalSubmit = async () => {
 
 <style scoped>
 .auth-page {
-  --auth-bg: #f5f2ed;
-  --auth-surface: #fdfcfa;
-  --auth-border: #e8e4dd;
-  --auth-text: #1c1917;
-  --auth-muted: #57534e;
-  --auth-accent: #0d5c54;
-  --auth-accent-hover: #0a4942;
-  --auth-accent-local: #b45309;
+  --auth-bg: var(--student-shell-bg);
+  --auth-surface: var(--student-surface);
+  --auth-border: var(--student-border);
+  --auth-text: var(--student-text);
+  --auth-muted: var(--student-muted);
+  --auth-accent: var(--student-accent);
+  --auth-accent-hover: var(--student-accent-hover);
+  --auth-accent-local: var(--student-warning);
   --auth-accent-local-hover: #92400e;
   --auth-radius: 12px;
-  --auth-font-title: 'Instrument Serif', Georgia, serif;
-  --auth-font-body: 'Fira Sans', system-ui, sans-serif;
+  --auth-font-title: var(--font-display);
+  --auth-font-body: var(--font-body);
 
   min-height: 100vh;
   display: grid;
@@ -212,7 +212,7 @@ const handleLocalSubmit = async () => {
 
 .auth-panel-brand {
   position: relative;
-  background: linear-gradient(165deg, #0d5c54 0%, #0a4942 50%, #083830 100%);
+  background: linear-gradient(165deg, var(--student-accent) 0%, var(--student-accent-hover) 52%, #083830 100%);
   color: #faf8f5;
 }
 

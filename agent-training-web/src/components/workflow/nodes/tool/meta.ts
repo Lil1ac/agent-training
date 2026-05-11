@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { SetUp } from '@element-plus/icons-vue'
 import { getWorkflowToolByProviderAndName } from '../../tools'
 
 export const type = 'tool'
 export const label = '工具'
-export const icon: Component = Setting
+export const icon: Component = SetUp
 export const defaultData = () => ({
   title: '工具',
   type: 'tool',

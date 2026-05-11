@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import {
   createDefaultLoopVariable,
   createDefaultBreakCondition,
@@ -31,7 +31,7 @@ const defaultLoopData = () => {
 
 export const type = 'loop'
 export const label = '循环'
-export const icon: Component = Setting
+export const icon: Component = Refresh
 export const defaultData = defaultLoopData
 
 /** 循环节点在变量选择器中暴露 loop_variables 作为可选变量（与 Dify 一致） */

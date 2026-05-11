@@ -2,8 +2,10 @@ import request from '@/utils/request'
 import type { ExecutionTrace } from './types'
 
 export interface ExecutionTraceListResponse {
-  list: ExecutionTrace[]
+  items: ExecutionTrace[]
   total: number
+  page: number
+  pageSize: number
 }
 
 export interface DashboardStatsResponse {

@@ -51,7 +51,7 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
         page: tracePage.value,
         size: tracePageSize.value
       })
-      traceList.value = res?.list ?? []
+      traceList.value = res?.items ?? []
       traceTotal.value = res?.total ?? 0
     } catch (e) {
       traceList.value = []

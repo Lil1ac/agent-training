@@ -89,7 +89,7 @@ defineEmits<{
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-right: 1px solid #e8e8e8;
+  border-right: 1px solid var(--card-border);
 }
 .column-canvas .canvas-tabs {
   flex: 1;

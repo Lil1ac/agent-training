@@ -192,13 +192,13 @@ const navigateTo = (path: string) => {
   width: 240px;
   height: 100vh;
   max-height: 100vh;
-  background-color: #ffffff;
+  background-color: var(--teacher-card, var(--card-bg));
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #eef0f5;
-  color: #606266;
+  border-right: 1px solid var(--teacher-border, var(--card-border));
+  color: var(--teacher-muted, var(--text-color-secondary));
   flex-shrink: 0;
-  transition: all 0.3s ease;
+  transition: border-color 0.3s ease, background-color 0.3s ease;
   z-index: 100;
   overflow: hidden;
 }
@@ -210,7 +210,7 @@ const navigateTo = (path: string) => {
   display: flex;
   align-items: center;
   padding: 0 20px;
-  border-bottom: 1px solid #eef0f5;
+  border-bottom: 1px solid var(--teacher-border, var(--card-border));
 }
 
 .logo-wrapper {
@@ -220,7 +220,7 @@ const navigateTo = (path: string) => {
   align-items: center;
   justify-content: center;
   margin-right: 12px;
-  color: #0d5c54;
+  color: var(--teacher-primary, var(--el-color-primary));
 }
 
 .logo-icon {
@@ -232,7 +232,7 @@ const navigateTo = (path: string) => {
 .app-title {
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--teacher-text, var(--text-color));
   margin: 0;
   letter-spacing: 0.5px;
 }
@@ -256,27 +256,27 @@ const navigateTo = (path: string) => {
   padding: 0 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s ease;
-  color: #606266;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  color: var(--teacher-muted, var(--text-color-secondary));
   position: relative;
   user-select: none;
   box-sizing: border-box;
 }
 
 .nav-item:hover {
-  background-color: #f0f9f6;
-  color: #303133;
+  background-color: var(--primary-light, rgba(0, 181, 120, 0.08));
+  color: var(--teacher-text, var(--text-color));
 }
 
 .nav-item.active {
-  background-color: #e6f7f1;
-  color: #00B578;
+  background-color: var(--primary-light, rgba(0, 181, 120, 0.08));
+  color: var(--teacher-primary, var(--el-color-primary));
 }
 
 .nav-divider {
   height: 0;
   margin: 12px 0 4px;
-  border-top: 1px solid #eef0f5;
+  border-top: 1px solid var(--teacher-border, var(--card-border));
   flex-shrink: 0;
 }
 
@@ -299,15 +299,15 @@ const navigateTo = (path: string) => {
   width: 4px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--card-border);
   border-radius: 2px;
 }
 
 .sidebar-footer {
   flex-shrink: 0;
   padding: 16px;
-  border-top: 1px solid #eef0f5;
-  background-color: #ffffff;
+  border-top: 1px solid var(--teacher-border, var(--card-border));
+  background-color: var(--teacher-card, var(--card-bg));
 }
 
 .user-profile {
@@ -315,20 +315,20 @@ const navigateTo = (path: string) => {
   align-items: center;
   padding: 8px;
   border-radius: 8px;
-  background-color: #f5f7fa;
+  background-color: var(--panel-bg);
   transition: background-color 0.2s;
 }
 
 .user-profile:hover {
-  background-color: #eef0f5;
+  background-color: var(--panel-hover);
 }
 
 .avatar {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #1890ff, #40a9ff);
-  color: white;
+  background: linear-gradient(135deg, var(--el-color-primary), var(--el-color-primary-light-3, #40a9ff));
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -345,7 +345,7 @@ const navigateTo = (path: string) => {
 .username {
   font-size: 13px;
   font-weight: 500;
-  color: #303133;
+  color: var(--teacher-text, var(--text-color));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -353,17 +353,35 @@ const navigateTo = (path: string) => {
 
 .role {
   font-size: 11px;
-  color: #909399;
+  color: var(--teacher-muted, var(--text-color-secondary));
 }
 
 .logout-btn {
-  color: #909399;
+  color: var(--teacher-muted, var(--text-color-secondary));
   cursor: pointer;
   padding: 6px;
   transition: color 0.2s;
 }
 
 .logout-btn:hover {
-  color: #FF4D4F;
+  color: var(--status-fail-color);
+}
+
+[data-density="compact"] .unified-sidebar {
+  width: 220px;
+}
+
+[data-density="compact"] .sidebar-header {
+  height: 48px;
+  min-height: 48px;
+}
+
+[data-density="compact"] .nav-item {
+  min-height: 38px;
+  height: 38px;
+}
+
+[data-density="compact"] .nav-menu {
+  padding: 10px 8px;
 }
 </style>

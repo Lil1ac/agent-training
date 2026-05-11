@@ -1,10 +1,11 @@
 package com.agent.training.execution.service;
 
+import com.agent.training.common.model.PageResult;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
-import com.agent.training.execution.dto.ExecutionTraceListResponse;
+import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
@@ -28,7 +29,7 @@ public interface ExecutionService extends IService<ExecutionTrace> {
     /**
      * 按用户、任务分页查询执行记录。status、keyword、feedback、executionMode 可选筛选。
      */
-    ExecutionTraceListResponse listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size);
+    PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size);
 
     /**
      * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。可选 taskId。

@@ -4,7 +4,7 @@ import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.exception.PoolErrorCodes;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
-import com.dify.infra.console.manager.DifyConsoleSpeechManager;
+import com.dify.infra.console.client.DifyConsoleSpeechClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -21,7 +21,7 @@ import java.util.UUID;
 public class LabSpeechService {
 
     private final WorkflowAppPoolService workflowAppPoolService;
-    private final DifyConsoleSpeechManager difyConsoleSpeechManager;
+    private final DifyConsoleSpeechClient difyConsoleSpeechClient;
 
     public byte[] textToAudio(UUID userId, String text) {
         if (userId == null) {
@@ -41,7 +41,7 @@ public class LabSpeechService {
         }
         try {
             log.info("text-to-audio 使用池应用 appId={} userId={}", appId, userId);
-            return difyConsoleSpeechManager.textToAudioBlocking(appId, text);
+            return difyConsoleSpeechClient.textToAudioBlocking(appId, text);
         } catch (Exception e) {
             log.error("Console text-to-audio 失败 appId={} userId={}", appId, userId, e);
             throw new BusinessException("speech_tts_failed", e.getMessage() != null ? e.getMessage() : "文字转语音失败");
@@ -68,7 +68,7 @@ public class LabSpeechService {
         }
         try {
             log.info("audio-to-text 使用池应用 appId={} userId={}", appId, userId);
-            return difyConsoleSpeechManager.audioToTextBlocking(appId, file, contentType, userId.toString());
+            return difyConsoleSpeechClient.audioToTextBlocking(appId, file, contentType, userId.toString());
         } catch (Exception e) {
             log.error("Console audio-to-text 失败 appId={} userId={}", appId, userId, e);
             throw new BusinessException("speech_stt_failed", e.getMessage() != null ? e.getMessage() : "语音转文字失败");

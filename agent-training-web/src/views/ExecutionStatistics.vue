@@ -5,18 +5,12 @@
 <template>
   <div class="exec-stats">
     <header class="exec-stats__head">
-      <div class="exec-stats__headline">
-        <div>
-          <h1 class="exec-stats__title">执行统计</h1>
-          <p class="exec-stats__desc">按任务查看演练量、成功率、耗时和模式分布，快速定位需要关注的训练内容。</p>
-        </div>
-        <div class="exec-stats__actions">
-          <span v-if="lastLoadedAt" class="exec-stats__updated">更新于 {{ lastLoadedAt }}</span>
-          <el-button :loading="loading" @click="loadTasksAndStats">
-            <el-icon><Refresh /></el-icon>
-            刷新
-          </el-button>
-        </div>
+      <div class="exec-stats__actions">
+        <span v-if="lastLoadedAt" class="exec-stats__updated">更新于 {{ lastLoadedAt }}</span>
+        <el-button :loading="loading" @click="loadTasksAndStats">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
       </div>
 
       <section class="filter-panel" aria-label="统计筛选">
@@ -622,37 +616,14 @@ onMounted(() => {
 
 .exec-stats__head {
   flex-shrink: 0;
-  padding: 20px 0 16px;
-}
-
-.exec-stats__headline {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 16px;
-}
-
-.exec-stats__title {
-  margin: 0;
-  color: var(--stats-text);
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.exec-stats__desc {
-  margin: 6px 0 0;
-  color: var(--stats-muted);
-  font-size: 13px;
-  line-height: 1.6;
+  padding: 0 0 12px;
 }
 
 .exec-stats__actions {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-shrink: 0;
+  padding-bottom: 12px;
 }
 
 .exec-stats__updated {

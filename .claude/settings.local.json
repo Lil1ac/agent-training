@@ -24,7 +24,9 @@
       "mcp__chrome-devtools__wait_for",
       "WebFetch(domain:arxiv.org)",
       "Bash(npx vue-tsc *)",
-      "Bash(Select-Object -First 80)"
+      "Bash(Select-Object -First 80)",
+      "WebSearch",
+      "Bash(npx vite *)"
     ]
   }
 }

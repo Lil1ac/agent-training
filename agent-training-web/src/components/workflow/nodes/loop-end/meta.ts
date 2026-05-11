@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { RefreshRight } from '@element-plus/icons-vue'
 
 /**
  * 退出循环节点（Dify：Exit Loop Node，执行到此节点时立即结束循环）
@@ -7,7 +7,7 @@ import { Setting } from '@element-plus/icons-vue'
  */
 export const type = 'loop-end'
 export const label = '退出循环'
-export const icon: Component = Setting
+export const icon: Component = RefreshRight
 export const defaultData = () => ({
   type: 'loop-end' as const,
   title: '退出循环'

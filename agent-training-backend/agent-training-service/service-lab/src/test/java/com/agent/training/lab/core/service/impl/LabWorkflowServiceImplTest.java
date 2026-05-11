@@ -7,6 +7,7 @@ import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.lock.WorkflowRunLockManager;
 import com.agent.training.lab.common.options.RunOptions;
 import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
@@ -64,6 +65,7 @@ class LabWorkflowServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        ObjectMapper objectMapper = new ObjectMapper();
         service = new LabWorkflowServiceImpl(
                 progressService,
                 stepValidator,
@@ -74,8 +76,9 @@ class LabWorkflowServiceImplTest {
                 workflowRunLockManager,
                 workflowAppPoolService,
                 difyAppInfoClient,
-                new ObjectMapper(),
-                runningWorkflowRegistry
+                objectMapper,
+                runningWorkflowRegistry,
+                new StudentTaskProgressConverter(objectMapper)
         );
         userId = UUID.randomUUID();
         taskId = UUID.randomUUID();

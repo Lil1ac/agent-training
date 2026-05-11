@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
 import './style.css'
 import App from './App.vue'
 import router from './router/index.js'
@@ -14,10 +15,10 @@ EventTarget.prototype.addEventListener = function (
   options?: boolean | AddEventListenerOptions
 ) {
   let opts = options
-  if (typeof opts === 'object' && opts !== null && opts.passive === undefined && passiveEvents.includes(type)) {
+  if (passiveEvents.includes(type) && typeof opts === 'object' && opts !== null && opts.passive === undefined) {
     opts = { ...opts, passive: true }
-  } else if (opts === undefined && passiveEvents.includes(type)) {
-    opts = { passive: true }
+  } else if (passiveEvents.includes(type) && (opts === undefined || typeof opts === 'boolean')) {
+    opts = { capture: !!opts, passive: true }
   }
   return origAddEventListener.call(this, type, listener, opts)
 }

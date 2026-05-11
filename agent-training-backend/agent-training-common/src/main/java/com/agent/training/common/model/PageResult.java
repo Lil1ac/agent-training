@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * 通用分页返回结构（后端统一使用）。
@@ -34,5 +35,9 @@ public class PageResult<T> {
      * 每页大小
      */
     private int pageSize;
-}
 
+    public <R> PageResult<R> map(Function<? super T, R> mapper) {
+        List<R> mappedItems = items == null ? List.of() : items.stream().map(mapper).toList();
+        return new PageResult<>(mappedItems, total, page, pageSize);
+    }
+}

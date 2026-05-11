@@ -84,7 +84,7 @@ function parseJwtPayload(token: string): Record<string, any> {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5f2ed;
+  background: var(--student-shell-bg);
 }
 
 .sso-callback-content {
@@ -96,16 +96,16 @@ function parseJwtPayload(token: string): Record<string, any> {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  color: #57534e;
-  font-family: 'Fira Sans', system-ui, sans-serif;
+  color: var(--student-muted);
+  font-family: var(--font-body);
   font-size: 0.9375rem;
 }
 
 .sso-spinner {
   width: 32px;
   height: 32px;
-  border: 3px solid #e8e4dd;
-  border-top-color: #0d5c54;
+  border: 3px solid var(--student-border);
+  border-top-color: var(--student-accent);
   border-radius: 50%;
   animation: sso-spin 0.8s linear infinite;
 }
@@ -119,7 +119,7 @@ function parseJwtPayload(token: string): Record<string, any> {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  color: #dc2626;
-  font-family: 'Fira Sans', system-ui, sans-serif;
+  color: var(--status-fail-color);
+  font-family: var(--font-body);
 }
 </style>

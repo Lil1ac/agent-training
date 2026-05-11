@@ -1,6 +1,7 @@
 package com.agent.training.user.service;
 
-import com.agent.training.user.dto.UserListResponse;
+import com.agent.training.common.model.PageResult;
+import com.agent.training.user.dto.UserDTO;
 import com.agent.training.user.entity.User;
 import com.agent.training.user.entity.ShuiShanUserInfo;
 import com.baomidou.mybatisplus.extension.service.IService;
@@ -14,7 +15,7 @@ public interface UserService extends IService<User> {
     /**
      * 教师端：分页查询用户列表，支持按角色、关键词筛选。返回不含密码的 DTO。
      */
-    UserListResponse listUsers(String role, String keyword, int page, int size);
+    PageResult<UserDTO> listUsers(String role, String keyword, int page, int size);
 
     /**
      * 教师端：更新用户信息（如角色）。仅更新非空字段。

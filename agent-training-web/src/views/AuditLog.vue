@@ -1,15 +1,10 @@
 <!-- 教师端：操作审计。列表、筛选（操作人、操作类型、时间）、分页。 -->
 <template>
   <div class="audit-log-page">
-    <header class="page-header">
-      <h2 class="page-title">操作审计</h2>
-      <p class="page-desc">查看教师与管理员的操作记录，支持按类型和时间范围筛选。</p>
-    </header>
-
     <div class="filter-card">
       <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item label="操作类型">
-          <el-select v-model="filters.action" placeholder="全部" clearable style="width: 160px">
+          <el-select v-model="filters.action" placeholder="全部" clearable class="filter-control">
             <el-option label="更新用户角色" value="update_user_role" />
             <el-option label="发布任务" value="publish_task" />
             <el-option label="下架任务" value="unpublish_task" />
@@ -23,7 +18,7 @@
             placeholder="yyyy-MM-dd"
             value-format="YYYY-MM-DD"
             clearable
-            style="width: 160px"
+            class="filter-control"
           />
         </el-form-item>
         <el-form-item label="结束日期">
@@ -33,7 +28,7 @@
             placeholder="yyyy-MM-dd"
             value-format="YYYY-MM-DD"
             clearable
-            style="width: 160px"
+            class="filter-control"
           />
         </el-form-item>
         <el-form-item>
@@ -133,7 +128,7 @@ async function loadList() {
       page: page.value,
       size: pageSize.value
     })
-    list.value = res?.list ?? []
+    list.value = res?.items ?? []
     total.value = res?.total ?? 0
   } catch (e) {
     console.error('加载审计日志失败', e)
@@ -157,34 +152,15 @@ onMounted(loadList)
 
 <style scoped>
 .audit-log-page {
-  --al-primary: #00b578;
-  --al-text: #1a1d21;
-  --al-muted: #5c6370;
-  --al-border: #e3e6e9;
-  --al-bg: #fff;
-  --al-bg-page: #f2f4f6;
-  --al-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --al-primary: var(--el-color-primary);
+  --al-text: var(--text-color);
+  --al-muted: var(--text-color-secondary);
+  --al-border: var(--card-border);
+  --al-bg: var(--card-bg);
+  --al-bg-page: var(--bg-color);
+  --al-shadow: var(--card-shadow);
   padding: 0;
   max-width: 100%;
-}
-
-.page-header {
-  margin-bottom: 24px;
-}
-
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--al-text);
-  margin: 0 0 6px 0;
-  letter-spacing: -0.02em;
-}
-
-.page-desc {
-  font-size: 14px;
-  color: var(--al-muted);
-  margin: 0;
-  line-height: 1.5;
 }
 
 .filter-card {
@@ -196,9 +172,15 @@ onMounted(loadList)
   box-shadow: var(--al-shadow);
 }
 
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
 .filter-form :deep(.el-form-item) {
   margin-bottom: 0;
-  margin-right: 16px;
+  margin-right: 0;
 }
 
 .filter-form :deep(.el-form-item:last-child) {
@@ -211,6 +193,7 @@ onMounted(loadList)
   padding: 20px;
   border: 1px solid var(--al-border);
   box-shadow: var(--al-shadow);
+  overflow-x: auto;
 }
 
 .table-meta {
@@ -234,7 +217,7 @@ onMounted(loadList)
 .table-card :deep(.el-table th.el-table__cell) {
   font-weight: 600;
   color: var(--al-text);
-  background: #fafbfc;
+  background: var(--surface-muted);
 }
 
 .table-card :deep(.el-table__body tr:hover > td) {
@@ -247,27 +230,47 @@ onMounted(loadList)
   border-radius: 10px;
   font-size: 12px;
   font-weight: 500;
-  background: #f0f2f5;
+  background: var(--panel-hover);
   color: var(--al-muted);
 }
 
 .action-tag--task {
-  background: rgba(0, 181, 120, 0.1);
-  color: #008f5e;
+  background: var(--status-success-bg);
+  color: var(--status-success-color);
 }
 
 .action-tag--user {
-  background: rgba(64, 158, 255, 0.1);
-  color: #2c6fce;
+  background: var(--status-running-bg);
+  color: var(--status-running-color);
 }
 
 .action-tag--export {
-  background: rgba(180, 83, 9, 0.1);
+  background: rgba(255, 153, 0, 0.12);
   color: #92400e;
 }
 
 .pagination {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+.filter-control {
+  width: clamp(150px, 22vw, 180px);
+}
+
+@media (max-width: 720px) {
+  .filter-card,
+  .table-card {
+    padding: 14px;
+  }
+
+  .filter-form {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .filter-control {
+    width: 100%;
+  }
 }
 </style>

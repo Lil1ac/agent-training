@@ -1,15 +1,10 @@
 <!-- 教师端：用户管理。列表、按角色/关键词筛选、编辑角色。 -->
 <template>
   <div class="user-manage">
-    <header class="page-header">
-      <h2 class="page-title">用户管理</h2>
-      <p class="page-desc">查看用户列表，按角色与关键词筛选，支持编辑用户角色。</p>
-    </header>
-
     <div class="filter-card">
       <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item label="角色">
-          <el-select v-model="filters.role" placeholder="全部" clearable style="width: 120px">
+          <el-select v-model="filters.role" placeholder="全部" clearable class="filter-control filter-control--role">
             <el-option label="学生" value="student" />
             <el-option label="教师" value="teacher" />
             <el-option label="管理员" value="admin" />
@@ -20,7 +15,7 @@
             v-model="filters.keyword"
             placeholder="用户名 / 邮箱"
             clearable
-            style="width: 200px"
+            class="filter-control"
             @keyup.enter="loadList"
           />
         </el-form-item>
@@ -154,7 +149,7 @@ async function loadList() {
       page: page.value,
       size: pageSize.value
     })
-    list.value = res?.list ?? []
+    list.value = res?.items ?? []
     total.value = res?.total ?? 0
   } catch (e) {
     console.error('加载用户列表失败', e)
@@ -202,33 +197,14 @@ onMounted(loadList)
 
 <style scoped>
 .user-manage {
-  --um-primary: #00b578;
-  --um-text: #1a1d21;
-  --um-muted: #5c6370;
-  --um-border: #e3e6e9;
-  --um-bg: #fff;
-  --um-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --um-primary: var(--el-color-primary);
+  --um-text: var(--text-color);
+  --um-muted: var(--text-color-secondary);
+  --um-border: var(--card-border);
+  --um-bg: var(--card-bg);
+  --um-shadow: var(--card-shadow);
   padding: 0;
   max-width: 100%;
-}
-
-.page-header {
-  margin-bottom: 24px;
-}
-
-.page-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--um-text);
-  margin: 0 0 6px 0;
-  letter-spacing: -0.02em;
-}
-
-.page-desc {
-  font-size: 14px;
-  color: var(--um-muted);
-  margin: 0;
-  line-height: 1.5;
 }
 
 .filter-card {
@@ -240,9 +216,15 @@ onMounted(loadList)
   box-shadow: var(--um-shadow);
 }
 
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
 .filter-form :deep(.el-form-item) {
   margin-bottom: 0;
-  margin-right: 16px;
+  margin-right: 0;
 }
 
 .filter-form :deep(.el-form-item:last-child) {
@@ -255,6 +237,7 @@ onMounted(loadList)
   padding: 20px;
   border: 1px solid var(--um-border);
   box-shadow: var(--um-shadow);
+  overflow-x: auto;
 }
 
 .table-meta {
@@ -278,7 +261,7 @@ onMounted(loadList)
 .table-card :deep(.el-table th.el-table__cell) {
   font-weight: 600;
   color: var(--um-text);
-  background: #fafbfc;
+  background: var(--surface-muted);
 }
 
 .table-card :deep(.el-table__body tr:hover > td) {
@@ -295,7 +278,7 @@ onMounted(loadList)
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #e8f5e9;
+  background: var(--primary-light);
   color: var(--um-primary);
   font-size: 13px;
   font-weight: 600;
@@ -319,19 +302,18 @@ onMounted(loadList)
 }
 
 .role-tag--student {
-  background: rgba(0, 181, 120, 0.1);
-  color: #008f5e;
+  background: var(--status-success-bg);
+  color: var(--status-success-color);
 }
 
 .role-tag--teacher {
-  background: rgba(64, 158, 255, 0.1);
-  color: #2c6fce;
+  background: var(--status-running-bg);
+  color: var(--status-running-color);
 }
 
 .role-tag--admin {
-  background: rgba(180, 83, 9, 0.1);
-  color: #92400e;
-}
+  background: rgba(255, 153, 0, 0.12);
+  color: var(--el-color-warning);}
 
 .pagination {
   margin-top: 16px;
@@ -349,7 +331,7 @@ onMounted(loadList)
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  background: #f6f7f9;
+  background: var(--panel-bg);
   border-radius: 10px;
 }
 
@@ -386,5 +368,30 @@ onMounted(loadList)
 .role-dialog-form :deep(.el-form-item__label) {
   font-weight: 600;
   color: var(--um-text);
+}
+
+.filter-control {
+  width: clamp(180px, 24vw, 240px);
+}
+
+.filter-control--role {
+  width: clamp(120px, 16vw, 160px);
+}
+
+@media (max-width: 720px) {
+  .filter-card,
+  .table-card {
+    padding: 14px;
+  }
+
+  .filter-form {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .filter-control,
+  .filter-control--role {
+    width: 100%;
+  }
 }
 </style>

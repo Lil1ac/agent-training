@@ -821,7 +821,7 @@ async function fetchData() {
       executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 })
     ])
     dashboardStats.value = stats
-    const traceList = traceRes?.list ?? []
+    const traceList = traceRes?.items ?? []
     recentTracesFull.value = traceList
     recentTraces.value = traceList.slice(0, 5)
 
@@ -888,16 +888,16 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-page {
-  --dash-bg: #f5f2ed;
-  --dash-card: #fdfcfa;
-  --dash-text: #1c1917;
-  --dash-muted: #57534e;
-  --dash-border: #e8e4dd;
-  --dash-primary: #0d5c54;
-  --dash-primary-hover: #0a4942;
+  --dash-bg: var(--student-shell-bg);
+  --dash-card: var(--student-surface);
+  --dash-text: var(--student-text);
+  --dash-muted: var(--student-muted);
+  --dash-border: var(--student-border);
+  --dash-primary: var(--student-accent);
+  --dash-primary-hover: var(--student-accent-hover);
   --dash-radius: 12px;
-  --dash-font-title: 'Instrument Serif', Georgia, serif;
-  --dash-font-body: 'Fira Sans', system-ui, sans-serif;
+  --dash-font-title: var(--font-display);
+  --dash-font-body: var(--font-body);
   min-height: 100vh;
   background: var(--dash-bg);
   font-family: var(--dash-font-body);

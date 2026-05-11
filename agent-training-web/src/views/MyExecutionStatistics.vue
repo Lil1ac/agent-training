@@ -4,13 +4,9 @@
 -->
 <template>
   <div class="my-stats-container">
-    <header class="stats-header">
-      <div>
-        <h2 class="page-title">我的统计</h2>
-        <p class="page-desc">查看最近练习、任务表现和常见失败原因。</p>
-      </div>
+    <div class="stats-toolbar">
       <el-button :loading="loading" @click="loadData">刷新</el-button>
-    </header>
+    </div>
 
     <div v-loading="loading" class="stats-body">
       <template v-if="!currentUserId">
@@ -290,7 +286,7 @@ const tuningCurveOption = computed(() => {
     yAxis: [{ type: 'value', name: '耗时(ms)' }, { type: 'value', name: 'Token' }],
     series: [
       { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: chartPalette.value.primary } },
-      { name: 'Token', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
+      { name: 'Token（单位任务成本）', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
     ]
   }
 })
@@ -474,7 +470,7 @@ async function loadData() {
     tasks.value = tasksRes ?? []
     dashboardStats.value = stats
     dailyStats.value = daily ?? []
-    const list = traceRes?.list ?? []
+    const list = traceRes?.items ?? []
     recentTraces.value = list.slice(0, 8)
     traceListForCurve.value = [...list].reverse()
     const lastByTask = new Map<string, ExecutionTrace>()
@@ -525,7 +521,7 @@ async function loadData() {
         page: 1,
         size: 200
       })
-      failedTracesForErrorStats.value = failedRes?.list ?? []
+      failedTracesForErrorStats.value = failedRes?.items ?? []
     } catch {
       failedTracesForErrorStats.value = []
     }
@@ -552,31 +548,16 @@ onMounted(() => {
   background: var(--bg-color);
 }
 
-.stats-header {
+.stats-toolbar {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 16px;
-  background: var(--card-bg);
-  border-radius: 8px;
-  border: 1px solid var(--card-border);
-  padding: 18px 20px;
-  margin-bottom: 20px;
-  box-shadow: var(--card-shadow);
+  margin-bottom: 16px;
 }
 
-.stats-header .page-title {
-  margin: 0 0 6px;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-color);
-}
-
-.stats-header .page-desc {
-  margin: 0 0 0;
-  font-size: 13px;
+.stats-toolbar__updated {
   color: var(--text-color-secondary);
-  line-height: 1.6;
+  font-size: 12px;
 }
 
 .stats-body {

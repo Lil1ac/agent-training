@@ -127,7 +127,7 @@ const answerText = (() => {
 }
 
 .chat-message--user .chat-message__bubble {
-  background: linear-gradient(135deg, #0c5c54 0%, #0a4a43 100%);
+  background: linear-gradient(135deg, var(--student-accent) 0%, var(--student-accent-hover) 100%);
   color: #ffffff;
   border: none;
   box-shadow: 0 4px 16px rgba(12, 92, 84, 0.22);
@@ -135,23 +135,23 @@ const answerText = (() => {
 }
 
 .chat-message--assistant .chat-message__bubble {
-  background: #ffffff;
-  color: #252320;
-  border: 1px solid #e4e0d9;
+  background: var(--card-bg);
+  color: var(--student-text);
+  border: 1px solid var(--student-border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
   border-bottom-left-radius: 4px;
 }
 
 .chat-message__bubble--selected {
-  outline: 2px solid #0c5c54;
+  outline: 2px solid var(--student-accent);
   box-shadow: 0 4px 20px rgba(12, 92, 84, 0.2);
 }
 
 /* 思考链 */
 .chat-message__think {
   margin-bottom: 10px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border: 1px solid var(--card-border);
+  background: var(--panel-bg);
   border-radius: 10px;
   padding: 10px 12px;
 }
@@ -161,30 +161,30 @@ const answerText = (() => {
   gap: 5px;
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-color-secondary);
   cursor: pointer;
   user-select: none;
   transition: color 0.15s ease;
 }
-.chat-message__think-title:hover { color: #0c5c54; }
+.chat-message__think-title:hover { color: var(--student-accent); }
 .chat-message__think-arrow {
   font-size: 12px;
   transition: transform 0.2s ease;
-  color: #0c5c54;
+  color: var(--student-accent);
   flex-shrink: 0;
 }
 .chat-message__think-arrow--collapsed { transform: rotate(0deg); }
 .chat-message__think-arrow:not(.chat-message__think-arrow--collapsed) { transform: rotate(90deg); }
-.chat-message__think-hint { font-size: 10px; font-weight: 400; color: #94a3b8; margin-left: 2px; }
+.chat-message__think-hint { font-size: 10px; font-weight: 400; color: var(--text-color-secondary); margin-left: 2px; }
 .chat-message__think-body-list { display: flex; flex-direction: column; gap: 0; }
-.chat-message__answer-title { font-size: 11px; font-weight: 600; color: #0c5c54; margin-bottom: 6px; letter-spacing: 0.02em; }
-.chat-message__think-body { font-size: 12.5px; color: #475569; }
+.chat-message__answer-title { font-size: 11px; font-weight: 600; color: var(--student-accent); margin-bottom: 6px; letter-spacing: 0.02em; }
+.chat-message__think-body { font-size: 12.5px; color: var(--text-color-secondary); }
 .chat-message__think-body + .chat-message__think-body {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed var(--card-border);
 }
-.chat-message__answer { border-top: 1px solid #f1f5f9; padding-top: 8px; }
+.chat-message__answer { border-top: 1px solid var(--card-border); padding-top: 8px; }
 
 .chat-message__content {
   word-break: break-word;
@@ -192,7 +192,7 @@ const answerText = (() => {
 
 .chat-message__time {
   font-size: 11px;
-  color: #6b7280;
+  color: var(--text-color-secondary);
   margin-top: 2px;
 }
 
@@ -203,10 +203,10 @@ const answerText = (() => {
   gap: 4px;
   margin-top: 10px;
   padding: 5px 12px;
-  border: 1px solid #e4e0d9;
+  border: 1px solid var(--student-border);
   border-radius: 8px;
-  background: #fdfcfb;
-  color: #6b6560;
+  background: var(--student-surface);
+  color: var(--student-muted);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -214,8 +214,8 @@ const answerText = (() => {
 }
 .chat-message__exec-btn:hover {
   background: rgba(12, 92, 84, 0.06);
-  border-color: #0c5c54;
-  color: #0c5c54;
+  border-color: var(--student-accent);
+  color: var(--student-accent);
 }
 
 .chat-message__content :deep(p) { margin: 0 0 0.5em; }
@@ -227,7 +227,7 @@ const answerText = (() => {
   padding: 2px 6px;
   font-size: 12px;
   font-family: ui-monospace, 'SF Mono', Monaco, monospace;
-  color: #0c5c54;
+  color: var(--student-accent);
 }
 .chat-message--user .chat-message__content :deep(pre),
 .chat-message--user .chat-message__content :deep(code) {
@@ -247,7 +247,7 @@ const answerText = (() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #0c5c54;
+  background: var(--student-accent);
   animation: chat-typing-bounce 1.2s ease-in-out infinite both;
 }
 .chat-typing-dots__dot:nth-child(2) { animation-delay: 0.15s; }

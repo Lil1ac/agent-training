@@ -84,7 +84,7 @@ const thinkCollapseActive = computed(() =>
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 12px;
   margin-bottom: 8px;
 }
@@ -145,11 +145,11 @@ const thinkCollapseActive = computed(() =>
   gap: 12px 20px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 8px;
   border: 1px solid var(--think-border);
   font-size: 11px;
-  color: #6b7280;
+  color: var(--text-color-secondary);
 }
 
 .result-with-think__legend-item {
@@ -165,17 +165,17 @@ const thinkCollapseActive = computed(() =>
 }
 
 .result-with-think__legend-item--user i {
-  background: #10b981;
+  background: var(--status-success-color);
 }
 
 .result-with-think__legend-item--knowledge i {
-  background: #0ea5e9;
+  background: var(--el-color-primary);
 }
 
 .result-with-think__think-content {
   font-size: 12px;
   line-height: 1.55;
-  color: #475569;
+  color: var(--text-color-secondary);
   overflow-x: hidden;
   word-break: break-word;
   overflow-wrap: break-word;
@@ -195,7 +195,7 @@ const thinkCollapseActive = computed(() =>
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: #64748b;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;

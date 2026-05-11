@@ -294,13 +294,13 @@ const togglePanel = () => {
 /* 面板：实验室清单风格，暖灰底 + 主色强调 */
 .guide-panel {
   --guide-accent: var(--el-color-primary, #00b578);
-  --guide-bg: #faf9f7;
-  --guide-surface: #fff;
-  --guide-border: #e8e6e2;
-  --guide-text: #2c2a26;
-  --guide-text-muted: #6b6560;
-  --guide-done: #0d9668;
-  --guide-active-bg: rgba(0, 181, 120, 0.08);
+  --guide-bg: var(--panel-bg);
+  --guide-surface: var(--card-bg);
+  --guide-border: var(--student-border);
+  --guide-text: var(--student-text);
+  --guide-text-muted: var(--student-muted);
+  --guide-done: var(--status-success-color);
+  --guide-active-bg: var(--status-success-bg);
   position: absolute;
   width: 320px;
   max-height: 560px;
@@ -423,7 +423,7 @@ const togglePanel = () => {
   height: 48px;
   border-radius: 50%;
   border: none;
-  background: linear-gradient(145deg, #fff 0%, #f5f5f2 100%);
+  background: linear-gradient(145deg, var(--card-bg) 0%, var(--panel-bg) 100%);
   color: var(--guide-accent);
   font-size: 20px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -575,7 +575,7 @@ const togglePanel = () => {
 }
 
 .step-marker--done {
-  background: rgba(13, 150, 104, 0.12);
+  background: var(--status-success-bg);
   border-color: var(--guide-done);
   color: var(--guide-done);
 }
@@ -634,7 +634,7 @@ const togglePanel = () => {
 }
 
 .status-pill--done {
-  background: rgba(13, 150, 104, 0.12);
+  background: var(--status-success-bg);
   color: var(--guide-done);
 }
 
@@ -770,7 +770,7 @@ const togglePanel = () => {
   height: 40px;
   margin: 0 auto 10px;
   border-radius: 50%;
-  background: rgba(13, 150, 104, 0.12);
+  background: var(--status-success-bg);
   color: var(--guide-done);
   display: flex;
   align-items: center;

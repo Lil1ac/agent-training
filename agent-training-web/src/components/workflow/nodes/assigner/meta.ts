@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { Edit } from '@element-plus/icons-vue'
 
 export const type = 'assigner'
 export const label = '变量赋值'
-export const icon: Component = Setting
+export const icon: Component = Edit
 
 /** 单条赋值项，与 Dify DSL 一致 */
 export interface AssignerItem {

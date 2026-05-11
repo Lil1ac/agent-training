@@ -38,7 +38,7 @@
         @move-end="syncViewportToStore"
         @zoom-end="syncViewportToStore"
       >
-        <Background variant="lines" :gap="20" :size="1" pattern-color="#e2e8f0" />
+        <Background variant="lines" :gap="20" :size="1" :pattern-color="gridColor" />
         <Controls />
         <template #node-custom="nodeProps">
           <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
@@ -181,6 +181,10 @@ watch(() => props.selectedNode, () => {
 }, { flush: 'post' })
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
+
+const gridColor = computed(() =>
+  document.documentElement.classList.contains('dark') ? '#30363d' : '#e2e8f0'
+)
 
 const hasRunningExecution = computed(() => {
   const map = props.nodeExecutionByNodeId || {}
@@ -803,7 +807,7 @@ const onKeyDown = (event: KeyboardEvent) => {
 }
 
 .workflow-canvas {
-  background: #f1f5f9;
+  background: var(--bg-color);
   height: 100%;
   width: 100%;
 }

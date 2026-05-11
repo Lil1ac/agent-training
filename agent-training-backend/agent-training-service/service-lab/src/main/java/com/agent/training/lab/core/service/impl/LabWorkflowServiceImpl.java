@@ -7,6 +7,7 @@ import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.lock.WorkflowRunLockManager;
 import com.agent.training.lab.common.options.RunOptions;
 import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
@@ -19,7 +20,6 @@ import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
 import com.agent.training.lab.core.dto.StandardStepProtocolDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
-import com.agent.training.lab.core.dto.StudentStandardStateDTO;
 import com.agent.training.lab.core.dto.StepValidationResultDTO;
 import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
@@ -39,7 +39,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -61,6 +60,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     private final DifyAppInfoClient difyAppInfoClient;
     private final ObjectMapper objectMapper;
     private final RunningWorkflowRegistry runningWorkflowRegistry;
+    private final StudentTaskProgressConverter progressConverter;
 
     @Override
     public StudentTaskProgress getOrCreateProgress(UUID userId, UUID taskId, TaskDTO task, String mode) {
@@ -126,7 +126,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         view.setDifficulty(task.getDifficulty());
         view.setTaskGraphData(task.getTemplateGraph());
         view.setProtocol(protocol);
-        view.setState(toStateDTO(progress));
+        view.setState(progressConverter.toStandardStateDTO(progress));
         view.setParameters(parameters);
         view.setDifyAppMode(task.getDifyAppMode());
         view.setTestCases(task.getTestCases() != null ? task.getTestCases() : Collections.emptyList());
@@ -377,39 +377,4 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
                 ? task.getDifyAppMode() : WorkflowAppPool.APP_MODE_WORKFLOW;
     }
 
-    private StudentStandardStateDTO toStateDTO(StudentTaskProgress p) {
-        if (p == null) return null;
-        StudentStandardStateDTO dto = new StudentStandardStateDTO();
-        dto.setId(p.getId());
-        dto.setUserId(p.getUserId());
-        dto.setTaskId(p.getTaskId());
-        dto.setStatus(p.getStatus());
-        dto.setCurrentStepIndex(p.getCurrentStepIndex());
-        dto.setProtocolVersion(p.getProtocolVersion());
-        dto.setCreatedAt(p.getCreatedAt());
-        dto.setUpdatedAt(p.getUpdatedAt());
-        dto.setCompletedSteps(readAsStringList(p.getCompletedSteps()));
-        dto.setGraphData(readAsObject(p.getGraphData()));
-        return dto;
-    }
-
-    private List<String> readAsStringList(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyList();
-        try {
-            List<?> list = objectMapper.readValue(json, List.class);
-            if (list == null) return Collections.emptyList();
-            return list.stream().filter(Objects::nonNull).map(Object::toString).toList();
-        } catch (Exception e) {
-            return Collections.emptyList();
-        }
-    }
-
-    private Object readAsObject(String json) {
-        if (json == null || json.isBlank()) return null;
-        try {
-            return objectMapper.readValue(json, Object.class);
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

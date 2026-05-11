@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { UserFilled } from '@element-plus/icons-vue'
 
 export const type = 'human-input'
 export const label = '人工输入'
-export const icon: Component = ChatDotRound
+export const icon: Component = UserFilled
 export const defaultData = () => ({
   title: '人工输入',
   type: 'human-input',

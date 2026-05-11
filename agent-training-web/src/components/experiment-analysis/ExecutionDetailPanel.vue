@@ -129,7 +129,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { formatDurationMs, traceStatusLabel } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, parseNodeStepsHierarchical } from '@/utils/executionTraceParse'
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
@@ -341,8 +341,17 @@ function timelineItemStatusClass(item: TimelineItem): string {
 
 function scrollToNode(idx: number) {
   activeNodeIndex.value = idx
-  const el = cardRefs.value[idx]
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  nextTick(() => {
+    const el = cardRefs.value[idx]
+    if (!el) return
+    const cardsContainer = el.closest('.edp-cards')
+    if (cardsContainer) {
+      cardsContainer.scrollTo({
+        top: (el as HTMLElement).offsetTop - (cardsContainer as HTMLElement).offsetTop + cardsContainer.scrollTop - 14,
+        behavior: 'smooth'
+      })
+    }
+  })
 }
 
 watch(timelineItems, () => { activeNodeIndex.value = 0 })
@@ -531,7 +540,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-dot--failed {
-  background: #b91c1c;
+  background: var(--status-fail-color);
 }
 
 .edp-dot--default {

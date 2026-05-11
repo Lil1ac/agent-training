@@ -144,9 +144,41 @@
                             <el-form-item label="任务名称" class="basic-info-field">
                               <el-input v-model="form.name" placeholder="请输入任务名称" />
                             </el-form-item>
-                            <el-form-item label="任务描述" class="basic-info-field basic-info-field--desc">
-                              <el-input v-model="form.description" type="textarea" :rows="5" placeholder="请输入任务描述，支持 Markdown 格式（标题、列表、代码块、链接等），将显示在学生端「选择演练模式」页面" />
-                              <div class="basic-info-field-hint">支持 Markdown，展示在学生端选择演练模式页的任务描述区域</div>
+                            <el-form-item class="basic-info-field basic-info-field--desc">
+                              <template #label>
+                                <div class="basic-info-label-row">
+                                  <span>任务描述</span>
+                                  <el-button
+                                    type="primary"
+                                    link
+                                    size="small"
+                                    :icon="EditPen"
+                                    @click="openDescriptionEditor"
+                                  >
+                                    Markdown 编辑器
+                                  </el-button>
+                                </div>
+                              </template>
+                              <div
+                                class="desc-preview-card"
+                                :class="{ 'is-empty': !form.description }"
+                                role="button"
+                                tabindex="0"
+                                @click="openDescriptionEditor"
+                                @keydown.enter.prevent="openDescriptionEditor"
+                                @keydown.space.prevent="openDescriptionEditor"
+                              >
+                                <div v-if="form.description" class="desc-preview-card__body markdown-body" v-html="descriptionPreviewHtml" />
+                                <div v-else class="desc-preview-card__empty">
+                                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                                  <span>点击此处使用 Markdown 编辑器撰写任务描述</span>
+                                </div>
+                                <div class="desc-preview-card__overlay">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                  编辑
+                                </div>
+                              </div>
+                              <div class="basic-info-field-hint">学生端将自动渲染 Markdown 为富文本展示，点击卡片或上方按钮即可编辑</div>
                             </el-form-item>
                           </div>
                           <div class="basic-info-row basic-info-row--pair">
@@ -394,13 +426,19 @@
         </div>
       </main>
     </div>
+    <MarkdownEditorDialog
+      v-model="descriptionEditorVisible"
+      :content="form.description"
+      title="编辑任务描述"
+      @save="updateDescriptionFromEditor"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, DArrowLeft, DArrowRight, Delete, Document, Refresh } from '@element-plus/icons-vue'
+import { Close, DArrowLeft, DArrowRight, Delete, Document, EditPen, Refresh } from '@element-plus/icons-vue'
 import appApi from '@/api/appApi'
 import taskManageApi from '@/api/taskManageApi'
 import type { DifyApp, Task, TaskTestCaseGroup } from '@/api/types'
@@ -411,8 +449,10 @@ import StandardProtocolEditor from '@/components/task-manage/config/StandardProt
 import TaskHeader from '@/components/task-manage/layout/TaskHeader.vue'
 import TaskSteps from '@/components/task-manage/layout/TaskSteps.vue'
 import TaskEditorPanel from '@/components/task-manage/layout/TaskEditorPanel.vue'
+import MarkdownEditorDialog from '@/components/common/MarkdownEditorDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import { useTaskStore } from '@/stores/taskStore'
+import { renderMarkdown } from '@/utils/markdown'
 import { generateDiff } from '@/utils/workflowSerializer'
 import { DIFFICULTY_OPTIONS, TAG_OPTIONS } from '@/constants/studyPlan'
 
@@ -431,6 +471,7 @@ const searchQuery = ref('')
 const activeStep = ref(0)
 // 仅通过顶部按钮收起/展开
 const taskListCollapsed = ref(false)
+const descriptionEditorVisible = ref(false)
 
 // 任务列表（分页）
 const taskListLoading = ref(false)
@@ -522,6 +563,16 @@ const isDirty = computed(() => {
 function handleStepChange(next: number) {
   if (next === activeStep.value) return
   activeStep.value = next
+}
+
+const descriptionPreviewHtml = computed(() => renderMarkdown(form.description))
+
+function openDescriptionEditor() {
+  descriptionEditorVisible.value = true
+}
+
+function updateDescriptionFromEditor(value: string) {
+  form.description = value
 }
 
 watch(activeStep, (step) => {
@@ -1133,11 +1184,11 @@ const publishTask = async () => {
 .task-manage-container {
   --tm-primary: #00b578;
   --tm-primary-hover: #008f5e;
-  --tm-text: #1a1d21;
-  --tm-muted: #5c6370;
-  --tm-border: #e3e6e9;
-  --tm-bg: #ffffff;
-  --tm-bg-soft: #f6f7f9;
+  --tm-text: var(--text-color);
+  --tm-muted: var(--text-color-secondary);
+  --tm-border: var(--card-border);
+  --tm-bg: var(--card-bg);
+  --tm-bg-soft: var(--panel-bg);
   --tm-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   --tm-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.06);
   --tm-transition: 180ms ease;
@@ -1145,7 +1196,7 @@ const publishTask = async () => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f2f4f6;
+  background: var(--bg-color);
   min-height: 0;
   overflow: hidden;
   font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -1641,10 +1692,194 @@ const publishTask = async () => {
   margin-bottom: 6px;
 }
 
+.basic-info-label-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .basic-info-field :deep(.el-input__wrapper),
 .basic-info-field :deep(.el-textarea__inner) {
   border-radius: 8px;
   transition: box-shadow var(--tm-transition);
+}
+
+/* ===== 任务描述预览卡片 ===== */
+.desc-preview-card {
+  position: relative;
+  min-height: 120px;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--tm-border);
+  border-radius: 10px;
+  background: var(--tm-bg);
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.desc-preview-card:hover {
+  border-color: var(--tm-primary);
+  box-shadow: 0 0 0 3px rgba(0, 181, 120, 0.1);
+}
+
+.desc-preview-card:focus-visible {
+  outline: 2px solid var(--tm-primary);
+  outline-offset: 2px;
+}
+
+.desc-preview-card.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desc-preview-card__body {
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-color-secondary);
+}
+
+.desc-preview-card__empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 16px;
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.desc-preview-card__empty svg {
+  flex-shrink: 0;
+  color: var(--text-color-secondary);
+}
+
+.desc-preview-card__overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  background: var(--card-bg);
+  border: 1px solid var(--tm-border);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+
+.desc-preview-card:hover .desc-preview-card__overlay {
+  opacity: 1;
+}
+
+/* 预览卡片内的 Markdown 排版 */
+.desc-preview-card__body :deep(h1) {
+  font-size: 1.3em;
+  font-weight: 700;
+  margin: 0 0 10px;
+  color: var(--text-color);
+}
+
+.desc-preview-card__body :deep(h2) {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 14px 0 8px;
+  color: var(--text-color);
+}
+
+.desc-preview-card__body :deep(h3) {
+  font-size: 1em;
+  font-weight: 600;
+  margin: 12px 0 6px;
+  color: var(--text-color-secondary);
+}
+
+.desc-preview-card__body :deep(p) {
+  margin: 0 0 8px;
+}
+
+.desc-preview-card__body :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.desc-preview-card__body :deep(ul),
+.desc-preview-card__body :deep(ol) {
+  margin: 0 0 8px;
+  padding-left: 1.5em;
+}
+
+.desc-preview-card__body :deep(li) {
+  margin-bottom: 2px;
+}
+
+.desc-preview-card__body :deep(strong) {
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.desc-preview-card__body :deep(blockquote) {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--tm-primary);
+  background: rgba(0, 181, 120, 0.04);
+  border-radius: 0 4px 4px 0;
+  color: var(--text-color-secondary);
+}
+
+.desc-preview-card__body :deep(code) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--panel-bg);
+  color: #e11d48;
+}
+
+.desc-preview-card__body :deep(pre) {
+  margin: 0 0 10px;
+  padding: 12px;
+  border-radius: 6px;
+  background: #1e293b;
+  overflow-x: auto;
+}
+
+.desc-preview-card__body :deep(pre code) {
+  background: none;
+  color: var(--code-text-dark, #e2e8f0);
+  padding: 0;
+}
+
+.desc-preview-card__body :deep(a) {
+  color: var(--tm-primary);
+  text-decoration: none;
+}
+
+.desc-preview-card__body :deep(table) {
+  width: 100%;
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.desc-preview-card__body :deep(th),
+.desc-preview-card__body :deep(td) {
+  border: 1px solid var(--card-border);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.desc-preview-card__body :deep(th) {
+  background: var(--panel-bg);
+  font-weight: 600;
+  color: var(--text-color-secondary);
 }
 
 .basic-info__hint {
@@ -1655,9 +1890,12 @@ const publishTask = async () => {
 }
 
 .basic-info-field-hint {
-  font-size: 12px;
-  color: var(--tm-muted, #64748b);
-  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-color-secondary);
+  margin-top: 8px;
   line-height: 1.5;
 }
 

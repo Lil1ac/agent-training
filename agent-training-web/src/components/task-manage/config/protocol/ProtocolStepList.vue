@@ -72,7 +72,7 @@ defineEmits<{
 .steps-header {
   flex-shrink: 0;
   padding: 12px 14px;
-  border-bottom: 1px solid #e8e8e8;
+  border-bottom: 1px solid var(--card-border);
   display: flex;
   align-items: center;
   justify-content: space-between;

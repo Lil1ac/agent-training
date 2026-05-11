@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { Cpu } from '@element-plus/icons-vue'
 import { getDefaultAgentModelValue } from '@/config/defaultModel'
 
 export const type = 'agent'
 export const label = 'Agent'
-export const icon: Component = ChatDotRound
+export const icon: Component = Cpu
 export const defaultData = () => ({
   type: 'agent',
   title: 'Agent',

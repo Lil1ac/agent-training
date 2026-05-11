@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { Sort } from '@element-plus/icons-vue'
 import { getIterationStartNodeId } from './iterationTypes'
 
 export const type = 'iteration'
 export const label = '迭代'
-export const icon: Component = Setting
+export const icon: Component = Sort
 
 /** 与 Dify 迭代节点 DSL 对齐的默认 data */
 export const defaultData = () => ({

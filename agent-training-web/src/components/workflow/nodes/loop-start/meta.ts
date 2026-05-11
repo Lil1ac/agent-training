@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { RefreshLeft } from '@element-plus/icons-vue'
 
 /**
  * 循环开始节点（Dify：循环内首个执行节点，由 loop 的 start_node_id 指向）
@@ -7,7 +7,7 @@ import { Setting } from '@element-plus/icons-vue'
  */
 export const type = 'loop-start'
 export const label = '循环开始'
-export const icon: Component = Setting
+export const icon: Component = RefreshLeft
 export const defaultData = () => ({
   type: 'loop-start' as const,
   title: ''

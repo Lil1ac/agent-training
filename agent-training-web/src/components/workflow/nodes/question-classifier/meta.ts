@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { Collection } from '@element-plus/icons-vue'
 import { getDefaultLlmModel } from '@/config/defaultModel'
 
 export const type = 'question-classifier'
 export const label = '问题分类'
-export const icon: Component = ChatDotRound
+export const icon: Component = Collection
 export const defaultData = () => ({
   title: '问题分类',
   type: 'question-classifier',

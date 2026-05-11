@@ -4,10 +4,10 @@
 body {
   margin: 0;
   font-family: var(--font-body);
-  background-color: #f5f7fa;
-  color: #1a1a1a;
+  background-color: var(--bg-color);
+  color: var(--text-color);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
 }
 
 /* 悬浮检查器 z-index 为 9999，确保下拉与弹出层在其之上可点击（如模型选择） */
@@ -20,36 +20,127 @@ body {
 }
 
 :root {
-  --el-color-primary: #00B578; /* 实训系统主题绿 */
+  /* ===== Brand tokens ===== */
+  --el-color-primary: #00B578;
   --el-color-success: #00B578;
   --el-color-warning: #FF9900;
   --el-color-danger: #FF4D4F;
   --el-border-radius-base: 8px;
-  --text-color: #1a1a1a;
-  --text-color-secondary: #5c6b7a;
-  --bg-color: #f5f7fa;
-  --card-bg: #ffffff;
-  --card-border: #e8ecf0;
-  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --teacher-accent-hover: #009963;
   --primary-light: rgba(0, 181, 120, 0.08);
   --primary-border: rgba(0, 181, 120, 0.35);
+
+  /* ===== Base semantic tokens → mapped to Element Plus ===== */
+  --text-color: var(--el-text-color-primary);
+  --text-color-secondary: var(--el-text-color-regular);
+  --bg-color: var(--el-bg-color-page);
+  --card-bg: var(--el-bg-color);
+  --card-border: var(--el-border-color-light);
+  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --surface-muted: var(--el-fill-color-lighter);
+  --placeholder-color: var(--el-text-color-placeholder);
+
+  /* ===== Top-bar → mapped to Element Plus ===== */
+  --topbar-text: var(--el-text-color-primary);
+  --topbar-muted: var(--el-text-color-regular);
+  --topbar-border: var(--el-border-color-light);
+  --topbar-accent: var(--el-color-primary);
+  --topbar-control-bg: var(--el-fill-color-light);
+  --topbar-control-active-bg: var(--el-bg-color);
+
+  /* ===== Panels & sections → mapped to Element Plus ===== */
+  --panel-bg: var(--el-fill-color-light);
+  --panel-border: var(--el-border-color-light);
+  --panel-muted: var(--el-text-color-secondary);
+  --panel-text: var(--el-text-color-primary);
+  --panel-surface: var(--el-bg-color);
+  --panel-hover: var(--el-fill-color);
+  --panel-radius: 10px;
+  --panel-radius-sm: 8px;
+  --panel-accent: #0ea5e9;
+  --panel-accent-light: rgba(14, 165, 233, 0.12);
+  --section-title-bg: var(--el-fill-color-light);
+  --section-title-border: var(--el-border-color-light);
+  --section-title-color: var(--el-text-color-secondary);
+  --section-title-font-size: 12px;
+
+  /* ===== Config panel ===== */
+  --config-panel-bg: var(--el-bg-color);
+  --config-panel-border: var(--el-border-color-light);
+  --config-panel-radius: 10px;
+  --config-section-bg: var(--el-fill-color-lighter);
+  --config-section-border: var(--el-border-color-lighter);
+  --config-section-radius: 8px;
+  --config-section-padding: 14px 16px;
+  --config-label-color: var(--el-text-color-regular);
+  --config-label-size: 12px;
+  --config-title-color: var(--el-text-color-primary);
+  --config-title-size: 13px;
+  --config-title-weight: 600;
+  --config-tip-color: var(--el-text-color-secondary);
+  --config-tip-size: 12px;
+  --config-empty-bg: var(--el-fill-color-light);
+  --config-empty-border: var(--el-border-color-light);
+  --config-gap-xs: 4px;
+  --config-gap-sm: 8px;
+  --config-gap-md: 14px;
+  --config-gap-lg: 20px;
+  --config-gap-xl: 24px;
+  --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
+  --inspector-accent: var(--el-color-primary);
+
+  /* ===== Teacher → mapped to Element Plus ===== */
+  --teacher-bg: var(--el-bg-color-page);
+  --teacher-card: var(--el-bg-color);
+  --teacher-border: var(--el-border-color-light);
+  --teacher-text: var(--el-text-color-primary);
+  --teacher-muted: var(--el-text-color-regular);
+  --teacher-primary: var(--el-color-primary);
+
+  /* ===== Student → custom warm palette ===== */
+  --student-shell-bg: #f5f2ed;
+  --student-surface: #fdfcfa;
+  --student-border: #e8e4dd;
+  --student-text: #1c1917;
+  --student-muted: #57534e;
+  --student-accent: #0d5c54;
+  --student-accent-hover: #0a4942;
+  --student-accent-soft: rgba(13, 92, 84, 0.12);
+  --student-warning: #b45309;
+  --student-card: #fdfcfa;
+  --student-bg: #f5f2ed;
+  --student-hover: #ebe7e0;
+
+  /* ===== Result / context blocks ===== */
+  --result-section-bg: var(--el-bg-color);
+  --result-section-border: var(--el-border-color-light);
+  --result-section-radius: 12px;
+  --result-placeholder-color: var(--el-text-color-placeholder);
+  --result-placeholder-bg: var(--el-fill-color-light);
+  --context-user-bg: #ecfdf5;
+  --context-user-border: #10b981;
+  --context-knowledge-bg: #eff6ff;
+  --context-knowledge-border: #0ea5e9;
+  --context-system-bg: #f5f3ff;
+  --context-system-border: #ddd6fe;
+
+  /* ===== Fonts ===== */
   --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
-  --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
 
-  /* 思考链统一（青绿系） */
+  /* ===== Think chain (teal) ===== */
   --think-bg: rgba(13, 148, 136, 0.08);
   --think-border: rgba(13, 148, 136, 0.22);
   --think-title-bg: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
   --think-title-color: #0f766e;
   --think-icon-color: #0d9488;
 
-  /* 节点卡片统一 */
+  /* ===== Node cards ===== */
   --node-card-radius: 8px;
-  --node-card-border: #e2e8f0;
-  --node-card-bg: #fff;
-  --node-card-head-bg: #f8fafc;
+  --node-card-border: var(--el-border-color-light);
+  --node-card-bg: var(--el-bg-color);
+  --node-card-head-bg: var(--el-fill-color-light);
   /* 节点类型主题色（画布 / 执行流 / 卡片统一，每种节点唯一不重复） */
   --node-type-start: #3b82f6;
   --node-type-end: #e11d48;
@@ -78,40 +169,7 @@ body {
   --node-type-answer: #065f46;
   --node-type-knowledge-retrieval: #059669;
 
-  /* 区块标题 */
-  --section-title-font-size: 12px;
-  --section-title-color: #64748b;
-  --section-title-bg: #f8fafc;
-  --section-title-border: #e2e8f0;
-
-  /* 结果区/回答区 */
-  --result-section-bg: #fff;
-  --result-section-border: #e2e8f0;
-  --result-section-radius: 12px;
-  --result-placeholder-color: #94a3b8;
-  --result-placeholder-bg: #f8fafc;
-
-  /* 用户输入/知识块 */
-  --context-user-bg: #ecfdf5;
-  --context-user-border: #10b981;
-  --context-knowledge-bg: #eff6ff;
-  --context-knowledge-border: #0ea5e9;
-  --context-system-bg: #f5f3ff;
-  --context-system-border: #ddd6fe;
-
-  /* 执行/详情面板通用 */
-  --panel-bg: #f8fafc;
-  --panel-border: #e2e8f0;
-  --panel-muted: #64748b;
-  --panel-text: #0f172a;
-  --panel-radius: 10px;
-  --panel-radius-sm: 8px;
-  --panel-accent: #0ea5e9;
-  --panel-accent-light: rgba(14, 165, 233, 0.12);
-  --panel-surface: #fff;
-  --panel-hover: #f1f5f9;
-
-  /* 状态点/状态色 */
+  /* ===== Status colors ===== */
   --status-success-bg: rgba(34, 197, 94, 0.14);
   --status-success-color: #15803d;
   --status-success-border: #86efac;
@@ -123,42 +181,66 @@ body {
   --status-default-bg: rgba(100, 116, 139, 0.14);
   --status-default-color: #64748b;
 
-  /* 空状态/占位 */
-  --placeholder-color: #94a3b8;
-  --placeholder-font-size: 13px;
-  --empty-state-bg: transparent;
-
-  /* 节点属性配置面板 - 瑞士水疗风：克制、留白、高端 */
-  --config-panel-bg: #ffffff;
-  --config-panel-border: #e8ecf0;
-  --config-panel-radius: 10px;
-  --config-gap-xs: 4px;
-  --config-gap-sm: 8px;
-  --config-gap-md: 14px;
-  --config-gap-lg: 20px;
-  --config-gap-xl: 24px;
-  --config-section-bg: #fafbfc;
-  --config-section-border: #eef1f4;
-  --config-section-radius: 8px;
-  --config-section-padding: 14px 16px;
-  --config-label-color: #475569;
-  --config-label-size: 12px;
-  --config-title-color: #0f172a;
-  --config-title-size: 13px;
-  --config-title-weight: 600;
-  --config-tip-color: #64748b;
-  --config-tip-size: 12px;
-  --config-empty-bg: #f8fafc;
-  --config-empty-border: #e2e8f0;
-
-  /* 悬浮配置气泡主题色条（与实训主色一致） */
-  --inspector-accent: var(--el-color-primary);
-
-  /* Markdown/代码块 */
-  --markdown-code-bg: #f1f5f9;
+  /* ===== Markdown / Code ===== */
+  --markdown-code-bg: var(--el-fill-color-light);
   --markdown-code-radius: 4px;
   --code-bg-dark: #1e293b;
   --code-text-dark: #e2e8f0;
+
+  /* ===== Misc ===== */
+  --placeholder-font-size: 13px;
+  --empty-state-bg: transparent;
+}
+
+/* ===== Dark Theme =====
+   Element Plus's html.dark class handles all --el-* variables automatically.
+   We only override custom tokens that aren't mapped to --el-* equivalents.
+   ===== */
+html.dark {
+  /* Student warm palette → EP dark equivalents */
+  --student-shell-bg: var(--el-bg-color-page);
+  --student-surface: var(--el-bg-color);
+  --student-border: var(--el-border-color-light);
+  --student-text: var(--el-text-color-primary);
+  --student-muted: var(--el-text-color-regular);
+  --student-accent: #3fb950;
+  --student-accent-hover: #56d364;
+  --student-accent-soft: rgba(63, 185, 80, 0.12);
+  --student-warning: #d29922;
+  --student-card: var(--el-bg-color);
+  --student-bg: var(--el-bg-color-page);
+  --student-hover: var(--el-fill-color);
+
+  /* Context blocks */
+  --context-user-bg: rgba(0, 181, 120, 0.1);
+  --context-user-border: #00B578;
+  --context-knowledge-bg: rgba(14, 165, 233, 0.1);
+  --context-knowledge-border: #0ea5e9;
+  --context-system-bg: rgba(139, 92, 246, 0.1);
+  --context-system-border: #a78bfa;
+
+  /* Think chain */
+  --think-bg: rgba(13, 148, 136, 0.08);
+  --think-border: rgba(13, 148, 136, 0.15);
+  --think-title-bg: linear-gradient(135deg, #0a1f1c 0%, #0a2824 100%);
+  --think-title-color: #5eead4;
+  --think-icon-color: #2dd4bf;
+
+  /* Task config gradient */
+  --task-config-bg: linear-gradient(165deg, #161b22 0%, #0d1117 50%, #161b2e 100%);
+
+  /* Native elements */
+  color-scheme: dark;
+}
+
+/* ===== Compact Density ===== */
+[data-density="compact"] {
+  --config-gap-xs: 2px;
+  --config-gap-sm: 4px;
+  --config-gap-md: 8px;
+  --config-gap-lg: 12px;
+  --config-gap-xl: 16px;
+  --config-section-padding: 8px 10px;
 }
 
 /* 节点属性配置通用区块（各 Config 内使用变量保持统一） */
@@ -218,7 +300,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #ccc;
+  background: var(--card-border);
   border-radius: 3px;
 }
 
@@ -255,7 +337,18 @@ body {
 }
 
 .el-card {
-  border-radius: 16px;
-  border: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

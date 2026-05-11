@@ -1,6 +1,7 @@
 package com.agent.training.execution.controller;
 
 import com.agent.training.common.annotation.Audited;
+import com.agent.training.common.model.PageResult;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.DashboardStatsBatchRequest;
@@ -8,7 +9,6 @@ import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.BadCaseStatItem;
-import com.agent.training.execution.dto.ExecutionTraceListResponse;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
@@ -46,7 +46,7 @@ public class ExecutionTraceController {
      */
     @Operation(summary = "分页查询执行记录")
     @GetMapping("/list")
-    public ExecutionTraceListResponse getExecutionTraceList(
+    public PageResult<ExecutionTraceListDTO> getExecutionTraceList(
             @RequestParam("userId") UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
@@ -188,7 +188,7 @@ public class ExecutionTraceController {
      */
     @Operation(summary = "教师端分页查询执行记录")
     @GetMapping("/teacher/executions")
-    public ExecutionTraceListResponse getTeacherExecutions(
+    public PageResult<ExecutionTraceListDTO> getTeacherExecutions(
             @RequestParam(value = "userId", required = false) UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
@@ -214,9 +214,9 @@ public class ExecutionTraceController {
             @RequestParam(value = "feedback", required = false) String feedback,
             @RequestParam(value = "executionMode", required = false) String executionMode) {
         int maxExport = 5000;
-        ExecutionTraceListResponse data = executionService.listByUserAndTask(
+        PageResult<ExecutionTraceListDTO> data = executionService.listByUserAndTask(
                 userId, taskId, status, keyword, feedback, executionMode, 1, maxExport);
-        String csv = buildCsv(data.getList());
+        String csv = buildCsv(data.getItems());
         byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
         String filename = "execution-report-" + LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) + ".csv";
         return ResponseEntity.ok()

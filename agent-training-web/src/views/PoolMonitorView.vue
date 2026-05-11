@@ -1,21 +1,5 @@
 <template>
   <div class="pool-monitor">
-    <header class="pm-header">
-      <div>
-        <h2 class="pm-title">App 池运维控制台</h2>
-        <p class="pm-desc">实时监控池容量、排队积压与槽位健康，支持增删与人工干预。</p>
-      </div>
-      <div class="pm-header-actions">
-        <el-select v-model="selectedMode" style="width: 180px" @change="refreshAll">
-          <el-option label="全部模式" value="" />
-          <el-option label="workflow" value="workflow" />
-          <el-option label="advanced-chat" value="advanced-chat" />
-        </el-select>
-        <el-button @click="refreshAll">刷新</el-button>
-        <el-button type="warning" plain @click="handleReclaim">回收僵死槽位</el-button>
-      </div>
-    </header>
-
     <section class="pm-kpis">
       <article class="pm-kpi">
         <span class="pm-kpi-bar"></span>
@@ -39,6 +23,18 @@
         <span class="pm-load-chip" :class="loadChipClass">{{ loadStatusText }}</span>
       </article>
     </section>
+
+    <div class="pm-toolbar">
+      <div class="pm-toolbar__left">
+        <el-select v-model="selectedMode" style="width: 160px" size="default" @change="refreshAll">
+          <el-option label="全部模式" value="" />
+          <el-option label="workflow" value="workflow" />
+          <el-option label="advanced-chat" value="advanced-chat" />
+        </el-select>
+        <el-button @click="refreshAll">刷新</el-button>
+      </div>
+      <el-button type="warning" plain @click="handleReclaim">回收僵死槽位</el-button>
+    </div>
 
     <section class="pm-panels">
       <div class="pm-card">
@@ -208,13 +204,13 @@ async function refreshAll() {
 async function loadUserNameMap() {
   try {
     const first = await userApi.listUsers({ page: 1, size: 500 })
-    const all = [...(first?.list ?? [])]
+    const all = [...(first?.items ?? [])]
     const total = first?.total ?? all.length
     const pageSize = 500
     const totalPages = Math.max(1, Math.ceil(total / pageSize))
     for (let p = 2; p <= totalPages; p++) {
       const res = await userApi.listUsers({ page: p, size: pageSize })
-      all.push(...(res?.list ?? []))
+      all.push(...(res?.items ?? []))
     }
     const map = new Map<string, string>()
     for (const u of all) {
@@ -314,45 +310,40 @@ onUnmounted(() => {
 
 <style scoped>
 .pool-monitor {
-  --pm-primary: #00b578;
-  --pm-text: #1a1d21;
-  --pm-muted: #5c6370;
-  --pm-border: #e3e6e9;
-  --pm-bg: #fff;
-  --pm-bg-page: #f2f4f6;
+  --pm-primary: var(--el-color-primary);
+  --pm-text: var(--text-color);
+  --pm-muted: var(--text-color-secondary);
+  --pm-border: var(--card-border);
+  --pm-bg: var(--card-bg);
+  --pm-bg-page: var(--bg-color);
+  --pm-success-soft: color-mix(in srgb, var(--status-success-color) 12%, var(--pm-bg));
+  --pm-success-text: var(--status-success-color);
+  --pm-warning-soft: color-mix(in srgb, var(--el-color-warning) 12%, var(--pm-bg));
+  --pm-warning-text: #b45309;
+  --pm-danger-soft: color-mix(in srgb, var(--el-color-danger) 12%, var(--pm-bg));
+  --pm-danger-text: var(--el-color-danger);
   --pm-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   padding: 0;
   max-width: 100%;
 }
 
-.pm-header {
+.pm-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
-}
-
-.pm-title {
-  margin: 0 0 6px;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--pm-text);
-  letter-spacing: -0.02em;
-}
-
-.pm-desc {
-  margin: 0;
-  font-size: 14px;
-  color: var(--pm-muted);
-}
-
-.pm-header-actions {
-  display: flex;
-  gap: 8px;
   align-items: center;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--pm-bg);
+  border: 1px solid var(--pm-border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--pm-shadow);
+}
+
+.pm-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .pm-kpis {
@@ -414,18 +405,18 @@ onUnmounted(() => {
 }
 
 .pm-load-chip.is-normal {
-  color: #0f5132;
-  background: #d1fae5;
+  color: var(--pm-success-text);
+  background: var(--pm-success-soft);
 }
 
 .pm-load-chip.is-warning {
-  color: #7c2d12;
-  background: #ffedd5;
+  color: var(--el-color-warning);
+  background: var(--pm-warning-soft);
 }
 
 .pm-load-chip.is-danger {
-  color: #7f1d1d;
-  background: #fee2e2;
+  color: var(--pm-danger-text);
+  background: var(--pm-danger-soft);
 }
 
 .pm-panels {
@@ -453,7 +444,7 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 14px 20px;
   border-bottom: 1px solid var(--pm-border);
-  background: #fafbfc;
+  background: var(--panel-bg);
 }
 
 .pm-card-title {
@@ -531,7 +522,7 @@ onUnmounted(() => {
 }
 
 .pm-queue-drop {
-  color: #b45309;
+  color: var(--pm-warning-text);
   font-size: 16px;
   font-weight: 600;
 }
@@ -578,7 +569,7 @@ onUnmounted(() => {
 .pm-table :deep(.el-table__header th) {
   font-weight: 600;
   color: var(--pm-text);
-  background: #fafbfc;
+  background: var(--panel-bg);
 }
 
 .pm-table :deep(.el-table__body tr:hover > td) {
@@ -602,21 +593,21 @@ onUnmounted(() => {
 }
 
 .pm-status.is-idle {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--pm-success-soft);
+  color: var(--pm-success-text);
 }
 
 .pm-status.is-idle i {
-  background: #16a34a;
+  background: var(--status-success-color);
 }
 
 .pm-status.is-busy {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--pm-warning-soft);
+  color: var(--el-color-warning);
 }
 
 .pm-status.is-busy i {
-  background: #f59e0b;
+  background: var(--el-color-warning);
 }
 
 @media (max-width: 1200px) {
@@ -629,13 +620,15 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
-  .pm-header {
+  .pm-toolbar {
     flex-direction: column;
+    align-items: stretch;
   }
-  .pm-header-actions {
-    width: 100%;
+
+  .pm-toolbar__left {
     flex-wrap: wrap;
   }
+
   .pm-kpis {
     grid-template-columns: 1fr;
   }

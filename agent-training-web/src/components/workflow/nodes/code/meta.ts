@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
-import { Odometer } from '@element-plus/icons-vue'
+import { Monitor } from '@element-plus/icons-vue'
 
 export const type = 'code'
 export const label = '代码执行'
-export const icon: Component = Odometer
+export const icon: Component = Monitor
 export const defaultData = () => ({
   title: '代码执行',
   type: 'code',

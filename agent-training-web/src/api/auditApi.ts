@@ -11,8 +11,10 @@ export interface AuditLogItem {
 }
 
 export interface AuditLogListResponse {
-  list: AuditLogItem[]
+  items: AuditLogItem[]
   total: number
+  page: number
+  pageSize: number
 }
 
 const auditApi = {

@@ -26,8 +26,10 @@ export interface SsoLoginResponse {
 }
 
 export interface UserListResponse {
-  list: UserDTO[]
+  items: UserDTO[]
   total: number
+  page: number
+  pageSize: number
 }
 
 /** 水杉SSO登录（默认） */

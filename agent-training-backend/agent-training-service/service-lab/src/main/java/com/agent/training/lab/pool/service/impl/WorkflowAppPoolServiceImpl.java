@@ -75,15 +75,8 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private final WorkflowRunLockManager workflowRunLockManager;
     private final DifyAppClient difyAppClient;
 
-    // 缓存各 mode 的 idle/busy 数量，供 gauge 使用，由定时任务刷新
-    private final AtomicInteger cachedIdleWorkflow = new AtomicInteger(0);
-    private final AtomicInteger cachedBusyWorkflow = new AtomicInteger(0);
-    private final AtomicInteger cachedIdleAdvancedChat = new AtomicInteger(0);
-    private final AtomicInteger cachedBusyAdvancedChat = new AtomicInteger(0);
-    private final AtomicInteger cachedQueueWorkflow = new AtomicInteger(0);
-    private final AtomicInteger cachedQueueAdvancedChat = new AtomicInteger(0);
-    private final AtomicInteger cachedStaleWorkflow = new AtomicInteger(0);
-    private final AtomicInteger cachedStaleAdvancedChat = new AtomicInteger(0);
+    // 缓存各 mode 的指标值，供 gauge 使用，由定时任务刷新
+    private final Map<String, ModeMetricCache> metricCacheByMode = new HashMap<>();
     private final Map<String, Timer> allocateTimersByMode = new HashMap<>();
     private final Map<String, Counter> allocateSuccessCountersByMode = new HashMap<>();
     private final Map<String, Counter> allocateExhaustedCountersByMode = new HashMap<>();
@@ -93,30 +86,21 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
 
     @PostConstruct
     public void registerGauges() {
-        Gauge.builder(METRIC_POOL + ".size", cachedIdleWorkflow, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW).tag(TAG_STATUS, WorkflowAppPool.STATUS_IDLE)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".size", cachedBusyWorkflow, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW).tag(TAG_STATUS, WorkflowAppPool.STATUS_BUSY)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".size", cachedIdleAdvancedChat, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT).tag(TAG_STATUS, WorkflowAppPool.STATUS_IDLE)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".size", cachedBusyAdvancedChat, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT).tag(TAG_STATUS, WorkflowAppPool.STATUS_BUSY)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".queue.size", cachedQueueWorkflow, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".queue.size", cachedQueueAdvancedChat, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".stale.count", cachedStaleWorkflow, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_WORKFLOW)
-                .register(meterRegistry);
-        Gauge.builder(METRIC_POOL + ".stale.count", cachedStaleAdvancedChat, AtomicInteger::get)
-                .tag(TAG_APP_MODE, WorkflowAppPool.APP_MODE_ADVANCED_CHAT)
-                .register(meterRegistry);
+        for (String mode : ALL_MODES) {
+            ModeMetricCache cache = modeMetrics(mode);
+            Gauge.builder(METRIC_POOL + ".size", cache.idle(), AtomicInteger::get)
+                    .tag(TAG_APP_MODE, mode).tag(TAG_STATUS, WorkflowAppPool.STATUS_IDLE)
+                    .register(meterRegistry);
+            Gauge.builder(METRIC_POOL + ".size", cache.busy(), AtomicInteger::get)
+                    .tag(TAG_APP_MODE, mode).tag(TAG_STATUS, WorkflowAppPool.STATUS_BUSY)
+                    .register(meterRegistry);
+            Gauge.builder(METRIC_POOL + ".queue.size", cache.queue(), AtomicInteger::get)
+                    .tag(TAG_APP_MODE, mode)
+                    .register(meterRegistry);
+            Gauge.builder(METRIC_POOL + ".stale.count", cache.stale(), AtomicInteger::get)
+                    .tag(TAG_APP_MODE, mode)
+                    .register(meterRegistry);
+        }
         preRegisterMeters();
         refreshPoolSizeCache();
         refreshDerivedMetricsCache();
@@ -135,10 +119,11 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
 
     /** 刷新池规模缓存，供 gauge 与定时任务调用 */
     void refreshPoolSizeCache() {
-        cachedIdleWorkflow.set(workflowAppPoolMapper.countByModeAndStatus(WorkflowAppPool.APP_MODE_WORKFLOW, WorkflowAppPool.STATUS_IDLE));
-        cachedBusyWorkflow.set(workflowAppPoolMapper.countByModeAndStatus(WorkflowAppPool.APP_MODE_WORKFLOW, WorkflowAppPool.STATUS_BUSY));
-        cachedIdleAdvancedChat.set(workflowAppPoolMapper.countByModeAndStatus(WorkflowAppPool.APP_MODE_ADVANCED_CHAT, WorkflowAppPool.STATUS_IDLE));
-        cachedBusyAdvancedChat.set(workflowAppPoolMapper.countByModeAndStatus(WorkflowAppPool.APP_MODE_ADVANCED_CHAT, WorkflowAppPool.STATUS_BUSY));
+        for (String mode : ALL_MODES) {
+            ModeMetricCache cache = modeMetrics(mode);
+            cache.idle().set(workflowAppPoolMapper.countByModeAndStatus(mode, WorkflowAppPool.STATUS_IDLE));
+            cache.busy().set(workflowAppPoolMapper.countByModeAndStatus(mode, WorkflowAppPool.STATUS_BUSY));
+        }
     }
 
     @Override
@@ -205,21 +190,16 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
 
     private void recordReclaimCounter(String mode, int reclaimed) {
         reclaimCountersByMode.get(mode).increment(reclaimed);
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-            cachedBusyAdvancedChat.addAndGet(-reclaimed);
-            cachedIdleAdvancedChat.addAndGet(reclaimed);
-        } else {
-            cachedBusyWorkflow.addAndGet(-reclaimed);
-            cachedIdleWorkflow.addAndGet(reclaimed);
-        }
+        adjustIdleBusy(mode, reclaimed, -reclaimed);
     }
 
     private void refreshDerivedMetricsCache() {
         OffsetDateTime staleThreshold = OffsetDateTime.now().minus(poolProperties.getMaxLeaseDuration());
-        cachedQueueWorkflow.set((int) appPoolWaitQueueService.getQueueSize(WorkflowAppPool.APP_MODE_WORKFLOW));
-        cachedQueueAdvancedChat.set((int) appPoolWaitQueueService.getQueueSize(WorkflowAppPool.APP_MODE_ADVANCED_CHAT));
-        cachedStaleWorkflow.set(workflowAppPoolMapper.countStaleBusySlots(WorkflowAppPool.APP_MODE_WORKFLOW, staleThreshold));
-        cachedStaleAdvancedChat.set(workflowAppPoolMapper.countStaleBusySlots(WorkflowAppPool.APP_MODE_ADVANCED_CHAT, staleThreshold));
+        for (String mode : ALL_MODES) {
+            ModeMetricCache cache = modeMetrics(mode);
+            cache.queue().set((int) appPoolWaitQueueService.getQueueSize(mode));
+            cache.stale().set(workflowAppPoolMapper.countStaleBusySlots(mode, staleThreshold));
+        }
     }
 
     private String tryAllocateOne(UUID lockedByUserId, String mode) {
@@ -227,23 +207,17 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     }
 
     private void decrementIdleIncrementBusy(String mode) {
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-            cachedIdleAdvancedChat.decrementAndGet();
-            cachedBusyAdvancedChat.incrementAndGet();
-        } else {
-            cachedIdleWorkflow.decrementAndGet();
-            cachedBusyWorkflow.incrementAndGet();
-        }
+        adjustIdleBusy(mode, -1, 1);
     }
 
     private void incrementIdleDecrementBusy(String mode) {
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-            cachedIdleAdvancedChat.incrementAndGet();
-            cachedBusyAdvancedChat.decrementAndGet();
-        } else {
-            cachedIdleWorkflow.incrementAndGet();
-            cachedBusyWorkflow.decrementAndGet();
-        }
+        adjustIdleBusy(mode, 1, -1);
+    }
+
+    private void adjustIdleBusy(String mode, int idleDelta, int busyDelta) {
+        ModeMetricCache cache = modeMetrics(mode);
+        cache.idle().addAndGet(idleDelta);
+        cache.busy().addAndGet(busyDelta);
     }
 
     /**
@@ -376,11 +350,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         slot.setAppMode(mode);
         slot.setStatus(WorkflowAppPool.STATUS_IDLE);
         workflowAppPoolMapper.insert(slot);
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-            cachedIdleAdvancedChat.incrementAndGet();
-        } else {
-            cachedIdleWorkflow.incrementAndGet();
-        }
+        modeMetrics(mode).idle().incrementAndGet();
         applicationEventPublisher.publishEvent(new PoolAuditEvent(
                 appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE));
     }
@@ -436,11 +406,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             workflowAppPoolMapper.insert(slot);
             createdAppIds.add(appId);
 
-            if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-                cachedIdleAdvancedChat.incrementAndGet();
-            } else {
-                cachedIdleWorkflow.incrementAndGet();
-            }
+            modeMetrics(mode).idle().incrementAndGet();
             applicationEventPublisher.publishEvent(new PoolAuditEvent(
                     appId, mode, ACTION_ADD, operatorUserId, "batch create", null, WorkflowAppPool.STATUS_IDLE));
         }
@@ -472,11 +438,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         }
 
         int deleted = workflowAppPoolMapper.deleteIdleSlotsByModeOrdered(mode, count);
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(mode)) {
-            cachedIdleAdvancedChat.addAndGet(-deleted);
-        } else {
-            cachedIdleWorkflow.addAndGet(-deleted);
-        }
+        modeMetrics(mode).idle().addAndGet(-deleted);
         return deleted;
     }
 
@@ -504,11 +466,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         if (removed <= 0) {
             throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_REMOVE_FAILED, "删除槽位失败");
         }
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(existing.getAppMode())) {
-            cachedIdleAdvancedChat.decrementAndGet();
-        } else {
-            cachedIdleWorkflow.decrementAndGet();
-        }
+        modeMetrics(existing.getAppMode()).idle().decrementAndGet();
         applicationEventPublisher.publishEvent(new PoolAuditEvent(
                 appId, existing.getAppMode(), ACTION_REMOVE, operatorUserId, reason,
                 WorkflowAppPool.STATUS_IDLE, null));
@@ -574,6 +532,33 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             }
             runningWorkflowRegistry.unregister(userId);
             workflowRunLockManager.forceClearRunLockForUser(userId);
+        }
+    }
+
+    private ModeMetricCache modeMetrics(String mode) {
+        return metricCacheByMode.computeIfAbsent(mode, ignored -> new ModeMetricCache());
+    }
+
+    private static final class ModeMetricCache {
+        private final AtomicInteger idle = new AtomicInteger(0);
+        private final AtomicInteger busy = new AtomicInteger(0);
+        private final AtomicInteger queue = new AtomicInteger(0);
+        private final AtomicInteger stale = new AtomicInteger(0);
+
+        AtomicInteger idle() {
+            return idle;
+        }
+
+        AtomicInteger busy() {
+            return busy;
+        }
+
+        AtomicInteger queue() {
+            return queue;
+        }
+
+        AtomicInteger stale() {
+            return stale;
         }
     }
 }

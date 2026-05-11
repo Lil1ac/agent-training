@@ -517,7 +517,7 @@ const floatingInspectorStyle = computed(() => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: #f8fafc;
+  background-color: var(--bg-color);
   box-sizing: border-box;
 }
 
@@ -531,13 +531,13 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .workbench-header-bar {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--card-bg);
   backdrop-filter: blur(10px);
   padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid var(--card-border);
   z-index: 5;
 }
 
@@ -551,7 +551,7 @@ const floatingInspectorStyle = computed(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-color);
 }
 
 .workbench-main {
@@ -584,11 +584,11 @@ const floatingInspectorStyle = computed(() => {
   flex-shrink: 0;
   width: 420px;
   min-width: 320px;
-  --run-panel-bg: #f6f5f2;
-  --run-panel-border: #e4e0d9;
-  --run-panel-accent: #0c5c54;
-  --run-panel-text: #252320;
-  --run-panel-muted: #6b6560;
+  --run-panel-bg: var(--panel-bg);
+  --run-panel-border: var(--card-border);
+  --run-panel-accent: var(--el-color-primary);
+  --run-panel-text: var(--text-color);
+  --run-panel-muted: var(--text-color-secondary);
   background: var(--run-panel-bg);
   border-left: 1px solid var(--run-panel-border);
   display: flex;
@@ -677,8 +677,8 @@ const floatingInspectorStyle = computed(() => {
 .task-desc-doc-header {
   flex-shrink: 0;
   padding: 14px 14px 12px;
-  background: #fff;
-  border-bottom: 1px solid var(--task-sheet-border, #e8e4de);
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--card-border);
 }
 
 .task-desc-doc-label {
@@ -743,7 +743,7 @@ const floatingInspectorStyle = computed(() => {
   border: 1px solid var(--task-sheet-border, #e8e4de);
   border-radius: 4px;
   margin-bottom: 10px;
-  background: #fff;
+  background: var(--card-bg);
   overflow: hidden;
 }
 
@@ -759,7 +759,7 @@ const floatingInspectorStyle = computed(() => {
   font-size: 13px;
   font-weight: 600;
   color: var(--task-sheet-text, #1c1b19);
-  background: #faf9f7;
+  background: var(--panel-bg);
   border: none;
   cursor: pointer;
   text-align: left;
@@ -767,7 +767,7 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .task-desc-section-summary:hover {
-  background: #f2f0eb;
+  background: var(--panel-hover);
 }
 
 .task-desc-section-icon {
@@ -929,18 +929,18 @@ const floatingInspectorStyle = computed(() => {
   font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace;
   font-size: 12px;
   line-height: 1.5;
-  background: #ebe8e3;
+  background: var(--panel-bg);
   padding: 12px 14px;
   border-radius: 2px;
   overflow-x: auto;
   margin: 0.85em 0;
-  border: 1px solid var(--task-sheet-border, #e8e4de);
+  border: 1px solid var(--card-border);
 }
 
 .task-desc-body :deep(code) {
   font-family: ui-monospace, "Cascadia Code", "Source Code Pro", monospace;
   font-size: 0.92em;
-  background: #ebe8e3;
+  background: var(--panel-bg);
   padding: 2px 5px;
   border-radius: 2px;
   border: 1px solid rgba(0, 0, 0, 0.06);
@@ -968,7 +968,7 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .floating-inspector {
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--card-bg);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
@@ -986,7 +986,7 @@ const floatingInspectorStyle = computed(() => {
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--card-bg);
   backdrop-filter: blur(8px);
 }
 
@@ -1074,17 +1074,17 @@ const floatingInspectorStyle = computed(() => {
 .empty-content h3 {
   margin: 0 0 8px;
   font-size: 18px;
-  color: #0f172a;
+  color: var(--text-color);
 }
 
 .empty-content p {
   margin: 0;
-  color: #64748b;
+  color: var(--text-color-secondary);
 }
 
 .empty-icon {
   font-size: 48px;
-  color: #cbd5e1;
+  color: var(--text-color-secondary);
   margin-bottom: 16px;
 }
 
@@ -1164,7 +1164,7 @@ const floatingInspectorStyle = computed(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 500;
-  color: #0f172a;
+  color: var(--text-color);
   letter-spacing: 0.02em;
   display: flex;
   gap: 4px;

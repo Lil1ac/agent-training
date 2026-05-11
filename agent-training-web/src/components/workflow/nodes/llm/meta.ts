@@ -1,11 +1,11 @@
 import type { Component } from 'vue'
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { MagicStick } from '@element-plus/icons-vue'
 import { getDefaultLlmModel } from '@/config/defaultModel'
 import { randomUUID } from '@/utils/uuid'
 
 export const type = 'llm'
 export const label = '大模型'
-export const icon: Component = ChatDotRound
+export const icon: Component = MagicStick
 export const defaultData = () => ({
   type: 'llm',
   title: 'LLM',

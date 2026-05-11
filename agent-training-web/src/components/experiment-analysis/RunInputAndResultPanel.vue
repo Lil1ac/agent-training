@@ -196,8 +196,8 @@ const lastRunThinkParts = computed(() => {
 
 .panel-input-box {
   flex-shrink: 0;
-  background: #fff;
-  border: 1px solid #e4e0d9;
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
   border-radius: 8px;
   padding: 14px 16px;
 }
@@ -212,7 +212,7 @@ const lastRunThinkParts = computed(() => {
 .input-box-title {
   font-size: 11px;
   font-weight: 600;
-  color: #6b6560;
+  color: var(--student-muted);
   margin: 0;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -253,12 +253,12 @@ const lastRunThinkParts = computed(() => {
 }
 
 .separator {
-  color: #6b6560;
+  color: var(--student-muted);
   font-weight: 500;
 }
 
 .empty-params {
-  color: #6b6560;
+  color: var(--student-muted);
   font-size: 12px;
   padding: 6px 0;
 }
@@ -266,7 +266,7 @@ const lastRunThinkParts = computed(() => {
 .input-label {
   font-size: 11px;
   font-weight: 500;
-  color: #6b6560;
+  color: var(--student-muted);
   margin-bottom: 4px;
   display: block;
 }
@@ -274,8 +274,8 @@ const lastRunThinkParts = computed(() => {
 .file-upload-section {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e4e0d9;
-  background: #faf9f7;
+  border-top: 1px solid var(--student-border);
+  background: var(--panel-bg);
   border-radius: 6px;
   padding: 12px 14px;
 }
@@ -289,13 +289,13 @@ const lastRunThinkParts = computed(() => {
 
 .file-upload-icon {
   font-size: 16px;
-  color: #0c5c54;
+  color: var(--student-accent);
 }
 
 .file-upload-label {
   font-size: 12px;
   font-weight: 600;
-  color: #252320;
+  color: var(--student-text);
   letter-spacing: 0.02em;
 }
 
@@ -314,8 +314,8 @@ const lastRunThinkParts = computed(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #fdfcfa;
-  border: 1px solid #e4e0d9;
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
   border-radius: 8px;
   padding: 16px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -327,11 +327,11 @@ const lastRunThinkParts = computed(() => {
 
 @keyframes result-fly-in {
   0% {
-    border-color: #0c5c54;
+    border-color: var(--student-accent);
     box-shadow: 0 0 0 2px rgba(12, 92, 84, 0.15);
   }
   100% {
-    border-color: #e4e0d9;
+    border-color: var(--student-border);
     box-shadow: none;
   }
 }
@@ -340,9 +340,9 @@ const lastRunThinkParts = computed(() => {
   margin: 0 0 12px;
   font-size: 11px;
   font-weight: 600;
-  color: #252320;
+  color: var(--student-text);
   padding-bottom: 8px;
-  border-bottom: 1px solid #e4e0d9;
+  border-bottom: 1px solid var(--student-border);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -397,7 +397,7 @@ const lastRunThinkParts = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 12px;
   margin-bottom: 12px;
 }
@@ -416,13 +416,13 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-context-block--user {
-  background: #f0f5f4;
-  border-left-color: #0c5c54;
+  background: var(--student-accent-soft);
+  border-left-color: var(--student-accent);
 }
 
 .result-context-block--knowledge {
-  background: #f5f4f2;
-  border-left-color: #6b6560;
+  background: var(--panel-bg);
+  border-left-color: var(--student-muted);
 }
 
 .result-context-block__label {
@@ -431,7 +431,7 @@ const lastRunThinkParts = computed(() => {
   gap: 6px;
   font-size: 10px;
   font-weight: 600;
-  color: #6b6560;
+  color: var(--student-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-bottom: 6px;
@@ -445,17 +445,17 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-context-block__dot--user {
-  background: #0c5c54;
+  background: var(--student-accent);
 }
 
 .result-context-block__dot--knowledge {
-  background: #6b6560;
+  background: var(--student-muted);
 }
 
 .result-context-block__content {
   font-size: 13px;
   line-height: 1.5;
-  color: #252320;
+  color: var(--student-text);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 120px;
@@ -464,7 +464,7 @@ const lastRunThinkParts = computed(() => {
 
 .result-context-legend-desc {
   font-size: 11px;
-  color: #6b6560;
+  color: var(--student-muted);
   margin: 4px 0 0;
 }
 
@@ -482,8 +482,8 @@ const lastRunThinkParts = computed(() => {
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__header) {
-  background: #f0f5f4;
-  border: 1px solid #d4e5e2;
+  background: var(--student-accent-soft);
+  border: 1px solid var(--student-border);
   border-radius: 6px;
   padding: 10px 14px;
   font-size: 13px;
@@ -492,10 +492,10 @@ const lastRunThinkParts = computed(() => {
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__wrap) {
-  border: 1px solid #d4e5e2;
+  border: 1px solid var(--student-border);
   border-top: none;
   border-radius: 0 0 6px 6px;
-  background: #faf9f7;
+  background: var(--panel-bg);
 }
 
 .think-collapse--evolution :deep(.el-collapse-item__content) {
@@ -519,7 +519,7 @@ const lastRunThinkParts = computed(() => {
 
 .think-evolution-title {
   font-weight: 600;
-  color: #0c5c54;
+  color: var(--student-accent);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -532,7 +532,7 @@ const lastRunThinkParts = computed(() => {
 .think-collapse-hint {
   margin-left: 10px;
   font-size: 11px;
-  color: #6b6560;
+  color: var(--student-muted);
   font-weight: 400;
 }
 
@@ -543,11 +543,11 @@ const lastRunThinkParts = computed(() => {
   gap: 12px 20px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  background: #fff;
+  background: var(--student-surface);
   border-radius: 6px;
-  border: 1px solid #e4e0d9;
+  border: 1px solid var(--student-border);
   font-size: 11px;
-  color: #6b6560;
+  color: var(--student-muted);
 }
 
 .legend-item {
@@ -563,23 +563,23 @@ const lastRunThinkParts = computed(() => {
 }
 
 .legend-item--user i {
-  background: #0c5c54;
+  background: var(--student-accent);
 }
 
 .legend-item--knowledge i {
-  background: #6b6560;
+  background: var(--student-muted);
 }
 
 .legend-desc {
   width: 100%;
   margin-top: 2px;
-  color: #9ca3af;
+  color: var(--text-color-secondary);
 }
 
 .think-content {
   font-size: 12px;
   line-height: 1.55;
-  color: #475569;
+  color: var(--text-color-secondary);
   overflow-x: hidden;
   word-break: break-word;
   overflow-wrap: break-word;
@@ -588,7 +588,7 @@ const lastRunThinkParts = computed(() => {
 .think-content + .think-content {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--card-border);
 }
 
 .result-body-wrap {
@@ -599,7 +599,7 @@ const lastRunThinkParts = computed(() => {
   display: block;
   font-size: 11px;
   font-weight: 700;
-  color: #64748b;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 8px;
@@ -614,18 +614,18 @@ const lastRunThinkParts = computed(() => {
 
 .result-body :deep(pre) {
   padding: 12px 14px;
-  background: #f6f5f2;
+  background: var(--panel-bg);
   border-radius: 4px;
   overflow-x: auto;
   font-size: 13px;
-  border-left: 3px solid #0c5c54;
+  border-left: 3px solid var(--student-accent);
   max-width: 100%;
   box-sizing: border-box;
 }
 
 .result-body :deep(code) {
   font-size: 13px;
-  background: #f6f5f2;
+  background: var(--panel-bg);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -640,7 +640,7 @@ const lastRunThinkParts = computed(() => {
 }
 
 .result-placeholder {
-  color: #6b6560;
+  color: var(--student-muted);
   font-size: 13px;
   padding: 12px 0;
 }

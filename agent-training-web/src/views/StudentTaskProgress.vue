@@ -1,13 +1,6 @@
 <!-- 教师端：学生任务进度总览。展示所有学生×所有任务的完整矩阵，含进度状态与执行情况。 -->
 <template>
   <div class="stp">
-    <!-- 页面标题 -->
-    <header class="stp__header">
-      <h1 class="stp__title">学生任务进度</h1>
-      <p class="stp__desc">查看每位学生在各项任务上的完成进度与执行情况</p>
-    </header>
-
-    <!-- 概览卡片 -->
     <section class="stp__cards">
       <div class="stp__card">
         <div class="stp__card-icon stp__card-icon--students">
@@ -205,12 +198,14 @@
                       </el-tag>
                     </td>
                     <td class="stp__task-exec-cell">
-                      <template v-if="row.runCount > 0">
-                        <span class="stp__exec-stat stp__exec-stat--ok">{{ row.succeededCount }} 成功</span>
-                        <span v-if="row.failedCount > 0" class="stp__exec-stat stp__exec-stat--fail">{{ row.failedCount }} 失败</span>
-                        <span v-if="row.stoppedCount > 0" class="stp__exec-stat stp__exec-stat--stop">{{ row.stoppedCount }} 停止</span>
-                      </template>
-                      <span v-else class="stp__exec-none">—</span>
+                      <div class="stp__exec-stats">
+                        <template v-if="row.runCount > 0">
+                          <span class="stp__exec-stat stp__exec-stat--ok">{{ row.succeededCount }} 成功</span>
+                          <span v-if="row.failedCount > 0" class="stp__exec-stat stp__exec-stat--fail">{{ row.failedCount }} 失败</span>
+                          <span v-if="row.stoppedCount > 0" class="stp__exec-stat stp__exec-stat--stop">{{ row.stoppedCount }} 停止</span>
+                        </template>
+                        <span v-else class="stp__exec-none">—</span>
+                      </div>
                     </td>
                     <td class="stp__task-time-cell">
                       <template v-if="row.lastRunAt">
@@ -506,7 +501,7 @@ async function loadUsers() {
     const size = 500
     while (true) {
       const res = await userApi.listUsers({ page, size })
-      const list = res?.list ?? []
+      const list = res?.items ?? []
       all.push(...list)
       if (list.length < size || all.length >= (res?.total ?? 0)) break
       page++
@@ -587,15 +582,21 @@ watch(groupedByStudent, (groups) => {
 <style scoped>
 /* ===== 学生任务进度页 —— 教师端专业视图 ===== */
 .stp {
-  --stp-bg: #f5f7fa;
-  --stp-surface: #fff;
-  --stp-border: #ebeef5;
-  --stp-text: #1a1a1a;
-  --stp-muted: #909399;
-  --stp-primary: #409eff;
-  --stp-success: #67c23a;
-  --stp-warning: #e6a23c;
-  --stp-danger: #f56c6c;
+  --stp-bg: var(--bg-color);
+  --stp-surface: var(--card-bg);
+  --stp-border: var(--card-border);
+  --stp-text: var(--text-color);
+  --stp-muted: var(--text-color-secondary);
+  --stp-primary: var(--el-color-primary);
+  --stp-success: var(--status-success-color);
+  --stp-warning: var(--el-color-warning);
+  --stp-danger: var(--el-color-danger);
+  --stp-primary-soft: color-mix(in srgb, var(--stp-primary) 10%, var(--stp-surface));
+  --stp-success-soft: color-mix(in srgb, var(--stp-success) 10%, var(--stp-surface));
+  --stp-warning-soft: color-mix(in srgb, var(--stp-warning) 10%, var(--stp-surface));
+  --stp-danger-soft: color-mix(in srgb, var(--stp-danger) 10%, var(--stp-surface));
+  --stp-purple: #7c3aed;
+  --stp-purple-soft: color-mix(in srgb, #7c3aed 10%, var(--stp-surface));
   --stp-radius: 10px;
   --stp-radius-sm: 6px;
   --stp-space: 20px;
@@ -608,25 +609,6 @@ watch(groupedByStudent, (groups) => {
   color: var(--stp-text);
   font-size: 14px;
   line-height: 1.6;
-}
-
-/* ----- 页面标题 ----- */
-.stp__header {
-  margin-bottom: var(--stp-space);
-}
-
-.stp__title {
-  font-size: 1.375rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0 0 4px 0;
-  color: var(--stp-text);
-}
-
-.stp__desc {
-  font-size: 0.875rem;
-  color: var(--stp-muted);
-  margin: 0;
 }
 
 /* ----- 概览卡片 ----- */
@@ -664,22 +646,22 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__card-icon--students {
-  background: #ecf5ff;
+  background: var(--stp-primary-soft);
   color: var(--stp-primary);
 }
 
 .stp__card-icon--tasks {
-  background: #f5f3ff;
-  color: #7c3aed;
+  background: var(--stp-purple-soft);
+  color: var(--stp-purple);
 }
 
 .stp__card-icon--submitted {
-  background: #f0f9eb;
+  background: var(--stp-success-soft);
   color: var(--stp-success);
 }
 
 .stp__card-icon--rate {
-  background: #fdf6ec;
+  background: var(--stp-warning-soft);
   color: var(--stp-warning);
 }
 
@@ -771,7 +753,7 @@ watch(groupedByStudent, (groups) => {
   width: 252px;
   flex-shrink: 0;
   border-right: 1px solid var(--stp-border);
-  background: #fafbfc;
+  background: var(--panel-bg);
   border-radius: var(--stp-radius) 0 0 var(--stp-radius);
   display: flex;
   flex-direction: column;
@@ -805,11 +787,11 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__student-item:hover {
-  background: #f0f2f5;
+  background: var(--panel-bg);
 }
 
 .stp__student-item--active {
-  background: #ecf5ff;
+  background: var(--stp-primary-soft);
   border-right: 3px solid var(--stp-primary);
 }
 
@@ -817,8 +799,8 @@ watch(groupedByStudent, (groups) => {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #e4e7ed;
-  color: #606266;
+  background: var(--panel-bg);
+  color: var(--text-color-secondary);
   font-size: 0.8125rem;
   font-weight: 600;
   display: inline-flex;
@@ -861,28 +843,28 @@ watch(groupedByStudent, (groups) => {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
-  background: #f0f2f5;
+  background: var(--panel-bg);
   color: var(--stp-muted);
   flex-shrink: 0;
 }
 
 .stp__student-badge--done {
-  background: #f0f9eb;
+  background: var(--stp-success-soft);
   color: var(--stp-success);
 }
 
 .stp__student-badge--mid {
-  background: #fdf6ec;
+  background: var(--stp-warning-soft);
   color: var(--stp-warning);
 }
 
 .stp__student-badge--active {
-  background: #ecf5ff;
+  background: var(--stp-primary-soft);
   color: var(--stp-primary);
 }
 
 .stp__student-badge--new {
-  background: #fef0f0;
+  background: var(--stp-danger-soft);
   color: var(--stp-danger);
 }
 
@@ -979,7 +961,7 @@ watch(groupedByStudent, (groups) => {
 .stp__mini-bar {
   width: 80px;
   height: 6px;
-  background: #f0f2f5;
+  background: var(--panel-bg);
   border-radius: 3px;
   overflow: hidden;
   margin-bottom: 4px;
@@ -1015,7 +997,7 @@ watch(groupedByStudent, (groups) => {
   color: var(--stp-muted);
   border-bottom: 2px solid var(--stp-border);
   white-space: nowrap;
-  background: #fafbfc;
+  background: var(--panel-bg);
 }
 
 .stp__task-table td {
@@ -1025,7 +1007,7 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__task-tr:hover td {
-  background: #f5f7fa;
+  background: var(--panel-bg);
 }
 
 .stp__th--task { min-width: 160px; }
@@ -1048,6 +1030,10 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__task-exec-cell {
+  /* keep td as table-cell — inner div handles flex */
+}
+
+.stp__exec-stats {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1062,22 +1048,22 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__exec-stat--ok {
-  background: #f0f9eb;
-  color: #529b2e;
+  background: var(--stp-success-soft);
+  color: var(--stp-success);
 }
 
 .stp__exec-stat--fail {
-  background: #fef0f0;
-  color: #d9534f;
+  background: var(--stp-danger-soft);
+  color: var(--stp-danger);
 }
 
 .stp__exec-stat--stop {
-  background: #f5f7fa;
+  background: var(--panel-bg);
   color: var(--stp-muted);
 }
 
 .stp__exec-none {
-  color: #c0c4cc;
+  color: var(--placeholder-color);
 }
 
 .stp__task-time-cell {
@@ -1097,18 +1083,18 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__last-badge--ok {
-  background: #f0f9eb;
-  color: #529b2e;
+  background: var(--stp-success-soft);
+  color: var(--stp-success);
 }
 
 .stp__last-badge--fail {
-  background: #fef0f0;
-  color: #d9534f;
+  background: var(--stp-danger-soft);
+  color: var(--stp-danger);
 }
 
 .stp__last-badge--stop {
-  background: #f5f7fa;
-  color: #909399;
+  background: var(--panel-bg);
+  color: var(--text-color-secondary);
 }
 
 .stp__task-action-cell {

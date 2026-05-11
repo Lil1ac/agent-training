@@ -45,9 +45,7 @@ public class TaskManageController {
             @RequestParam(defaultValue = "10") int pageSize,
             @RequestParam(required = false) String keyword) {
         log.info("分页获取任务列表: page={}, pageSize={}, keyword={}", page, pageSize, keyword);
-        PageResult<TaskRepository> raw = taskService.getTaskPage(page, pageSize, keyword);
-        List<TaskVO> items = raw.getItems().stream().map(taskConverter::toVO).collect(Collectors.toList());
-        return new PageResult<>(items, raw.getTotal(), raw.getPage(), raw.getPageSize());
+        return taskService.getTaskPage(page, pageSize, keyword).map(taskConverter::toVO);
     }
 
     @Audited(action = "delete_task", targetIdParam = "id", summary = "删除任务")

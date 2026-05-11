@@ -214,23 +214,23 @@ defineExpose({ messagesScrollRef })
 <style scoped>
 /* 暖色调：融入米黄色面板，与右侧 run-panel 统一 */
 .workflow-chat-panel {
-  --chat-bg: #f6f5f2;
-  --chat-surface: #fdfcfb;
-  --chat-border: #e4e0d9;
-  --chat-border-focus: #0c5c54;
-  --chat-text: #252320;
-  --chat-text-muted: #6b6560;
-  --chat-user-bg: #0c5c54;
-  --chat-user-hover: #0a4a43;
-  --chat-assistant-border: #c9c6c0;
+  --chat-bg: var(--panel-bg);
+  --chat-surface: var(--student-surface);
+  --chat-border: var(--student-border);
+  --chat-border-focus: var(--student-accent);
+  --chat-text: var(--student-text);
+  --chat-text-muted: var(--student-muted);
+  --chat-user-bg: var(--student-accent);
+  --chat-user-hover: var(--student-accent-hover);
+  --chat-assistant-border: var(--student-border);
   --chat-radius: 8px;
   --chat-radius-lg: 14px;
   --chat-space-xs: 6px;
   --chat-space-sm: 12px;
   --chat-space-md: 16px;
   --chat-space-lg: 20px;
-  --chat-primary: #0c5c54;
-  --chat-primary-light: rgba(12, 92, 84, 0.08);
+  --chat-primary: var(--student-accent);
+  --chat-primary-light: var(--student-accent-soft);
 
   display: flex;
   flex-direction: column;
@@ -373,8 +373,8 @@ defineExpose({ messagesScrollRef })
 
 .chat-message__think {
   margin-bottom: 10px;
-  border: 1px solid #e7e3dc;
-  background: #faf8f4;
+  border: 1px solid var(--student-border);
+  background: var(--panel-bg);
   border-radius: 4px;
   padding: 8px 10px;
 }
@@ -390,13 +390,13 @@ defineExpose({ messagesScrollRef })
 
 .chat-message__think-body {
   font-size: 12px;
-  color: #4d4a45;
+  color: var(--text-color-secondary);
 }
 
 .chat-message__think-body + .chat-message__think-body {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed #ded9d1;
+  border-top: 1px dashed var(--student-border);
 }
 
 .chat-message__answer {
@@ -509,9 +509,9 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-mic-btn--recording {
-  border-color: #dc2626;
-  color: #dc2626;
-  background: #fef2f2;
+  border-color: var(--el-color-danger);
+  color: var(--el-color-danger);
+  background: var(--status-fail-bg);
   animation: chat-mic-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
@@ -543,7 +543,7 @@ defineExpose({ messagesScrollRef })
 .chat-mic-wave__bar {
   width: 2.5px;
   border-radius: 1.5px;
-  background: #dc2626;
+  background: var(--el-color-danger);
   animation: chat-mic-wave-anim 0.6s ease-in-out infinite alternate;
 }
 

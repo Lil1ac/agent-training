@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { Connection } from '@element-plus/icons-vue'
 
 export const type = 'http-request'
 export const label = 'HTTP 请求'
-export const icon: Component = Setting
+export const icon: Component = Connection
 export const defaultData = () => ({
   title: 'HTTP 请求',
   type: 'http-request',

@@ -1,9 +1,9 @@
 import type { Component } from 'vue'
-import { Document } from '@element-plus/icons-vue'
+import { Search } from '@element-plus/icons-vue'
 
 export const type = 'knowledge-retrieval'
 export const label = '知识检索'
-export const icon: Component = Document
+export const icon: Component = Search
 export const defaultData = () => ({
   title: '知识检索',
   type: 'knowledge-retrieval',

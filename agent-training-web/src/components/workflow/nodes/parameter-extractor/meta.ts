@@ -1,10 +1,10 @@
 import type { Component } from 'vue'
-import { Document } from '@element-plus/icons-vue'
+import { Tickets } from '@element-plus/icons-vue'
 import { getDefaultLlmModel } from '@/config/defaultModel'
 
 export const type = 'parameter-extractor'
 export const label = '参数提取'
-export const icon: Component = Document
+export const icon: Component = Tickets
 export const defaultData = () => ({
   title: '参数提取',
   type: 'parameter-extractor',

@@ -5,16 +5,10 @@
     <main class="pilot-main">
       <header class="pilot-header" v-if="!isImmersive">
         <div class="breadcrumb">
-          <span class="page-title">{{ currentRouteName }}</span>
+          <span class="page-title">{{ currentPage.title }}</span>
+          <span v-if="currentPage.subtitle" class="page-subtitle">{{ currentPage.subtitle }}</span>
         </div>
-        <div class="header-actions">
-          <div class="search-bar">
-            <el-icon><Search /></el-icon>
-            <input type="text" placeholder="搜索..." />
-          </div>
-          <el-icon class="action-icon"><Bell /></el-icon>
-          <el-icon class="action-icon"><Setting /></el-icon>
-        </div>
+        <HeaderActions audience="student" />
       </header>
 
       <div class="content-wrapper" :class="{ 'no-padding': isImmersive }">
@@ -31,8 +25,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { Search, Bell, Setting } from '@element-plus/icons-vue'
 import StudentSidebar from '@/components/layout/StudentSidebar.vue'
+import HeaderActions from '@/components/layout/HeaderActions.vue'
 
 const route = useRoute()
 
@@ -44,44 +38,44 @@ const isImmersive = computed(() => {
   return n === 'learning-student-workflow' || (typeof n === 'string' && n.startsWith('learning-training-'))
 })
 
-const currentRouteName = computed(() => {
-  const nameMap: Record<string, string> = {
-    'learning-dashboard': '实训首页',
-    'learning-student-workflow': '实训工作台',
-    'learning-training-mode': '选择演练模式',
-    'learning-training-standard': '标准演练工作台',
-    'learning-training-experiment': '自由实验工作台',
-    'learning-execution-trace': '我的执行记录',
-    'learning-my-statistics': '我的统计'
+const currentPage = computed(() => {
+  const nameMap: Record<string, { title: string; subtitle?: string }> = {
+    'learning-dashboard': { title: '实训首页' },
+    'learning-student-workflow': { title: '实训工作台' },
+    'learning-training-mode': { title: '选择演练模式' },
+    'learning-training-standard': { title: '标准演练工作台' },
+    'learning-training-experiment': { title: '自由实验工作台' },
+    'learning-execution-trace': { title: '我的执行记录', subtitle: '查看每次运行的输入、耗时、结果和评价' },
+    'learning-my-statistics': { title: '我的统计', subtitle: '查看最近练习、任务表现和常见失败原因' }
   }
-  return nameMap[route.name as string] || (route.name as string)
+  return nameMap[route.name as string] || { title: route.name as string }
 })
 </script>
 
 <style scoped>
 /* 学生端设计变量：与登录/实训首页一致，供子页面与组件继承 */
 .pilot-layout {
-  --student-bg: #f5f2ed;
-  --student-card: #fdfcfa;
-  --student-border: #e8e4dd;
-  --student-text: #1c1917;
-  --student-muted: #57534e;
-  --student-accent: #0d5c54;
-  --student-font-title: 'Instrument Serif', Georgia, serif;
-  --student-font-body: 'Fira Sans', system-ui, sans-serif;
-  --panel-bg: #f5f2ed;
-  --panel-surface: #fdfcfa;
-  --panel-border: #e8e4dd;
-  --panel-text: #1c1917;
-  --panel-muted: #57534e;
-  --panel-accent: #0d5c54;
-  --panel-accent-light: rgba(13, 92, 84, 0.12);
-  --panel-hover: #ebe7e0;
+  --student-font-title: var(--font-display);
+  --student-font-body: var(--font-body);
+  --panel-bg: var(--student-shell-bg);
+  --panel-surface: var(--student-surface);
+  --panel-border: var(--student-border);
+  --panel-text: var(--student-text);
+  --panel-muted: var(--student-muted);
+  --panel-accent: var(--student-accent);
+  --panel-accent-light: var(--student-accent-soft);
+  --panel-hover: var(--student-hover);
+  --topbar-text: var(--student-text);
+  --topbar-muted: var(--student-muted);
+  --topbar-border: var(--student-border);
+  --topbar-accent: var(--student-accent);
+  --topbar-control-bg: var(--student-shell-bg);
+  --topbar-control-active-bg: var(--student-surface);
   --panel-radius: 12px;
   --panel-radius-sm: 8px;
   display: flex;
   height: 100vh;
-  background: var(--student-bg);
+  background: var(--student-shell-bg);
   font-family: var(--student-font-body);
 }
 
@@ -96,7 +90,7 @@ const currentRouteName = computed(() => {
 
 .pilot-header {
   height: 64px;
-  background: var(--student-card);
+  background: var(--student-surface);
   border-bottom: 1px solid var(--student-border);
   display: flex;
   align-items: center;
@@ -112,41 +106,12 @@ const currentRouteName = computed(() => {
   color: var(--student-text);
 }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.search-bar {
-  display: flex;
-  align-items: center;
-  background: var(--student-bg);
-  padding: 8px 16px;
-  border-radius: 20px;
-  border: 1px solid var(--student-border);
+.page-subtitle {
+  font-size: 0.8125rem;
   color: var(--student-muted);
-}
-
-.search-bar input {
-  border: none;
-  background: transparent;
-  outline: none;
-  margin-left: 8px;
-  font-size: 14px;
-  color: var(--student-text);
-  width: 200px;
-}
-
-.action-icon {
-  font-size: 20px;
-  color: var(--student-muted);
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.action-icon:hover {
-  color: var(--student-accent);
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--student-border);
 }
 
 .content-wrapper {
@@ -155,6 +120,7 @@ const currentRouteName = computed(() => {
   padding: 24px 32px 0;
   position: relative;
   min-height: 0;
+  background: var(--student-shell-bg);
 }
 
 .content-wrapper.no-padding {
@@ -175,5 +141,29 @@ const currentRouteName = computed(() => {
 .fade-slide-leave-to {
   opacity: 0;
   transform: translateY(-10px);
+}
+
+[data-density="compact"] .pilot-header {
+  height: 48px;
+  padding: 0 24px;
+}
+
+[data-density="compact"] .page-title {
+  font-size: 1rem;
+}
+
+[data-density="compact"] .content-wrapper {
+  padding: 12px 24px 0;
+}
+
+@media (max-width: 760px) {
+  .pilot-header {
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  .page-title {
+    font-size: 1rem;
+  }
 }
 </style>
