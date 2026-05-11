@@ -2,7 +2,7 @@
   <div class="trace-dashboard">
     <div class="dashboard-metric">
       <span class="metric-value">{{ stats?.todayCount ?? '-' }}</span>
-      <span class="metric-label">今日实验数</span>
+      <span class="metric-label">今日执行</span>
     </div>
     <div class="dashboard-sep" />
     <div class="dashboard-metric">
@@ -12,12 +12,12 @@
     <div class="dashboard-sep" />
     <div class="dashboard-metric">
       <span class="metric-value">{{ avgTokenTimeText }}</span>
-      <span class="metric-label">平均 Token 耗时</span>
+      <span class="metric-label">平均耗时</span>
     </div>
     <div class="dashboard-sep" />
     <div class="dashboard-metric">
       <span class="metric-value">{{ stats?.satisfiedCount ?? '-' }}</span>
-      <span class="metric-label">最佳 Prompt 标记数</span>
+      <span class="metric-label">满意标记</span>
     </div>
   </div>
 </template>
@@ -46,35 +46,40 @@ const avgTokenTimeText = computed(() => {
 
 <style scoped>
 .trace-dashboard {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .dashboard-metric {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
+  min-width: 0;
 }
 
 .metric-value {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  color: var(--panel-text);
+  line-height: 1.2;
 }
 
 .metric-label {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 11px;
+  color: var(--panel-muted);
+  line-height: 1.25;
 }
 
 .dashboard-sep {
-  width: 1px;
-  height: 28px;
-  background: #e2e8f0;
-  margin: 0 20px;
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .trace-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

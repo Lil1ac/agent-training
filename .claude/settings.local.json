@@ -22,7 +22,9 @@
       "WebFetch(domain:github.com)",
       "mcp__chrome-devtools__evaluate_script",
       "mcp__chrome-devtools__wait_for",
-      "WebFetch(domain:arxiv.org)"
+      "WebFetch(domain:arxiv.org)",
+      "Bash(npx vue-tsc *)",
+      "Bash(Select-Object -First 80)"
     ]
   }
 }

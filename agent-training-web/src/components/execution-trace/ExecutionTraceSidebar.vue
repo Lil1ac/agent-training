@@ -140,9 +140,9 @@ function emitChange() {
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--card-bg);
   border-radius: 8px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--card-border);
 }
 
 .trace-sidebar--inline {
@@ -153,24 +153,24 @@ function emitChange() {
 }
 
 .sidebar-fields--row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(160px, 1.35fr) minmax(112px, 0.95fr) minmax(88px, 0.7fr) minmax(88px, 0.7fr) minmax(108px, 0.8fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .sidebar-fields--row .sidebar-search--inline {
-  width: 160px;
+  width: 100%;
 }
 
 .sidebar-fields--row .sidebar-select {
-  width: 100px;
+  width: 100%;
 }
 
 .sidebar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #475569;
+  color: var(--panel-text);
   margin-bottom: 4px;
 }
 
@@ -178,5 +178,17 @@ function emitChange() {
 .sidebar-select.full-width,
 .full-width {
   width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .sidebar-fields--row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .sidebar-fields--row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

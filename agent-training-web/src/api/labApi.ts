@@ -45,11 +45,11 @@ export interface LabStepRequest {
   graphData?: any
 }
 
-// 教师端进度项
+// 教师端进度项（字段名对应后端 StudentWorkflowDTO）
 export interface TeacherProgressItem {
   userId: string
   taskId: string
-  progressStatus: string
+  status: string  // NOT_STARTED / IN_PROGRESS / SUBMITTED
   lastRunId: string | null
 }
 

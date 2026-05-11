@@ -30,11 +30,35 @@
 
 它们可以作为补充采样使用，但正文表 `6-4` 回填时优先使用前面那 5 组。
 
-### 6.5 课堂并发场景下的工作流运行链路测试
+### 6.4.2 课堂并发场景下的工作流运行链路测试
 
-正文 `6.5` 不继续使用短接口压测计划，应单独使用：
+正文 `6.4.2` 不继续使用短接口压测计划，应单独使用：
 
 - `agent-training-classroom-run-chain.jmx`
+
+### 6.4.3 App Pool资源受限与复用能力测试
+
+正文 `6.4.3` 用于验证池容量小于并发学生数时的槽位约束和复用能力，单独使用：
+
+- `agent-training-app-pool-limited.jmx`
+
+默认口径：
+
+- 普通工作流 App Pool 槽位数：10 个
+- 并发学生数：30 人
+- 线程组通过同步定时器尽量同时发起运行请求
+- 首轮遇到 `app_pool_queued`、`workflow_pool_exhausted` 或 `app_pool_unavailable` 后，按 3 秒间隔最多重试 12 次
+
+运行前需要先在管理端或数据库中把 `workflow` 类型可用槽位限制为 10 个，并确认初始状态均为空闲。脚本会输出：
+
+- `first_batch_allocated`：首轮成功分配数
+- `first_batch_busy_or_queued`：首轮资源繁忙或排队数
+- `final_completed`：最终完成运行数
+- `actual_used_app_count`：测试过程中采样到的不同 app_id 数
+- `max_busy_slots`：最大 busy 槽位数
+- `reuse_count`：槽位复用次数，按 `final_completed - actual_used_app_count` 计算
+- `concurrent_duplicate_assignments`：同一 app_id 并发重复占用次数
+- `final_idle_count` / `final_busy_count`：结束后的槽位状态
 
 ## 默认环境
 
@@ -136,4 +160,13 @@ jmeter -n `
 jmeter -n `
   -t scripts/jmeter/agent-training-classroom-run-chain.jmx `
   -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/classroom-run-chain-data.csv
+```
+
+`6.4.3` 资源受限脚本示例：
+
+```powershell
+jmeter -n `
+  -t scripts/jmeter/agent-training-app-pool-limited.jmx `
+  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/app-pool-limited-data.csv `
+  -Jsummary_output=D:/prog/agent-training/scripts/jmeter/app-pool-limited-summary.csv
 ```

@@ -2206,13 +2206,12 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 }
 
 .workbench-header-bar {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
+  background: var(--panel-surface, #fdfcfa);
   padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid var(--panel-border, #e8e4dd);
   z-index: 5;
 }
 
@@ -2354,10 +2353,10 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
   top: 20px;
   width: 360px;
   height: calc(100% - 40px);
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 12px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--panel-border, #e8e4dd);
   overflow: hidden;
   z-index: 22;
   display: flex;

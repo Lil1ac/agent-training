@@ -315,7 +315,7 @@ public class LabServiceImpl implements LabService {
 
     @Override
     public List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId) {
-        return labWorkflowService.listProgress(userId, taskId, "experiment").stream().map(this::toStudentWorkflowDTO).toList();
+        return labWorkflowService.listProgress(userId, taskId, "standard").stream().map(this::toStudentWorkflowDTO).toList();
     }
 
     @Override

@@ -1,13 +1,53 @@
-<!-- 教师端：学生×任务执行状态汇总。按学生分组，每位学生下展示其各任务状态。 -->
+<!-- 教师端：学生任务进度总览。展示所有学生×所有任务的完整矩阵，含进度状态与执行情况。 -->
 <template>
   <div class="stp">
+    <!-- 页面标题 -->
     <header class="stp__header">
-      <div class="stp__header-inner">
-        <h1 class="stp__title">学生任务进度</h1>
-        <p class="stp__desc">左侧选学生，右侧查看该生的各任务进度</p>
-      </div>
+      <h1 class="stp__title">学生任务进度</h1>
+      <p class="stp__desc">查看每位学生在各项任务上的完成进度与执行情况</p>
     </header>
 
+    <!-- 概览卡片 -->
+    <section class="stp__cards">
+      <div class="stp__card">
+        <div class="stp__card-icon stp__card-icon--students">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="3"/><path d="M21 21v-2a3 3 0 0 0-3-3h-1"/></svg>
+        </div>
+        <div class="stp__card-body">
+          <em class="stp__card-value">{{ overview.studentCount }}</em>
+          <span class="stp__card-label">学生总数</span>
+        </div>
+      </div>
+      <div class="stp__card">
+        <div class="stp__card-icon stp__card-icon--tasks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="12" y2="17"/></svg>
+        </div>
+        <div class="stp__card-body">
+          <em class="stp__card-value">{{ overview.taskCount }}</em>
+          <span class="stp__card-label">任务总数</span>
+        </div>
+      </div>
+      <div class="stp__card">
+        <div class="stp__card-icon stp__card-icon--submitted">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+        </div>
+        <div class="stp__card-body">
+          <em class="stp__card-value">{{ overview.submittedCount }}</em>
+          <span class="stp__card-label">已提交</span>
+        </div>
+      </div>
+      <div class="stp__card">
+        <div class="stp__card-icon stp__card-icon--rate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </div>
+        <div class="stp__card-body">
+          <em class="stp__card-value">{{ overview.completionRate }}%</em>
+          <span class="stp__card-label">整体完成率</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 筛选栏 -->
     <section class="stp__toolbar">
       <div class="stp__filters">
         <div class="stp__filter-group">
@@ -18,7 +58,7 @@
             clearable
             filterable
             class="stp__select"
-            @change="loadAll"
+            @change="onFilterChange"
           >
             <el-option
               v-for="t in taskList"
@@ -32,32 +72,43 @@
           <label class="stp__filter-label">学生</label>
           <el-input
             v-model="filters.studentKeyword"
-            placeholder="用户名 / 邮箱"
+            placeholder="搜索用户名 / 邮箱"
             clearable
             class="stp__input"
-            @keyup.enter="applyFilters"
+            @keyup.enter="onFilterChange"
           />
         </div>
+        <div class="stp__filter-group">
+          <label class="stp__filter-label">进度</label>
+          <el-select
+            v-model="filters.progressStatus"
+            placeholder="全部状态"
+            clearable
+            class="stp__select stp__select--sm"
+            @change="onFilterChange"
+          >
+            <el-option label="未开始" value="NOT_STARTED" />
+            <el-option label="进行中" value="IN_PROGRESS" />
+            <el-option label="已提交" value="SUBMITTED" />
+          </el-select>
+        </div>
         <div class="stp__filter-actions">
-          <el-button type="primary" @click="applyFilters">查询</el-button>
+          <el-button type="primary" @click="onFilterChange">查询</el-button>
           <el-button @click="resetFilters">重置</el-button>
         </div>
       </div>
     </section>
 
+    <!-- 主内容区 -->
     <section v-loading="loading" class="stp__main">
-      <div class="stp__summary">
-        <span class="stp__summary-item"><em>{{ groupedByStudent.length }}</em> 名学生</span>
-        <span class="stp__summary-dot" aria-hidden="true" />
-        <span class="stp__summary-item"><em>{{ filteredRows.length }}</em> 条任务</span>
-      </div>
-
       <template v-if="!loading && groupedByStudent.length === 0">
-        <div class="stp__empty"><el-empty description="暂无数据" :image-size="100" /></div>
+        <el-empty description="暂无匹配的学生数据" :image-size="100" />
       </template>
 
       <div v-else class="stp__panels">
+        <!-- 左侧学生列表 -->
         <aside class="stp__left">
+          <div class="stp__left-head">学生列表</div>
           <ul class="stp__student-list" role="list">
             <li
               v-for="group in groupedByStudent"
@@ -69,49 +120,115 @@
               @click="selectedUserId = group.userId"
               @keydown.enter.space.prevent="selectedUserId = group.userId"
             >
-              <span class="stp__student-avatar">{{ (group.userName || '?').charAt(0).toUpperCase() }}</span>
-              <span class="stp__student-name">{{ group.userName || group.userId || '—' }}</span>
-              <span class="stp__student-ratio">{{ ratioText(studentProgressSummary.get(group.userId)) }}</span>
+              <span class="stp__student-avatar">{{ avatarChar(group.userName) }}</span>
+              <div class="stp__student-info">
+                <span class="stp__student-name">{{ group.userName || group.userId || '—' }}</span>
+                <span class="stp__student-meta">{{ group.email || '' }}</span>
+              </div>
+              <span class="stp__student-badge" :class="badgeClass(group.submitted, group.total, group.inProgress)">{{ group.submitted }}/{{ group.total }}</span>
             </li>
           </ul>
         </aside>
+
+        <!-- 右侧任务进度表 -->
         <div class="stp__right">
           <template v-if="!selectedUserId">
-            <div class="stp__right-empty">请从左侧选择学生</div>
+            <div class="stp__right-empty">
+              <span class="stp__right-empty-icon">👈</span>
+              <span>请从左侧选择一名学生查看其各任务进度</span>
+            </div>
           </template>
           <template v-else>
+            <!-- 选中学生概览 -->
             <div class="stp__right-head">
-              <span class="stp__right-title">{{ userNameMap.get(selectedUserId) || selectedUserId }}</span>
-              <span class="stp__right-sub">{{ progressSummaryLine(studentProgressSummary.get(selectedUserId)) }}</span>
+              <div class="stp__right-head-top">
+                <span class="stp__right-avatar">{{ avatarChar(selectedGroup?.userName ?? '') }}</span>
+                <div>
+                  <span class="stp__right-title">{{ selectedGroup?.userName || selectedUserId }}</span>
+                  <span class="stp__right-sub">{{ selectedGroup?.email || '' }}</span>
+                </div>
+              </div>
+              <div class="stp__right-stats">
+                <div class="stp__mini-stat">
+                  <span class="stp__mini-stat-val stp__mini-stat-val--done">{{ selectedGroup?.submitted ?? 0 }}</span>
+                  <span class="stp__mini-stat-lbl">已提交</span>
+                </div>
+                <div class="stp__mini-stat">
+                  <span class="stp__mini-stat-val stp__mini-stat-val--active">{{ selectedGroup?.inProgress ?? 0 }}</span>
+                  <span class="stp__mini-stat-lbl">进行中</span>
+                </div>
+                <div class="stp__mini-stat">
+                  <span class="stp__mini-stat-val stp__mini-stat-val--wait">{{ selectedGroup?.notStarted ?? 0 }}</span>
+                  <span class="stp__mini-stat-lbl">未开始</span>
+                </div>
+                <div class="stp__mini-stat">
+                  <div class="stp__mini-bar">
+                    <div
+                      class="stp__mini-bar-fill"
+                      :style="{ width: selectedCompletionRate + '%' }"
+                    />
+                  </div>
+                  <span class="stp__mini-stat-lbl">{{ selectedCompletionRate }}% 完成</span>
+                </div>
+              </div>
             </div>
+
+            <!-- 任务表格 -->
             <div class="stp__right-table-wrap">
               <table class="stp__task-table">
                 <thead>
                   <tr>
-                    <th>任务</th>
-                    <th>进度</th>
-                    <th>执行情况</th>
-                    <th></th>
+                    <th class="stp__th--task">任务</th>
+                    <th class="stp__th--status">进度状态</th>
+                    <th class="stp__th--exec">执行情况</th>
+                    <th class="stp__th--time">最近活动</th>
+                    <th class="stp__th--action">操作</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr
-                    v-for="row in sortedTasksByStudent.get(selectedUserId) ?? []"
+                    v-for="row in (selectedGroup?.tasks ?? [])"
                     :key="row.taskId"
                     class="stp__task-tr"
                   >
-                    <td class="stp__task-name-cell">{{ taskNameMap.get(row.taskId) || row.taskId || '—' }}</td>
-                    <td>
-                      <span
-                        class="stp__task-dot"
-                        :class="`stp__task-dot--${progressTagType(row.progressStatus)}`"
-                        aria-hidden="true"
-                      />
-                      {{ progressStatusLabel(row.progressStatus) }}
+                    <td class="stp__task-name-cell">
+                      <span class="stp__task-name">{{ taskNameMap.get(row.taskId) || row.taskId || '—' }}</span>
                     </td>
-                    <td class="stp__task-detail-cell">{{ taskExecutionDetail(row) }}</td>
+                    <td>
+                      <el-tag
+                        :type="statusTagType(row.progressStatus)"
+                        size="small"
+                        effect="plain"
+                        disable-transitions
+                      >
+                        {{ progressStatusLabel(row.progressStatus) }}
+                      </el-tag>
+                    </td>
+                    <td class="stp__task-exec-cell">
+                      <template v-if="row.runCount > 0">
+                        <span class="stp__exec-stat stp__exec-stat--ok">{{ row.succeededCount }} 成功</span>
+                        <span v-if="row.failedCount > 0" class="stp__exec-stat stp__exec-stat--fail">{{ row.failedCount }} 失败</span>
+                        <span v-if="row.stoppedCount > 0" class="stp__exec-stat stp__exec-stat--stop">{{ row.stoppedCount }} 停止</span>
+                      </template>
+                      <span v-else class="stp__exec-none">—</span>
+                    </td>
+                    <td class="stp__task-time-cell">
+                      <template v-if="row.lastRunAt">
+                        {{ formatDateTime(row.lastRunAt) }}
+                        <span class="stp__last-badge" :class="lastBadgeClass(row.lastRunStatus)">{{ lastRunStatusLabel(row.lastRunStatus) }}</span>
+                      </template>
+                      <span v-else class="stp__exec-none">—</span>
+                    </td>
                     <td class="stp__task-action-cell">
-                      <a href="#" class="stp__task-link" @click.prevent="goToExecutionManage(row)">执行记录</a>
+                      <el-button
+                        text
+                        type="primary"
+                        size="small"
+                        :disabled="row.runCount === 0"
+                        @click="goToExecutionManage(row.userId, row.taskId)"
+                      >
+                        执行记录
+                      </el-button>
                     </td>
                   </tr>
                 </tbody>
@@ -131,9 +248,24 @@ import executionTraceApi from '@/api/executionTraceApi'
 import labApi from '@/api/labApi'
 import taskManageApi from '@/api/taskManageApi'
 import userApi from '@/api/userApi'
+import { formatDateTime, traceStatusLabel } from '@/utils/executionTraceFormat'
 import type { Task } from '@/api/types'
 import type { TeacherProgressItem } from '@/api/labApi'
 import type { StudentTaskSummaryItem } from '@/api/executionTraceApi'
+
+type ProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED'
+
+const PROGRESS_LABEL: Record<ProgressStatus, string> = {
+  NOT_STARTED: '未开始',
+  IN_PROGRESS: '进行中',
+  SUBMITTED: '已提交'
+}
+
+const PROGRESS_TAG_TYPE: Record<ProgressStatus, 'info' | 'warning' | 'success'> = {
+  NOT_STARTED: 'info',
+  IN_PROGRESS: 'warning',
+  SUBMITTED: 'success'
+}
 
 const router = useRouter()
 const loading = ref(false)
@@ -145,8 +277,11 @@ const summaryList = ref<StudentTaskSummaryItem[]>([])
 
 const filters = reactive({
   taskId: '' as string,
-  studentKeyword: '' as string
+  studentKeyword: '' as string,
+  progressStatus: '' as string
 })
+
+// ---- 类型 ----
 
 interface MergedRow {
   userId: string
@@ -160,6 +295,19 @@ interface MergedRow {
   lastRunAt: string | null
 }
 
+interface StudentGroup {
+  userId: string
+  userName: string
+  email: string
+  tasks: MergedRow[]
+  submitted: number
+  inProgress: number
+  notStarted: number
+  total: number
+}
+
+// ---- 计算属性 ----
+
 const taskNameMap = computed(() => {
   const m = new Map<string, string>()
   taskList.value.forEach(t => m.set(t.id, t.name || t.id))
@@ -167,43 +315,44 @@ const taskNameMap = computed(() => {
 })
 
 const userNameMap = computed(() => {
-  const m = new Map<string, string>()
+  const m = new Map<string, { name: string; email: string }>()
   userList.value.forEach(u => {
-    const name = u.username || u.email || u.id
-    m.set(u.id, name)
+    m.set(u.id, { name: u.username || u.email || u.id, email: u.email || '' })
   })
   return m
 })
 
 const mergedRows = computed<MergedRow[]>(() => {
+  // 构建已有数据的查找 Map
   const progressByKey = new Map<string, TeacherProgressItem>()
   progressList.value.forEach(p => {
-    const key = `${p.userId}:${p.taskId}`
-    progressByKey.set(key, p)
+    progressByKey.set(`${p.userId}:${p.taskId}`, p)
   })
   const summaryByKey = new Map<string, StudentTaskSummaryItem>()
   summaryList.value.forEach(s => {
-    const key = `${s.userId}:${s.taskId}`
-    summaryByKey.set(key, s)
+    summaryByKey.set(`${s.userId}:${s.taskId}`, s)
   })
-  const keySet = new Set<string>([...progressByKey.keys(), ...summaryByKey.keys()])
+
+  // 完整笛卡尔积：每个用户 × 每个任务
   const rows: MergedRow[] = []
-  keySet.forEach(key => {
-    const [userId, taskId] = key.split(':')
-    const progress = progressByKey.get(key)
-    const summary = summaryByKey.get(key)
-    rows.push({
-      userId,
-      taskId,
-      progressStatus: progress?.progressStatus ?? 'NOT_STARTED',
-      runCount: summary?.runCount ?? 0,
-      succeededCount: summary?.succeededCount ?? 0,
-      failedCount: summary?.failedCount ?? 0,
-      stoppedCount: summary?.stoppedCount ?? 0,
-      lastRunStatus: summary?.lastRunStatus ?? null,
-      lastRunAt: summary?.lastRunAt ?? null
-    })
-  })
+  for (const user of userList.value) {
+    for (const task of taskList.value) {
+      const key = `${user.id}:${task.id}`
+      const progress = progressByKey.get(key)
+      const summary = summaryByKey.get(key)
+      rows.push({
+        userId: user.id,
+        taskId: task.id,
+        progressStatus: progress?.status ?? 'NOT_STARTED',
+        runCount: summary?.runCount ?? 0,
+        succeededCount: summary?.succeededCount ?? 0,
+        failedCount: summary?.failedCount ?? 0,
+        stoppedCount: summary?.stoppedCount ?? 0,
+        lastRunStatus: summary?.lastRunStatus ?? null,
+        lastRunAt: summary?.lastRunAt ?? null
+      })
+    }
+  }
   return rows
 })
 
@@ -215,30 +364,26 @@ const filteredRows = computed(() => {
   if (filters.studentKeyword?.trim()) {
     const kw = filters.studentKeyword.trim().toLowerCase()
     list = list.filter(r => {
-      const name = userNameMap.value.get(r.userId) ?? ''
-      return name.toLowerCase().includes(kw) || r.userId.toLowerCase().includes(kw)
+      const info = userNameMap.value.get(r.userId)
+      const name = (info?.name ?? '').toLowerCase()
+      const email = (info?.email ?? '').toLowerCase()
+      return name.includes(kw) || email.includes(kw) || r.userId.toLowerCase().includes(kw)
     })
+  }
+  if (filters.progressStatus) {
+    list = list.filter(r => r.progressStatus === filters.progressStatus)
   }
   return list
 })
 
-/** 任务显示顺序：taskId -> sortOrder（数值越小越靠前），无则用索引 */
 const taskOrderMap = computed(() => {
   const m = new Map<string, number>()
-  const list = taskList.value
-  list.forEach((t, i) => {
-    const order = t.sortOrder ?? i
-    m.set(t.id, order)
+  taskList.value.forEach((t, i) => {
+    m.set(t.id, t.sortOrder ?? i)
   })
   return m
 })
 
-/** 按学生分组；每个学生的任务按 task order 排序 */
-interface StudentGroup {
-  userId: string
-  userName: string
-  tasks: MergedRow[]
-}
 const groupedByStudent = computed<StudentGroup[]>(() => {
   const byUser = new Map<string, MergedRow[]>()
   for (const row of filteredRows.value) {
@@ -246,115 +391,103 @@ const groupedByStudent = computed<StudentGroup[]>(() => {
     list.push(row)
     byUser.set(row.userId, list)
   }
-  return Array.from(byUser.entries()).map(([userId, tasks]) => ({
-    userId,
-    userName: userNameMap.value.get(userId) ?? '',
-    tasks
-  }))
-})
-
-/** 每个学生的任务列表，按任务 sortOrder 排序 */
-const sortedTasksByStudent = computed(() => {
   const orderMap = taskOrderMap.value
-  const out = new Map<string, MergedRow[]>()
-  for (const group of groupedByStudent.value) {
-    const sorted = [...group.tasks].sort((a, b) => {
-      const oa = orderMap.get(a.taskId) ?? 9999
-      const ob = orderMap.get(b.taskId) ?? 9999
-      return oa - ob
+  return Array.from(byUser.entries())
+    .map(([userId, tasks]) => {
+      const sorted = [...tasks].sort((a, b) => {
+        return (orderMap.get(a.taskId) ?? 9999) - (orderMap.get(b.taskId) ?? 9999)
+      })
+      let submitted = 0, inProgress = 0, notStarted = 0
+      for (const t of sorted) {
+        const s = (t.progressStatus || '').toUpperCase()
+        if (s === 'SUBMITTED') submitted++
+        else if (s === 'IN_PROGRESS') inProgress++
+        else notStarted++
+      }
+      const info = userNameMap.value.get(userId)
+      return {
+        userId,
+        userName: info?.name ?? '',
+        email: info?.email ?? '',
+        tasks: sorted,
+        submitted,
+        inProgress,
+        notStarted,
+        total: sorted.length
+      }
     })
-    out.set(group.userId, sorted)
-  }
-  return out
+    .sort((a, b) => {
+      const rateA = a.total > 0 ? a.submitted / a.total : 0
+      const rateB = b.total > 0 ? b.submitted / b.total : 0
+      if (rateA !== rateB) return rateA - rateB
+      return a.userName.localeCompare(b.userName)
+    })
 })
 
-/** 每个学生的进度统计，用于列表行一眼看清 */
-interface StudentProgressSummary {
-  submitted: number
-  inProgress: number
-  notStarted: number
-  total: number
-}
-const studentProgressSummary = computed(() => {
-  const out = new Map<string, StudentProgressSummary>()
-  for (const group of groupedByStudent.value) {
-    let submitted = 0
-    let inProgress = 0
-    let notStarted = 0
-    for (const t of group.tasks) {
-      const s = (t.progressStatus || '').toUpperCase()
-      if (s === 'SUBMITTED') submitted++
-      else if (s === 'IN_PROGRESS') inProgress++
-      else notStarted++
+const overview = computed(() => {
+  const students = new Set<string>()
+  let submittedCount = 0
+  let totalPairs = 0
+  for (const row of mergedRows.value) {
+    students.add(row.userId)
+    totalPairs++
+    if ((row.progressStatus || '').toUpperCase() === 'SUBMITTED') {
+      submittedCount++
     }
-    out.set(group.userId, {
-      submitted,
-      inProgress,
-      notStarted,
-      total: group.tasks.length
-    })
   }
-  return out
+  return {
+    studentCount: students.size,
+    taskCount: taskList.value.length,
+    submittedCount,
+    completionRate: totalPairs > 0 ? Math.round((submittedCount / totalPairs) * 100) : 0
+  }
 })
 
-function progressSummaryLine(s: StudentProgressSummary | undefined): string {
-  if (!s || s.total === 0) return '—'
-  const parts: string[] = []
-  if (s.submitted > 0) parts.push(`${s.submitted} 已提交`)
-  if (s.inProgress > 0) parts.push(`${s.inProgress} 进行中`)
-  if (s.notStarted > 0) parts.push(`${s.notStarted} 未开始`)
-  return parts.join(' · ') || '—'
+const selectedGroup = computed(() => {
+  if (!selectedUserId.value) return null
+  return groupedByStudent.value.find(g => g.userId === selectedUserId.value) ?? null
+})
+
+const selectedCompletionRate = computed(() => {
+  const g = selectedGroup.value
+  if (!g || g.total === 0) return 0
+  return Math.round((g.submitted / g.total) * 100)
+})
+
+function avatarChar(name: string): string {
+  return (name || '?').charAt(0).toUpperCase()
 }
 
-function ratioText(s: StudentProgressSummary | undefined): string {
-  if (!s || s.total === 0) return '—'
-  return `${s.submitted}/${s.total}`
-}
-
-/** 单行任务摘要：进度 + 执行次数 + 最近一次（用于无单独进度列的场景） */
-function taskSummaryText(row: MergedRow): string {
-  const progress = progressStatusLabel(row.progressStatus)
-  const runCount = row.runCount ?? 0
-  if (runCount === 0) return progress
-  const last = row.lastRunStatus ? lastRunStatusLabel(row.lastRunStatus) : null
-  const parts = [progress, `执行 ${runCount} 次`]
-  if (last) parts.push(`最近 ${last}`)
-  return parts.join(' · ')
-}
-
-/** 仅执行情况（表格中进度已单独成列，此处不再重复进度文案） */
-function taskExecutionDetail(row: MergedRow): string {
-  const runCount = row.runCount ?? 0
-  if (runCount === 0) return '—'
-  const last = row.lastRunStatus ? lastRunStatusLabel(row.lastRunStatus) : null
-  const parts = [`执行 ${runCount} 次`]
-  if (last) parts.push(`最近 ${last}`)
-  return parts.join(' · ')
+function badgeClass(submitted: number, total: number, inProgress: number): string {
+  if (total === 0) return ''
+  const rate = submitted / total
+  if (rate >= 1) return 'stp__student-badge--done'
+  if (rate >= 0.5) return 'stp__student-badge--mid'
+  if (inProgress > 0) return 'stp__student-badge--active'
+  return 'stp__student-badge--new'
 }
 
 function progressStatusLabel(status: string): string {
-  const s = (status || '').toUpperCase()
-  if (s === 'NOT_STARTED' || s === 'DRAFT' || s === '') return '未开始'
-  if (s === 'IN_PROGRESS') return '进行中'
-  if (s === 'SUBMITTED') return '已提交'
-  return '未开始'
+  return PROGRESS_LABEL[status?.toUpperCase() as ProgressStatus] ?? PROGRESS_LABEL.NOT_STARTED
 }
 
-function progressTagType(status: string): 'info' | 'primary' | 'success' {
-  const s = (status || '').toUpperCase()
-  if (s === 'NOT_STARTED' || s === 'DRAFT' || s === '') return 'info'
-  if (s === 'IN_PROGRESS') return 'primary'
-  if (s === 'SUBMITTED') return 'success'
-  return 'info'
+function statusTagType(status: string): 'info' | 'warning' | 'success' {
+  return PROGRESS_TAG_TYPE[status?.toUpperCase() as ProgressStatus] ?? 'info'
 }
 
-function lastRunStatusLabel(status: string): string {
-  const s = (status || '').toUpperCase()
-  if (s === 'SUCCEEDED') return '成功'
-  if (s === 'FAILED') return '失败'
-  if (s === 'STOPPED') return '停止'
-  if (s === 'RUNNING') return '运行中'
-  return status || '—'
+function lastRunStatusLabel(status: string | null): string {
+  if (!status) return '—'
+  if (status === 'STOPPED') return '停止'
+  return traceStatusLabel(status)
+}
+
+function lastBadgeClass(status: string | null): string {
+  if (!status) return ''
+  const s = status.toUpperCase()
+  if (s === 'SUCCEEDED') return 'stp__last-badge--ok'
+  if (s === 'FAILED') return 'stp__last-badge--fail'
+  if (s === 'STOPPED') return 'stp__last-badge--stop'
+  return ''
 }
 
 async function loadTasks() {
@@ -368,8 +501,17 @@ async function loadTasks() {
 
 async function loadUsers() {
   try {
-    const res = await userApi.listUsers({ page: 1, size: 500 })
-    userList.value = res?.list ?? []
+    const all: { id: string; username: string; email?: string }[] = []
+    let page = 1
+    const size = 500
+    while (true) {
+      const res = await userApi.listUsers({ page, size })
+      const list = res?.list ?? []
+      all.push(...list)
+      if (list.length < size || all.length >= (res?.total ?? 0)) break
+      page++
+    }
+    userList.value = all
   } catch (e) {
     console.error('加载用户列表失败', e)
   }
@@ -408,20 +550,21 @@ async function loadAll() {
   }
 }
 
-function applyFilters() {
+function onFilterChange() {
   loadAll()
 }
 
 function resetFilters() {
   filters.taskId = ''
   filters.studentKeyword = ''
+  filters.progressStatus = ''
   loadAll()
 }
 
-function goToExecutionManage(row: MergedRow) {
+function goToExecutionManage(userId: string, taskId: string) {
   router.push({
     name: 'workspace-execution-manage',
-    query: { userId: row.userId, taskId: row.taskId }
+    query: { userId, taskId }
   })
 }
 
@@ -442,24 +585,29 @@ watch(groupedByStudent, (groups) => {
 </script>
 
 <style scoped>
-/* 学生任务进度页：排版与样式（对齐教师端设计系统 + 适度层次与动效） */
+/* ===== 学生任务进度页 —— 教师端专业视图 ===== */
 .stp {
-  --stp-bg: var(--teacher-bg, #f5f7fa);
-  --stp-surface: var(--teacher-card, #fff);
-  --stp-border: var(--teacher-border, #eef0f5);
-  --stp-text: var(--teacher-text, #1a1a1a);
-  --stp-muted: var(--teacher-muted, #606266);
-  --stp-primary: var(--teacher-primary, #00b578);
-  --stp-radius: 12px;
-  --stp-radius-sm: 8px;
-  --stp-space: 24px;
-  --stp-space-sm: 16px;
+  --stp-bg: #f5f7fa;
+  --stp-surface: #fff;
+  --stp-border: #ebeef5;
+  --stp-text: #1a1a1a;
+  --stp-muted: #909399;
+  --stp-primary: #409eff;
+  --stp-success: #67c23a;
+  --stp-warning: #e6a23c;
+  --stp-danger: #f56c6c;
+  --stp-radius: 10px;
+  --stp-radius-sm: 6px;
+  --stp-space: 20px;
+  --stp-space-sm: 14px;
   --stp-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  --stp-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --stp-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
   min-height: 100%;
   padding: var(--stp-space);
   background: var(--stp-bg);
   color: var(--stp-text);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 /* ----- 页面标题 ----- */
@@ -467,29 +615,95 @@ watch(groupedByStudent, (groups) => {
   margin-bottom: var(--stp-space);
 }
 
-.stp__header-inner {
-  max-width: 720px;
-}
-
 .stp__title {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  margin: 0 0 6px 0;
+  margin: 0 0 4px 0;
   color: var(--stp-text);
-  line-height: 1.3;
 }
 
 .stp__desc {
   font-size: 0.875rem;
   color: var(--stp-muted);
   margin: 0;
-  line-height: 1.5;
+}
+
+/* ----- 概览卡片 ----- */
+.stp__cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--stp-space-sm);
+  margin-bottom: var(--stp-space);
+}
+
+.stp__card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: var(--stp-space-sm) 18px;
+  background: var(--stp-surface);
+  border-radius: var(--stp-radius);
+  border: 1px solid var(--stp-border);
+  box-shadow: var(--stp-shadow-card);
+}
+
+.stp__card-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stp__card-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.stp__card-icon--students {
+  background: #ecf5ff;
+  color: var(--stp-primary);
+}
+
+.stp__card-icon--tasks {
+  background: #f5f3ff;
+  color: #7c3aed;
+}
+
+.stp__card-icon--submitted {
+  background: #f0f9eb;
+  color: var(--stp-success);
+}
+
+.stp__card-icon--rate {
+  background: #fdf6ec;
+  color: var(--stp-warning);
+}
+
+.stp__card-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.stp__card-value {
+  font-style: normal;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--stp-text);
+  line-height: 1.3;
+}
+
+.stp__card-label {
+  font-size: 0.8125rem;
+  color: var(--stp-muted);
 }
 
 /* ----- 筛选栏 ----- */
 .stp__toolbar {
-  margin-bottom: var(--stp-space-sm);
+  margin-bottom: var(--stp-space);
 }
 
 .stp__filters {
@@ -497,7 +711,7 @@ watch(groupedByStudent, (groups) => {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--stp-space-sm) 20px;
-  padding: var(--stp-space-sm) 20px;
+  padding: var(--stp-space-sm) 18px;
   background: var(--stp-surface);
   border-radius: var(--stp-radius);
   border: 1px solid var(--stp-border);
@@ -507,7 +721,7 @@ watch(groupedByStudent, (groups) => {
 .stp__filter-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .stp__filter-label {
@@ -518,7 +732,14 @@ watch(groupedByStudent, (groups) => {
   color: var(--stp-muted);
 }
 
-.stp__select,
+.stp__select {
+  min-width: 180px;
+}
+
+.stp__select--sm {
+  min-width: 130px;
+}
+
 .stp__input {
   min-width: 200px;
 }
@@ -526,8 +747,8 @@ watch(groupedByStudent, (groups) => {
 .stp__filter-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-left: 8px;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* ----- 主内容区 ----- */
@@ -535,56 +756,43 @@ watch(groupedByStudent, (groups) => {
   background: var(--stp-surface);
   border-radius: var(--stp-radius);
   border: 1px solid var(--stp-border);
-  padding: var(--stp-space);
   box-shadow: var(--stp-shadow);
+  min-height: 400px;
 }
 
-.stp__summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: var(--stp-space);
-  font-size: 0.8125rem;
-  color: var(--stp-muted);
-}
-
-.stp__summary-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--stp-muted);
-  opacity: 0.6;
-}
-
-.stp__summary-item em {
-  font-style: normal;
-  font-weight: 700;
-  color: var(--stp-text);
-}
-
-.stp__empty {
-  padding: 48px 24px;
-  text-align: center;
-}
-
-/* ----- 左右分栏：左侧学生列表 + 右侧任务表 ----- */
+/* ----- 左右面板 ----- */
 .stp__panels {
   display: flex;
-  gap: 0;
-  min-height: 360px;
+  min-height: 420px;
 }
 
+/* ----- 左侧学生列表 ----- */
 .stp__left {
-  width: 220px;
+  width: 252px;
   flex-shrink: 0;
   border-right: 1px solid var(--stp-border);
-  background: #fafafa;
+  background: #fafbfc;
+  border-radius: var(--stp-radius) 0 0 var(--stp-radius);
+  display: flex;
+  flex-direction: column;
+}
+
+.stp__left-head {
+  padding: 12px 16px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--stp-muted);
+  border-bottom: 1px solid var(--stp-border);
 }
 
 .stp__student-list {
   list-style: none;
   margin: 0;
-  padding: 8px 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  flex: 1;
 }
 
 .stp__student-item {
@@ -597,20 +805,20 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__student-item:hover {
-  background: #f0f0f0;
+  background: #f0f2f5;
 }
 
 .stp__student-item--active {
-  background: #e8f5e9;
+  background: #ecf5ff;
   border-right: 3px solid var(--stp-primary);
 }
 
 .stp__student-avatar {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: #e0e0e0;
-  color: #616161;
+  background: #e4e7ed;
+  color: #606266;
   font-size: 0.8125rem;
   font-weight: 600;
   display: inline-flex;
@@ -624,9 +832,15 @@ watch(groupedByStudent, (groups) => {
   color: #fff;
 }
 
-.stp__student-name {
+.stp__student-info {
   flex: 1;
-  font-size: 0.9375rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stp__student-name {
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--stp-text);
   overflow: hidden;
@@ -634,36 +848,95 @@ watch(groupedByStudent, (groups) => {
   white-space: nowrap;
 }
 
-.stp__student-ratio {
-  font-size: 0.8125rem;
+.stp__student-meta {
+  font-size: 0.75rem;
+  color: var(--stp-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stp__student-badge {
+  font-size: 0.75rem;
   font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #f0f2f5;
   color: var(--stp-muted);
   flex-shrink: 0;
 }
 
+.stp__student-badge--done {
+  background: #f0f9eb;
+  color: var(--stp-success);
+}
+
+.stp__student-badge--mid {
+  background: #fdf6ec;
+  color: var(--stp-warning);
+}
+
+.stp__student-badge--active {
+  background: #ecf5ff;
+  color: var(--stp-primary);
+}
+
+.stp__student-badge--new {
+  background: #fef0f0;
+  color: var(--stp-danger);
+}
+
+/* ----- 右侧任务详情 ----- */
 .stp__right {
   flex: 1;
   min-width: 0;
-  padding: 0 20px 20px 20px;
+  display: flex;
+  flex-direction: column;
 }
 
 .stp__right-empty {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  flex: 1;
   min-height: 280px;
   font-size: 0.9375rem;
   color: var(--stp-muted);
 }
 
+.stp__right-empty-icon {
+  font-size: 1.25rem;
+}
+
 .stp__right-head {
-  padding: 12px 0 14px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--stp-border);
-  margin-bottom: 12px;
+}
+
+.stp__right-head-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.stp__right-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--stp-primary);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .stp__right-title {
-  font-size: 1rem;
+  font-size: 1.0625rem;
   font-weight: 600;
   color: var(--stp-text);
   display: block;
@@ -672,12 +945,58 @@ watch(groupedByStudent, (groups) => {
 .stp__right-sub {
   font-size: 0.8125rem;
   color: var(--stp-muted);
-  margin-top: 2px;
   display: block;
+  margin-top: 1px;
 }
 
+.stp__right-stats {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+}
+
+.stp__mini-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.stp__mini-stat-val {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.stp__mini-stat-val--done { color: var(--stp-success); }
+.stp__mini-stat-val--active { color: var(--stp-primary); }
+.stp__mini-stat-val--wait { color: var(--stp-muted); }
+
+.stp__mini-stat-lbl {
+  font-size: 0.75rem;
+  color: var(--stp-muted);
+}
+
+.stp__mini-bar {
+  width: 80px;
+  height: 6px;
+  background: #f0f2f5;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.stp__mini-bar-fill {
+  height: 100%;
+  background: var(--stp-success);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+/* ----- 任务表格 ----- */
 .stp__right-table-wrap {
+  flex: 1;
   overflow-x: auto;
+  padding: 0 20px 16px;
 }
 
 .stp__task-table {
@@ -688,89 +1007,136 @@ watch(groupedByStudent, (groups) => {
 
 .stp__task-table th {
   text-align: left;
-  padding: 8px 12px;
+  padding: 10px 12px;
   font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--stp-muted);
-  border-bottom: 1px solid var(--stp-border);
+  border-bottom: 2px solid var(--stp-border);
   white-space: nowrap;
+  background: #fafbfc;
 }
 
 .stp__task-table td {
-  padding: 10px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--stp-border);
   vertical-align: middle;
 }
 
 .stp__task-tr:hover td {
-  background: #fafafa;
+  background: #f5f7fa;
 }
+
+.stp__th--task { min-width: 160px; }
+.stp__th--status { width: 100px; }
+.stp__th--exec { min-width: 180px; }
+.stp__th--time { min-width: 160px; }
+.stp__th--action { width: 90px; text-align: right; }
 
 .stp__task-name-cell {
+  max-width: 200px;
+}
+
+.stp__task-name {
   font-weight: 500;
   color: var(--stp-text);
-  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.stp__task-exec-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stp__exec-stat {
+  font-size: 0.75rem;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.stp__task-detail-cell {
+.stp__exec-stat--ok {
+  background: #f0f9eb;
+  color: #529b2e;
+}
+
+.stp__exec-stat--fail {
+  background: #fef0f0;
+  color: #d9534f;
+}
+
+.stp__exec-stat--stop {
+  background: #f5f7fa;
   color: var(--stp-muted);
+}
+
+.stp__exec-none {
+  color: #c0c4cc;
+}
+
+.stp__task-time-cell {
   font-size: 0.8125rem;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--stp-muted);
   white-space: nowrap;
+}
+
+.stp__last-badge {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.6875rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.stp__last-badge--ok {
+  background: #f0f9eb;
+  color: #529b2e;
+}
+
+.stp__last-badge--fail {
+  background: #fef0f0;
+  color: #d9534f;
+}
+
+.stp__last-badge--stop {
+  background: #f5f7fa;
+  color: #909399;
 }
 
 .stp__task-action-cell {
   text-align: right;
-  white-space: nowrap;
 }
 
-.stp__task-table .stp__task-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  margin-right: 6px;
-  vertical-align: 0.15em;
+/* ----- 响应式 ----- */
+@media (max-width: 1200px) {
+  .stp__cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
-.stp__task-dot--info {
-  background: var(--stp-muted);
-  opacity: 0.7;
-}
+@media (max-width: 768px) {
+  .stp__cards {
+    grid-template-columns: 1fr;
+  }
 
-.stp__task-dot--primary {
-  background: #0ea5e9;
-}
+  .stp__panels {
+    flex-direction: column;
+  }
 
-.stp__task-dot--success {
-  background: #059669;
-}
-
-.stp__task-link {
-  font-size: 0.8125rem;
-  color: var(--stp-primary);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.stp__task-link:hover {
-  text-decoration: underline;
-}
-
-.stp__task-link:focus-visible {
-  outline: 2px solid var(--stp-primary);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .stp__student-item,
-  .stp__task-link {
-    transition: none;
+  .stp__left {
+    width: 100%;
+    max-height: 200px;
+    border-right: none;
+    border-bottom: 1px solid var(--stp-border);
+    border-radius: var(--stp-radius) var(--stp-radius) 0 0;
   }
 }
 </style>

@@ -511,59 +511,53 @@ sequenceDiagram
 
 ## 图5-1 Sync-Before-Run 运行前同步时序图
 
+
 ```mermaid
 sequenceDiagram
+    autonumber
+
     participant FE as 学生端
     participant LAB as 实训服务
-    participant PG as PostgreSQL
-    participant DRAFT as Dify 草稿
-    participant RUN as Dify 运行接口
-    participant TRACE as 执行轨迹模块
+    participant CACHE as 认证缓存
+    participant DIFY as Dify Console API
+    participant DB as 平台数据库
+    participant AUDIT as 执行审计
 
-    FE->>LAB: 点击运行
-    LAB->>PG: 读取当前工作流图数据
-    LAB->>DRAFT: 获取草稿版本标识
-    DRAFT-->>LAB: 返回版本标识
-    LAB->>LAB: 生成待同步草稿数据
-    LAB->>DRAFT: 同步当前工作流图
-    DRAFT-->>LAB: 同步成功
-    LAB->>RUN: 发起草稿运行
-    RUN-->>LAB: SSE 事件流
-    LAB-->>FE: 转发运行输出与节点状态
-    LAB->>TRACE: 组装执行结果、日志和耗时
-    TRACE->>PG: 写入执行记录与节点快照
-```
+    FE->>LAB: 发起工作流运行请求
 
-## 图5-2 App Pool 模块结构图
+    LAB->>DB: 读取学生最新草稿工作流
+    DB-->>LAB: 返回 graph 草稿数据
 
-```mermaid
-flowchart TD
-    runReq["学生工作流执行模块<br/>流式运行 / 阻塞运行"]
+    LAB->>CACHE: 获取 Dify 控制台认证信息
 
-    subgraph poolModule["App Pool 模块"]
-        controller["管理接口层<br/>槽位维护 / 强制释放 / 监控查询"]
-        queueController["队列订阅接口<br/>等待通知 / 释放提醒"]
-        service["应用池调度层<br/>申请 / 释放 / 回收 / 通知"]
-        waitQueue["等待队列服务<br/>入队 / 出队 / 队列统计"]
-        notify["队列通知服务<br/>在线推送 / 离线补发"]
-        mapper["资源存储层<br/>池表 / 审计表"]
-        state["状态控制层<br/>运行锁 / 运行登记"]
+    alt 认证信息不存在或已过期
+        LAB->>DIFY: 登录 Dify 控制台账号
+        DIFY-->>LAB: 返回 Cookie
+        LAB->>LAB: 提取 CSRF Token
+        LAB->>CACHE: 缓存 Cookie 与 CSRF Token
     end
 
-    redis[("Redis<br/>运行锁 / 运行登记 / 等待队列")]
-    pg[("PostgreSQL<br/>应用池表 / 池审计表")]
-    dify["Dify App 实例<br/>普通工作流 / 对话工作流"]
-    admin["教师/管理员池监控页"]
-    fe["前端工作流编辑器<br/>订阅通知 / 自动重试"]
+    LAB->>DIFY: 拉取 Dify 当前草稿版本
+    DIFY-->>LAB: 返回草稿 hash
 
-    runReq --> service
-    fe --> queueController --> notify
-    admin --> controller --> service
-    service --> mapper --> pg
-    service --> state --> redis
-    service --> waitQueue --> redis
-    service --> notify
-    service --> dify
+    LAB->>LAB: 将 graph 转换为 Dify 草稿 DSL
+    LAB->>DIFY: 同步草稿 DSL<br/>Cookie + CSRF Token + hash
+    DIFY-->>LAB: 草稿同步成功
+
+    LAB->>DIFY: 启动草稿运行<br/>Cookie + CSRF Token
+
+    alt 控制台认证失效
+        DIFY-->>LAB: 返回认证失效
+        LAB->>DIFY: 重新登录并刷新 Cookie / CSRF Token
+        LAB->>CACHE: 更新认证缓存
+        LAB->>DIFY: 重试草稿运行
+    end
+
+    DIFY-->>LAB: 返回 SSE 执行事件流
+    LAB-->>FE: 实时推送节点执行状态
+    LAB->>AUDIT: 保存执行轨迹与快照
+
+```
 ```
 
 ## 图5-3 App Pool 原子分配流程图

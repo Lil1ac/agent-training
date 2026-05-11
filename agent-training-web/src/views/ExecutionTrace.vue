@@ -1,33 +1,13 @@
 <template>
   <div class="execution-trace-container">
     <header class="trace-page-header">
-      <div class="header-left">
-        <h2 class="trace-page-title">我的执行记录</h2>
-        <p class="trace-page-desc">编排运行记录，支持对比与复盘</p>
-      </div>
-      <div class="header-center">
-        <ExecutionTraceDashboard :stats="dashboardStats" />
-      </div>
-      <div class="header-right">
-        <ExecutionTraceSidebar
-          inline
-          :task-list="taskList"
-          :keyword="searchQuery"
-          :task-id="filters.taskId"
-          :status="filters.status"
-          :feedback="filters.feedback"
-          :execution-mode="filters.executionMode"
-          @update:keyword="searchQuery = $event"
-          @update:taskId="filters.taskId = $event"
-          @update:status="filters.status = $event"
-          @update:feedback="filters.feedback = $event"
-          @update:executionMode="filters.executionMode = $event"
-          @filter="onFilterChange"
-        />
+      <div class="trace-header-top">
+        <div class="header-left">
+          <h2 class="trace-page-title">我的执行记录</h2>
+          <p class="trace-page-desc">查看每次运行的输入、耗时、结果和评价。</p>
+        </div>
         <div class="header-actions">
-          <el-tooltip content="刷新列表" placement="bottom">
-            <el-button type="primary" circle :icon="Refresh" size="small" class="btn-icon" @click="loadTraces" />
-          </el-tooltip>
+          <el-button type="primary" :icon="Refresh" size="small" class="btn-icon" @click="loadTraces">刷新</el-button>
           <el-button
             :disabled="selectedTraces.length !== 2"
             size="small"
@@ -46,6 +26,30 @@
           >
             导出报告
           </el-button>
+        </div>
+      </div>
+
+      <div class="trace-header-compact-row">
+        <div class="trace-header-stats">
+          <ExecutionTraceDashboard :stats="dashboardStats" />
+        </div>
+
+        <div class="trace-header-filter">
+          <ExecutionTraceSidebar
+            inline
+            :task-list="taskList"
+            :keyword="searchQuery"
+            :task-id="filters.taskId"
+            :status="filters.status"
+            :feedback="filters.feedback"
+            :execution-mode="filters.executionMode"
+            @update:keyword="searchQuery = $event"
+            @update:taskId="filters.taskId = $event"
+            @update:status="filters.status = $event"
+            @update:feedback="filters.feedback = $event"
+            @update:executionMode="filters.executionMode = $event"
+            @filter="onFilterChange"
+          />
         </div>
       </div>
     </header>
@@ -69,13 +73,13 @@
           <template #default="{ row }">
             <span class="task-status-cell">
               <span class="status-dot" :class="getStatusClass(row.status)" />
-              <span class="task-name-text" :title="getTaskDisplayName(row)">{{ getTaskDisplayName(row) }}</span>
+              <span class="task-name-text">{{ getTaskDisplayName(row) }}</span>
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="实验摘要" min-width="160" show-overflow-tooltip>
+        <el-table-column label="输入摘要" min-width="160">
           <template #default="{ row }">
-            <span :title="traceInputPreviewFull(row)">{{ experimentSnippet(row) }}</span>
+            <span class="snippet-text">{{ experimentSnippet(row) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="Token" width="100">
@@ -180,7 +184,7 @@ import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { ExecutionTrace } from '@/api/types'
 import type { Task } from '@/api/types'
-import { formatDurationMs, formatDateTime, traceStatusLabel, traceInputPreview, traceInputPreviewFull, getStatusTagType } from '@/utils/executionTraceFormat'
+import { formatDurationMs, formatDateTime, traceStatusLabel, traceInputPreview, getStatusTagType } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, hasNodeSteps } from '@/utils/executionTraceParse'
 import { exportReportToFile } from '@/composables/useExecutionTraceExport'
 import Pagination from '@/components/common/Pagination.vue'
@@ -267,8 +271,8 @@ function durationBarWidth(trace: ExecutionTrace): number {
 }
 
 function feedbackIcon(feedback: string | undefined | null): string {
-  if (feedback === 'satisfied') return '👍'
-  if (feedback === 'unsatisfied') return '👎'
+  if (feedback === 'satisfied') return '满意'
+  if (feedback === 'unsatisfied') return '不满意'
   return '-'
 }
 
@@ -536,51 +540,78 @@ watch(
 
 <style scoped>
 .execution-trace-container {
+  --trace-text: var(--text-color);
+  --trace-muted: var(--text-color-secondary);
+  --trace-bg: var(--bg-color);
+  --trace-surface: var(--card-bg);
+  --trace-border: var(--card-border);
+  --trace-shadow: var(--card-shadow);
+  --trace-hover: var(--panel-hover);
+  --trace-primary: var(--el-color-primary);
+  --trace-primary-soft: var(--primary-light);
+  --trace-accent: var(--panel-accent);
+  --trace-accent-soft: var(--panel-accent-light);
+  --trace-danger: var(--status-fail-color);
+  --trace-danger-soft: var(--status-fail-bg);
+  --trace-running: var(--status-running-color);
+  --trace-radius: 8px;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--panel-bg, #f5f2ed);
+  background: var(--trace-bg);
 }
 
 .trace-page-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-bottom: 20px;
-  padding: 18px 24px;
-  background: var(--panel-surface, #fdfcfa);
-  border-radius: 12px;
-  border: 1px solid var(--panel-border, #e8e4dd);
-  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: var(--trace-surface);
+  border-radius: var(--trace-radius);
+  border: 1px solid var(--trace-border);
+  box-shadow: var(--trace-shadow);
 }
 
-.header-left {
-  flex-shrink: 0;
-}
-
-.header-center {
-  flex: 1;
+.trace-header-top {
   display: flex;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.trace-header-compact-row {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.72fr) minmax(560px, 1.28fr);
+  align-items: center;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--trace-border);
+}
+
+.trace-header-stats {
   min-width: 0;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  flex-shrink: 0;
+.trace-header-filter {
+  min-width: 0;
+}
+
+.header-left {
+  flex: 1;
+  min-width: 220px;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .header-actions .btn-icon {
@@ -594,22 +625,22 @@ watch(
 
 .trace-page-title {
   margin: 0;
-  font-family: var(--student-font-title, 'Instrument Serif', Georgia, serif);
-  font-size: 1.25rem;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  color: var(--panel-text, #1c1917);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--trace-text);
+  line-height: 1.25;
 }
 
 .trace-page-desc {
-  margin: 4px 0 0;
-  font-size: 0.8125rem;
-  color: var(--panel-muted, #57534e);
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--trace-muted);
+  line-height: 1.4;
 }
 
 .trace-main {
   display: grid;
-  grid-template-columns: 1fr min(650px, 40%);
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 38%);
   grid-template-rows: minmax(0, 1fr);
   gap: 20px;
   flex: 1;
@@ -630,10 +661,10 @@ watch(
   flex: 0 0 auto;
   overflow: auto;
   max-height: min(70vh, 800px);
-  background: var(--panel-surface, #fdfcfa);
-  border-radius: 12px;
-  border: 1px solid var(--panel-border, #e8e4dd);
-  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
+  background: var(--trace-surface);
+  border-radius: var(--trace-radius);
+  border: 1px solid var(--trace-border);
+  box-shadow: var(--trace-shadow);
 }
 
 .trace-table-wrapper .trace-table {
@@ -650,7 +681,13 @@ watch(
 }
 
 .trace-table-wrapper :deep(.el-table__row:hover) {
-  background: var(--panel-accent-light, rgba(13, 92, 84, 0.08)) !important;
+  background: var(--trace-hover) !important;
+}
+
+.trace-table-wrapper :deep(.el-table th.el-table__cell) {
+  background: var(--panel-bg);
+  color: var(--trace-muted);
+  font-weight: 650;
 }
 
 .task-status-cell {
@@ -672,17 +709,25 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
-  color: var(--panel-text, #1c1917);
+  color: var(--trace-text);
 }
 
-.run-id-cell .status-dot.status-success { background: var(--student-accent, #0d5c54); }
-.run-id-cell .status-dot.status-failed { background: #b91c1c; }
-.run-id-cell .status-dot.status-running { background: #b45309; }
+.snippet-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-id-cell .status-dot.status-success { background: var(--trace-primary); }
+.run-id-cell .status-dot.status-failed { background: var(--trace-danger); }
+.run-id-cell .status-dot.status-running { background: var(--trace-running); }
 
 .mini-bar-wrap {
   position: relative;
   height: 20px;
-  background: rgba(13, 92, 84, 0.1);
+  background: var(--trace-primary-soft);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -692,18 +737,18 @@ watch(
   left: 0;
   top: 0;
   bottom: 0;
-  background: #0d5c54;
+  background: var(--trace-primary);
   border-radius: 6px;
   min-width: 2px;
   transition: width 0.2s ease;
 }
 
 .mini-bar-wrap:has(.duration-bar) {
-  background: rgba(180, 83, 9, 0.1);
+  background: var(--status-running-bg);
 }
 
 .mini-bar.duration-bar {
-  background: #b45309;
+  background: var(--trace-accent);
 }
 
 .mini-bar-label {
@@ -714,11 +759,15 @@ watch(
   padding: 0 6px;
   line-height: 20px;
   font-weight: 500;
-  color: var(--panel-text, #1c1917);
+  color: var(--trace-text);
 }
 
 .feedback-cell {
-  font-size: 14px;
+  display: inline-flex;
+  min-width: 42px;
+  justify-content: center;
+  color: var(--trace-muted);
+  font-size: 12px;
 }
 
 .trace-right-panel {
@@ -727,10 +776,10 @@ watch(
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--panel-surface, #fdfcfa);
-  border-radius: 12px;
-  border: 1px solid var(--panel-border, #e8e4dd);
-  box-shadow: 0 2px 16px rgba(28, 25, 23, 0.06);
+  background: var(--trace-surface);
+  border-radius: var(--trace-radius);
+  border: 1px solid var(--trace-border);
+  box-shadow: var(--trace-shadow);
 }
 
 .right-panel-header {
@@ -759,8 +808,8 @@ watch(
 .right-panel-footer {
   flex-shrink: 0;
   padding: 12px 16px;
-  border-top: 1px solid var(--panel-border, #e8e4dd);
-  background: var(--panel-bg, #f5f2ed);
+  border-top: 1px solid var(--trace-border);
+  background: var(--panel-bg);
   display: flex;
   gap: 10px;
   align-items: center;
@@ -773,7 +822,7 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: var(--panel-muted, #57534e);
+  color: var(--trace-muted);
   font-size: 14px;
   padding: 32px 24px;
   text-align: center;
@@ -786,7 +835,7 @@ watch(
 
 .right-panel-empty .hint {
   font-size: 12px;
-  color: var(--panel-muted, #57534e);
+  color: var(--trace-muted);
   opacity: 0.85;
   max-width: 240px;
 }
@@ -817,21 +866,19 @@ watch(
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  background: var(--trace-surface);
+  border-radius: var(--trace-radius);
+  border: 1px solid var(--trace-border);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
   padding: 20px;
-  transition: all 0.3s ease;
+  transition: box-shadow 0.2s ease;
   cursor: pointer;
   position: relative;
   overflow: hidden;
 }
 
 .glass-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(28, 25, 23, 0.08);
 }
 
 .card-top {
@@ -869,13 +916,13 @@ watch(
   background: currentColor;
 }
 
-.status-success { background: rgba(0, 181, 120, 0.12); color: #00B578; }
-.status-failed { background: rgba(255, 77, 79, 0.12); color: #FF4D4F; }
-.status-running { background: rgba(59, 130, 246, 0.12); color: #3B82F6; }
+.status-success { background: var(--status-success-bg); color: var(--status-success-color); }
+.status-failed { background: var(--status-fail-bg); color: var(--status-fail-color); }
+.status-running { background: var(--status-running-bg); color: var(--status-running-color); }
 
-.trace-table-wrapper :deep(.el-tag.status-success) { background: rgba(0, 181, 120, 0.12); }
-.trace-table-wrapper :deep(.el-tag.status-failed) { background: rgba(255, 77, 79, 0.12); }
-.trace-table-wrapper :deep(.el-tag.status-running) { background: rgba(59, 130, 246, 0.12); }
+.trace-table-wrapper :deep(.el-tag.status-success) { background: var(--status-success-bg); }
+.trace-table-wrapper :deep(.el-tag.status-failed) { background: var(--status-fail-bg); }
+.trace-table-wrapper :deep(.el-tag.status-running) { background: var(--status-running-bg); }
 
 .card-check {
   position: absolute;
@@ -984,12 +1031,12 @@ watch(
   align-items: center;
   justify-content: center;
   color: #666;
-  transition: all 0.2s;
+  transition: background 0.2s, color 0.2s;
 }
 
 .glass-card:hover .action-icon {
-  background: #00B578;
-  color: white;
+  background: var(--student-accent, #0d5c54);
+  color: #fff;
 }
 
 .compare-drawer .compare-panels {
@@ -1046,19 +1093,12 @@ watch(
   flex-shrink: 0;
   margin-top: 16px;
   padding: 12px 0 8px;
-  background: rgba(255, 255, 255, 0.6);
-  border-radius: 10px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 12px 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(8px);
+  background: var(--panel-surface, #fdfcfa);
   border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid var(--panel-border, #e8e4dd);
 }
 
 /* 详情抽屉 */
@@ -1413,24 +1453,23 @@ watch(
 }
 
 @media (max-width: 1200px) {
+  .trace-header-compact-row {
+    grid-template-columns: 1fr;
+  }
+
   .trace-main {
-    grid-template-columns: 1fr min(480px, 40%);
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 36%);
   }
 }
 
 @media (max-width: 960px) {
-  .trace-page-header {
+  .trace-header-top {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .header-center {
+  .header-actions {
     justify-content: flex-start;
-  }
-
-  .header-right {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .trace-main {
