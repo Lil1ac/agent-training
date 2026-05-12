@@ -49,9 +49,20 @@ const teacherPages: PageEntry[] = [
   { name: 'workspace-audit-log', title: '操作审计', description: '查看关键操作记录', path: '/workspace/audit-log', adminOnly: true }
 ]
 
+const adminPages: PageEntry[] = [
+  { name: 'admin-overview', title: '管理概览', description: '查看管理端入口和核心数据范围', path: '/admin' },
+  { name: 'admin-users', title: '用户管理', description: '维护账号、角色和基础资料', path: '/admin/users' },
+  { name: 'admin-tasks', title: '任务数据', description: '维护任务仓库和发布状态', path: '/admin/tasks' },
+  { name: 'admin-student-workflows', title: '学生工作流', description: '维护学生工作流与进度数据', path: '/admin/student-workflows' },
+  { name: 'admin-execution-traces', title: '执行轨迹', description: '查询和维护执行轨迹反馈标签', path: '/admin/execution-traces' },
+  { name: 'admin-execution-snapshots', title: '执行快照', description: '只读查看节点快照数据', path: '/admin/execution-snapshots' },
+  { name: 'admin-workflow-app-pool', title: 'App 池', description: '维护池槽位和状态', path: '/admin/workflow-app-pool' },
+  { name: 'admin-audit', title: '审计日志', description: '查询管理员和业务操作记录', path: '/admin/audit' }
+]
+
 // ---------- composable ----------
 
-export function useCommandPalette(audience: Ref<'student' | 'teacher'>) {
+export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>) {
   const router = useRouter()
   const appStore = useAppStore()
 
@@ -73,7 +84,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher'>) {
   // ---------- providers ----------
 
   function pageResults(q: string): CommandResult[] {
-    const pages = audience.value === 'student' ? studentPages : teacherPages
+    const pages = audience.value === 'student' ? studentPages : audience.value === 'admin' ? adminPages : teacherPages
     const filtered = pages.filter(p => !p.adminOnly || isAdmin.value)
     const t = q.toLowerCase()
     if (!t) return filtered.map(p => pageToResult(p))
@@ -103,7 +114,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher'>) {
         { id: 'act_failed', title: '查看失败复盘', description: '查看最近的执行失败原因', category: 'action', icon: 'Warning', route: { name: 'learning-execution-trace' } },
         { id: 'act_stats', title: '查看我的统计', description: '成功率、耗时、Token 分析', category: 'action', icon: 'TrendCharts', route: { name: 'learning-my-statistics' } }
       )
-    } else {
+    } else if (audience.value === 'teacher') {
       all.push(
         { id: 'act_failed_cases', title: '搜索失败案例', description: '筛选状态为失败的执行记录', category: 'action', icon: 'Warning', route: { name: 'workspace-execution-manage', query: { status: 'failed' } } },
         { id: 'act_reports', title: '导出执行报表', description: '按条件导出 CSV 报表', category: 'action', icon: 'Download', route: { name: 'workspace-execution-manage' } },
@@ -122,7 +133,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher'>) {
       { id: 'act_clear_cache', title: '清理本地缓存', description: '清除缓存并刷新页面', category: 'action', icon: 'Delete', onSelect: () => { localStorage.clear(); location.reload() } }
     )
 
-    if (audience.value === 'teacher' || isAdmin.value) {
+    if (audience.value === 'teacher' || audience.value === 'admin' || isAdmin.value) {
       all.push({
         id: 'act_switch_student',
         title: '切换到学生端',

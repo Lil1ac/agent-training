@@ -354,7 +354,7 @@ const usage = computed(() => {
 .edp-agent-block {
   margin-bottom: 10px;
   padding: 8px 10px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
 }
 
@@ -381,7 +381,7 @@ const usage = computed(() => {
 }
 
 .edp-agent-round-group {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
   border-radius: 10px;
   overflow: hidden;
   background: #fafafa;
@@ -393,7 +393,7 @@ const usage = computed(() => {
   font-weight: 700;
   color: #5b21b6;
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--el-fill-color-light);
 }
 
 .edp-agent-round-group-body {
@@ -406,7 +406,7 @@ const usage = computed(() => {
 .edp-agent-round-item {
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
   background: #fff;
 }
 
@@ -435,7 +435,7 @@ const usage = computed(() => {
 .edp-agent-round-label {
   font-size: 12px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-agent-round-content {
@@ -447,7 +447,7 @@ const usage = computed(() => {
 
 .edp-agent-output {
   padding: 12px 14px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 8px;
   min-height: 48px;
   max-height: 280px;

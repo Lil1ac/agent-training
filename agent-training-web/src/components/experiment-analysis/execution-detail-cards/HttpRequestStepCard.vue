@@ -75,7 +75,7 @@ const hasOutputs = computed(() => statusCode.value != null || !!bodyOutValue.val
 
 .edp-http-box {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -99,7 +99,7 @@ const hasOutputs = computed(() => statusCode.value != null || !!bodyOutValue.val
 
 .edp-http-val {
   word-break: break-word;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-http-pre {
@@ -111,7 +111,7 @@ const hasOutputs = computed(() => statusCode.value != null || !!bodyOutValue.val
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-http-empty {

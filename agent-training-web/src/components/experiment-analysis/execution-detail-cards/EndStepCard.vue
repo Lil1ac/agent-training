@@ -159,7 +159,7 @@ function formatValue(v: unknown): string {
   word-break: break-word;
   white-space: pre-wrap;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-end-var-value--md {

@@ -116,15 +116,21 @@ function getUserQuestionText(trace: ExecutionTrace): string {
     const firstText = Object.entries(inp).find(([k, v]) => k !== 'system_prompt' && v != null && String(v).trim())
     if (firstText) return String(firstText[1]).trim()
   }
+  // Fall back to pre-computed inputPreview from list API
+  if (trace.inputPreview) return trace.inputPreview
   return '（该轮未记录用户问题）'
 }
 
 function getAssistantFullAnswer(trace: ExecutionTrace): string {
   const out = trace.outputs
-  if (!out || typeof out !== 'object') return ''
-  const o = out as Record<string, unknown>
-  const text = o.text ?? o.answer ?? o.result
-  return typeof text === 'string' ? text : ''
+  if (out && typeof out === 'object') {
+    const o = out as Record<string, unknown>
+    const text = o.text ?? o.answer ?? o.result
+    if (typeof text === 'string' && text.trim()) return text
+  }
+  // Fall back to pre-computed outputPreview from list API
+  if (trace.outputPreview) return trace.outputPreview
+  return ''
 }
 
 </script>
@@ -135,7 +141,7 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--chat-conv-bg, #f6f5f2);
+  background: var(--panel-bg);
 }
 
 .chrc-header {
@@ -164,7 +170,7 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
 .chrc-back-btn:hover {
   border-color: var(--panel-accent, #0c5c54);
   color: var(--panel-accent, #0c5c54);
-  background: rgba(12, 92, 84, 0.06);
+  background: var(--student-accent-soft);
 }
 
 .chrc-header-title {

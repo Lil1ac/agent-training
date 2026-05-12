@@ -580,8 +580,8 @@ const executionPopoverMeta = computed(() => {
 }
 
 .custom-node.is-locked {
-  background: rgba(248, 250, 252, 0.85);
-  border-color: rgba(226, 232, 240, 0.9);
+  background: color-mix(in srgb, var(--card-bg) 85%, transparent);
+  border-color: var(--card-border);
 }
 
 /* 类型荧光边（与 header 类型色一致，弱发光） */
@@ -594,7 +594,7 @@ const executionPopoverMeta = computed(() => {
 
 .node-header {
   padding: 10px 14px;
-  border-bottom: 1px solid rgba(0,0,0,0.05);
+  border-bottom: 1px solid var(--card-border);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -628,7 +628,7 @@ const executionPopoverMeta = computed(() => {
 .node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-document-extractor) 6%, var(--node-card-bg))); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
 .node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-list-operator) 6%, var(--node-card-bg))); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
 .node-header.type-human-input { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-human-input) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-human-input) 6%, var(--node-card-bg))); color: var(--node-type-human-input); border-left-color: var(--node-type-human-input); }
-.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-answer) 8%, var(--node-card-bg))); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); }
+.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-answer) 8%, var(--node-card-bg))); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); }
 .custom-node .node-header.type-answer .node-title { color: var(--node-type-answer); }
 .node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-generic) 6%, var(--node-card-bg))); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
 
@@ -645,7 +645,7 @@ const executionPopoverMeta = computed(() => {
   font-size: 16px;
   padding: 4px;
   border-radius: 6px;
-  background: rgba(255,255,255,0.6);
+  background: color-mix(in srgb, var(--card-bg) 60%, transparent);
 }
 .icon-start { color: var(--node-type-start); }
 .icon-end { color: var(--node-type-end); }
@@ -705,7 +705,8 @@ const executionPopoverMeta = computed(() => {
 .node-title {
   font-weight: 600;
   font-size: 13px;
-  color: var(--text-color-secondary);  flex: 1;
+  color: var(--text-color);
+  flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -747,7 +748,7 @@ const executionPopoverMeta = computed(() => {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-color);
   margin-bottom: 4px;
   max-width: 100%;
   overflow: hidden;
@@ -762,7 +763,7 @@ const executionPopoverMeta = computed(() => {
 
 .node-desc {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-color);
   line-height: 1.5;
 }
 
@@ -801,25 +802,25 @@ const executionPopoverMeta = computed(() => {
 }
 
 .exec-tag--running {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  color: #1d4ed8;
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  color: var(--el-color-primary);
 }
 
 .exec-tag--ok {
-  background: #ecfdf5;
-  color: #047857;
+  background: color-mix(in srgb, #22c55e 12%, transparent);
+  color: #22c55e;
 }
 
 .exec-tag--fail {
-  background: #fef2f2;
-  color: #dc2626;
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+  color: #ef4444;
 }
 
 .exec-tag-spinner {
   width: 10px;
   height: 10px;
-  border: 2px solid #93c5fd;
-  border-top-color: #1d4ed8;
+  border: 2px solid var(--el-color-primary-light-5);
+  border-top-color: var(--el-color-primary);
   border-radius: 50%;
   animation: exec-spin 0.7s linear infinite;
 }
@@ -833,10 +834,10 @@ const executionPopoverMeta = computed(() => {
   flex-shrink: 0;
 }
 .exec-tag-icon--ok {
-  color: #047857;
+  color: #22c55e;
 }
 .exec-tag-icon--fail {
-  color: #dc2626;
+  color: #ef4444;
 }
 .exec-tag-text {
   letter-spacing: 0.01em;
@@ -847,7 +848,7 @@ const executionPopoverMeta = computed(() => {
   width: 20px;
   height: 20px;
   background: linear-gradient(145deg, #3b82f6, #2563eb);
-  border: 2px solid rgba(255, 255, 255, 0.95);
+  border: 2px solid var(--card-bg);
   border-radius: 6px;
   right: -10px;
   display: flex;
@@ -893,8 +894,8 @@ const executionPopoverMeta = computed(() => {
   transform: translateY(-50%);
   font-size: 10px;
   font-weight: 600;
-  color: #1e40af;
-  background: #dbeafe;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 15%, transparent);
   padding: 1px 5px;
   border-radius: 4px;
   white-space: nowrap;
@@ -908,7 +909,7 @@ const executionPopoverMeta = computed(() => {
   vertical-align: middle;
 }
 .summary-detail-trigger:hover {
-  color: #64748b;
+  color: var(--text-color);
 }
 
 .if-else-branches,
@@ -940,9 +941,9 @@ const executionPopoverMeta = computed(() => {
 .custom-target-handle {
   width: 14px;
   height: 14px;
-  background: linear-gradient(145deg, #e2e8f0, #cbd5e1);
+  background: linear-gradient(145deg, var(--el-border-color), var(--el-border-color-darker));
   left: -7px;
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  border: 2px solid var(--card-bg);
   border-radius: 4px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   opacity: 0;
@@ -960,7 +961,7 @@ const executionPopoverMeta = computed(() => {
 .custom-node:hover .custom-target-handle,
 .custom-node.is-selected .custom-target-handle {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 10px -2px rgba(59, 130, 246, 0.4);
-  border-color: rgba(255, 255, 255, 0.95);
+  border-color: var(--card-bg);
 }
 
 .custom-source-handle:hover {
@@ -969,7 +970,7 @@ const executionPopoverMeta = computed(() => {
 }
 
 .plus-icon {
-  color: white;
+  color: var(--card-bg);
   font-size: 10px;
 }
 /* ... 其余样式 ... */
@@ -996,7 +997,7 @@ const executionPopoverMeta = computed(() => {
 }
 
 .more-btn:hover {
-  background: #f1f5f9;
+  background: var(--el-fill-color-light);
   color: var(--text-color-secondary);}
 
 .action-menu {
@@ -1004,8 +1005,8 @@ const executionPopoverMeta = computed(() => {
   top: 100%;
   right: 0;
   margin-top: 4px;
-  background: white;
-  border: 1px solid #e2e8f0;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   border-radius: 6px;
   padding: 4px;
@@ -1026,11 +1027,11 @@ const executionPopoverMeta = computed(() => {
 }
 
 .menu-item:hover {
-  background: #f1f5f9;
+  background: var(--el-fill-color-light);
 }
 
 .menu-item.delete:hover {
-  background: #fef2f2;
+  background: color-mix(in srgb, #ef4444 12%, transparent);
   color: #ef4444;
 }
 

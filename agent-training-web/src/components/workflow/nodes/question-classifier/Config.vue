@@ -208,14 +208,14 @@ function emitInstruction() {
 .model-personality-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--config-tip-color, #64748b);
+  color: var(--config-tip-color);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .model-personality-text {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--config-title-color, #0f172a);
+  color: var(--config-title-color);
   line-height: 1.45;
 }
 .section-header {

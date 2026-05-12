@@ -262,7 +262,7 @@ const meta = computed(() => {
   color: var(--panel-muted);
   text-transform: uppercase;
   padding: 2px 6px;
-  background: #e2e8f0;
+  background: var(--el-fill-color-light);
   border-radius: 4px;
 }
 
@@ -350,7 +350,7 @@ const meta = computed(() => {
 }
 
 .edp-prompt-history .edp-prompt-content {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 
@@ -384,7 +384,7 @@ const meta = computed(() => {
   word-break: break-word;
   font-size: 12px;
   line-height: 1.55;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-prompt-content :deep(.var-placeholder) {
@@ -412,7 +412,7 @@ const meta = computed(() => {
 
 .edp-output-content {
   padding: 8px 10px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
   max-height: 280px;
   overflow-y: auto;

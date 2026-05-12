@@ -166,7 +166,7 @@ function formatValue(v: unknown): string {
 
 .edp-start-files {
   padding: 8px 12px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
   font-size: 12px;
 }
@@ -176,7 +176,7 @@ function formatValue(v: unknown): string {
   margin-right: 8px;
 }
 .edp-start-files-value {
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .edp-start-vars {
@@ -201,7 +201,7 @@ function formatValue(v: unknown): string {
 .edp-start-var-value {
   word-break: break-word;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-start-empty {
@@ -212,7 +212,7 @@ function formatValue(v: unknown): string {
 
 .edp-generic-box {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   overflow: hidden;
 }
@@ -226,6 +226,6 @@ function formatValue(v: unknown): string {
   max-height: 200px;
   overflow-y: auto;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
 }
 </style>

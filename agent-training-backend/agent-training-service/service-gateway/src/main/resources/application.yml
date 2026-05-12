@@ -17,6 +17,22 @@ spring:
           uri: lb://agent-service-task
           predicates:
             - Path=/agent/api/task/**
+        - id: admin-user-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/admin/users/**, /agent/api/admin/audit/**
+        - id: admin-task-service
+          uri: lb://agent-service-task
+          predicates:
+            - Path=/agent/api/admin/tasks/**
+        - id: admin-lab-service
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/admin/student-workflows/**, /agent/api/admin/workflow-app-pool/**
+        - id: admin-execution-service
+          uri: lb://agent-service-execution
+          predicates:
+            - Path=/agent/api/admin/execution-traces/**, /agent/api/admin/execution-snapshots/**
         - id: training-workflow
           uri: lb://agent-service-lab
           predicates:

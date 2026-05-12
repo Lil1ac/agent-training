@@ -163,13 +163,13 @@ const usageSummary = computed(() => {
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 280px;
   overflow-y: auto;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -187,7 +187,7 @@ const usageSummary = computed(() => {
   flex-wrap: wrap;
   padding: 6px 10px;
   font-size: 12px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
   border: 1px solid var(--panel-border);
 }
@@ -195,11 +195,11 @@ const usageSummary = computed(() => {
 .edp-pe-param-name {
   font-weight: 600;
   font-family: ui-monospace, monospace;
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .edp-pe-param-type {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 11px;
 }
 
@@ -224,7 +224,7 @@ const usageSummary = computed(() => {
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  background: #f1f5f9;
+  background: var(--panel-bg);
   border-radius: 6px;
   border: 1px solid var(--panel-border);
 }
@@ -232,14 +232,14 @@ const usageSummary = computed(() => {
 .edp-pe-output-key {
   font-weight: 600;
   font-family: ui-monospace, monospace;
-  color: #475569;
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 
 .edp-pe-output-val {
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 200px;

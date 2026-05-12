@@ -340,13 +340,13 @@ const resultValue = computed(() =>
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -364,11 +364,11 @@ const resultValue = computed(() =>
 
 .edp-ifelse-condition-row {
   font-size: 13px;
-  color: #334155;
+  color: var(--text-color);
   padding: 8px 12px;
   border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
 }
 
 .edp-ifelse-condition-text {
@@ -384,14 +384,14 @@ const resultValue = computed(() =>
 .edp-ifelse-branch {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
 }
 
 .edp-ifelse-branch--selected {
   background: #f0fdf4;
   border-color: #22c55e;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.2);
+  box-shadow: 0 0 0 1px var(--status-success-border);
 }
 
 .edp-ifelse-branch-head {
@@ -405,7 +405,7 @@ const resultValue = computed(() =>
 .edp-ifelse-branch-label {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-ifelse-branch-result {
@@ -437,7 +437,7 @@ const resultValue = computed(() =>
   align-items: center;
   gap: 6px 10px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-color-secondary);
 }
 
 .edp-ifelse-branch-cond {
@@ -471,17 +471,17 @@ const resultValue = computed(() =>
 
 /* 所有分支选项（教学用） */
 .edp-ifelse-options-wrap {
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  border: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, var(--panel-bg) 0%, var(--panel-bg) 100%);
+  border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 14px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--card-shadow);
 }
 
 .edp-ifelse-hint {
   margin: 0 0 10px 0;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   line-height: 1.5;
 }
 
@@ -497,9 +497,9 @@ const resultValue = computed(() =>
   gap: 4px;
   padding: 8px 14px;
   font-size: 13px;
-  color: #475569;
-  background: #e2e8f0;
-  border: 1px solid #cbd5e1;
+  color: var(--text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-fill-color);
   border-radius: 8px;
 }
 
@@ -508,7 +508,7 @@ const resultValue = computed(() =>
   background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
   border-color: #22c55e;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(34, 197, 94, 0.2);
+  box-shadow: 0 1px 2px var(--status-success-border);
 }
 
 .edp-ifelse-option-tag {
@@ -524,7 +524,7 @@ const resultValue = computed(() =>
   border: 1px solid #e7e5e4;
   border-radius: 12px;
   padding: 16px 18px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--card-shadow);
 }
 
 .edp-ifelse-steps {
@@ -561,13 +561,13 @@ const resultValue = computed(() =>
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .edp-ifelse-step-desc {
   margin: 4px 0 8px 0;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   line-height: 1.5;
   width: 100%;
   margin-left: 30px;
@@ -576,13 +576,13 @@ const resultValue = computed(() =>
 .edp-ifelse-branch-content {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--el-fill-color-light);
 }
 
 .edp-ifelse-branch-content-title {
   font-size: 11px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-color-secondary);
   margin-bottom: 4px;
 }
 
@@ -592,7 +592,7 @@ const resultValue = computed(() =>
   align-items: center;
   gap: 6px 12px;
   font-size: 12px;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-ifelse-branch-cond-desc {
@@ -603,21 +603,21 @@ const resultValue = computed(() =>
   margin-top: 8px;
   padding: 6px 10px;
   border-radius: 6px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
   font-size: 12px;
-  color: #475569;
+  color: var(--text-color-secondary);
   line-height: 1.5;
 }
 
 .edp-ifelse-branch-why-label {
   font-weight: 600;
-  color: #64748b;
+  color: var(--text-color-secondary);
   margin-right: 4px;
 }
 
 .edp-ifelse-branch-why-text {
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-ifelse-reason-summary {

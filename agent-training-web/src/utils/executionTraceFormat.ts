@@ -100,9 +100,18 @@ export function traceInputPreview(
   const joined = parts.join(' ').replace(/\s+/g, ' ').trim()
   if (joined) return joined.length <= maxLen ? joined : joined.slice(0, maxLen) + '…'
 
+  // Fall back to pre-computed inputPreview from list API
+  if (trace.inputPreview) {
+    return trace.inputPreview.length <= maxLen ? trace.inputPreview : trace.inputPreview.slice(0, maxLen) + '…'
+  }
+
   if (options?.isChatWorkflow) {
     const outPreview = getOutputTextPreview(trace.outputs, maxLen)
     if (outPreview) return outPreview
+    // Fall back to pre-computed outputPreview from list API
+    if (trace.outputPreview) {
+      return trace.outputPreview.length <= maxLen ? trace.outputPreview : trace.outputPreview.slice(0, maxLen) + '…'
+    }
     return '对话'
   }
 
@@ -124,9 +133,15 @@ export function traceInputPreviewFull(
     }
   }
   if (parts.length) return parts.join('\n')
-  if (options?.isChatWorkflow && trace.outputs) {
-    const text = (trace.outputs as Record<string, unknown>)?.text ?? (trace.outputs as Record<string, unknown>)?.result
-    if (typeof text === 'string' && text.trim()) return `回复: ${text.length > 80 ? text.slice(0, 80) + '…' : text}`
+  // Fall back to pre-computed inputPreview from list API
+  if (trace.inputPreview) return trace.inputPreview
+  if (options?.isChatWorkflow) {
+    if (trace.outputs) {
+      const text = (trace.outputs as Record<string, unknown>)?.text ?? (trace.outputs as Record<string, unknown>)?.result
+      if (typeof text === 'string' && text.trim()) return `回复: ${text.length > 80 ? text.slice(0, 80) + '…' : text}`
+    }
+    // Fall back to pre-computed outputPreview from list API
+    if (trace.outputPreview) return `回复: ${trace.outputPreview.length > 80 ? trace.outputPreview.slice(0, 80) + '…' : trace.outputPreview}`
   }
   return '(无)'
 }

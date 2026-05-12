@@ -129,13 +129,13 @@ const outputFields = computed(() => {
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
   border-radius: 6px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   padding: 8px 10px;
 }
 

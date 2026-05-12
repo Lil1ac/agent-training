@@ -291,12 +291,13 @@ import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent } from 'echarts/components'
+import { LegacyGridContainLabel } from 'echarts/features'
 import VChart from 'vue-echarts'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { TeacherOverviewResponse, TaskOverviewItem } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 
-use([CanvasRenderer, LineChart, TooltipComponent, GridComponent])
+use([CanvasRenderer, LineChart, TooltipComponent, GridComponent, LegacyGridContainLabel])
 
 const { user } = useAuth()
 const loading = ref(true)
@@ -650,12 +651,14 @@ onMounted(loadOverview)
 }
 
 .kpi-card--accent {
-  border-color: rgba(0, 181, 120, 0.3);
-  background: linear-gradient(135deg, #fff 0%, rgba(0, 181, 120, 0.03) 100%);
+  border-color: rgba(0, 181, 120, 0.35);
+  background: linear-gradient(135deg, rgba(0, 181, 120, 0.06) 0%, rgba(0, 181, 120, 0.02) 60%, rgba(56, 189, 248, 0.04) 100%);
+  box-shadow: 0 2px 12px rgba(0, 181, 120, 0.08), var(--td-shadow);
 }
 
 .kpi-card--accent:hover {
   border-color: var(--td-primary);
+  box-shadow: 0 4px 20px rgba(0, 181, 120, 0.14), var(--td-shadow-hover);
 }
 
 .kpi-icon {
@@ -684,8 +687,9 @@ onMounted(loadOverview)
 }
 
 .kpi-icon--success {
-  background: var(--td-primary-soft);
-  color: var(--td-primary);
+  background: linear-gradient(135deg, rgba(0, 181, 120, 0.15), rgba(56, 189, 248, 0.12));
+  color: #00b578;
+  box-shadow: 0 0 12px rgba(0, 181, 120, 0.12);
 }
 
 .kpi-icon--today {
@@ -710,7 +714,8 @@ onMounted(loadOverview)
 }
 
 .kpi-value--accent {
-  color: var(--td-primary);
+  color: #009a63;
+  font-weight: 800;
 }
 
 .kpi-label {
@@ -1246,6 +1251,28 @@ onMounted(loadOverview)
 .student-link:hover .student-link-arrow {
   opacity: 1;
   transform: translateX(0);
+}
+
+/* ===== 暗色模式适配 ===== */
+html.dark .kpi-card--accent {
+  background: linear-gradient(135deg, rgba(63, 185, 80, 0.08) 0%, rgba(63, 185, 80, 0.03) 60%, rgba(56, 189, 248, 0.05) 100%);
+  border-color: rgba(63, 185, 80, 0.22);
+  box-shadow: 0 2px 14px rgba(63, 185, 80, 0.06), var(--td-shadow);
+}
+
+html.dark .kpi-card--accent:hover {
+  border-color: #3fb950;
+  box-shadow: 0 4px 22px rgba(63, 185, 80, 0.12), var(--td-shadow-hover);
+}
+
+html.dark .kpi-icon--success {
+  background: linear-gradient(135deg, rgba(63, 185, 80, 0.18), rgba(56, 189, 248, 0.14));
+  color: #3fb950;
+  box-shadow: 0 0 14px rgba(63, 185, 80, 0.14);
+}
+
+html.dark .kpi-value--accent {
+  color: #3fb950;
 }
 
 /* ===== 响应式 ===== */

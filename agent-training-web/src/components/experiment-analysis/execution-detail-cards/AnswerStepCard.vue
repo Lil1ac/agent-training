@@ -63,14 +63,14 @@ const answerFilesSummary = computed(() => {
 .edp-answer-content {
   font-size: 13px;
   line-height: 1.6;
-  color: #334155;
+  color: var(--text-color);
   max-height: 400px;
   overflow-y: auto;
 }
 
 .edp-answer-content :deep(pre),
 .edp-answer-content :deep(code) {
-  background: #e2e8f0;
+  background: var(--el-fill-color-light);
   border-radius: 4px;
   padding: 2px 6px;
 }

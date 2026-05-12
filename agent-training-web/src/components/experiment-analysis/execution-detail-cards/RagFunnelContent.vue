@@ -103,19 +103,19 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
 
 .rag-funnel__layer--query .rag-funnel__query-box {
   padding: 12px 14px;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  background: linear-gradient(135deg, var(--context-knowledge-bg) 0%, color-mix(in srgb, var(--context-knowledge-bg) 80%, var(--card-bg)) 100%);
   border-radius: 8px;
-  border-left: 4px solid #0ea5e9;
+  border-left: 4px solid var(--panel-accent);
   white-space: pre-wrap;
   word-break: break-word;
   font-size: 13px;
-  color: #0f172a;
+  color: var(--text-color);
 }
 
 .rag-funnel__query-think {
   margin-bottom: 10px;
-  border: 1px solid #e7e3dc;
-  background: #faf8f4;
+  border: 1px solid var(--think-border);
+  background: var(--think-bg);
   border-radius: 6px;
   padding: 8px 10px;
 }
@@ -130,14 +130,14 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
 
 .rag-funnel__query-think-body {
   font-size: 12px;
-  color: #4d4a45;
+  color: var(--text-color-secondary);
   line-height: 1.5;
 }
 
 .rag-funnel__query-think-body + .rag-funnel__query-think-body {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px dashed #ded9d1;
+  border-top: 1px dashed var(--think-border);
 }
 
 .rag-funnel--popover .rag-funnel__query-box {
@@ -157,7 +157,7 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
 .rag-funnel__query-box :deep(code),
 .rag-funnel__query-think-body :deep(pre),
 .rag-funnel__query-think-body :deep(code) {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--el-fill-color-light);
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 12px;
@@ -190,17 +190,17 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
   position: relative;
   padding: 10px 12px;
   padding-top: 28px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--card-shadow);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .rag-funnel__chunk--selected {
-  border-color: #10b981;
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+  border-color: var(--el-color-success);
+  background: linear-gradient(135deg, var(--status-success-bg) 0%, color-mix(in srgb, var(--status-success-bg) 60%, var(--card-bg)) 100%);
+  box-shadow: 0 0 0 2px var(--status-success-border);
 }
 
 .rag-funnel--popover .rag-funnel__chunk {
@@ -215,8 +215,8 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
   right: 8px;
   font-size: 10px;
   font-weight: 600;
-  color: #0ea5e9;
-  background: rgba(14, 165, 233, 0.12);
+  color: var(--panel-accent);
+  background: var(--panel-accent-light);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -227,8 +227,8 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
   left: 8px;
   font-size: 10px;
   font-weight: 700;
-  color: #047857;
-  background: rgba(16, 185, 129, 0.25);
+  color: var(--status-success-color);
+  background: var(--status-success-bg);
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -251,7 +251,7 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
 .rag-funnel__pre {
   margin: 0;
   padding: 10px 12px;
-  background: #f1f5f9;
+  background: var(--panel-bg);
   border-radius: 6px;
   font-size: 12px;
   line-height: 1.5;
@@ -259,7 +259,7 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
   max-height: 200px;
   overflow-y: auto;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .rag-funnel__empty {
@@ -267,9 +267,9 @@ const displayQuery = computed(() => stripThinkFromText(props.query || '').trim()
   padding: 10px 12px;
   font-size: 13px;
   color: var(--panel-muted);
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
 }
 
 .rag-funnel--popover .rag-funnel__pre {

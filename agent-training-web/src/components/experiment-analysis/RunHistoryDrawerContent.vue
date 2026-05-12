@@ -207,10 +207,15 @@ const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(prop
 const taskNameForDetail = computed(() => props.taskName?.trim() || '')
 
 function tracePreview(trace: ExecutionTrace) {
+  if (trace.inputPreview) {
+    const p = trace.inputPreview
+    return p.length <= 15 ? p : p.slice(0, 15) + '…'
+  }
   return traceInputPreview(trace, 15, chatPreviewOptions.value)
 }
 
 function tracePreviewFull(trace: ExecutionTrace) {
+  if (trace.inputPreview) return trace.inputPreview
   return traceInputPreviewFull(trace, chatPreviewOptions.value)
 }
 
@@ -275,11 +280,13 @@ function selectChatGroup(group: ChatConversationGroup) {
 function sessionLastMessage(group: ChatConversationGroup): string {
   const last = group.traces[group.traces.length - 1]
   if (!last) return ''
-  const o = last.outputs as Record<string, unknown>
-  const text = o?.text ?? o?.answer ?? o?.result
+  // Try outputs object first (available in detail data), fall back to pre-computed outputPreview from list API
+  const o = last.outputs as Record<string, unknown> | undefined
+  const text = o?.text ?? o?.answer ?? o?.result ?? last.outputPreview
   if (typeof text === 'string' && text.trim()) return text.length > 40 ? text.slice(0, 40) + '…' : text
-  const inp = last.inputs as Record<string, unknown>
-  const query = inp?.query
+  // Try inputs object first, fall back to pre-computed inputPreview from list API
+  const inp = last.inputs as Record<string, unknown> | undefined
+  const query = inp?.query ?? last.inputPreview
   if (typeof query === 'string' && query.trim()) return query.length > 40 ? query.slice(0, 40) + '…' : query
   return '…'
 }
@@ -399,11 +406,11 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 
 .eaw-dot--failed,
 .eaw-dot--stopped {
-  background: #b91c1c;
+  background: var(--status-fail-color);
 }
 
 .eaw-dot--running {
-  background: #b45309;
+  background: var(--el-color-warning);
 }
 
 .eaw-trace-preview {
@@ -587,7 +594,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   gap: 16px;
   padding: 10px 12px;
   background: var(--eaw-accent-light);
-  border: 1px solid rgba(13, 92, 84, 0.25);
+  border: 1px solid var(--eaw-accent-light);
   border-radius: var(--eaw-radius);
   margin-top: 8px;
 }
@@ -651,8 +658,8 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   margin-top: 6px;
   white-space: pre-wrap;
   padding: 10px 12px;
-  background: #f1f5f9;
-  color: #334155;
+  background: var(--markdown-code-bg);
+  color: var(--eaw-text);
   border-radius: 6px;
   border: 1px solid var(--eaw-border);
   font-size: 12px;
@@ -672,7 +679,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 
 .eaw-detail-error {
   margin: 0 0 8px;
-  color: #dc2626;
+  color: var(--status-fail-color);
   font-size: 13px;
 }
 
@@ -682,7 +689,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   white-space: pre-wrap;
   word-break: break-word;
   padding: 12px;
-  background: #f1f5f9;
+  background: var(--markdown-code-bg);
   border-radius: 6px;
   border: 1px solid var(--eaw-border);
 }
@@ -907,21 +914,21 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 .eaw-chat-session-status--succeeded,
 .eaw-chat-session-status--completed,
 .eaw-chat-session-status--success {
-  background: rgba(0, 181, 120, 0.12);
-  color: #059669;
+  background: var(--status-success-bg);
+  color: var(--status-success-color);
 }
 
 .eaw-chat-session-status--failed,
 .eaw-chat-session-status--error,
 .eaw-chat-session-status--stopped {
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
+  background: var(--status-fail-bg);
+  color: var(--status-fail-color);
 }
 
 .eaw-chat-session-status--running,
 .eaw-chat-session-status--processing {
-  background: rgba(234, 179, 8, 0.12);
-  color: #a16207;
+  background: var(--status-running-bg);
+  color: var(--el-color-warning);
 }
 
 /* 中栏：聊天消息 */

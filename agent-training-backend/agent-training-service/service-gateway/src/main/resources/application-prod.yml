@@ -76,6 +76,30 @@ spring:
             - Path=/agent/api/task/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: admin-user-service
+          uri: lb://agent-service-user
+          predicates:
+            - Path=/agent/api/admin/users/**, /agent/api/admin/audit/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: admin-task-service
+          uri: lb://agent-service-task
+          predicates:
+            - Path=/agent/api/admin/tasks/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: admin-lab-service
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/admin/student-workflows/**, /agent/api/admin/workflow-app-pool/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        - id: admin-execution-service
+          uri: lb://agent-service-execution
+          predicates:
+            - Path=/agent/api/admin/execution-traces/**, /agent/api/admin/execution-snapshots/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: training-workflow
           uri: lb://agent-service-lab
           predicates:

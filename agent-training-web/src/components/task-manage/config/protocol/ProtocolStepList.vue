@@ -1,11 +1,11 @@
-<!--
-  步骤列表：右侧未进入详情时显示的步骤卡片列表，支持拖拽排序与每步的更多菜单（复制/上移/下移/删除）。
--->
 <template>
   <div class="step-list-wrap">
     <div class="steps-header">
-      <span class="steps-title">步骤列表</span>
-      <el-text type="info">{{ steps.length }} 步</el-text>
+      <div class="steps-header-left">
+        <span class="steps-title">步骤列表</span>
+        <span class="steps-count">{{ steps.length }}</span>
+      </div>
+      <span class="steps-hint">点击编辑 · 拖拽排序</span>
     </div>
     <div class="step-list-scroll">
       <div class="step-list">
@@ -20,38 +20,62 @@
           @drop="$emit('drop', idx)"
           @click="$emit('selectStep', idx)"
         >
-          <div class="step-left">
-            <div class="badge">{{ idx + 1 }}</div>
+          <div class="step-item-grip" aria-hidden="true">
+            <span class="grip-dot" />
+            <span class="grip-dot" />
+            <span class="grip-dot" />
           </div>
-          <div class="step-body">
-            <div class="step-title">{{ s.title || '未命名步骤' }}</div>
-            <div class="step-sub">
-              <span class="step-id">{{ s.stepId }}</span>
-              <span class="step-dot" />
-              <span>{{ shortGuide(s.guide) }}</span>
+          <div class="step-item-badge">{{ idx + 1 }}</div>
+          <div class="step-item-body">
+            <div class="step-item-title">{{ s.title || '未命名步骤' }}</div>
+            <div class="step-item-sub">
+              <span class="step-item-id">{{ s.stepId }}</span>
+              <span class="step-item-dot" />
+              <span class="step-item-guide">{{ shortGuide(s.guide) }}</span>
             </div>
+            <div v-if="!s.title" class="step-item-warn">需要填写标题</div>
           </div>
-          <div class="step-actions" @click.stop>
+          <div class="step-item-actions" @click.stop>
             <el-dropdown trigger="click" @command="(cmd: string) => $emit('stepCommand', cmd, idx)">
-              <el-button text>更多</el-button>
+              <button type="button" class="step-more-btn" aria-label="更多操作">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+              </button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="duplicate">复制</el-dropdown-item>
-                  <el-dropdown-item command="moveUp" :disabled="idx === 0">上移</el-dropdown-item>
-                  <el-dropdown-item command="moveDown" :disabled="idx === steps.length - 1">下移</el-dropdown-item>
-                  <el-dropdown-item command="remove" divided>删除</el-dropdown-item>
+                  <el-dropdown-item command="duplicate">
+                    <el-icon><CopyDocument /></el-icon>
+                    复制
+                  </el-dropdown-item>
+                  <el-dropdown-item command="moveUp" :disabled="idx === 0">
+                    <el-icon><Top /></el-icon>
+                    上移
+                  </el-dropdown-item>
+                  <el-dropdown-item command="moveDown" :disabled="idx === steps.length - 1">
+                    <el-icon><Bottom /></el-icon>
+                    下移
+                  </el-dropdown-item>
+                  <el-dropdown-item command="remove" divided>
+                    <span class="dropdown-danger">删除</span>
+                  </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
           </div>
         </div>
-        <el-empty v-if="steps.length === 0" description="暂无步骤" :image-size="70" />
+        <div v-if="steps.length === 0" class="step-empty">
+          <div class="step-empty-icon">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h6"/></svg>
+          </div>
+          <p class="step-empty-text">暂无步骤</p>
+          <p class="step-empty-hint">点击上方「新增步骤」开始配置</p>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CopyDocument, Top, Bottom } from '@element-plus/icons-vue'
 import type { StandardStep } from '@/api/types'
 
 defineProps<{
@@ -69,97 +93,253 @@ defineEmits<{
 </script>
 
 <style scoped>
+.step-list-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--card-bg);
+}
+
 .steps-header {
   flex-shrink: 0;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--card-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.steps-title {
-  font-weight: 600;
-  font-size: 14px;
+
+.steps-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
+
+.steps-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color);
+  letter-spacing: -0.01em;
+}
+
+.steps-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+  background: var(--panel-bg);
+  border-radius: 10px;
+}
+
+.steps-hint {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+}
+
+/* Scroll area */
 .step-list-scroll {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 8px;
+  padding: 10px;
 }
+
 .step-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: min-content;
 }
+
+/* Step item cards */
 .step-item {
-  display: grid;
-  grid-template-columns: 38px 1fr auto;
+  display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--el-border-color-lighter);
+  padding: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
   cursor: pointer;
   user-select: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  position: relative;
 }
+
 .step-item:hover {
-  border-color: var(--el-color-primary-light-7);
+  border-color: var(--tm-primary, #00b578);
+  box-shadow: 0 2px 8px rgba(0, 181, 120, 0.08);
 }
+
 .step-item.active {
-  border-color: var(--el-color-primary-light-5);
-  border-width: 2px;
+  border-color: var(--tm-primary, #00b578);
+  background: rgba(0, 181, 120, 0.03);
+  box-shadow: 0 0 0 2px rgba(0, 181, 120, 0.15);
 }
-.badge {
-  width: 28px;
-  height: 28px;
+
+/* Drag grip */
+.step-item-grip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 2px;
+  cursor: grab;
+  opacity: 0.3;
+  transition: opacity 0.15s ease;
+  flex-shrink: 0;
+}
+
+.step-item:hover .step-item-grip {
+  opacity: 0.6;
+}
+
+.step-item-grip:active {
+  cursor: grabbing;
+  opacity: 1;
+}
+
+.grip-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Badge */
+.step-item-badge {
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  font-size: 11px;
   font-weight: 700;
+  color: var(--tm-primary, #00b578);
+  background: rgba(0, 181, 120, 0.08);
+  border-radius: 6px;
+  flex-shrink: 0;
 }
-.step-body {
+
+.step-item.active .step-item-badge {
+  background: var(--tm-primary, #00b578);
+  color: #fff;
+}
+
+/* Body */
+.step-item-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+  gap: 3px;
 }
-.step-title {
+
+.step-item-title {
+  font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.step-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+
+.step-item-sub {
+  font-size: 11px;
+  color: var(--text-color-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
-.step-id {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
-  color: var(--el-text-color-secondary);
+
+.step-item-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--text-color-secondary);
 }
-.step-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--el-border-color);
+
+.step-item-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--card-border);
   flex-shrink: 0;
 }
-.step-list-wrap {
+
+.step-item-guide {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-item-warn {
+  font-size: 10px;
+  color: var(--el-color-warning);
+  margin-top: 1px;
+}
+
+/* More actions button */
+.step-item-actions {
+  flex-shrink: 0;
+}
+
+.step-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-color-secondary);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.step-more-btn:hover {
+  background: var(--panel-bg);
+  color: var(--text-color);
+}
+
+.dropdown-danger {
+  color: var(--el-color-danger);
+}
+
+/* Empty state */
+.step-empty {
+  padding: 36px 20px;
+  text-align: center;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-empty-icon {
+  color: var(--text-color-secondary);
+  opacity: 0.4;
+  margin-bottom: 4px;
+}
+
+.step-empty-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+
+.step-empty-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-color-placeholder);
 }
 </style>

@@ -2,6 +2,7 @@ package com.agent.training.common.exception;
 
 import com.agent.training.common.model.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -31,10 +32,19 @@ public class GlobalExceptionHandler {
         log.warn("SSE 连接超时，已自动关闭 traceId={}", mdcTraceId());
     }
 
+    /**
+     * 客户端主动断开连接（如页面跳转、刷新、重复点击），无需输出响应体，不应视为系统错误。
+     */
+    @ExceptionHandler(ClientAbortException.class)
+    public void handleClientAbort(ClientAbortException e) {
+        log.warn("客户端断开连接 traceId={}", mdcTraceId());
+    }
+
     @ExceptionHandler(Exception.class)
     public ApiResponse<Void> handleException(Exception e) {
         log.error("系统异常 traceId={}", mdcTraceId(), e);
-        return ApiResponse.error(500, "系统错误: " + e.getMessage());
+        String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        return ApiResponse.error(500, "系统错误: " + detail);
     }
 
     private static String mdcTraceId() {

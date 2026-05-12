@@ -3,165 +3,201 @@
   路由：/learning/my-statistics
 -->
 <template>
-  <div class="my-stats-container">
-    <div class="stats-toolbar">
-      <el-button :loading="loading" @click="loadData">刷新</el-button>
-    </div>
-
-    <div v-loading="loading" class="stats-body">
+  <div class="my-stats">
+    <div v-loading="loading" class="my-stats__body">
+      <div class="my-stats__bar">
+        <div class="my-stats__bar-fields">
+          <el-select v-model="filterTaskId" placeholder="全部任务" clearable filterable size="small" class="bar-select" @change="loadData">
+            <el-option v-for="t in tasks" :key="t.id" :label="t.name || t.id" :value="t.id" />
+          </el-select>
+          <span class="my-stats__updated">共 {{ taskExploreList.length }} 个任务 · {{ dashboardStats?.totalCount ?? 0 }} 次执行</span>
+        </div>
+        <el-button :loading="loading" size="small" @click="loadData">
+          <el-icon><Refresh /></el-icon>
+          刷新
+        </el-button>
+      </div>
       <template v-if="!currentUserId">
-        <el-empty description="请先登录后查看我的统计" :image-size="80" />
+        <el-empty description="请先登录后查看我的统计" :image-size="72" />
       </template>
       <template v-else>
-        <section class="kpi-row" aria-label="统计概览">
+        <!-- KPI Cards -->
+        <div class="kpi-row">
           <article class="kpi-card">
-            <span class="kpi-label">今日执行</span>
-            <strong class="kpi-value">{{ dashboardStats?.todayCount ?? 0 }}</strong>
+            <div class="kpi-card__icon kpi-card__icon--today">
+              <el-icon :size="16"><Clock /></el-icon>
+            </div>
+            <div class="kpi-card__info">
+              <span class="kpi-card__value">{{ dashboardStats?.todayCount ?? 0 }}</span>
+              <span class="kpi-card__label">今日执行</span>
+            </div>
           </article>
           <article class="kpi-card">
-            <span class="kpi-label">累计执行</span>
-            <strong class="kpi-value">{{ dashboardStats?.totalCount ?? 0 }}</strong>
+            <div class="kpi-card__icon kpi-card__icon--total">
+              <el-icon :size="16"><DataLine /></el-icon>
+            </div>
+            <div class="kpi-card__info">
+              <span class="kpi-card__value">{{ dashboardStats?.totalCount ?? 0 }}</span>
+              <span class="kpi-card__label">累计执行</span>
+            </div>
+          </article>
+          <article class="kpi-card kpi-card--success">
+            <div class="kpi-card__icon kpi-card__icon--success">
+              <el-icon :size="16"><CircleCheck /></el-icon>
+            </div>
+            <div class="kpi-card__info">
+              <span class="kpi-card__value">{{ successRateText }}</span>
+              <span class="kpi-card__label">成功率</span>
+            </div>
           </article>
           <article class="kpi-card">
-            <span class="kpi-label">成功率</span>
-            <strong class="kpi-value">{{ successRateText }}</strong>
+            <div class="kpi-card__icon kpi-card__icon--time">
+              <el-icon :size="16"><Timer /></el-icon>
+            </div>
+            <div class="kpi-card__info">
+              <span class="kpi-card__value">{{ avgDurationText }}</span>
+              <span class="kpi-card__label">平均耗时</span>
+            </div>
           </article>
           <article class="kpi-card">
-            <span class="kpi-label">平均耗时</span>
-            <strong class="kpi-value">{{ avgDurationText }}</strong>
+            <div class="kpi-card__icon kpi-card__icon--satisfied">
+              <el-icon :size="16"><Star /></el-icon>
+            </div>
+            <div class="kpi-card__info">
+              <span class="kpi-card__value">{{ dashboardStats?.satisfiedCount ?? 0 }}</span>
+              <span class="kpi-card__label">满意标记</span>
+            </div>
           </article>
-          <article class="kpi-card">
-            <span class="kpi-label">满意标记</span>
-            <strong class="kpi-value">{{ dashboardStats?.satisfiedCount ?? 0 }}</strong>
-          </article>
-        </section>
+        </div>
 
-        <section class="overview-strip">
-          <article class="strip-card">
-            <span class="strip-label">满意占比</span>
-            <strong>{{ satisfiedRatioText }}</strong>
-          </article>
-          <article class="strip-card">
-            <span class="strip-label">已练任务</span>
-            <strong>{{ taskExploreList.length }}</strong>
-          </article>
-          <article class="strip-card">
-            <span class="strip-label">主要模式</span>
-            <strong>{{ dominantModeText }}</strong>
-          </article>
-        </section>
+        <!-- Quick Summary Strip -->
+        <div class="summary-strip">
+          <div class="summary-strip__item">
+            <span class="summary-strip__value">{{ satisfiedRatioText }}</span>
+            <span class="summary-strip__label">满意占比</span>
+          </div>
+          <div class="summary-strip__item">
+            <span class="summary-strip__value">{{ taskExploreList.length }}</span>
+            <span class="summary-strip__label">已练任务</span>
+          </div>
+          <div class="summary-strip__item">
+            <span class="summary-strip__value">{{ dominantModeText }}</span>
+            <span class="summary-strip__label">主要模式</span>
+          </div>
+        </div>
 
-        <section class="stats-layout">
-          <div class="stats-main">
+        <!-- Charts Grid -->
+        <div class="stats-grid">
+          <div class="stats-grid__main">
             <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">近 7 天执行</h3>
-            </div>
-            <div class="chart-wrapper">
-              <v-chart v-if="dailyStats.length" class="echart" :option="lineOption" autoresize />
-              <el-empty v-else description="暂无近期数据" :image-size="60" class="chart-empty" />
-            </div>
-          </article>
-
-            <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">任务成功率</h3>
-            </div>
-            <div class="chart-wrapper">
-              <v-chart v-if="taskSuccessRateBarData.length" class="echart" :option="taskSuccessRateBarOption" autoresize />
-              <el-empty v-else description="暂无任务执行数据" :image-size="60" class="chart-empty" />
-            </div>
-          </article>
-
-            <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">耗时与 Token</h3>
-            </div>
-            <div class="chart-wrapper">
-              <v-chart v-if="tuningCurveData.length" class="echart" :option="tuningCurveOption" autoresize />
-              <el-empty v-else description="暂无可展示数据" :image-size="60" class="chart-empty" />
-            </div>
-          </article>
-
-            <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">任务记录</h3>
-            </div>
-            <div class="explore-map">
-              <div
-                v-for="item in taskExploreList"
-                :key="item.taskId"
-                class="explore-item"
-                :class="{ clickable: item.lastTrace }"
-                @click="item.lastTrace && goToTrace(item.lastTrace)"
-              >
-                <span class="explore-name">{{ item.taskName }}</span>
-                <span class="explore-count">共 {{ item.totalCount }} 次</span>
-                <span class="explore-last" :class="getStatusClass(item.lastStatus)">
-                  {{ item.lastStatusLabel }}<template v-if="item.lastFeedbackLabel"> · {{ item.lastFeedbackLabel }}</template>
-                  <template v-if="item.lastErrorLabel">
-                    <span class="explore-error">{{ item.lastErrorLabel }}</span>
-                  </template>
-                </span>
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">近 7 天执行趋势</h3>
               </div>
-              <el-empty v-if="taskExploreList.length === 0" description="暂无任务记录" :image-size="50" />
-            </div>
-          </article>
+              <div class="chart-card__body chart-card__body--tall">
+                <v-chart v-if="dailyStats.length" class="chart" :option="lineOption" autoresize />
+                <el-empty v-else description="暂无近期数据" :image-size="52" class="chart-empty" />
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">任务成功率</h3>
+              </div>
+              <div class="chart-card__body chart-card__body--tall">
+                <v-chart v-if="taskSuccessRateBarData.length" class="chart" :option="taskSuccessRateBarOption" autoresize />
+                <el-empty v-else description="暂无任务执行数据" :image-size="52" class="chart-empty" />
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">耗时与 Token</h3>
+              </div>
+              <div class="chart-card__body">
+                <v-chart v-if="tuningCurveData.length" class="chart" :option="tuningCurveOption" autoresize />
+                <el-empty v-else description="暂无可展示数据" :image-size="52" class="chart-empty" />
+              </div>
+            </article>
+
+            <!-- Task Explore List -->
+            <article class="chart-card">
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">任务记录</h3>
+              </div>
+              <div class="task-explore-list">
+                <div
+                  v-for="item in taskExploreList"
+                  :key="item.taskId"
+                  class="task-explore-item"
+                  :class="{ 'task-explore-item--clickable': item.lastTrace }"
+                  @click="item.lastTrace && goToTrace(item.lastTrace)"
+                >
+                  <span class="task-explore-item__name">{{ item.taskName }}</span>
+                  <span class="task-explore-item__count">共 {{ item.totalCount }} 次</span>
+                  <span class="task-explore-item__status" :class="'task-explore-item__status--' + getStatusKey(item.lastStatus)">
+                    {{ item.lastStatusLabel }}
+                    <template v-if="item.lastFeedbackLabel"> · {{ item.lastFeedbackLabel }}</template>
+                  </span>
+                  <span v-if="item.lastErrorLabel" class="task-explore-item__error">{{ item.lastErrorLabel }}</span>
+                </div>
+                <el-empty v-if="taskExploreList.length === 0" description="暂无任务记录" :image-size="44" />
+              </div>
+            </article>
           </div>
 
-          <aside class="stats-side">
+          <!-- Sidebar -->
+          <aside class="stats-grid__side">
             <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">执行结果</h3>
-            </div>
-            <div class="chart-wrapper chart-wrapper--compact">
-              <v-chart v-if="statusPieData.length" class="echart" :option="statusPieOption" autoresize />
-              <el-empty v-else description="暂无执行记录" :image-size="60" class="chart-empty" />
-            </div>
-          </article>
-
-            <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">执行模式</h3>
-            </div>
-            <div class="chart-wrapper chart-wrapper--compact">
-              <v-chart v-if="modePieData.length" class="echart" :option="modePieOption" autoresize />
-              <el-empty v-else description="暂无数据" :image-size="50" class="chart-empty" />
-            </div>
-          </article>
-
-            <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">失败原因</h3>
-            </div>
-            <div v-if="errorStats.length > 0" class="bad-case-list error-stats-list">
-              <div v-for="(item, idx) in errorStats" :key="idx" class="bad-case-item">
-                <span class="bad-case-label">{{ item.label }}</span>
-                <span class="bad-case-count">{{ item.count }} 次</span>
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">执行结果</h3>
               </div>
-            </div>
-            <el-empty v-else description="暂无失败记录" :image-size="50" class="chart-empty" />
-          </article>
+              <div class="chart-card__body chart-card__body--compact">
+                <v-chart v-if="statusPieData.length" class="chart" :option="statusPieOption" autoresize />
+                <el-empty v-else description="暂无执行记录" :image-size="48" class="chart-empty" />
+              </div>
+            </article>
 
             <article class="chart-card">
-            <div class="card-head">
-              <h3 class="chart-title">问题标记</h3>
-            </div>
-            <div v-if="badCaseStats.length > 0" class="bad-case-list">
-              <div v-for="item in badCaseStats" :key="item.tag" class="bad-case-item">
-                <span class="bad-case-label">{{ badCaseTagLabel(item.tag) }}</span>
-                <span class="bad-case-count">{{ item.count }} 次</span>
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">执行模式</h3>
               </div>
-            </div>
-            <el-empty v-else description="暂无问题标记" :image-size="50" class="chart-empty" />
-          </article>
+              <div class="chart-card__body chart-card__body--compact">
+                <v-chart v-if="modePieData.length" class="chart" :option="modePieOption" autoresize />
+                <el-empty v-else description="暂无数据" :image-size="44" class="chart-empty" />
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">失败原因</h3>
+              </div>
+              <div v-if="errorStats.length > 0" class="tag-list">
+                <div v-for="(item, idx) in errorStats" :key="idx" class="tag-list__item">
+                  <span class="tag-list__label">{{ item.label }}</span>
+                  <span class="tag-list__count">{{ item.count }} 次</span>
+                </div>
+              </div>
+              <el-empty v-else description="暂无失败记录" :image-size="44" class="chart-empty" />
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card__head">
+                <h3 class="chart-card__title">问题标记</h3>
+              </div>
+              <div v-if="badCaseStats.length > 0" class="tag-list">
+                <div v-for="item in badCaseStats" :key="item.tag" class="tag-list__item">
+                  <span class="tag-list__label">{{ badCaseTagLabel(item.tag) }}</span>
+                  <span class="tag-list__count">{{ item.count }} 次</span>
+                </div>
+              </div>
+              <el-empty v-else description="暂无问题标记" :image-size="44" class="chart-empty" />
+            </article>
           </aside>
-        </section>
+        </div>
 
-        <section v-if="recentTraces.length > 0" class="recent-section">
-          <div class="card-head">
-            <h3 class="section-title">最近执行</h3>
-          </div>
+        <!-- Recent Traces -->
+        <div v-if="recentTraces.length > 0" class="recent-section">
+          <h3 class="recent-section__title">最近执行</h3>
           <div class="recent-list">
             <div
               v-for="t in recentTraces"
@@ -169,14 +205,14 @@
               class="recent-item"
               @click="goToTrace(t)"
             >
-              <span class="recent-dot" :class="getStatusClass(t.status)" />
-              <span class="recent-run">#{{ runIdShort(t) }}</span>
-              <span class="recent-task">{{ taskName(t.taskId) }}</span>
-              <span class="recent-meta">{{ formatDurationMs(t.durationMs) }} · {{ formatDate(t.createdAt) }}</span>
-              <span v-if="(t.status || '').toUpperCase() === 'FAILED' && getTraceErrorLabel(t)" class="recent-error">{{ getTraceErrorLabel(t) }}</span>
+              <span class="recent-item__dot" :class="'recent-item__dot--' + getStatusKey(t.status)" />
+              <span class="recent-item__run">#{{ runIdShort(t) }}</span>
+              <span class="recent-item__task">{{ taskName(t.taskId) }}</span>
+              <span class="recent-item__meta">{{ formatDurationMs(t.durationMs) }} · {{ formatDate(t.createdAt) }}</span>
+              <span v-if="(t.status || '').toUpperCase() === 'FAILED' && getTraceErrorLabel(t)" class="recent-item__error">{{ getTraceErrorLabel(t) }}</span>
             </div>
           </div>
-        </section>
+        </div>
       </template>
     </div>
   </div>
@@ -185,6 +221,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { CircleCheck, Clock, DataLine, Refresh, Star, Timer } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
@@ -197,14 +234,16 @@ import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
+import { LegacyGridContainLabel } from 'echarts/features'
 import VChart from 'vue-echarts'
 import type { ExecutionTrace } from '@/api/types'
 
-use([CanvasRenderer, BarChart, LineChart, PieChart, TooltipComponent, LegendComponent, GridComponent])
+use([CanvasRenderer, BarChart, LineChart, PieChart, TooltipComponent, LegendComponent, GridComponent, LegacyGridContainLabel])
 
 const { user } = useAuth()
 const router = useRouter()
 const loading = ref(false)
+const filterTaskId = ref('')
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const dailyStats = ref<Array<{ date: string; count: number }>>([])
 const taskStatsByTask = ref<Map<string, { totalCount: number; successRate: number | null }>>(new Map())
@@ -280,13 +319,13 @@ const tuningCurveOption = computed(() => {
   if (list.length === 0) return {}
   return {
     tooltip: { trigger: 'axis' },
-    legend: { data: ['耗时(ms)', 'Token（单位任务成本）'], bottom: 0 },
+    legend: { data: ['耗时(ms)', 'Token'], bottom: 0 },
     grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
     xAxis: { type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
     yAxis: [{ type: 'value', name: '耗时(ms)' }, { type: 'value', name: 'Token' }],
     series: [
       { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: chartPalette.value.primary } },
-      { name: 'Token（单位任务成本）', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
+      { name: 'Token', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
     ]
   }
 })
@@ -400,7 +439,6 @@ const taskSuccessRateBarOption = computed(() => {
   }
 })
 
-/** 失败原因统计：按 workflow_error 转中文后的标签聚合 */
 const errorStats = computed(() => {
   const list = failedTracesForErrorStats.value
   const map = new Map<string, number>()
@@ -418,6 +456,13 @@ function getTraceErrorLabel(t: ExecutionTrace): string {
   return workflowErrorToChinese(getWorkflowErrorFromTrace(t) ?? null)
 }
 
+function getStatusKey(status: string) {
+  const s = (status || '').toUpperCase()
+  if (s === 'SUCCEEDED') return 'success'
+  if (s === 'FAILED') return 'failed'
+  return 'default'
+}
+
 function taskName(taskId: string) {
   return tasks.value.find(t => t.id === taskId)?.name ?? taskId.slice(0, 8)
 }
@@ -425,13 +470,6 @@ function taskName(taskId: string) {
 function runIdShort(t: ExecutionTrace) {
   const id = t.runId ?? (t as unknown as { executionId?: string }).executionId ?? t.id ?? ''
   return String(id).slice(0, 8) || 'N/A'
-}
-
-function getStatusClass(status: string) {
-  const s = (status || '').toUpperCase()
-  if (s === 'SUCCEEDED') return 'status-success'
-  if (s === 'FAILED') return 'status-failed'
-  return 'status-default'
 }
 
 function formatDate(createdAt: string | undefined) {
@@ -461,11 +499,12 @@ async function loadData() {
   if (!currentUserId.value) return
   loading.value = true
   try {
+    const taskFilter = filterTaskId.value || undefined
     const [tasksRes, stats, daily, traceRes] = await Promise.all([
       taskApi.getAllTasks(),
-      executionTraceApi.getDashboardStats({ userId: currentUserId.value }),
-      executionTraceApi.getDashboardStatsDaily({ userId: currentUserId.value, days: 7 }),
-      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 })
+      executionTraceApi.getDashboardStats({ userId: currentUserId.value, ...(taskFilter ? { taskId: taskFilter } : {}) }),
+      executionTraceApi.getDashboardStatsDaily({ userId: currentUserId.value, days: 7, ...(taskFilter ? { taskId: taskFilter } : {}) }),
+      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30, ...(taskFilter ? { taskId: taskFilter } : {}) })
     ])
     tasks.value = tasksRes ?? []
     dashboardStats.value = stats
@@ -482,7 +521,7 @@ async function loadData() {
     const taskStats = new Map<string, { totalCount: number; successRate: number | null }>()
     if (tasks.value.length > 0) {
       try {
-        const taskIdList = tasks.value.map(t => t.id)
+        const taskIdList = taskFilter ? [taskFilter] : tasks.value.map(t => t.id)
         const batchResult = await executionTraceApi.getDashboardStatsBatch({
           userId: currentUserId.value,
           taskIds: taskIdList
@@ -503,13 +542,13 @@ async function loadData() {
     }
     taskStatsByTask.value = taskStats
     try {
-      const modeRes = await executionTraceApi.getStatsByMode({ userId: currentUserId.value })
+      const modeRes = await executionTraceApi.getStatsByMode({ userId: currentUserId.value, ...(taskFilter ? { taskId: taskFilter } : {}) })
       statsByMode.value = modeRes ?? { standard: 0, experiment: 0 }
     } catch {
       statsByMode.value = { standard: 0, experiment: 0 }
     }
     try {
-      const badCaseRes = await executionTraceApi.getBadCaseStats({ userId: currentUserId.value })
+      const badCaseRes = await executionTraceApi.getBadCaseStats({ userId: currentUserId.value, ...(taskFilter ? { taskId: taskFilter } : {}) })
       badCaseStats.value = badCaseRes ?? []
     } catch {
       badCaseStats.value = []
@@ -519,7 +558,8 @@ async function loadData() {
         userId: currentUserId.value,
         status: 'FAILED',
         page: 1,
-        size: 200
+        size: 200,
+        ...(taskFilter ? { taskId: taskFilter } : {})
       })
       failedTracesForErrorStats.value = failedRes?.items ?? []
     } catch {
@@ -539,192 +579,355 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.my-stats-container {
+.my-stats {
+  --ms-text: var(--text-color);
+  --ms-muted: var(--text-color-secondary);
+  --ms-surface: var(--card-bg);
+  --ms-border: var(--card-border);
+  --ms-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --ms-hover: var(--panel-hover);
+  --ms-primary: var(--el-color-primary);
+  --ms-primary-soft: var(--primary-light);
+  --ms-danger: var(--status-fail-color);
+  --ms-danger-soft: var(--status-fail-bg);
+  --ms-success: var(--status-success-color);
+  --ms-success-soft: var(--status-success-bg);
+  --ms-radius: 10px;
+  --ms-radius-sm: 8px;
   height: 100%;
   box-sizing: border-box;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-color);
+  min-height: 0;
+  gap: 14px;
 }
 
-.stats-toolbar {
+/* Toolbar */
+
+.my-stats__bar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  box-shadow: var(--ms-shadow);
 }
 
-.stats-toolbar__updated {
-  color: var(--text-color-secondary);
+.my-stats__bar-fields {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.bar-select {
+  width: 180px;
+}
+
+.my-stats__updated {
   font-size: 12px;
+  color: var(--ms-muted);
+  white-space: nowrap;
 }
 
-.stats-body {
+.my-stats__body {
   flex: 1;
-  min-height: 200px;
+  min-height: 0;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
+
+/* ═══ KPI Cards ═══ */
 
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
 }
 
 .kpi-card {
-  background: var(--card-bg);
-  border-radius: 8px;
-  padding: 16px;
-  border: 1px solid var(--card-border);
-  box-shadow: var(--card-shadow);
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  transition: box-shadow 0.2s;
 }
 
-.kpi-value {
+.kpi-card:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.kpi-card--success {
+  border-left: 3px solid var(--ms-success);
+}
+
+.kpi-card__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kpi-card__icon--today { background: var(--ms-primary-soft); color: var(--ms-primary); }
+.kpi-card__icon--total { background: var(--panel-accent-light); color: var(--panel-accent); }
+.kpi-card__icon--success { background: var(--ms-success-soft); color: var(--ms-success); }
+.kpi-card__icon--time { background: rgba(14, 165, 233, 0.1); color: #0ea5e9; }
+.kpi-card__icon--satisfied { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
+
+.kpi-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kpi-card__value {
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-color);
+  color: var(--ms-text);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
-.kpi-label {
+.kpi-card__label {
   font-size: 12px;
-  color: var(--text-color-secondary);
+  color: var(--ms-muted);
 }
 
-.overview-strip {
+/* ═══ Summary Strip ═══ */
+
+.summary-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
 }
 
-.strip-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  box-shadow: var(--card-shadow);
-  padding: 14px 16px;
+.summary-strip__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 14px 18px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius-sm);
+  box-shadow: var(--ms-shadow);
 }
 
-.strip-card strong {
-  color: var(--text-color);
-  font-size: 16px;
+.summary-strip__value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ms-text);
   font-variant-numeric: tabular-nums;
 }
 
-.strip-label {
-  color: var(--text-color-secondary);
+.summary-strip__label {
   font-size: 12px;
+  color: var(--ms-muted);
 }
 
-.stats-layout {
+/* ═══ Stats Grid ═══ */
+
+.stats-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
-  gap: 16px;
-  margin-bottom: 20px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
+  gap: 12px;
   align-items: start;
 }
 
-.stats-main {
+.stats-grid__main {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
 }
 
-.stats-main .chart-card:nth-child(3),
-.stats-main .chart-card:nth-child(4) {
+.stats-grid__main > .chart-card:nth-child(3),
+.stats-grid__main > .chart-card:nth-child(4) {
   grid-column: 1 / -1;
 }
 
-.stats-side {
+.stats-grid__side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
 }
 
+/* ═══ Chart Card ═══ */
+
 .chart-card {
-  background: var(--card-bg);
-  border-radius: 8px;
-  padding: 16px;
-  border: 1px solid var(--card-border);
-  box-shadow: var(--card-shadow);
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  padding: 16px 18px;
 }
 
-.chart-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--text-color);
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.chart-card__head {
   margin-bottom: 12px;
 }
 
-.chart-desc {
-  margin: 0 0 12px;
-  font-size: 12px;
-  color: var(--panel-muted, #57534e);
+.chart-card__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ms-text);
 }
 
-.chart-wrapper,
-.radar-wrapper {
+.chart-card__body {
   height: 260px;
 }
 
-.chart-wrapper--compact {
-  height: 210px;
+.chart-card__body--tall {
+  height: 300px;
 }
 
-.radar-wrapper {
-  min-height: 280px;
+.chart-card__body--compact {
+  height: 200px;
 }
 
-.echart {
+.chart {
   width: 100%;
   height: 100%;
 }
 
 .chart-empty {
-  padding: 20px 0;
+  padding: 16px 0;
 }
 
-.section-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--text-color);
+/* ═══ Task Explore List ═══ */
+
+.task-explore-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
 }
+
+.task-explore-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  font-size: 13px;
+  transition: background-color 0.15s;
+}
+
+.task-explore-item--clickable {
+  cursor: pointer;
+}
+
+.task-explore-item--clickable:hover {
+  background: var(--ms-hover);
+}
+
+.task-explore-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ms-text);
+}
+
+.task-explore-item__count {
+  color: var(--ms-muted);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.task-explore-item__status {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.task-explore-item__status--success { color: var(--ms-success); }
+.task-explore-item__status--failed { color: var(--ms-danger); }
+.task-explore-item__status--default { color: var(--ms-muted); }
+
+.task-explore-item__error {
+  width: 100%;
+  font-size: 11px;
+  color: var(--ms-danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ═══ Tag List ═══ */
+
+.tag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tag-list__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--panel-bg);
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
+  font-size: 13px;
+}
+
+.tag-list__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--ms-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-list__count {
+  flex-shrink: 0;
+  color: var(--ms-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+/* ═══ Recent Section ═══ */
 
 .recent-section {
-  margin-top: 8px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  box-shadow: var(--card-shadow);
-  padding: 16px;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  padding: 16px 18px;
+}
+
+.recent-section__title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ms-text);
 }
 
 .recent-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .recent-item {
@@ -734,202 +937,85 @@ onMounted(() => {
   gap: 10px;
   padding: 10px 14px;
   background: var(--panel-bg);
-  border-radius: 8px;
-  border: 1px solid var(--card-border);
+  border-radius: var(--ms-radius-sm);
+  border: 1px solid var(--ms-border);
   cursor: pointer;
   font-size: 13px;
+  transition: background-color 0.15s;
 }
 
 .recent-item:hover {
-  background: var(--panel-hover);
+  background: var(--ms-hover);
 }
 
-.recent-dot {
+.recent-item__dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
-.recent-dot.status-success {
-  background: var(--status-success-color);
-}
+.recent-item__dot--success { background: var(--ms-success); }
+.recent-item__dot--failed { background: var(--ms-danger); }
+.recent-item__dot--default { background: var(--status-default-color); }
 
-.recent-dot.status-failed {
-  background: var(--status-fail-color);
-}
-
-.recent-dot.status-default {
-  background: var(--status-default-color);
-}
-
-.recent-run {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  color: var(--text-color-secondary);
+.recent-item__run {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--ms-muted);
+  font-size: 12px;
   min-width: 72px;
 }
 
-.recent-task {
+.recent-item__task {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-color);
+  color: var(--ms-text);
+  font-weight: 500;
 }
 
-.recent-meta {
-  color: var(--text-color-secondary);
+.recent-item__meta {
+  color: var(--ms-muted);
   font-size: 12px;
 }
 
-.recent-error {
+.recent-item__error {
   width: 100%;
   font-size: 11px;
-  color: var(--status-fail-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  margin-top: 2px;
-}
-
-.quality-section {
-  margin-bottom: 20px;
-}
-
-.quality-cards {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.quality-card {
-  background: var(--panel-surface, #fdfcfa);
-  border-radius: 12px;
-  padding: 16px 20px;
-  border: 1px solid var(--panel-border, #e8e4dd);
-  min-width: 160px;
-}
-
-.quality-value {
-  display: block;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--panel-text, #1c1917);
-}
-
-.quality-label {
-  font-size: 12px;
-  color: var(--panel-muted, #57534e);
-  margin-top: 4px;
-}
-
-.explore-map {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 260px;
-  overflow: auto;
-}
-
-.explore-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--card-border);
-  font-size: 13px;
-}
-
-.explore-item.clickable {
-  cursor: pointer;
-}
-
-.explore-item.clickable:hover {
-  background: var(--panel-hover);
-}
-
-.explore-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-  color: var(--text-color);
-}
-
-.explore-count {
-  color: var(--text-color-secondary);
-  font-size: 12px;
-}
-
-.explore-last {
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.explore-error {
-  font-size: 11px;
-  color: var(--status-fail-color);
-  max-width: 100%;
+  color: var(--ms-danger);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.explore-last.status-success { color: var(--status-success-color); }
-.explore-last.status-failed { color: var(--status-fail-color); }
-.explore-last.status-default { color: var(--status-default-color); }
+/* ═══ Responsive ═══ */
 
-.bad-case-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+@media (max-width: 1000px) {
+  .kpi-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
-.error-stats-list {
-  max-height: 280px;
-  overflow-y: auto;
-}
-
-.bad-case-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  background: var(--panel-bg);
-  border-radius: 8px;
-  border: 1px solid var(--card-border);
-  font-size: 13px;
-}
-
-.bad-case-label {
-  flex: 1;
-  min-width: 0;
-  color: var(--text-color);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bad-case-count {
-  flex-shrink: 0;
-  color: var(--text-color-secondary);
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 680px) {
   .kpi-row {
     grid-template-columns: repeat(2, 1fr);
   }
-  .stats-layout,
-  .stats-main,
-  .overview-strip {
+
+  .stats-grid__main {
     grid-template-columns: 1fr;
+  }
+
+  .stats-grid__main > .chart-card {
+    grid-column: 1 / -1;
   }
 }
 </style>

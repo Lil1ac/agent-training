@@ -144,7 +144,7 @@ function resolveIcon(name: string | undefined) {
 }
 
 const props = defineProps<{
-  audience: 'student' | 'teacher'
+  audience: 'student' | 'teacher' | 'admin'
 }>()
 
 const audience = computed(() => props.audience)
@@ -207,6 +207,14 @@ const defaultCommon = computed<CommandResult[]>(() => {
       { id: 'com_student_dash', title: '实训首页', description: '查看学习计划', category: 'page', icon: 'HomeFilled', route: { name: 'learning-dashboard' } },
       { id: 'com_student_trace', title: '我的执行记录', description: '查看历史运行', category: 'page', icon: 'VideoPlay', route: { name: 'learning-execution-trace' } },
       { id: 'com_student_stats', title: '我的统计', description: '练习数据分析', category: 'page', icon: 'TrendCharts', route: { name: 'learning-my-statistics' } }
+    ]
+  }
+  if (audience.value === 'admin') {
+    return [
+      { id: 'com_admin_overview', title: '管理概览', description: '管理端入口', category: 'page', icon: 'HomeFilled', route: { name: 'admin-overview' } },
+      { id: 'com_admin_users', title: '用户管理', description: '维护账号和角色', category: 'page', icon: 'User', route: { name: 'admin-users' } },
+      { id: 'com_admin_tasks', title: '任务数据', description: '维护任务仓库', category: 'page', icon: 'Collection', route: { name: 'admin-tasks' } },
+      { id: 'com_admin_audit', title: '审计日志', description: '查看操作记录', category: 'page', icon: 'Location', route: { name: 'admin-audit' } }
     ]
   }
   return [

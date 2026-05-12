@@ -108,13 +108,13 @@ const answerText = (() => {
   gap: 4px;
   padding: 0 4px;
 }
-.chat-message__meta-icon { color: var(--chat-primary, #00B578); }
+.chat-message__meta-icon { color: var(--student-accent); }
 .chat-message__meta-label {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--chat-meta-color, #6b6560);
+  color: var(--text-color-secondary);
 }
 
 .chat-message__bubble {
@@ -130,7 +130,7 @@ const answerText = (() => {
   background: linear-gradient(135deg, var(--student-accent) 0%, var(--student-accent-hover) 100%);
   color: #ffffff;
   border: none;
-  box-shadow: 0 4px 16px rgba(12, 92, 84, 0.22);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   border-bottom-right-radius: 4px;
 }
 
@@ -144,7 +144,7 @@ const answerText = (() => {
 
 .chat-message__bubble--selected {
   outline: 2px solid var(--student-accent);
-  box-shadow: 0 4px 20px rgba(12, 92, 84, 0.2);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
 }
 
 /* 思考链 */
@@ -213,7 +213,7 @@ const answerText = (() => {
   transition: all 0.15s ease;
 }
 .chat-message__exec-btn:hover {
-  background: rgba(12, 92, 84, 0.06);
+  background: var(--student-accent-soft);
   border-color: var(--student-accent);
   color: var(--student-accent);
 }
@@ -222,7 +222,7 @@ const answerText = (() => {
 .chat-message__content :deep(p:last-child) { margin-bottom: 0; }
 .chat-message__content :deep(pre),
 .chat-message__content :deep(code) {
-  background: rgba(12, 92, 84, 0.08);
+  background: var(--student-accent-soft);
   border-radius: 4px;
   padding: 2px 6px;
   font-size: 12px;

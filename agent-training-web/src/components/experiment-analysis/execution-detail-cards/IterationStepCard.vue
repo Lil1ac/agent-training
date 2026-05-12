@@ -203,7 +203,7 @@ const outputFields = computed(() => {
 
 .edp-iter-value {
   word-break: break-word;
-  color: var(--panel-text, #334155);
+  color: var(--panel-text);
 }
 
 .edp-iter-value--running {
@@ -233,7 +233,7 @@ const outputFields = computed(() => {
 
 .edp-iter-box {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -241,7 +241,7 @@ const outputFields = computed(() => {
 .edp-iter-dur-line {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #475569;
+  color: var(--text-color-secondary);
   margin-bottom: 4px;
 }
 
@@ -252,15 +252,15 @@ const outputFields = computed(() => {
 .edp-iter-result {
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   max-height: 400px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
 }
 
 .edp-iter-empty {

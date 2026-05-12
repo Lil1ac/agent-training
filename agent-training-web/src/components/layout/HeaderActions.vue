@@ -65,7 +65,7 @@ import SettingsMenu from './SettingsMenu.vue'
 import CommandPalette from './CommandPalette.vue'
 
 defineProps<{
-  audience: 'student' | 'teacher'
+  audience: 'student' | 'teacher' | 'admin'
 }>()
 
 const appStore = useAppStore()

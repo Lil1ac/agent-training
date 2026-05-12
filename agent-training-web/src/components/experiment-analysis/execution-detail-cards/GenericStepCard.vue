@@ -81,9 +81,9 @@ const typeLabelDisplay = computed(() => {
   max-height: 400px;
   overflow-y: auto;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
 }
 
@@ -96,7 +96,7 @@ const typeLabelDisplay = computed(() => {
 .edp-generic-empty-msg {
   margin: 0;
   padding: 10px 12px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 8px;
   border: 1px solid var(--panel-border);
 }

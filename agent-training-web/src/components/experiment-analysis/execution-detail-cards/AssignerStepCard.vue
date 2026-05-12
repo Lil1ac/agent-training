@@ -186,24 +186,24 @@ const updatedVariables = computed(() => {
   gap: 10px;
   font-size: 12px;
   padding: 6px 10px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-radius: 6px;
   border: 1px solid var(--panel-border);
 }
 
 .edp-assigner-rule-var {
   font-weight: 600;
-  color: #475569;
+  color: var(--text-color-secondary);
   font-family: ui-monospace, monospace;
 }
 
 .edp-assigner-rule-op {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-weight: 600;
 }
 
 .edp-assigner-rule-val {
-  color: #334155;
+  color: var(--text-color);
   word-break: break-word;
   white-space: pre-wrap;
 }
@@ -220,7 +220,7 @@ const updatedVariables = computed(() => {
   align-items: flex-start;
   gap: 6px 10px;
   padding: 8px 10px;
-  background: #f1f5f9;
+  background: var(--panel-bg);
   border-radius: 6px;
   border: 1px solid var(--panel-border);
 }
@@ -228,7 +228,7 @@ const updatedVariables = computed(() => {
 .edp-assigner-result-name {
   font-weight: 600;
   font-family: ui-monospace, monospace;
-  color: #475569;
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 
@@ -241,7 +241,7 @@ const updatedVariables = computed(() => {
   width: 100%;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 320px;
@@ -256,16 +256,16 @@ const updatedVariables = computed(() => {
   margin-left: 6px;
   padding: 2px 8px;
   font-size: 11px;
-  color: #64748b;
-  background: #e2e8f0;
+  color: var(--text-color-secondary);
+  background: var(--el-fill-color-light);
   border: none;
   border-radius: 4px;
   cursor: pointer;
 }
 
 .edp-assigner-expand-btn:hover {
-  background: #cbd5e1;
-  color: #475569;
+  background: var(--el-fill-color);
+  color: var(--text-color-secondary);
 }
 
 .edp-assigner-running {

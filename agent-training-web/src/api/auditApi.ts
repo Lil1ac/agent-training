@@ -18,9 +18,9 @@ export interface AuditLogListResponse {
 }
 
 const auditApi = {
-  /** 教师端：分页查询操作审计日志 */
+  /** 管理端：分页查询操作审计日志 */
   getLogs: (params: { operatorId?: string; action?: string; from?: string; to?: string; page?: number; size?: number }) => {
-    return request.get<any, AuditLogListResponse>('/audit/logs', { params })
+    return request.get<any, AuditLogListResponse>('/admin/audit/logs', { params })
   }
 }
 

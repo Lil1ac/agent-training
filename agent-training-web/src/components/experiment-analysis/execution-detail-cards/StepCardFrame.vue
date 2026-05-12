@@ -64,52 +64,52 @@ const stepError = computed(() => {
 }
 
 /* 按节点类型区分卡片头部颜色（与画布、执行流主题色统一） */
-.edp-card.edp-card--start .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 14%, #fff), color-mix(in srgb, var(--node-type-start) 8%, #fff)); border-left: 3px solid var(--node-type-start); }
+.edp-card.edp-card--start .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-start) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-start); }
 .edp-card.edp-card--start .edp-card-type { background: var(--node-type-start); }
 
-.edp-card.edp-card--end .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 12%, #fff), color-mix(in srgb, var(--node-type-end) 6%, #fff)); border-left: 3px solid var(--node-type-end); }
+.edp-card.edp-card--end .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 12%, var(--card-bg)), color-mix(in srgb, var(--node-type-end) 6%, var(--card-bg))); border-left: 3px solid var(--node-type-end); }
 .edp-card.edp-card--end .edp-card-type { background: var(--node-type-end); }
 
-.edp-card.edp-card--llm .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 14%, #fff), color-mix(in srgb, var(--node-type-llm) 8%, #fff)); border-left: 3px solid var(--node-type-llm); }
+.edp-card.edp-card--llm .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-llm) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-llm); }
 .edp-card.edp-card--llm .edp-card-type { background: var(--node-type-llm); }
 
-.edp-card.edp-card--agent .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 14%, #fff), color-mix(in srgb, var(--node-type-agent) 8%, #fff)); border-left: 3px solid var(--node-type-agent); }
+.edp-card.edp-card--agent .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-agent) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-agent); }
 .edp-card.edp-card--agent .edp-card-type { background: var(--node-type-agent); }
 
-.edp-card.edp-card--rag .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-rag) 14%, #fff), color-mix(in srgb, var(--node-type-rag) 8%, #fff)); border-left: 3px solid var(--node-type-rag); }
+.edp-card.edp-card--rag .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-rag) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-rag) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-rag); }
 .edp-card.edp-card--rag .edp-card-type { background: var(--node-type-rag); }
 
 .edp-card.edp-card--generic .edp-card-head { background: var(--node-card-head-bg); border-left: 3px solid var(--node-type-generic); }
 .edp-card.edp-card--generic .edp-card-type { background: var(--node-type-generic); }
 
-.edp-card.edp-card--code .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 14%, #fff), color-mix(in srgb, var(--node-type-code) 8%, #fff)); border-left: 3px solid var(--node-type-code); }
+.edp-card.edp-card--code .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-code) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-code); }
 .edp-card.edp-card--code .edp-card-type { background: var(--node-type-code); }
-.edp-card.edp-card--http .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 14%, #fff), color-mix(in srgb, var(--node-type-http-request) 8%, #fff)); border-left: 3px solid var(--node-type-http-request); }
+.edp-card.edp-card--http .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-http-request) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-http-request); }
 .edp-card.edp-card--http .edp-card-type { background: var(--node-type-http-request); }
-.edp-card.edp-card--ifelse .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 14%, #fff), color-mix(in srgb, var(--node-type-if-else) 8%, #fff)); border-left: 3px solid var(--node-type-if-else); }
+.edp-card.edp-card--ifelse .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-if-else) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-if-else); }
 .edp-card.edp-card--ifelse .edp-card-type { background: var(--node-type-if-else); }
-.edp-card.edp-card--question-classifier .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 14%, #fff), color-mix(in srgb, var(--node-type-question-classifier) 8%, #fff)); border-left: 3px solid var(--node-type-question-classifier); }
+.edp-card.edp-card--question-classifier .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-question-classifier) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-question-classifier); }
 .edp-card.edp-card--question-classifier .edp-card-type { background: var(--node-type-question-classifier); }
-.edp-card.edp-card--tool .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 14%, #fff), color-mix(in srgb, var(--node-type-tool) 8%, #fff)); border-left: 3px solid var(--node-type-tool); }
+.edp-card.edp-card--tool .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-tool) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-tool); }
 .edp-card.edp-card--tool .edp-card-type { background: var(--node-type-tool); }
-.edp-card.edp-card--variable-aggregator .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 14%, #fff), color-mix(in srgb, var(--node-type-variable-aggregator) 8%, #fff)); border-left: 3px solid var(--node-type-variable-aggregator); }
+.edp-card.edp-card--variable-aggregator .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-variable-aggregator) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-variable-aggregator); }
 .edp-card.edp-card--variable-aggregator .edp-card-type { background: var(--node-type-variable-aggregator); }
-.edp-card.edp-card--assigner .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 14%, #fff), color-mix(in srgb, var(--node-type-assigner) 8%, #fff)); border-left: 3px solid var(--node-type-assigner); }
+.edp-card.edp-card--assigner .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-assigner) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-assigner); }
 .edp-card.edp-card--assigner .edp-card-type { background: var(--node-type-assigner); }
-.edp-card.edp-card--parameter-extractor .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-parameter-extractor) 8%, #fff)); border-left: 3px solid var(--node-type-parameter-extractor); }
+.edp-card.edp-card--parameter-extractor .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-parameter-extractor) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-parameter-extractor); }
 .edp-card.edp-card--parameter-extractor .edp-card-type { background: var(--node-type-parameter-extractor); }
-.edp-card.edp-card--document-extractor .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 14%, #fff), color-mix(in srgb, var(--node-type-document-extractor) 8%, #fff)); border-left: 3px solid var(--node-type-document-extractor); }
+.edp-card.edp-card--document-extractor .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-document-extractor) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-document-extractor); }
 .edp-card.edp-card--document-extractor .edp-card-type { background: var(--node-type-document-extractor); }
-.edp-card.edp-card--list-operator .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 14%, #fff), color-mix(in srgb, var(--node-type-list-operator) 8%, #fff)); border-left: 3px solid var(--node-type-list-operator); }
+.edp-card.edp-card--list-operator .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-list-operator) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-list-operator); }
 .edp-card.edp-card--list-operator .edp-card-type { background: var(--node-type-list-operator); }
-.edp-card.edp-card--loop .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 14%, #fff), color-mix(in srgb, var(--node-type-loop) 8%, #fff)); border-left: 3px solid var(--node-type-loop); }
+.edp-card.edp-card--loop .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-loop) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-loop); }
 .edp-card.edp-card--loop .edp-card-type { background: var(--node-type-loop); }
-.edp-card.edp-card--iteration .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 14%, #fff), color-mix(in srgb, var(--node-type-iteration) 8%, #fff)); border-left: 3px solid var(--node-type-iteration); }
+.edp-card.edp-card--iteration .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-iteration) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-iteration); }
 .edp-card.edp-card--iteration .edp-card-type { background: var(--node-type-iteration); }
-.edp-card.edp-card--answer .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, #fff), color-mix(in srgb, var(--node-type-answer) 8%, #fff)); border-left: 3px solid var(--node-type-answer); }
+.edp-card.edp-card--answer .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-answer) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-answer); }
 .edp-card.edp-card--answer .edp-card-type { background: var(--node-type-answer); }
 
-.edp-card.edp-card--template .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 14%, #fff), color-mix(in srgb, var(--node-type-template-transform) 8%, #fff)); border-left: 3px solid var(--node-type-template-transform); }
+.edp-card.edp-card--template .edp-card-head { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 14%, var(--card-bg)), color-mix(in srgb, var(--node-type-template-transform) 8%, var(--card-bg))); border-left: 3px solid var(--node-type-template-transform); }
 .edp-card.edp-card--template .edp-card-type { background: var(--node-type-template-transform); }
 
 .edp-card-title {

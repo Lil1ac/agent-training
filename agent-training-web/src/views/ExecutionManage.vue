@@ -1,108 +1,86 @@
 <!-- 教师端：执行记录与报表（合并原执行记录管理+数据报表）。列表、筛选、分页、详情、导出。 -->
 <template>
-  <div class="execution-manage admin-page">
-    <header class="page-header">
-      <div class="stats-row">
-        <article class="stat-card">
-          <span class="stat-card__value">{{ total.toLocaleString() }}</span>
-          <span class="stat-card__label">匹配记录</span>
-        </article>
-        <article class="stat-card">
-          <span class="stat-card__value">{{ list.length }}</span>
-          <span class="stat-card__label">当前页</span>
-        </article>
-        <article class="stat-card stat-card--success">
-          <span class="stat-card__value">{{ currentPageSucceeded }}</span>
-          <span class="stat-card__label">本页成功</span>
-        </article>
-        <article class="stat-card stat-card--danger">
-          <span class="stat-card__value">{{ currentPageFailed }}</span>
-          <span class="stat-card__label">本页失败</span>
-        </article>
-      </div>
-
-      <div class="filter-card filter-bar">
-        <el-form :model="filters" class="filter-form">
-          <el-form-item label="任务">
-            <el-select
-              v-model="filters.taskId"
-              placeholder="全部任务"
-              clearable
-              filterable
-              class="filter-input filter-input--task"
-            >
-              <el-option
-                v-for="t in taskList"
-                :key="t.id"
-                :label="t.name || t.id"
-                :value="t.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="学生">
-            <el-select
-              v-model="filters.userId"
-              placeholder="全部学生"
-              clearable
-              filterable
-              class="filter-input"
-            >
-              <el-option
-                v-for="u in userList"
-                :key="u.id"
-                :label="userOptionLabel(u)"
-                :value="u.id"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="filters.status" placeholder="全部" clearable class="filter-input filter-input--status">
-              <el-option label="成功" value="SUCCEEDED" />
-              <el-option label="失败" value="FAILED" />
-              <el-option label="停止" value="STOPPED" />
-              <el-option label="运行中" value="RUNNING" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="模式">
-            <el-select v-model="filters.executionMode" placeholder="全部" clearable class="filter-input filter-input--mode">
-              <el-option label="标准演练" value="STANDARD" />
-              <el-option label="自由实验" value="EXPERIMENT" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="关键词">
-            <el-input
-              v-model="filters.keyword"
-              placeholder="运行 ID / 输入内容"
-              clearable
-              class="filter-input filter-input--keyword"
-              @keyup.enter="loadList"
-            />
-          </el-form-item>
-        </el-form>
-        <div class="filter-footer">
-          <span class="filter-subtitle">{{ activeFilterCount ? `已启用 ${activeFilterCount} 个筛选条件` : '显示全部执行记录' }}</span>
-          <div class="filter-actions">
-            <el-button :loading="loading" @click="loadList">
-              <el-icon class="btn-icon"><Refresh /></el-icon>
-              刷新
-            </el-button>
-            <el-button :loading="exporting" type="primary" @click="doExport">
-              <el-icon class="btn-icon"><Download /></el-icon>
-              导出 CSV
-            </el-button>
-            <el-button type="primary" @click="loadList">查询</el-button>
-            <el-button @click="resetFilters">重置</el-button>
-          </div>
+  <div class="execution-manage">
+    <!-- Compact Header: stats inline + filter row + actions -->
+    <div class="manage-header">
+      <div class="manage-header__top">
+        <div class="header-stats">
+          <span class="header-stat"><strong>{{ total.toLocaleString() }}</strong> 匹配</span>
+          <span class="header-stat-sep">|</span>
+          <span class="header-stat"><strong>{{ list.length }}</strong> 本页</span>
+          <span class="header-stat-sep">|</span>
+          <span class="header-stat header-stat--success"><strong>{{ currentPageSucceeded }}</strong> 成功</span>
+          <span class="header-stat-sep">|</span>
+          <span class="header-stat header-stat--danger"><strong>{{ currentPageFailed }}</strong> 失败</span>
+          <span class="header-stat-sep">|</span>
+          <span class="header-stat"><strong>{{ currentPageSuccessRateText }}</strong> 成功率</span>
+        </div>
+        <div class="header-actions">
+          <el-button :loading="loading" size="small" text @click="loadList">
+            <el-icon><Refresh /></el-icon>
+          </el-button>
+          <el-button :loading="exporting" size="small" type="primary" @click="doExport">
+            <el-icon><Download /></el-icon>
+            导出 CSV
+          </el-button>
         </div>
       </div>
-    </header>
+      <div class="manage-header__filters">
+        <el-select
+          v-model="filters.taskId"
+          placeholder="全部任务"
+          clearable
+          filterable
+          size="small"
+          class="header-filter"
+        >
+          <el-option v-for="t in taskList" :key="t.id" :label="t.name || '未命名任务'" :value="t.id" />
+        </el-select>
+        <el-select
+          v-model="filters.userId"
+          placeholder="全部学生"
+          clearable
+          filterable
+          size="small"
+          class="header-filter"
+        >
+          <el-option v-for="u in userList" :key="u.id" :label="userOptionLabel(u)" :value="u.id" />
+        </el-select>
+        <el-select v-model="filters.status" placeholder="状态" clearable size="small" class="header-filter header-filter--short">
+          <el-option label="成功" value="SUCCEEDED" />
+          <el-option label="失败" value="FAILED" />
+          <el-option label="停止" value="STOPPED" />
+          <el-option label="运行中" value="RUNNING" />
+        </el-select>
+        <el-select v-model="filters.executionMode" placeholder="模式" clearable size="small" class="header-filter header-filter--short">
+          <el-option label="标准演练" value="STANDARD" />
+          <el-option label="自由实验" value="EXPERIMENT" />
+        </el-select>
+        <el-input
+          v-model="filters.keyword"
+          placeholder="运行 ID / 输入内容"
+          clearable
+          size="small"
+          class="header-filter header-filter--search"
+          @keyup.enter="loadList"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+        <el-button size="small" @click="loadList" class="header-filter--query">查询</el-button>
+        <el-button size="small" @click="resetFilters" class="header-filter--reset">重置</el-button>
+      </div>
+    </div>
 
+    <!-- Main Content -->
     <div class="manage-main">
+      <!-- Left: Table -->
       <div class="manage-left">
-        <div v-loading="loading" class="table-card table-wrap">
-          <div class="table-meta">
-            <span class="table-summary">当前页 <strong>{{ list.length }}</strong> 条，共 <strong>{{ total }}</strong> 条</span>
-            <span class="table-summary">成功率 <strong>{{ currentPageSuccessRateText }}</strong></span>
+        <div v-loading="loading" class="table-card">
+          <div class="table-card__header">
+            <span class="table-card__summary">当前页 <strong>{{ list.length }}</strong> 条，共 <strong>{{ total }}</strong> 条</span>
+            <span class="table-card__summary">成功率 <strong>{{ currentPageSuccessRateText }}</strong></span>
           </div>
           <el-table
             :data="list"
@@ -111,39 +89,42 @@
             highlight-current-row
             @row-click="openDetail"
           >
-            <el-table-column label="运行 ID" width="100">
+            <el-table-column label="运行 ID" width="108">
               <template #default="{ row }">
                 <span class="mono-text">{{ shortId(row.runId || row.executionId || row.id) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="任务" min-width="140">
               <template #default="{ row }">
-                <span class="task-name-text">{{ taskNameMap.get(row.taskId) || '—' }}</span>
+                <span class="cell-title">{{ taskNameMap.get(row.taskId) || '—' }}</span>
               </template>
             </el-table-column>
             <el-table-column label="学生" min-width="90">
               <template #default="{ row }">
-                <span class="user-name-text">{{ userDisplayName(row.userId) }}</span>
+                <span class="cell-subtitle">{{ userDisplayName(row.userId) }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="status" label="状态" width="88">
               <template #default="{ row }">
-                <el-tag :type="getStatusTagType(row.status)" size="small" class="status-tag">
+                <span class="status-badge" :class="'status-badge--' + getStatusTagType(row.status)">
+                  <span class="status-badge__dot" />
                   {{ traceStatusLabel(row.status) }}
-                </el-tag>
+                </span>
               </template>
             </el-table-column>
-            <el-table-column label="模式" width="90">
+            <el-table-column label="模式" width="94">
               <template #default="{ row }">
-                {{ row.executionMode === 'STANDARD' ? '标准演练' : row.executionMode === 'EXPERIMENT' ? '自由实验' : '—' }}
+                <span class="mode-badge" :class="row.executionMode === 'STANDARD' ? 'mode-badge--standard' : 'mode-badge--experiment'">
+                  {{ row.executionMode === 'STANDARD' ? '标准' : row.executionMode === 'EXPERIMENT' ? '自由' : '—' }}
+                </span>
               </template>
             </el-table-column>
-            <el-table-column label="耗时" width="80">
+            <el-table-column label="耗时" width="82">
               <template #default="{ row }">
-                {{ formatDurationMs(row.durationMs) }}
+                <span class="mono-text mono-text--bold">{{ formatDurationMs(row.durationMs) }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="创建时间" width="160">
+            <el-table-column label="创建时间" width="162">
               <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
             </el-table-column>
           </el-table>
@@ -160,9 +141,10 @@
         </div>
       </div>
 
-      <aside class="manage-right-panel">
+      <!-- Right: Detail Panel -->
+      <aside class="detail-panel">
         <template v-if="detailTrace">
-          <div class="right-panel-body">
+          <div class="detail-panel__body">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
@@ -183,10 +165,12 @@
             />
           </div>
         </template>
-        <div v-else class="right-panel-empty">
-          <el-icon :size="40" class="right-panel-empty__icon"><List /></el-icon>
-          <p class="right-panel-empty__title">点击行查看详情</p>
-          <p class="right-panel-empty__hint">选中一条记录即可查看任务、耗时、Token、步骤、输入输出等详细数据</p>
+        <div v-else class="detail-panel__empty">
+          <div class="empty-illustration">
+            <el-icon :size="44"><View /></el-icon>
+          </div>
+          <p class="empty-illustration__title">点击行查看详情</p>
+          <p class="empty-illustration__hint">选中一条记录即可查看任务、耗时、Token、步骤、输入输出等详细数据</p>
         </div>
       </aside>
     </div>
@@ -197,7 +181,7 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Download, List, Refresh } from '@element-plus/icons-vue'
+import { Download, Refresh, Search, View } from '@element-plus/icons-vue'
 import executionTraceApi from '@/api/executionTraceApi'
 import taskManageApi from '@/api/taskManageApi'
 import userApi from '@/api/userApi'
@@ -234,13 +218,19 @@ const currentPageSuccessRateText = computed(() => {
   return `${((currentPageSucceeded.value / finished) * 100).toFixed(1)}%`
 })
 
+const currentPageSuccessRateNum = computed(() => {
+  const finished = list.value.filter(item => ['SUCCEEDED', 'FAILED', 'STOPPED'].includes((item.status || '').toUpperCase())).length
+  if (finished === 0) return 0
+  return (currentPageSucceeded.value / finished) * 100
+})
+
 const activeFilterCount = computed(() =>
   [filters.userId, filters.taskId, filters.status, filters.executionMode, filters.keyword?.trim()].filter(Boolean).length
 )
 
 const taskNameMap = computed(() => {
   const m = new Map<string, string>()
-  taskList.value.forEach(t => m.set(t.id, t.name || t.id))
+  taskList.value.forEach(t => m.set(t.id, t.name || '未命名任务'))
   return m
 })
 
@@ -318,11 +308,11 @@ function shortId(value: string | undefined) {
 function userDisplayName(userId: string | undefined) {
   if (!userId) return '—'
   const user = userMap.value.get(userId)
-  return user?.username || user?.email || shortId(userId)
+  return user?.username || user?.email || '未知用户'
 }
 
 function userOptionLabel(user: UserDTO) {
-  const name = user.username || user.email || shortId(user.id)
+  const name = user.username || user.email || '未知用户'
   return user.email && user.email !== name ? `${name}（${user.email}）` : name
 }
 
@@ -407,19 +397,20 @@ onMounted(() => {
 
 <style scoped>
 .execution-manage {
-  --manage-text: var(--text-color);
-  --manage-muted: var(--text-color-secondary);
-  --manage-surface: var(--card-bg);
-  --manage-border: var(--card-border);
-  --manage-shadow: var(--card-shadow);
-  --manage-hover: var(--panel-hover);
-  --manage-primary: var(--el-color-primary);
-  --manage-primary-soft: var(--primary-light);
-  --manage-danger: var(--status-fail-color);
-  --manage-danger-soft: var(--status-fail-bg);
-  --manage-success: var(--status-success-color);
-  --manage-success-soft: var(--status-success-bg);
-  --manage-radius: 8px;
+  --em-text: var(--text-color);
+  --em-muted: var(--text-color-secondary);
+  --em-surface: var(--card-bg);
+  --em-border: var(--card-border);
+  --em-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --em-hover: var(--panel-hover);
+  --em-primary: var(--el-color-primary);
+  --em-primary-soft: var(--primary-light);
+  --em-danger: var(--status-fail-color);
+  --em-danger-soft: var(--status-fail-bg);
+  --em-success: var(--status-success-color);
+  --em-success-soft: var(--status-success-bg);
+  --em-radius: 10px;
+  --em-radius-sm: 8px;
   padding: 0;
   max-width: 100%;
   height: 100%;
@@ -427,145 +418,94 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  gap: 14px;
 }
 
-/* ── Header ── */
+/* ═══ Compact Header ═══ */
 
-.page-header {
+.manage-header {
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  border-radius: var(--em-radius-sm);
+  box-shadow: var(--em-shadow);
+  padding: 8px 14px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
-  flex-shrink: 0;
+  gap: 6px;
 }
 
-.btn-icon {
-  margin-right: 4px;
-  vertical-align: -0.12em;
-}
-
-/* ── Stats ── */
-
-.stats-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  min-width: 0;
-}
-
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 8px;
-  background: var(--panel-bg);
-  border-radius: var(--manage-radius);
-  border: 1px solid transparent;
-  transition: border-color 0.2s;
-}
-
-.stat-card:hover {
-  border-color: var(--manage-border);
-}
-
-.stat-card--success {
-  background: var(--manage-success-soft);
-}
-
-.stat-card--danger {
-  background: var(--manage-danger-soft);
-}
-
-.stat-card__value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--manage-text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.stat-card--success .stat-card__value {
-  color: var(--manage-success);
-}
-
-.stat-card--danger .stat-card__value {
-  color: var(--manage-danger);
-}
-
-.stat-card__label {
-  font-size: 12px;
-  color: var(--manage-muted);
-  line-height: 1.25;
-}
-
-/* ── Filters ── */
-
-.filter-card {
-  background: var(--manage-surface);
-  border-radius: var(--manage-radius);
-  padding: 12px 14px;
-  margin-bottom: 14px;
-  border: 1px solid var(--manage-border);
-  box-shadow: var(--manage-shadow);
-}
-
-.filter-subtitle {
-  color: var(--manage-muted);
-  font-size: 12px;
-}
-
-.filter-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px 12px;
-}
-
-.filter-form :deep(.el-form-item) {
-  margin-bottom: 0;
-  margin-right: 0;
-}
-
-.filter-form :deep(.el-form-item__label) {
-  font-size: 12px;
-  color: var(--manage-muted);
-  font-weight: 500;
-}
-
-.filter-input,
-.filter-input--status,
-.filter-input--mode,
-.filter-input--keyword {
-  width: 100%;
-}
-
-.filter-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-
-.filter-actions :deep(.el-button) {
-  margin-left: 0;
-}
-
-.filter-footer {
+.manage-header__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 6px;
-  margin-top: 6px;
 }
 
-/* ── Main split layout ── */
+.header-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--em-muted);
+}
+
+.header-stats strong {
+  color: var(--em-text);
+  font-weight: 650;
+}
+
+.header-stat--success strong {
+  color: var(--em-success);
+}
+
+.header-stat--danger strong {
+  color: var(--em-danger);
+}
+
+.header-stat-sep {
+  color: var(--em-border);
+  font-size: 14px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.manage-header__filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.header-filter {
+  width: 140px;
+}
+
+.header-filter--short {
+  width: 100px;
+}
+
+.header-filter--search {
+  width: 180px;
+}
+
+.header-filter--query,
+.header-filter--reset {
+  flex-shrink: 0;
+}
+
+/* ═══ Main Layout ═══ */
 
 .manage-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 40%);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 40%);
+  gap: 14px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -578,40 +518,38 @@ onMounted(() => {
   min-height: 0;
 }
 
-/* ── Table ── */
+/* ═══ Table ═══ */
 
 .table-card {
-  background: var(--manage-surface);
-  border-radius: var(--manage-radius);
-  padding: 14px;
-  border: 1px solid var(--manage-border);
-  box-shadow: var(--manage-shadow);
-}
-
-.table-wrap {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--em-surface);
+  border-radius: var(--em-radius);
+  border: 1px solid var(--em-border);
+  box-shadow: var(--em-shadow);
+  padding: 16px 18px;
 }
 
-.table-meta {
+.table-card__header {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   flex-shrink: 0;
 }
 
-.table-summary {
+.table-card__summary {
   font-size: 13px;
-  color: var(--manage-muted);
+  color: var(--em-muted);
 }
 
-.table-summary strong {
-  color: var(--manage-text);
+.table-card__summary strong {
+  color: var(--em-text);
+  font-weight: 650;
 }
 
 .data-table {
@@ -620,50 +558,105 @@ onMounted(() => {
   min-height: 0;
 }
 
-.table-wrap :deep(.el-table) {
-  --el-table-border-color: var(--manage-border);
+.table-card :deep(.el-table) {
+  --el-table-border-color: var(--em-border);
   height: 100%;
 }
 
-.table-wrap :deep(.el-table__inner-wrapper) {
+.table-card :deep(.el-table__inner-wrapper) {
   flex: 1;
   min-height: 0;
 }
 
-.table-wrap :deep(.el-table th.el-table__cell) {
+.table-card :deep(.el-table th.el-table__cell) {
   font-weight: 600;
   font-size: 12px;
-  color: var(--manage-muted);
+  color: var(--em-muted);
   background: var(--panel-bg);
   letter-spacing: 0.02em;
+  border-bottom: 2px solid var(--em-border);
 }
 
-.table-wrap :deep(.el-table td.el-table__cell) {
-  border-bottom-color: var(--manage-border);
+.table-card :deep(.el-table td.el-table__cell) {
+  border-bottom-color: var(--em-border);
 }
 
-.table-wrap :deep(.el-table__row) {
+.table-card :deep(.el-table__row) {
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
 
-.table-wrap :deep(.el-table__row:hover > td.el-table__cell) {
-  background: var(--manage-hover);
+.table-card :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--em-hover);
 }
 
-.status-tag {
+.table-card :deep(.el-table .el-table__row--striped td.el-table__cell) {
+  background: var(--panel-bg);
+}
+
+/* Status badge */
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.status-badge--success {
+  color: var(--em-success);
+  background: var(--em-success-soft);
+}
+
+.status-badge--danger {
+  color: var(--em-danger);
+  background: var(--em-danger-soft);
+}
+
+.status-badge--primary {
+  color: var(--status-running-color);
+  background: var(--status-running-bg);
+}
+
+.status-badge--info {
+  color: var(--status-default-color);
+  background: var(--status-default-bg);
+}
+
+.status-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Mode badge */
+
+.mode-badge {
+  display: inline-block;
+  font-size: 12px;
   font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
-.pagination {
-  margin-top: 12px;
-  justify-content: flex-end;
-  flex-shrink: 0;
+.mode-badge--standard {
+  color: var(--panel-accent);
+  background: var(--panel-accent-light);
 }
 
-.task-name-text,
-.user-name-text {
-  color: var(--manage-text);
+.mode-badge--experiment {
+  color: #0d9488;
+  background: rgba(13, 148, 136, 0.1);
+}
+
+/* Cell text */
+
+.cell-title {
+  color: var(--em-text);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -671,31 +664,46 @@ onMounted(() => {
   display: block;
 }
 
-.user-name-text {
+.cell-subtitle {
+  color: var(--em-text);
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
 }
 
 .mono-text {
-  color: var(--manage-muted);
+  color: var(--em-muted);
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* ── Right detail panel ── */
+.mono-text--bold {
+  font-weight: 600;
+}
 
-.manage-right-panel {
+.pagination {
+  margin-top: 14px;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* ═══ Detail Panel ═══ */
+
+.detail-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--manage-surface);
-  border-radius: var(--manage-radius);
-  border: 1px solid var(--manage-border);
-  box-shadow: var(--manage-shadow);
+  background: var(--em-surface);
+  border-radius: var(--em-radius);
+  border: 1px solid var(--em-border);
+  box-shadow: var(--em-shadow);
 }
 
-.right-panel-body {
+.detail-panel__body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -703,54 +711,63 @@ onMounted(() => {
   flex-direction: column;
 }
 
-.right-panel-body > :deep(*) {
+.detail-panel__body > :deep(*) {
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-.right-panel-empty {
+/* Empty illustration */
+
+.detail-panel__empty {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 32px 24px;
+  gap: 12px;
+  padding: 40px 24px;
   text-align: center;
-  color: var(--manage-muted);
 }
 
-.right-panel-empty__icon {
-  opacity: 0.35;
-  color: var(--manage-muted);
+.empty-illustration {
+  width: 80px;
+  height: 80px;
+  border-radius: 20px;
+  background: var(--panel-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--em-muted);
+  opacity: 0.5;
+  margin-bottom: 4px;
 }
 
-.right-panel-empty__title {
+.empty-illustration__title {
   margin: 0;
   font-size: 14px;
-  color: var(--manage-text);
-  font-weight: 500;
+  color: var(--em-text);
+  font-weight: 600;
 }
 
-.right-panel-empty__hint {
+.empty-illustration__hint {
   margin: 0;
   font-size: 12px;
-  color: var(--manage-muted);
-  max-width: 240px;
+  color: var(--em-muted);
+  max-width: 260px;
   line-height: 1.5;
 }
 
-/* ── Responsive ── */
+/* ═══ Responsive ═══ */
 
 @media (max-width: 1180px) {
-  .stats-row,
-  .filter-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .manage-main {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
+  }
+
+  .manage-header__top {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 
@@ -760,21 +777,10 @@ onMounted(() => {
     grid-template-rows: 1fr auto;
   }
 
-  .manage-right-panel {
-    min-height: 360px;
+  .detail-panel {
+    min-height: 380px;
     max-height: 55vh;
   }
 }
 
-@media (max-width: 720px) {
-  .filter-footer {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .stats-row,
-  .filter-form {
-    grid-template-columns: 1fr;
-  }
-}
 </style>

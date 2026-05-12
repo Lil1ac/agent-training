@@ -636,12 +636,12 @@ const floatingInspectorStyle = computed(() => {
 
 .run-panel-tab:hover {
   color: var(--run-panel-text);
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--el-fill-color);
 }
 
 .run-panel-tab.active {
   color: var(--run-panel-accent);
-  background: rgba(12, 92, 84, 0.08);
+  background: var(--student-accent-soft);
 }
 
 .run-panel-desc {
@@ -811,7 +811,7 @@ const floatingInspectorStyle = computed(() => {
   height: 120px;
   min-height: 90px;
   max-height: 200px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--card-border);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -920,9 +920,9 @@ const floatingInspectorStyle = computed(() => {
 .task-desc-body :deep(blockquote) {
   margin: 0.85em 0;
   padding: 0.5em 0 0.5em 1em;
-  border-left: 3px solid var(--task-sheet-accent, #0c5c54);
-  background: rgba(12, 92, 84, 0.04);
-  color: var(--task-sheet-muted, #4a4541);
+  border-left: 3px solid var(--task-sheet-accent);
+  background: var(--student-accent-soft);
+  color: var(--task-sheet-muted);
 }
 
 .task-desc-body :deep(pre) {
@@ -943,11 +943,11 @@ const floatingInspectorStyle = computed(() => {
   background: var(--panel-bg);
   padding: 2px 5px;
   border-radius: 2px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--card-border);
 }
 
 .task-desc-body :deep(a) {
-  color: var(--task-sheet-accent, #0c5c54);
+  color: var(--task-sheet-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }

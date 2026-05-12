@@ -175,13 +175,13 @@ const outputOnlyValue = computed(() =>
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -193,17 +193,17 @@ const outputOnlyValue = computed(() =>
 
 /* 教学用：列表展示 */
 .edp-varagg-teaching {
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  border: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, var(--panel-bg) 0%, var(--panel-bg) 100%);
+  border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 14px 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--card-shadow);
 }
 
 .edp-varagg-hint {
   margin: 0 0 12px 0;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   line-height: 1.5;
 }
 
@@ -234,7 +234,7 @@ const outputOnlyValue = computed(() =>
   padding: 10px 12px;
   border-radius: 8px;
   background: #fff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
 }
 
 .edp-varagg-item--output {
@@ -268,7 +268,7 @@ const outputOnlyValue = computed(() =>
 
 .edp-varagg-item-content {
   font-size: 13px;
-  color: #334155;
+  color: var(--text-color);
   line-height: 1.5;
   word-break: break-word;
   max-height: 120px;
@@ -279,7 +279,7 @@ const outputOnlyValue = computed(() =>
   margin: 0;
   font-size: 12px;
   font-family: ui-monospace, monospace;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 120px;
@@ -290,6 +290,6 @@ const outputOnlyValue = computed(() =>
 .edp-varagg-item-meta {
   margin-top: 6px;
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-color-secondary);
 }
 </style>

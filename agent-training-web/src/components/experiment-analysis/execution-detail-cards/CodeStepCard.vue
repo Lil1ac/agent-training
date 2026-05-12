@@ -123,7 +123,7 @@ const isRunning = computed(() => {
 
 .edp-code-box {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -142,7 +142,7 @@ const isRunning = computed(() => {
 
 .edp-code-key {
   font-weight: 600;
-  color: #475569;
+  color: var(--text-color-secondary);
   font-family: ui-monospace, monospace;
 }
 
@@ -160,16 +160,16 @@ const isRunning = computed(() => {
   margin-left: 6px;
   padding: 2px 8px;
   font-size: 11px;
-  color: #64748b;
-  background: #e2e8f0;
+  color: var(--text-color-secondary);
+  background: var(--el-fill-color-light);
   border: none;
   border-radius: 4px;
   cursor: pointer;
 }
 
 .edp-code-expand-btn:hover {
-  background: #cbd5e1;
-  color: #475569;
+  background: var(--el-fill-color);
+  color: var(--text-color-secondary);
 }
 
 .edp-code-value {
@@ -177,7 +177,7 @@ const isRunning = computed(() => {
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 320px;

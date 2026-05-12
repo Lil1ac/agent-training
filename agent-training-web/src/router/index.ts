@@ -5,6 +5,7 @@ const Login = () => import('@/views/Login.vue')
 const SsoCallback = () => import('@/views/SsoCallback.vue')
 const StudentLayout = () => import('@/layout/StudentLayout.vue')
 const TeacherLayout = () => import('@/layout/TeacherLayout.vue')
+const AdminLayout = () => import('@/layout/AdminLayout.vue')
 const TrainingDashboard = () => import('@/views/TrainingDashboard.vue')
 const TrainingMode = () => import('@/views/TrainingMode.vue')
 const WorkflowWorkbench = () => import('@/views/WorkflowWorkbench.vue')
@@ -18,6 +19,8 @@ const StudentTaskProgress = () => import('@/views/StudentTaskProgress.vue')
 const UserManage = () => import('@/views/UserManage.vue')
 const AuditLog = () => import('@/views/AuditLog.vue')
 const PoolMonitorView = () => import('@/views/PoolMonitorView.vue')
+const AdminOverview = () => import('@/views/AdminOverview.vue')
+const AdminDataManage = () => import('@/views/AdminDataManage.vue')
 
 const STORAGE_KEY_USER = 'custom_user'
 const STORAGE_KEY_TOKEN = 'custom_auth_token'
@@ -27,7 +30,8 @@ function getRoleRedirectPath(): string {
     const userStr = localStorage.getItem(STORAGE_KEY_USER)
     const user = userStr ? JSON.parse(userStr) : null
     const role = (user?.role ?? '').toString().toLowerCase()
-    if (role === 'teacher' || role === 'admin') return '/workspace'
+    if (role === 'admin') return '/admin'
+    if (role === 'teacher') return '/workspace'
     return '/learning/dashboard'
   } catch {
     return '/learning/dashboard'
@@ -100,6 +104,57 @@ const routes: Array<RouteRecordRaw> = [
     ]
   },
   {
+    path: '/admin',
+    component: AdminLayout,
+    meta: { requiresAuth: true, requiresAdmin: true },
+    children: [
+      {
+        path: '',
+        name: 'admin-overview',
+        component: AdminOverview
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: UserManage
+      },
+      {
+        path: 'tasks',
+        name: 'admin-tasks',
+        component: AdminDataManage,
+        meta: { resource: 'tasks' }
+      },
+      {
+        path: 'student-workflows',
+        name: 'admin-student-workflows',
+        component: AdminDataManage,
+        meta: { resource: 'studentWorkflows' }
+      },
+      {
+        path: 'execution-traces',
+        name: 'admin-execution-traces',
+        component: AdminDataManage,
+        meta: { resource: 'executionTraces' }
+      },
+      {
+        path: 'execution-snapshots',
+        name: 'admin-execution-snapshots',
+        component: AdminDataManage,
+        meta: { resource: 'executionSnapshots' }
+      },
+      {
+        path: 'workflow-app-pool',
+        name: 'admin-workflow-app-pool',
+        component: PoolMonitorView
+      },
+      {
+        path: 'audit',
+        name: 'admin-audit',
+        component: AuditLog
+      }
+    ]
+  },
+  {
     path: '/workspace',
     component: TeacherLayout,
     meta: { requiresAuth: true, requiresTeacher: true },
@@ -132,8 +187,7 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'user-manage',
         name: 'workspace-user-manage',
-        component: UserManage,
-        meta: { requiresAdmin: true }
+        redirect: { name: 'admin-users' }
       },
       {
         path: 'report',
@@ -142,14 +196,12 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'audit-log',
         name: 'workspace-audit-log',
-        component: AuditLog,
-        meta: { requiresAdmin: true }
+        redirect: { name: 'admin-audit' }
       },
       {
         path: 'pool-monitor',
         name: 'workspace-pool-monitor',
-        component: PoolMonitorView,
-        meta: { requiresAdmin: true }
+        redirect: { name: 'admin-workflow-app-pool' }
       }
     ]
   }

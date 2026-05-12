@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdminSidebar: typeof import('./src/components/layout/AdminSidebar.vue')['default']
     AgentStepCard: typeof import('./src/components/experiment-analysis/execution-detail-cards/AgentStepCard.vue')['default']
     AnswerStepCard: typeof import('./src/components/experiment-analysis/execution-detail-cards/AnswerStepCard.vue')['default']
     AssignerStepCard: typeof import('./src/components/experiment-analysis/execution-detail-cards/AssignerStepCard.vue')['default']

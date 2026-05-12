@@ -1,13 +1,17 @@
 <template>
-  <div class="execution-trace-container">
-    <header class="trace-page-header">
-      <div class="trace-header-top">
-        <div class="header-actions">
-          <el-button type="primary" :icon="Refresh" size="small" class="btn-icon" @click="loadTraces">刷新</el-button>
+  <div class="execution-trace">
+    <!-- Compact Header -->
+    <div class="trace-header">
+      <div class="trace-header__top">
+        <ExecutionTraceDashboard :stats="dashboardStats" />
+        <div class="trace-header__actions">
+          <el-button :loading="loading" size="small" text @click="loadTraces">
+            <el-icon><Refresh /></el-icon>
+          </el-button>
           <el-button
             :disabled="selectedTraces.length !== 2"
             size="small"
-            class="btn-compare"
+            plain
             @click="openCompareInPanel"
           >
             对比
@@ -16,115 +20,114 @@
             :disabled="selectedTraces.length === 0"
             size="small"
             type="primary"
-            plain
-            class="btn-export"
             @click="exportReport"
           >
             导出报告
           </el-button>
         </div>
       </div>
+      <div class="trace-header__filters">
+        <ExecutionTraceSidebar
+          inline
+          :task-list="taskList"
+          :keyword="searchQuery"
+          :task-id="filters.taskId"
+          :status="filters.status"
+          :feedback="filters.feedback"
+          :execution-mode="filters.executionMode"
+          @update:keyword="searchQuery = $event"
+          @update:taskId="filters.taskId = $event"
+          @update:status="filters.status = $event"
+          @update:feedback="filters.feedback = $event"
+          @update:executionMode="filters.executionMode = $event"
+          @filter="onFilterChange"
+        />
+      </div>
+    </div>
 
-      <div class="trace-header-compact-row">
-        <div class="trace-header-stats">
-          <ExecutionTraceDashboard :stats="dashboardStats" />
+    <!-- Main Content -->
+    <div class="trace-main">
+      <!-- Left: Table -->
+      <div class="trace-main__left">
+        <div v-loading="loading" class="trace-table-panel">
+          <el-empty v-if="!currentUserId" description="请先登录后查看编排运行记录" :image-size="72" class="trace-table-panel__empty" />
+          <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="72" class="trace-table-panel__empty" />
+          <template v-else>
+            <div class="trace-table-panel__meta">
+              <span>共 <strong>{{ total > 0 ? total : traces.length }}</strong> 条记录</span>
+              <span v-if="selectedTraceIds.size > 0" class="trace-table-panel__selected">已选 <strong>{{ selectedTraceIds.size }}</strong> 条</span>
+            </div>
+            <el-table
+              ref="traceTableRef"
+              :data="sortedTraces"
+              class="trace-table"
+              stripe
+              @row-click="(row: ExecutionTrace) => viewTrace(row)"
+              @selection-change="onTableSelectionChange"
+            >
+              <el-table-column type="selection" width="44" :selectable="(row: ExecutionTrace) => selectedTraceIds.size < 2 || selectedTraceIds.has(row.id)" />
+              <el-table-column label="任务 / 状态" min-width="148">
+                <template #default="{ row }">
+                  <div class="table-cell-task">
+                    <span class="status-dot" :class="'status-dot--' + getStatusTagType(row.status)" />
+                    <span class="table-cell-task__name">{{ getTaskDisplayName(row) }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="输入摘要" min-width="160">
+                <template #default="{ row }">
+                  <span class="table-cell-snippet">{{ experimentSnippet(row) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="Token" width="104">
+                <template #default="{ row }">
+                  <div class="mini-bar-wrap">
+                    <div class="mini-bar" :style="{ width: tokenBarWidth(row) + '%' }" />
+                    <span class="mini-bar-label">{{ totalTokens(row) }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="耗时" width="104">
+                <template #default="{ row }">
+                  <div class="mini-bar-wrap mini-bar-wrap--duration">
+                    <div class="mini-bar mini-bar--duration" :style="{ width: durationBarWidth(row) + '%' }" />
+                    <span class="mini-bar-label">{{ formatDurationMs(row.durationMs) }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="评价" width="72" align="center">
+                <template #default="{ row }">
+                  <span class="table-cell-feedback">{{ feedbackIcon(row.feedback) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="时间" width="162">
+                <template #default="{ row }">
+                  {{ formatDateTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="70" fixed="right">
+                <template #default="{ row }">
+                  <el-button link type="primary" size="small" @click.stop="viewTrace(row)">查看</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
         </div>
-
-        <div class="trace-header-filter">
-          <ExecutionTraceSidebar
-            inline
-            :task-list="taskList"
-            :keyword="searchQuery"
-            :task-id="filters.taskId"
-            :status="filters.status"
-            :feedback="filters.feedback"
-            :execution-mode="filters.executionMode"
-            @update:keyword="searchQuery = $event"
-            @update:taskId="filters.taskId = $event"
-            @update:status="filters.status = $event"
-            @update:feedback="filters.feedback = $event"
-            @update:executionMode="filters.executionMode = $event"
-            @filter="onFilterChange"
+        <div class="trace-pagination" v-if="total > 0 || traces.length > 0">
+          <Pagination
+            :total="total > 0 ? total : traces.length"
+            :current-page="currentPage"
+            :page-size="pageSize"
+            layout="prev, pager, next"
+            @update:current-page="onPageChange"
           />
         </div>
       </div>
-    </header>
 
-    <div class="trace-main">
-      <div class="trace-center">
-        <div v-loading="loading" class="trace-table-wrapper">
-      <el-empty v-if="!currentUserId" description="请先登录后查看编排运行记录" :image-size="80" class="empty-state" />
-      <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="80" class="empty-state" />
-      <el-table
-        v-else
-        ref="traceTableRef"
-        :data="sortedTraces"
-        class="trace-table"
-        stripe
-        @row-click="(row: ExecutionTrace) => viewTrace(row)"
-        @selection-change="onTableSelectionChange"
-      >
-        <el-table-column type="selection" width="44" :reserve-selection="false" :selectable="(row: ExecutionTrace) => selectedTraceIds.size < 2 || selectedTraceIds.has(row.id)" />
-        <el-table-column label="任务 / 状态" min-width="140">
-          <template #default="{ row }">
-            <span class="task-status-cell">
-              <span class="status-dot" :class="getStatusClass(row.status)" />
-              <span class="task-name-text">{{ getTaskDisplayName(row) }}</span>
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="输入摘要" min-width="160">
-          <template #default="{ row }">
-            <span class="snippet-text">{{ experimentSnippet(row) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="Token" width="100">
-          <template #default="{ row }">
-            <div class="mini-bar-wrap">
-              <div class="mini-bar" :style="{ width: tokenBarWidth(row) + '%' }" />
-              <span class="mini-bar-label">{{ totalTokens(row) }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="响应时间" width="100">
-          <template #default="{ row }">
-            <div class="mini-bar-wrap">
-              <div class="mini-bar duration-bar" :style="{ width: durationBarWidth(row) + '%' }" />
-              <span class="mini-bar-label">{{ formatDurationMs(row.durationMs) }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="评价" width="72">
-          <template #default="{ row }">
-            <span class="feedback-cell">{{ feedbackIcon(row.feedback) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="执行时间" width="168">
-          <template #default="{ row }">
-            {{ formatDateTime(row.createdAt) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="80" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="viewTrace(row)">查看</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-        </div>
-        <div class="pagination-container" v-if="total > 0 || traces.length > 0">
-      <Pagination
-        :total="total > 0 ? total : traces.length"
-        :current-page="currentPage"
-        :page-size="pageSize"
-        layout="prev, pager, next"
-        @update:current-page="onPageChange"
-      />
-        </div>
-      </div>
-
-      <aside class="trace-right-panel">
+      <!-- Right: Detail / Compare Panel -->
+      <aside class="trace-side-panel">
         <template v-if="selectedTraces.length === 2">
-          <div class="right-panel-body right-panel-body--compare">
+          <div class="trace-side-panel__body">
             <TraceComparePanels
               :traces="[selectedTraces[0], selectedTraces[1]]"
               :get-task-display-name="(t) => getTaskDisplayName(t)"
@@ -135,7 +138,7 @@
           </div>
         </template>
         <template v-else-if="currentTrace">
-          <div class="right-panel-body">
+          <div class="trace-side-panel__body">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(currentTrace)"
               :trace="currentTrace"
@@ -155,14 +158,17 @@
               @set-bad-case-tag="setBadCaseTag"
             />
           </div>
-          <div class="right-panel-footer">
+          <div class="trace-side-panel__footer">
             <el-button size="small" @click="copyRunId">复制运行 ID</el-button>
             <el-button size="small" type="primary" @click="goToTraining">去该任务实训</el-button>
           </div>
         </template>
-        <div v-else class="right-panel-empty">
-          <p>点击行查看详情</p>
-          <p class="hint">勾选两条记录可左右对比 Input/Output/Token 差异</p>
+        <div v-else class="trace-side-panel__empty">
+          <div class="empty-icon-box">
+            <el-icon :size="36"><Mouse /></el-icon>
+          </div>
+          <p class="empty-title">点击行查看详情</p>
+          <p class="empty-hint">勾选两条记录可左右对比 Input / Output / Token 差异</p>
         </div>
       </aside>
     </div>
@@ -172,7 +178,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Refresh } from '@element-plus/icons-vue'
+import { Mouse, Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import useAuth from '@/composables/useAuth'
 import executionTraceApi from '@/api/executionTraceApi'
@@ -376,11 +382,10 @@ async function ensureTaskNameInMap(taskId: string | undefined) {
     const task = await taskApi.getTaskById(taskId)
     if (task?.name) taskMap.value = { ...taskMap.value, [taskId]: task.name }
   } catch {
-    /* 忽略单任务拉取失败 */
+    /* ignore */
   }
 }
 
-/** 列表与详情展示用：优先任务名，无则显示「未知任务」 */
 function getTaskDisplayName(trace: ExecutionTrace): string {
   const name = trace?.taskId ? taskMap.value[trace.taskId] : undefined
   return name || '未知任务'
@@ -464,21 +469,11 @@ function reRunTrace() {
   currentTrace.value = null
 }
 
-const getStatusClass = (status: string) => {
-  const type = getStatusTagType(status)
-  return {
-    'status-success': type === 'success',
-    'status-failed': type === 'danger',
-    'status-running': type === 'primary'
-  }
-}
-
 const onPageChange = (val: number) => {
   currentPage.value = val
   loadTraces()
 }
 
-/** 从 URL ?traceId= 定位到该条并自动展开详情（首页 / 我的统计跳转） */
 async function applyTraceIdFromQuery() {
   const traceId = route.query.traceId as string | undefined
   if (!traceId) return
@@ -504,7 +499,7 @@ async function applyTraceIdFromQuery() {
       currentTrace.value = t
     }
   } catch {
-    // 记录可能不存在或不在当前页，忽略
+    /* ignore */
   }
 }
 
@@ -535,177 +530,190 @@ watch(
 </script>
 
 <style scoped>
-.execution-trace-container {
-  --trace-text: var(--text-color);
-  --trace-muted: var(--text-color-secondary);
-  --trace-bg: var(--bg-color);
-  --trace-surface: var(--card-bg);
-  --trace-border: var(--card-border);
-  --trace-shadow: var(--card-shadow);
-  --trace-hover: var(--panel-hover);
-  --trace-primary: var(--el-color-primary);
-  --trace-primary-soft: var(--primary-light);
-  --trace-accent: var(--panel-accent);
-  --trace-accent-soft: var(--panel-accent-light);
-  --trace-danger: var(--status-fail-color);
-  --trace-danger-soft: var(--status-fail-bg);
-  --trace-running: var(--status-running-color);
-  --trace-radius: 8px;
+.execution-trace {
+  --et-text: var(--text-color);
+  --et-muted: var(--text-color-secondary);
+  --et-surface: var(--card-bg);
+  --et-border: var(--card-border);
+  --et-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --et-hover: var(--panel-hover);
+  --et-primary: var(--el-color-primary);
+  --et-primary-soft: var(--primary-light);
+  --et-radius: 10px;
+  --et-radius-sm: 8px;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--trace-bg);
+  gap: 12px;
 }
 
-.trace-page-header {
+/* ═══ Header ═══ */
+
+.trace-header {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 10px 14px;
-  background: var(--trace-surface);
-  border-radius: var(--trace-radius);
-  border: 1px solid var(--trace-border);
-  box-shadow: var(--trace-shadow);
-}
-
-.trace-header-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 16px;
-}
-
-.trace-header-compact-row {
-  display: grid;
-  grid-template-columns: minmax(280px, 0.72fr) minmax(460px, 1.28fr);
-  align-items: center;
-  gap: 14px;
-  padding-top: 8px;
-  border-top: 1px solid var(--trace-border);
-}
-
-.trace-header-stats {
-  min-width: 0;
-}
-
-.trace-header-filter {
-  min-width: 0;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--et-surface);
+  border-radius: var(--et-radius-sm);
+  border: 1px solid var(--et-border);
+  box-shadow: var(--et-shadow);
   flex-shrink: 0;
 }
 
-.header-actions .btn-icon {
+.trace-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trace-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.header-actions .btn-compare,
-.header-actions .btn-export {
-  font-weight: 500;
-}
+/* ═══ Main Layout ═══ */
 
 .trace-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 38%);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 38%);
+  gap: 14px;
   flex: 1;
   min-height: 0;
-  align-content: start;
+  overflow: hidden;
 }
 
-.trace-center {
+.trace-main__left {
   display: flex;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  align-self: start;
 }
 
-/* 表格区域按内容高度展示，一页未满时不再撑满产生大块空白 */
-.trace-table-wrapper {
-  flex: 0 0 auto;
+/* ═══ Table Panel ═══ */
+
+.trace-table-panel {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  max-height: min(70vh, 800px);
-  background: var(--trace-surface);
-  border-radius: var(--trace-radius);
-  border: 1px solid var(--trace-border);
-  box-shadow: var(--trace-shadow);
+  background: var(--et-surface);
+  border-radius: var(--et-radius);
+  border: 1px solid var(--et-border);
+  box-shadow: var(--et-shadow);
+  padding: 14px 18px;
 }
 
-.trace-table-wrapper .trace-table {
-  width: 100%;
+.trace-table-panel__empty {
+  padding: 48px 0;
 }
 
-.trace-table-wrapper :deep(.el-table) {
-  background: transparent;
+.trace-table-panel__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--et-muted);
 }
 
-.trace-table-wrapper :deep(.el-table__row) {
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.trace-table-wrapper :deep(.el-table__row:hover) {
-  background: var(--trace-hover) !important;
-}
-
-.trace-table-wrapper :deep(.el-table th.el-table__cell) {
-  background: var(--panel-bg);
-  color: var(--trace-muted);
+.trace-table-panel__meta strong {
+  color: var(--et-text);
   font-weight: 650;
 }
 
-.task-status-cell {
+.trace-table-panel__selected {
+  color: var(--et-primary);
+}
+
+.trace-table {
+  width: 100%;
+}
+
+.trace-table-panel :deep(.el-table) {
+  background: transparent;
+}
+
+.trace-table-panel :deep(.el-table__row) {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.trace-table-panel :deep(.el-table__row:hover > td.el-table__cell) {
+  background: var(--et-hover);
+}
+
+.trace-table-panel :deep(.el-table th.el-table__cell) {
+  background: var(--panel-bg);
+  color: var(--et-muted);
+  font-weight: 650;
+  font-size: 12px;
+  border-bottom: 2px solid var(--et-border);
+}
+
+.trace-table-panel :deep(.el-table td.el-table__cell) {
+  border-bottom-color: var(--et-border);
+}
+
+/* Status dot */
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-dot--success { background: var(--status-success-color); }
+.status-dot--danger { background: var(--status-fail-color); }
+.status-dot--primary { background: var(--status-running-color); }
+.status-dot--info { background: var(--status-default-color); }
+
+/* Table cell: task */
+
+.table-cell-task {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.task-status-cell .status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.task-name-text {
+.table-cell-task__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
-  color: var(--trace-text);
+  font-weight: 600;
+  color: var(--et-text);
 }
 
-.snippet-text {
+/* Table cell: snippet */
+
+.table-cell-snippet {
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+  color: var(--et-muted);
 }
 
-.run-id-cell .status-dot.status-success { background: var(--trace-primary); }
-.run-id-cell .status-dot.status-failed { background: var(--trace-danger); }
-.run-id-cell .status-dot.status-running { background: var(--trace-running); }
+/* Mini bar */
 
 .mini-bar-wrap {
   position: relative;
-  height: 20px;
-  background: var(--trace-primary-soft);
+  height: 22px;
+  background: var(--et-primary-soft);
   border-radius: 6px;
   overflow: hidden;
+}
+
+.mini-bar-wrap--duration {
+  background: var(--status-running-bg);
 }
 
 .mini-bar {
@@ -713,748 +721,136 @@ watch(
   left: 0;
   top: 0;
   bottom: 0;
-  background: var(--trace-primary);
+  background: var(--et-primary);
   border-radius: 6px;
   min-width: 2px;
-  transition: width 0.2s ease;
+  transition: width 0.3s ease;
 }
 
-.mini-bar-wrap:has(.duration-bar) {
-  background: var(--status-running-bg);
-}
-
-.mini-bar.duration-bar {
-  background: var(--trace-accent);
+.mini-bar--duration {
+  background: var(--panel-accent);
 }
 
 .mini-bar-label {
   position: relative;
   z-index: 1;
   font-size: 12px;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  padding: 0 6px;
-  line-height: 20px;
-  font-weight: 500;
-  color: var(--trace-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 0 7px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--et-text);
 }
 
-.feedback-cell {
-  display: inline-flex;
-  min-width: 42px;
-  justify-content: center;
-  color: var(--trace-muted);
+/* Feedback */
+
+.table-cell-feedback {
   font-size: 12px;
+  color: var(--et-muted);
 }
 
-.trace-right-panel {
+/* Pagination */
+
+.trace-pagination {
+  flex-shrink: 0;
+  margin-top: 12px;
+  padding: 10px 0 6px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ═══ Side Panel ═══ */
+
+.trace-side-panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--trace-surface);
-  border-radius: var(--trace-radius);
-  border: 1px solid var(--trace-border);
-  box-shadow: var(--trace-shadow);
+  background: var(--et-surface);
+  border-radius: var(--et-radius);
+  border: 1px solid var(--et-border);
+  box-shadow: var(--et-shadow);
 }
 
-.right-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--panel-border, #e8e4dd);
-  background: var(--panel-bg, #f5f2ed);
-  flex-shrink: 0;
-}
-
-.right-panel-header .detail-id {
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--panel-text, #1c1917);
-}
-
-.right-panel-body {
+.trace-side-panel__body {
   flex: 1;
-  overflow-y: auto;
-  padding: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
-.right-panel-footer {
+.trace-side-panel__body > :deep(*) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.trace-side-panel__footer {
   flex-shrink: 0;
   padding: 12px 16px;
-  border-top: 1px solid var(--trace-border);
+  border-top: 1px solid var(--et-border);
   background: var(--panel-bg);
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-.right-panel-empty {
+/* Empty state */
+
+.trace-side-panel__empty {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: var(--trace-muted);
-  font-size: 14px;
-  padding: 32px 24px;
+  padding: 40px 24px;
   text-align: center;
 }
 
-.right-panel-empty p {
-  margin: 0;
-  line-height: 1.5;
+.empty-icon-box {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  background: var(--panel-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--et-muted);
+  opacity: 0.45;
+  margin-bottom: 4px;
 }
 
-.right-panel-empty .hint {
+.empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--et-text);
+}
+
+.empty-hint {
+  margin: 0;
   font-size: 12px;
-  color: var(--trace-muted);
-  opacity: 0.85;
+  color: var(--et-muted);
   max-width: 240px;
-}
-
-.empty-state {
-  padding: 40px 0;
-}
-
-.task-name {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
-  vertical-align: bottom;
-}
-
-.trace-grid-wrapper {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.trace-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
-}
-
-.glass-card {
-  background: var(--trace-surface);
-  border-radius: var(--trace-radius);
-  border: 1px solid var(--trace-border);
-  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
-  padding: 20px;
-  transition: box-shadow 0.2s ease;
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-}
-
-.glass-card:hover {
-  box-shadow: 0 2px 8px rgba(28, 25, 23, 0.08);
-}
-
-.card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-
-.trace-id {
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 600;
-  color: var(--text-color);
-}
-
-.hash {
-  color: var(--text-color-secondary);
-  margin-right: 2px;
-}
-
-.status-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 20px;
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.status-success { background: var(--status-success-bg); color: var(--status-success-color); }
-.status-failed { background: var(--status-fail-bg); color: var(--status-fail-color); }
-.status-running { background: var(--status-running-bg); color: var(--status-running-color); }
-
-.trace-table-wrapper :deep(.el-tag.status-success) { background: var(--status-success-bg); }
-.trace-table-wrapper :deep(.el-tag.status-failed) { background: var(--status-fail-bg); }
-.trace-table-wrapper :deep(.el-tag.status-running) { background: var(--status-running-bg); }
-
-.card-check {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1;
-}
-
-.trace-card {
-  position: relative;
-  padding-left: 40px;
-}
-
-.trace-card.is-selected {
-  box-shadow: 0 0 0 2px rgba(0, 181, 120, 0.5);
-}
-
-.card-content {
-  margin-bottom: 12px;
-}
-
-.input-preview-row .value.input-preview {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
-}
-
-.card-error {
-  font-size: 12px;
-  color: var(--el-color-danger);
-  margin-top: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-footer .footer-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-}
-
-.footer-sep {
-  color: var(--text-color-secondary);
-}
-
-.card-footer .footer-tokens {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  margin-right: 8px;
-}
-
-.table-error {
-  font-size: 11px;
-  color: var(--el-color-danger);
-  margin-top: 2px;
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.label {
-  color: var(--text-color-secondary);
-}
-
-.value {
-  color: var(--text-color);
-  font-weight: 500;
-}
-
-.font-mono {
-  font-family: 'JetBrains Mono', monospace;
-}
-
-.card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 12px;
-  border-top: 1px solid rgba(0,0,0,0.05);
-}
-
-.time {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-}
-
-.action-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(0,0,0,0.05);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-color-secondary);
-  transition: background 0.2s, color 0.2s;
-}
-
-.glass-card:hover .action-icon {
-  background: var(--student-accent, #0d5c54);
-  color: #fff;
-}
-
-.compare-drawer .compare-panels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  height: 100%;
-  overflow: auto;
-}
-
-.compare-panel {
-  border: 1px solid var(--trace-border);
-  border-radius: 12px;
-  padding: 16px;
-  overflow-y: auto;
-}
-
-.compare-panel-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--trace-border);
-}
-
-.compare-section {
-  margin-bottom: 16px;
-}
-
-.compare-section h4 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: var(--text-color-secondary);
-}
-
-.compare-content {
-  font-size: 13px;
   line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  background: var(--panel-bg);
-  padding: 12px;
-  border-radius: 8px;
-  border: 1px solid var(--trace-border);
 }
 
-.compare-content.think-block {
-  background: var(--panel-bg);
-  color: var(--text-color-secondary);
-}
-
-.pagination-container {
-  flex-shrink: 0;
-  margin-top: 16px;
-  padding: 12px 0 8px;
-  background: var(--panel-surface, #fdfcfa);
-  border-radius: 12px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border: 1px solid var(--panel-border, #e8e4dd);
-}
-
-/* 详情抽屉 */
-.trace-drawer :deep(.el-drawer__header) {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--trace-border);
-}
-
-.drawer-header-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-
-.detail-id {
-  font-size: 18px;
-  font-weight: 600;
-  font-family: 'JetBrains Mono', monospace;
-  color: var(--text-color);
-}
-
-.trace-detail {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
-.detail-summary {
-  background: var(--panel-bg);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  border: 1px solid var(--trace-border);
-}
-
-.summary-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  font-size: 13px;
-}
-
-.summary-row:last-child {
-  margin-bottom: 0;
-}
-
-.detail-error-block {
-  background: rgba(255, 77, 79, 0.08);
-  border: 1px solid rgba(255, 77, 79, 0.3);
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 16px;
-}
-
-.detail-error-label {
-  display: block;
-  font-size: 12px;
-  color: var(--status-fail-color);
-  margin-bottom: 4px;
-}
-
-.detail-error-value {
-  font-size: 13px;
-  color: var(--status-fail-color);
-  word-break: break-word;
-}
-
-.detail-section-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
-}
-
-.detail-thinking-block {
-  background: var(--panel-bg);
-  color: var(--text-color-secondary);
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin-bottom: 16px;
-  border: 1px solid var(--trace-border);
-}
-
-.detail-input-structured .detail-input-row {
-  margin-bottom: 14px;
-}
-
-.detail-input-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-color-secondary);
-  margin-bottom: 6px;
-}
-
-.detail-input-vars .var-row {
-  font-size: 13px;
-  margin-bottom: 4px;
-}
-
-.detail-input-vars .var-key {
-  color: var(--text-color-secondary);
-  margin-right: 8px;
-}
-
-.detail-input-vars .var-value {
-  word-break: break-word;
-}
-
-.detail-input-vars .var-empty,
-.detail-input-body {
-  font-size: 13px;
-  color: var(--text-color-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.detail-output-wrap {
-  margin-bottom: 12px;
-}
-
-.detail-output-markdown {
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.detail-output-markdown :deep(h1) { font-size: 1.25rem; margin: 12px 0 8px; }
-.detail-output-markdown :deep(h2) { font-size: 1.1rem; margin: 10px 0 6px; }
-.detail-output-markdown :deep(h3) { font-size: 1rem; margin: 8px 0 4px; }
-.detail-output-markdown :deep(ul), .detail-output-markdown :deep(ol) { margin: 6px 0; padding-left: 1.5em; }
-.detail-output-markdown :deep(pre), .detail-output-markdown :deep(code) {
-  background: var(--panel-bg);
-  border-radius: 4px;
-  font-family: ui-monospace, monospace;
-}
-.detail-output-markdown :deep(pre) { padding: 10px; overflow-x: auto; }
-.detail-output-markdown :deep(p) { margin: 6px 0; }
-
-.summary-label {
-  color: var(--text-color-secondary);
-}
-
-.summary-value {
-  color: var(--text-color);
-  font-weight: 500;
-}
-
-.detail-tabs {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.detail-tabs :deep(.el-tabs__content) {
-  flex: 1;
-  overflow: auto;
-}
-
-.detail-tabs :deep(.el-tab-pane) {
-  height: 100%;
-}
-
-.detail-tabs .code-box {
-  max-height: 320px;
-  overflow: auto;
-}
-
-.detail-feedback {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--trace-border);
-}
-
-.detail-feedback .feedback-label {
-  display: block;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
-}
-
-.drawer-footer {
-  display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  padding-top: 16px;
-  margin-top: 16px;
-  border-top: 1px solid var(--trace-border);
-}
-
-.code-box {
-  background: var(--panel-bg);
-  border-radius: 8px;
-  padding: 12px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 13px;
-  overflow-x: auto;
-  border: 1px solid var(--trace-border);
-}
-
-.code-box.logs {
-  background: var(--code-bg-dark, #1e293b);
-  color: var(--code-text-dark, #e2e8f0);
-  border: none;
-}
-
-/* 解析日志：时间线视图 */
-.parsed-logs-view {
-  max-height: 380px;
-  overflow-y: auto;
-}
-
-.logs-summary {
-  background: var(--panel-bg);
-  border: 1px solid var(--trace-border);
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
-}
-
-.logs-summary-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-  font-size: 13px;
-}
-
-.logs-summary-row:last-child {
-  margin-bottom: 0;
-}
-
-.logs-summary-label {
-  color: var(--text-color-secondary);
-}
-
-.logs-summary-value {
-  color: var(--text-color);
-  font-weight: 500;
-}
-
-.logs-summary-error .logs-summary-value.error-text {
-  color: var(--status-fail-color);
-  font-size: 12px;
-  max-width: 260px;
-  word-break: break-all;
-}
-
-.logs-timeline {
-  position: relative;
-  padding-left: 20px;
-  border-left: 2px solid var(--trace-border);
-  margin-left: 6px;
-}
-
-.timeline-item {
-  position: relative;
-  padding-bottom: 14px;
-}
-
-.timeline-item:last-child {
-  padding-bottom: 0;
-}
-
-.timeline-marker {
-  position: absolute;
-  left: -26px;
-  top: 4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--text-color-secondary);
-}
-
-.timeline-item.event-success .timeline-marker { background: #22c55e; }
-.timeline-item.event-failed .timeline-marker { background: #ef4444; }
-.timeline-item.event-error .timeline-marker { background: #dc2626; }
-.timeline-item.event-workflow .timeline-marker { background: #3b82f6; }
-
-.timeline-content {
-  background: var(--panel-bg);
-  border-radius: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--trace-border);
-}
-
-.timeline-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.timeline-event-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-color-secondary);
-  background: var(--trace-border);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.timeline-title {
-  font-weight: 500;
-  color: var(--text-color);
-}
-
-.timeline-status {
-  margin-left: auto;
-}
-
-.timeline-duration {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  font-family: 'JetBrains Mono', monospace;
-}
-
-.timeline-error {
-  font-size: 12px;
-  color: var(--status-fail-color);
-  margin-top: 6px;
-  word-break: break-word;
-}
-
-.timeline-outputs,
-.timeline-inputs {
-  margin-top: 8px;
-  font-size: 12px;
-}
-
-.timeline-pre {
-  margin: 0;
-  padding: 8px;
-  background: var(--code-bg-dark, #1e293b);
-  color: var(--code-text-dark, #e2e8f0);
-  border-radius: 6px;
-  overflow-x: auto;
-  font-family: 'JetBrains Mono', monospace;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 120px;
-  overflow-y: auto;
-}
+/* ═══ Responsive ═══ */
 
 @media (max-width: 1200px) {
-  .trace-header-compact-row {
-    grid-template-columns: 1fr;
-  }
-
   .trace-main {
     grid-template-columns: minmax(0, 1fr) minmax(320px, 36%);
   }
 }
 
 @media (max-width: 960px) {
-  .trace-header-top {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .header-actions {
-    justify-content: flex-start;
-  }
-
   .trace-main {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr auto;
   }
 
-  .trace-right-panel {
-    min-height: 320px;
+  .trace-side-panel {
+    min-height: 340px;
     max-height: 55vh;
   }
 }

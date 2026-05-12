@@ -25,6 +25,8 @@ public class ExecutionTraceListDTO {
     private String conversationId;
     /** 预计算的输入预览文本（用于列表展示） */
     private String inputPreview;
+    /** 预计算的输出预览文本（用于聊天工作流会话列表/对话记录展示） */
+    private String outputPreview;
     /** 预计算的总 Token 数（用于列表展示） */
     private Long totalTokens;
     /** 预计算的 runId 短版本（取前8位，用于列表展示） */

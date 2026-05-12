@@ -165,30 +165,24 @@ const execLabel = computed(() => {
 .iteration-container-node {
   width: 100%;
   height: 100%;
-  border: 1px solid rgba(226, 232, 240, 0.9);
+  border: 1px solid var(--card-border);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--card-bg) 72%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-sizing: border-box;
-  box-shadow:
-    0 4px 6px -1px rgba(0, 0, 0, 0.08),
-    0 2px 4px -1px rgba(0, 0, 0, 0.04),
-    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+  box-shadow: var(--card-shadow);
   overflow: visible;
   position: relative;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .iteration-container-node:hover {
-  box-shadow:
-    0 12px 20px -4px rgba(0, 0, 0, 0.1),
-    0 6px 10px -3px rgba(0, 0, 0, 0.06),
-    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  box-shadow: var(--card-shadow-hover);
 }
 
 .iteration-container-node.is-selected {
-  border-color: color-mix(in srgb, var(--node-type-iteration) 50%, rgba(226, 232, 240, 0.9));
+  border-color: color-mix(in srgb, var(--node-type-iteration) 50%, var(--card-border));
   box-shadow:
     0 8px 16px -2px rgba(0, 0, 0, 0.08),
     0 0 0 2px color-mix(in srgb, var(--node-type-iteration) 25%, transparent),
@@ -217,9 +211,9 @@ const execLabel = computed(() => {
   justify-content: space-between;
   min-height: 38px;
   padding: 10px 14px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 10%, #fff), color-mix(in srgb, var(--node-type-iteration) 6%, #fff));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 10%, var(--card-bg)), color-mix(in srgb, var(--node-type-iteration) 6%, var(--card-bg)));
   border-left: 3px solid var(--node-type-iteration);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid var(--card-border);
   border-radius: 14px 14px 0 0;
   box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-iteration) 35%, transparent);
 }
@@ -235,14 +229,14 @@ const execLabel = computed(() => {
   line-height: 1;
   padding: 4px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--card-bg) 60%, transparent);
   color: var(--node-type-iteration);
 }
 
 .iteration-title {
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-color);
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -264,7 +258,7 @@ const execLabel = computed(() => {
 .iteration-more-btn {
   padding: 4px;
   border-radius: 6px;
-  color: #64748b;
+  color: var(--text-color-secondary);
   cursor: pointer;
   transition: all 0.2s;
   opacity: 0;
@@ -285,8 +279,8 @@ const execLabel = computed(() => {
   top: 100%;
   right: 0;
   margin-top: 4px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.12);
   border-radius: 8px;
   padding: 4px;
@@ -300,18 +294,18 @@ const execLabel = computed(() => {
   gap: 8px;
   padding: 8px 10px;
   font-size: 12px;
-  color: #475569;
+  color: var(--text-color-secondary);
   cursor: pointer;
   border-radius: 6px;
 }
 
 .iteration-action-menu .menu-item:hover {
-  background: #f8fafc;
+  background: var(--el-fill-color-light);
 }
 
 .iteration-action-menu .menu-item.delete:hover {
   color: #dc2626;
-  background: #fef2f2;
+  background: color-mix(in srgb, #ef4444 12%, transparent);
 }
 
 .exec-badge {
@@ -355,9 +349,9 @@ const execLabel = computed(() => {
 .iteration-target-handle {
   width: 10px;
   height: 10px;
-  background: color-mix(in srgb, var(--node-type-iteration) 40%, #cbd5e1);
+  background: color-mix(in srgb, var(--node-type-iteration) 40%, var(--el-border-color));
   left: -5px;
-  border: 2px solid #fff;
+  border: 2px solid var(--card-bg);
   border-radius: 2px;
 }
 
@@ -365,7 +359,7 @@ const execLabel = computed(() => {
   width: 14px;
   height: 14px;
   background: var(--node-type-iteration);
-  border: 2px solid #fff;
+  border: 2px solid var(--card-bg);
   border-radius: 50%;
   right: -7px;
   display: flex;
@@ -376,7 +370,7 @@ const execLabel = computed(() => {
 }
 
 .plus-icon {
-  color: #fff;
+  color: var(--card-bg);
   font-size: 10px;
 }
 
@@ -396,14 +390,14 @@ const execLabel = computed(() => {
   bottom: 5px;
   width: 6px;
   height: 6px;
-  border-right: 2px solid #94a3b8;
-  border-bottom: 2px solid #94a3b8;
+  border-right: 2px solid var(--el-border-color-darker);
+  border-bottom: 2px solid var(--el-border-color-darker);
   border-radius: 0 0 2px 0;
   opacity: 0.6;
 }
 .iteration-container-node:hover .iteration-resize-handle::after,
 .iteration-container-node.is-selected .iteration-resize-handle::after {
   opacity: 1;
-  border-color: #64748b;
+  border-color: var(--text-color-secondary);
 }
 </style>

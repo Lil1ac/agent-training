@@ -161,11 +161,11 @@ async function copyRef(ref: string) {
 
 <style scoped>
 .conversation-variables-drawer {
-  --cv-bg: #f5f5f5;
-  --cv-surface: #fff;
-  --cv-border: #e0e0e0;
-  --cv-text: #333;
-  --cv-muted: #666;
+  --cv-bg: var(--el-bg-color-page);
+  --cv-surface: var(--el-bg-color);
+  --cv-border: var(--el-border-color);
+  --cv-text: var(--el-text-color-primary);
+  --cv-muted: var(--el-text-color-regular);
   --cv-space: 16px;
 }
 
@@ -272,7 +272,7 @@ async function copyRef(ref: string) {
   min-width: 0;
   font-size: 12px;
   padding: 4px 8px;
-  background: #f8f8f8;
+  background: var(--el-fill-color-light);
   border: 1px solid var(--cv-border);
   border-radius: 4px;
   font-family: ui-monospace, monospace;

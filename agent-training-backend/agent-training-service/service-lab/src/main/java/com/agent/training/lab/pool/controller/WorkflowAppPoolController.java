@@ -4,6 +4,7 @@ import com.agent.training.lab.pool.dto.PoolAuditRecord;
 import com.agent.training.lab.pool.dto.PoolQueueStats;
 import com.agent.training.lab.pool.dto.PoolStats;
 import com.agent.training.lab.pool.service.WorkflowAppPoolService;
+import com.agent.training.common.annotation.RequireAdmin;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ import java.util.UUID;
 @RequestMapping("/api/lab/admin/pool")
 @RequiredArgsConstructor
 @Slf4j
+@RequireAdmin
 public class WorkflowAppPoolController {
 
     private final WorkflowAppPoolService workflowAppPoolService;

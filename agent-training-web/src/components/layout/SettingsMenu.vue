@@ -167,7 +167,7 @@ import { useAppStore } from '@/stores/appStore'
 import userApi from '@/api/userApi'
 
 const props = defineProps<{
-  audience: 'student' | 'teacher'
+  audience: 'student' | 'teacher' | 'admin'
 }>()
 
 const emit = defineEmits<{

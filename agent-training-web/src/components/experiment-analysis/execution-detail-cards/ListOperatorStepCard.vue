@@ -75,20 +75,20 @@ const resultValue = computed(() =>
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
 
 .edp-list-val {
   font-size: 12px;
-  color: #334155;
+  color: var(--text-color);
 }
 
 .edp-list-empty {

@@ -24,6 +24,13 @@ public interface ExecutionTraceMapper extends BaseMapper<ExecutionTrace> {
                      NULLIF(REGEXP_REPLACE(COALESCE(inputs->>'text', ''), '[^[:print:][:space:]]', '', 'g'), ''),
                      COALESCE(inputs->>'query', '')
                    ) AS inputPreview,
+                   COALESCE(
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'text', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'answer', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'result', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'output', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     ''
+                   ) AS outputPreview,
                    (parsed_logs #>> '{summary,total_tokens}')::bigint AS totalTokens
             FROM execution_trace
             WHERE deleted = 0

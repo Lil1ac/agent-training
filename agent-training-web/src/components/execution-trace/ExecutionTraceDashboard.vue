@@ -1,23 +1,23 @@
 <template>
-  <div class="trace-dashboard">
-    <div class="dashboard-metric">
-      <span class="metric-value">{{ stats?.todayCount ?? '-' }}</span>
-      <span class="metric-label">今日执行</span>
+  <div class="dashboard-bar">
+    <div class="dashboard-bar__item">
+      <span class="dashboard-bar__value">{{ stats?.todayCount ?? '-' }}</span>
+      <span class="dashboard-bar__label">今日执行</span>
     </div>
-    <div class="dashboard-sep" />
-    <div class="dashboard-metric">
-      <span class="metric-value">{{ successRateText }}</span>
-      <span class="metric-label">平均成功率</span>
+    <div class="dashboard-bar__divider" />
+    <div class="dashboard-bar__item">
+      <span class="dashboard-bar__value dashboard-bar__value--accent">{{ successRateText }}</span>
+      <span class="dashboard-bar__label">平均成功率</span>
     </div>
-    <div class="dashboard-sep" />
-    <div class="dashboard-metric">
-      <span class="metric-value">{{ avgTokenTimeText }}</span>
-      <span class="metric-label">平均耗时</span>
+    <div class="dashboard-bar__divider" />
+    <div class="dashboard-bar__item">
+      <span class="dashboard-bar__value">{{ avgTokenTimeText }}</span>
+      <span class="dashboard-bar__label">平均耗时</span>
     </div>
-    <div class="dashboard-sep" />
-    <div class="dashboard-metric">
-      <span class="metric-value">{{ stats?.satisfiedCount ?? '-' }}</span>
-      <span class="metric-label">满意标记</span>
+    <div class="dashboard-bar__divider" />
+    <div class="dashboard-bar__item">
+      <span class="dashboard-bar__value">{{ stats?.satisfiedCount ?? '-' }}</span>
+      <span class="dashboard-bar__label">满意标记</span>
     </div>
   </div>
 </template>
@@ -45,41 +45,61 @@ const avgTokenTimeText = computed(() => {
 </script>
 
 <style scoped>
-.trace-dashboard {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+.dashboard-bar {
+  display: flex;
+  align-items: center;
+  gap: 0;
 }
 
-.dashboard-metric {
+.dashboard-bar__item {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-width: 0;
+  gap: 1px;
+  padding: 0 20px;
 }
 
-.metric-value {
+.dashboard-bar__item:first-child {
+  padding-left: 4px;
+}
+
+.dashboard-bar__value {
   font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--panel-text);
+  color: var(--text-color);
   line-height: 1.2;
 }
 
-.metric-label {
+.dashboard-bar__value--accent {
+  color: var(--el-color-primary);
+}
+
+.dashboard-bar__label {
   font-size: 11px;
-  color: var(--panel-muted);
-  line-height: 1.25;
+  color: var(--text-color-secondary);
+  line-height: 1.3;
 }
 
-.dashboard-sep {
-  display: none;
+.dashboard-bar__divider {
+  width: 1px;
+  height: 32px;
+  background: var(--card-border);
+  flex-shrink: 0;
 }
 
-@media (max-width: 760px) {
-  .trace-dashboard {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 600px) {
+  .dashboard-bar {
+    flex-wrap: wrap;
+    gap: 8px 0;
+  }
+
+  .dashboard-bar__item {
+    flex: 0 0 50%;
+    padding: 4px 8px;
+  }
+
+  .dashboard-bar__divider {
+    display: none;
   }
 }
 </style>

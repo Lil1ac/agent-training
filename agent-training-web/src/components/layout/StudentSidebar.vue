@@ -106,6 +106,18 @@
       <template v-if="isTeacher">
         <div class="nav-divider" aria-hidden="true" />
         <div
+          v-if="isAdmin"
+          class="nav-item nav-item--role-switch"
+          @click="navigateTo('/admin')"
+          @mouseenter="prefetchRoute('admin-overview')"
+          @touchstart.passive="prefetchRoute('admin-overview')"
+        >
+          <div class="nav-icon-wrapper">
+            <el-icon><OfficeBuilding /></el-icon>
+          </div>
+          <span class="nav-label">管理端</span>
+        </div>
+        <div
           class="nav-item nav-item--role-switch"
           @click="navigateTo('/workspace')"
           @mouseenter="prefetchRoute('workspace-dashboard')"
@@ -155,6 +167,10 @@ const isTrainingExpanded = ref(true)
 const isTeacher = computed(() => {
   const r = (user.value?.role ?? '').toString().toLowerCase()
   return r === 'teacher' || r === 'admin'
+})
+
+const isAdmin = computed(() => {
+  return (user.value?.role ?? '').toString().toLowerCase() === 'admin'
 })
 
 const roleLabel = computed(() => {

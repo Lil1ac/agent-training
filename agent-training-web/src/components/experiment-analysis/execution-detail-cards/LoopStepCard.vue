@@ -181,7 +181,7 @@ const resultPreview = computed(() => {
 
 .edp-loop-value {
   word-break: break-word;
-  color: var(--panel-text, #334155);
+  color: var(--panel-text);
 }
 
 .edp-loop-value--running {
@@ -211,7 +211,7 @@ const resultPreview = computed(() => {
 
 .edp-loop-box {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -232,7 +232,7 @@ const resultPreview = computed(() => {
   flex: 1;
   min-width: 0;
   word-break: break-word;
-  color: var(--panel-text, #334155);
+  color: var(--panel-text);
 }
 
 .edp-loop-value-cell .edp-loop-value {
@@ -243,8 +243,8 @@ const resultPreview = computed(() => {
   margin-left: 6px;
   padding: 2px 8px;
   font-size: 11px;
-  color: #64748b;
-  background: #e2e8f0;
+  color: var(--text-color-secondary);
+  background: var(--el-fill-color-light);
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -252,28 +252,28 @@ const resultPreview = computed(() => {
 }
 
 .edp-loop-expand-btn:hover {
-  background: #cbd5e1;
-  color: #475569;
+  background: var(--el-fill-color);
+  color: var(--text-color-secondary);
 }
 
 .edp-loop-dur-line {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .edp-loop-result {
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   max-height: 400px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
 }
 
 .edp-loop-empty {

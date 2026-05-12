@@ -29,7 +29,7 @@
       @copy-export="copyExportJson"
     />
 
-    <div class="layout layout-refactor">
+    <div class="layout">
       <ProtocolCanvasTabs
         :graph-tab="graphTab"
         :pick-mode="pickMode"
@@ -58,306 +58,308 @@
         </template>
 
         <template v-else>
-          <div class="steps-header steps-header--detail">
-            <el-button text type="primary" class="back-btn" @click="showStepDetailView = false">
-              <el-icon><ArrowLeft /></el-icon>
-              返回列表
-            </el-button>
-            <el-tag v-if="activeStep" size="small" type="info">第 {{ activeIndex + 1 }} 步</el-tag>
+          <div class="detail-header">
+            <button type="button" class="back-link" @click="showStepDetailView = false">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              <span>返回列表</span>
+            </button>
+            <div class="detail-header-right">
+              <span class="detail-step-badge">第 {{ activeIndex + 1 }} 步</span>
+              <span v-if="activeStep" class="detail-step-id">{{ activeStep.stepId }}</span>
+            </div>
           </div>
-          <div class="step-detail-scroll">
+          <div class="detail-scroll">
             <div v-if="!activeStep" class="empty-editor">
-              <el-empty description="请选择步骤" :image-size="60" />
+              <div class="empty-editor-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </div>
+              <p class="empty-editor-text">请从左侧列表选择步骤进行编辑</p>
             </div>
             <div v-else class="editor">
-              <el-collapse v-model="editorCollapseActive" class="editor-collapse">
-                <el-collapse-item name="base" title="引导信息">
-                  <el-form label-position="top" class="form-tight">
-                    <div class="form-grid-2">
+              <!-- 引导信息 -->
+              <section class="editor-block">
+                <div class="editor-block-head">
+                  <span class="editor-block-icon">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  </span>
+                  <span class="editor-block-title">引导信息</span>
+                </div>
+                <div class="editor-block-body">
+                  <el-form label-position="top" class="compact-form">
+                    <div class="form-row form-row--pair">
                       <el-form-item label="Step ID">
-                        <el-input v-model="activeStep.stepId" placeholder="例如：step_01" @change="emitIfChanged" />
+                        <el-input v-model="activeStep.stepId" placeholder="step_01" size="small" @change="emitIfChanged" />
                       </el-form-item>
-                      <el-form-item label="序号（Index）">
-                        <el-input-number v-model="activeStep.index" :min="1" :step="1" style="width: 100%" @change="syncIndex" />
+                      <el-form-item label="序号">
+                        <el-input-number v-model="activeStep.index" :min="1" :step="1" size="small" controls-position="right" style="width: 100%" @change="syncIndex" />
                       </el-form-item>
                     </div>
                     <el-form-item label="标题">
-                      <el-input v-model="activeStep.title" placeholder="例如：添加 LLM 节点" @input="emitIfChanged" />
+                      <el-input v-model="activeStep.title" placeholder="例如：添加 LLM 节点" size="small" @input="emitIfChanged" />
                     </el-form-item>
                     <el-form-item label="指引文本">
-                      <el-input v-model="activeStep.guide" type="textarea" :rows="6" placeholder="写给学生的操作指引" @input="emitIfChanged" />
+                      <el-input v-model="activeStep.guide" type="textarea" :rows="4" placeholder="写给学生的操作指引，支持 Markdown" @input="emitIfChanged" />
                     </el-form-item>
                   </el-form>
-                </el-collapse-item>
+                </div>
+              </section>
 
-                <el-collapse-item name="policy" title="本步动作">
-                  <div class="step-actions-block">
-                    <p class="step-actions-desc">本步可包含多个原子动作，按顺序校验。左侧答案图可点选节点。</p>
-                    <div class="step-actions-toolbar">
-                      <el-button type="primary" size="small" @click="openActionDrawerForAdd">
-                        <el-icon class="btn-icon"><Plus /></el-icon>
-                        添加动作
-                      </el-button>
-                      <el-button
-                        v-if="stepActions.length > 0"
-                        size="small"
-                        text
-                        type="danger"
-                        @click="clearStepActions"
-                      >
-                        清空本步
-                      </el-button>
-                    </div>
+              <!-- 本步动作 -->
+              <section class="editor-block">
+                <div class="editor-block-head">
+                  <span class="editor-block-icon editor-block-icon--action">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  </span>
+                  <span class="editor-block-title">本步动作</span>
+                  <span class="editor-block-badge" v-if="stepActions.length">{{ stepActions.length }}</span>
+                </div>
+                <div class="editor-block-body">
+                  <p class="block-desc">本步可包含多个原子动作，按顺序校验。左侧答案图可点选节点填入。</p>
+                  <div class="block-toolbar">
+                    <el-button type="primary" size="small" @click="openActionDrawerForAdd">
+                      <el-icon><Plus /></el-icon>
+                      添加动作
+                    </el-button>
+                    <el-button v-if="stepActions.length > 0" size="small" text type="danger" @click="clearStepActions">
+                      清空本步
+                    </el-button>
+                  </div>
 
-                    <div v-if="stepActions.length > 0" class="action-list">
-                      <div
-                        v-for="(action, idx) in stepActions"
-                        :key="action.id"
-                        class="action-card"
-                        :class="{ 'action-card--add': action.type === 'ADD_NODE', 'action-card--edge': action.type === 'CONNECT_EDGE', 'action-card--field': action.type === 'CONFIGURE_FIELD' }"
-                      >
-                        <span class="action-card__ordinal">{{ idx + 1 }}</span>
-                        <div class="action-card__main">
-                          <span class="action-card__type">
-                            {{ action.type === 'ADD_NODE' ? '添加节点' : action.type === 'CONNECT_EDGE' ? '连线' : '配置字段' }}
-                          </span>
-                          <span class="action-card__summary">
-                            <template v-if="action.type === 'ADD_NODE'">
-                              {{ action.nodeId }}<template v-if="action.nodeType"> · {{ action.nodeType }}</template>
-                            </template>
-                            <template v-else-if="action.type === 'CONNECT_EDGE'">
-                              {{ action.sourceNodeId }} → {{ action.targetNodeId }}
-                            </template>
-                            <template v-else-if="action.type === 'CONFIGURE_FIELD'">
-                              {{ action.fieldNodeId }} · {{ action.fieldPath }}
-                            </template>
-                          </span>
-                        </div>
-                        <div class="action-card__ops">
-                          <el-button size="small" text type="primary" @click="openActionDrawerForEdit(idx)">编辑</el-button>
-                          <el-button size="small" text type="danger" @click="removeStepAction(idx)">删除</el-button>
-                        </div>
+                  <div v-if="stepActions.length > 0" class="action-cards">
+                    <div
+                      v-for="(action, idx) in stepActions"
+                      :key="action.id"
+                      class="action-card"
+                      :class="{
+                        'action-card--add': action.type === 'ADD_NODE',
+                        'action-card--edge': action.type === 'CONNECT_EDGE',
+                        'action-card--field': action.type === 'CONFIGURE_FIELD'
+                      }"
+                    >
+                      <div class="action-card-left">
+                        <span class="action-card-num">{{ idx + 1 }}</span>
+                      </div>
+                      <div class="action-card-main">
+                        <span class="action-card-label">
+                          {{ action.type === 'ADD_NODE' ? '添加节点' : action.type === 'CONNECT_EDGE' ? '连线' : '配置字段' }}
+                        </span>
+                        <span class="action-card-detail">
+                          <template v-if="action.type === 'ADD_NODE'">
+                            {{ action.nodeId }}<template v-if="action.nodeType"> · {{ action.nodeType }}</template>
+                          </template>
+                          <template v-else-if="action.type === 'CONNECT_EDGE'">
+                            {{ action.sourceNodeId }} → {{ action.targetNodeId }}
+                          </template>
+                          <template v-else-if="action.type === 'CONFIGURE_FIELD'">
+                            {{ action.fieldNodeId }} · {{ action.fieldPath }}
+                          </template>
+                        </span>
+                      </div>
+                      <div class="action-card-ops">
+                        <button type="button" class="op-btn" @click="openActionDrawerForEdit(idx)">编辑</button>
+                        <button type="button" class="op-btn op-btn--danger" @click="removeStepAction(idx)">删除</button>
                       </div>
                     </div>
+                  </div>
 
-                    <div v-else class="action-list-empty">
-                      <div class="action-list-empty__icon" aria-hidden="true" />
-                      <p class="action-list-empty__text">暂无动作</p>
-                      <p class="action-list-empty__hint">点击「添加动作」配置本步需完成的操作，可从左侧答案图点选节点。</p>
-                    </div>
+                  <div v-else class="block-empty">
+                    <p class="block-empty-text">暂无动作</p>
+                    <p class="block-empty-hint">点击「添加动作」配置本步需完成的操作</p>
+                  </div>
 
-                    <!-- 内联表单：新增/编辑动作（不遮挡画布） -->
-                    <transition name="action-form-fade">
-                      <div v-if="actionDrawerVisible" class="action-form-panel">
-                        <div class="action-form-panel__head">
-                          <span class="action-form-panel__title">{{ actionDrawerTitle }}</span>
-                          <el-button size="small" text @click="onActionDrawerClose" aria-label="关闭">
-                            <el-icon><Close /></el-icon>
-                          </el-button>
-                        </div>
-                        <el-form label-position="top" class="form-tight action-form-panel__form">
-                          <el-form-item label="动作类型">
-                            <el-radio-group v-model="stepActionType" @change="onStepActionTypeChange" class="action-type-radios">
-                              <el-radio-button value="ADD_NODE">添加节点</el-radio-button>
-                              <el-radio-button value="CONNECT_EDGE">连线</el-radio-button>
-                              <el-radio-button value="CONFIGURE_FIELD">配置字段</el-radio-button>
-                            </el-radio-group>
+                  <!-- 内联动作编辑表单 -->
+                  <transition name="action-panel-fade">
+                    <div v-if="actionDrawerVisible" class="action-panel">
+                      <div class="action-panel-head">
+                        <span class="action-panel-title">{{ actionDrawerTitle }}</span>
+                        <button type="button" class="action-panel-close" @click="onActionDrawerClose" aria-label="关闭">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                      </div>
+                      <el-form label-position="top" class="compact-form">
+                        <el-form-item label="动作类型">
+                          <el-radio-group v-model="stepActionType" @change="onStepActionTypeChange" class="action-type-group">
+                            <el-radio-button value="ADD_NODE">添加节点</el-radio-button>
+                            <el-radio-button value="CONNECT_EDGE">连线</el-radio-button>
+                            <el-radio-button value="CONFIGURE_FIELD">配置字段</el-radio-button>
+                          </el-radio-group>
+                        </el-form-item>
+
+                        <template v-if="stepActionType === 'ADD_NODE'">
+                          <el-form-item label="节点 ID">
+                            <el-select
+                              v-model="stepActionForm.nodeId"
+                              filterable
+                              clearable
+                              placeholder="从答案图选择或下拉选择"
+                              style="width: 100%"
+                              size="small"
+                              @change="onAddNodeIdChange"
+                              @focus="graphTab = 'answer'; pickMode = true"
+                            >
+                              <el-option v-for="n in nodesForAddNode" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+                            </el-select>
+                            <el-text v-if="nodesForAddNode.length === 0" type="warning" size="small">请先保存任务并刷新答案图。</el-text>
                           </el-form-item>
+                          <el-form-item label="节点类型">
+                            <el-select
+                              v-model="stepActionForm.nodeType"
+                              filterable
+                              allow-create
+                              placeholder="先选择节点，将自动带出类型"
+                              style="width: 100%"
+                              size="small"
+                              clearable
+                              :disabled="!!stepActionForm.nodeId"
+                            >
+                              <el-option v-for="opt in nodeTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+                            </el-select>
+                          </el-form-item>
+                        </template>
 
-                          <template v-if="stepActionType === 'ADD_NODE'">
-                            <el-form-item label="节点 ID">
-                              <el-select
-                                v-model="stepActionForm.nodeId"
-                                filterable
-                                clearable
-                                placeholder="从答案图选择或下拉选择"
-                                style="width: 100%"
-                                @change="onAddNodeIdChange"
-                                @focus="graphTab = 'answer'; pickMode = true"
-                              >
-                                <el-option v-for="n in nodesForAddNode" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
-                              </el-select>
-                              <el-text v-if="nodesForAddNode.length === 0" type="warning" size="small">请先保存任务并刷新答案图。</el-text>
-                            </el-form-item>
-                            <el-form-item label="节点类型">
-                              <el-select
-                                v-model="stepActionForm.nodeType"
-                                filterable
-                                allow-create
-                                placeholder="先选择节点，将自动带出类型"
-                                style="width: 100%"
-                                clearable
-                                :disabled="!!stepActionForm.nodeId"
-                              >
-                                <el-option v-for="opt in nodeTypeOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-                              </el-select>
-                              <el-text v-if="stepActionForm.nodeId" type="info" size="small">根据所选节点自动填充，不可修改</el-text>
-                            </el-form-item>
-                          </template>
+                        <template v-else-if="stepActionType === 'CONNECT_EDGE'">
+                          <el-form-item label="源节点">
+                            <el-select
+                              v-model="stepActionForm.sourceNodeId"
+                              filterable
+                              clearable
+                              placeholder="可点选答案图"
+                              style="width: 100%"
+                              size="small"
+                              @focus="graphTab = 'answer'; pickMode = true"
+                            >
+                              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+                            </el-select>
+                          </el-form-item>
+                          <el-form-item label="目标节点">
+                            <el-select
+                              v-model="stepActionForm.targetNodeId"
+                              filterable
+                              clearable
+                              placeholder="可点选答案图"
+                              style="width: 100%"
+                              size="small"
+                              @focus="graphTab = 'answer'; pickMode = true"
+                            >
+                              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+                            </el-select>
+                          </el-form-item>
+                        </template>
 
-                          <template v-else-if="stepActionType === 'CONNECT_EDGE'">
-                            <el-form-item label="源节点">
-                              <el-select
-                                v-model="stepActionForm.sourceNodeId"
-                                filterable
-                                clearable
-                                placeholder="可点选答案图"
-                                style="width: 100%"
-                                @focus="graphTab = 'answer'; pickMode = true"
+                        <template v-else-if="stepActionType === 'CONFIGURE_FIELD'">
+                          <el-form-item label="节点">
+                            <el-select
+                              v-model="stepActionForm.fieldNodeId"
+                              filterable
+                              clearable
+                              placeholder="可点选答案图"
+                              style="width: 100%"
+                              size="small"
+                              @change="onConfigFieldNodeChange"
+                              @focus="graphTab = 'answer'; pickMode = true"
+                            >
+                              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+                            </el-select>
+                          </el-form-item>
+                          <el-form-item label="字段路径">
+                            <el-select
+                              v-model="stepActionForm.fieldPath"
+                              filterable
+                              default-first-option
+                              placeholder="先选节点"
+                              style="width: 100%"
+                              size="small"
+                              :disabled="!stepActionForm.fieldNodeId"
+                              clearable
+                              @change="onFieldPathChange"
+                            >
+                              <el-option v-for="fp in fieldPathOptionsForConfigStep" :key="fp.value" :label="fp.label" :value="fp.value" />
+                            </el-select>
+                            <div v-if="selectedFieldNode && fieldPathOptionsForConfigStep.length" class="field-path-tags">
+                              <el-tag
+                                v-for="fp in fieldPathOptionsForConfigStep"
+                                :key="fp.value"
+                                class="field-path-tag"
+                                :type="stepActionForm.fieldPath === fp.value ? 'primary' : 'info'"
+                                effect="plain"
+                                size="small"
+                                @click="stepActionForm.fieldPath = fp.value; onFieldPathChange()"
                               >
-                                <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
-                              </el-select>
-                            </el-form-item>
-                            <el-form-item label="目标节点">
-                              <el-select
-                                v-model="stepActionForm.targetNodeId"
-                                filterable
-                                clearable
-                                placeholder="可点选答案图"
-                                style="width: 100%"
-                                @focus="graphTab = 'answer'; pickMode = true"
-                              >
-                                <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
-                              </el-select>
-                            </el-form-item>
-                          </template>
+                                {{ fp.label }}
+                              </el-tag>
+                            </div>
+                          </el-form-item>
+                          <el-form-item label="期望值（可选）">
+                            <el-input
+                              v-model="stepActionForm.equalsToText"
+                              type="textarea"
+                              :rows="2"
+                              placeholder="留空不校验"
+                              size="small"
+                              clearable
+                            />
+                            <div class="expected-hint">
+                              <el-button v-if="selectedFieldNode && stepActionForm.fieldPath" type="primary" link size="small" @click="fillExpectedFromCurrentNode">
+                                使用该节点当前值
+                              </el-button>
+                              <el-button type="primary" link size="small" @click="openJsonFieldModal">弹窗编辑</el-button>
+                            </div>
+                          </el-form-item>
+                        </template>
 
-                          <template v-else-if="stepActionType === 'CONFIGURE_FIELD'">
-                            <el-form-item label="节点">
-                              <el-select
-                                v-model="stepActionForm.fieldNodeId"
-                                filterable
-                                clearable
-                                placeholder="可点选答案图"
-                                style="width: 100%"
-                                @change="onConfigFieldNodeChange"
-                                @focus="graphTab = 'answer'; pickMode = true"
-                              >
-                                <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.title || n.id} (${n.type})`" :value="n.id" />
-                              </el-select>
-                            </el-form-item>
-                            <el-form-item label="字段路径">
-                              <el-select
-                                v-model="stepActionForm.fieldPath"
-                                filterable
-                                default-first-option
-                                placeholder="先选节点"
-                                style="width: 100%"
-                                :disabled="!stepActionForm.fieldNodeId"
-                                clearable
-                                @change="onFieldPathChange"
-                              >
-                                <el-option v-for="fp in fieldPathOptionsForConfigStep" :key="fp.value" :label="fp.label" :value="fp.value" />
-                              </el-select>
-                              <div v-if="selectedFieldNode && fieldPathOptionsForConfigStep.length" class="field-path-pick">
-                                <span class="field-path-pick-label">点选：</span>
-                                <div class="field-path-tags">
-                                  <el-tag
-                                    v-for="fp in fieldPathOptionsForConfigStep"
-                                    :key="fp.value"
-                                    class="field-path-tag"
-                                    :type="stepActionForm.fieldPath === fp.value ? 'primary' : 'info'"
-                                    effect="plain"
-                                    @click="stepActionForm.fieldPath = fp.value; onFieldPathChange()"
-                                  >
-                                    {{ fp.label }}
-                                  </el-tag>
-                                </div>
-                              </div>
-                              <div v-else-if="selectedFieldNode && !stepActionForm.fieldPath" class="form-tip">根据节点列出可配置项</div>
-                            </el-form-item>
-                            <el-form-item label="期望值（可选）">
-                              <div class="expected-value-row">
-                                <el-input
-                                  v-model="stepActionForm.equalsToText"
-                                  type="textarea"
-                                  :rows="2"
-                                  placeholder="留空不校验"
-                                  clearable
-                                />
-                                <div class="expected-value-actions">
-                                  <el-button
-                                    v-if="selectedFieldNode && stepActionForm.fieldPath"
-                                    type="primary"
-                                    link
-                                    size="small"
-                                    @click="fillExpectedFromCurrentNode"
-                                  >
-                                    使用该节点当前值
-                                  </el-button>
-                                  <el-button type="primary" link size="small" @click="openJsonFieldModal">弹窗编辑</el-button>
-                                </div>
-                              </div>
-                            </el-form-item>
-                          </template>
+                        <div class="action-panel-footer">
+                          <el-button size="small" @click="onActionDrawerClose">取消</el-button>
+                          <el-button type="primary" size="small" @click="onActionDrawerOk">确定</el-button>
+                        </div>
+                      </el-form>
+                    </div>
+                  </transition>
 
-                          <div class="action-form-panel__footer">
-                            <el-button size="small" @click="onActionDrawerClose">取消</el-button>
-                            <el-button type="primary" size="small" @click="onActionDrawerOk">确定</el-button>
-                          </div>
-                        </el-form>
+                  <p class="block-note">校验规则由上方动作自动生成，可在下方「校验规则」中微调。</p>
+                </div>
+              </section>
+
+              <!-- 校验规则 -->
+              <section class="editor-block">
+                <div class="editor-block-head">
+                  <span class="editor-block-icon editor-block-icon--check">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                  </span>
+                  <span class="editor-block-title">校验规则</span>
+                  <span class="editor-block-badge" v-if="activeValidators.length">{{ activeValidators.length }}</span>
+                </div>
+                <div class="editor-block-body">
+                  <el-alert type="info" :closable="false" show-icon class="block-alert">
+                    校验规则通常由上方「本步动作」自动生成，你也可以新增或编辑多条校验，使一步任务包含多个动作。
+                  </el-alert>
+                  <div class="block-toolbar">
+                    <el-button size="small" type="primary" @click="openValidatorDialog()">新增校验</el-button>
+                    <el-button size="small" @click="copyValidatorsFromPrev" :disabled="activeIndex <= 0">从上一步复制</el-button>
+                    <el-button size="small" type="danger" text @click="clearValidators" :disabled="activeValidators.length === 0">清空</el-button>
+                  </div>
+
+                  <div v-if="activeValidators.length > 0" class="validators-list">
+                    <div v-for="(row, vi) in activeValidators" :key="vi" class="validator-card">
+                      <div class="validator-card-left">
+                        <el-tag size="small" effect="plain" :type="validatorTagType(row.type)">{{ row.type }}</el-tag>
                       </div>
-                    </transition>
-
-                    <p class="step-actions-note">校验规则由上方动作自动生成，可在下方「校验规则」中微调。</p>
-                  </div>
-                </el-collapse-item>
-
-                <el-collapse-item name="validators" title="校验规则">
-                  <div class="validators-shell">
-                    <el-alert type="info" :closable="false" show-icon class="mb-3">
-                      校验规则通常由上方「本步动作」自动生成，你也可以在这里新增或编辑多条校验，使一步任务包含多个动作。
-                    </el-alert>
-                    <div class="validators-toolbar">
-                      <el-button size="small" type="primary" @click="openValidatorDialog()">新增校验</el-button>
-                      <el-button size="small" @click="copyValidatorsFromPrev" :disabled="activeIndex <= 0">
-                        复制上一条步骤校验
-                      </el-button>
-                      <el-button
-                        size="small"
-                        type="danger"
-                        text
-                        @click="clearValidators"
-                        :disabled="activeValidators.length === 0"
-                      >
-                        清空本步校验
-                      </el-button>
-                    </div>
-                    <el-table :data="activeValidators" size="small" style="width: 100%">
-                      <el-table-column label="类型" width="140">
-                        <template #default="{ row }">
-                          <el-tag size="small" effect="plain">{{ row.type }}</el-tag>
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="规则摘要">
-                        <template #default="{ row }">
-                          <span class="validator-summary">{{ summarizeValidator(row) }}</span>
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="提示信息" width="260">
-                        <template #default="{ row }">
-                          <span class="validator-message">{{ row.message || '-' }}</span>
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="操作" width="160">
-                        <template #default="scope">
-                          <el-button size="small" text type="primary" @click="openValidatorDialog(scope.$index)">
-                            编辑
-                          </el-button>
-                          <el-button size="small" text type="danger" @click="removeValidator(scope.$index)">
-                            删除
-                          </el-button>
-                        </template>
-                      </el-table-column>
-                    </el-table>
-                    <div v-if="activeValidators.length === 0" class="empty-hint">
-                      <el-text type="info">
-                        请在「本步动作」中选择动作类型并填写配置，或点击「新增校验」手动添加其他动作校验。
-                      </el-text>
+                      <div class="validator-card-main">
+                        <span class="validator-card-summary">{{ summarizeValidator(row) }}</span>
+                        <span v-if="row.message" class="validator-card-hint">{{ row.message }}</span>
+                      </div>
+                      <div class="validator-card-ops">
+                        <button type="button" class="op-btn" @click="openValidatorDialog(vi)">编辑</button>
+                        <button type="button" class="op-btn op-btn--danger" @click="removeValidator(vi)">删除</button>
+                      </div>
                     </div>
                   </div>
-                </el-collapse-item>
-              </el-collapse>
+
+                  <div v-else class="block-empty">
+                    <p class="block-empty-text">暂无校验规则</p>
+                    <p class="block-empty-hint">可在「本步动作」中添加动作自动生成，或点击「新增校验」手动添加</p>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </template>
@@ -394,7 +396,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Close, Plus } from '@element-plus/icons-vue'
+import { Plus } from '@element-plus/icons-vue'
 import type { StandardStepProtocol } from '@/api/types'
 import ProtocolTopbar from './protocol/ProtocolTopbar.vue'
 import ProtocolStepList from './protocol/ProtocolStepList.vue'
@@ -535,7 +537,6 @@ const {
   () => props.templateGraph
 )
 
-const editorCollapseActive = ref<string[]>(['base', 'policy'])
 const actionDrawerVisible = ref(false)
 
 const actionDrawerTitle = computed(() => {
@@ -545,6 +546,13 @@ const actionDrawerTitle = computed(() => {
   }
   return '新增动作'
 })
+
+function validatorTagType(type: string) {
+  if (type === 'NODE_EXISTS') return 'primary'
+  if (type === 'EDGE_EXISTS') return 'success'
+  if (type === 'FIELD_EQUALS') return 'warning'
+  return 'info'
+}
 
 function openActionDrawerForAdd() {
   cancelEdit()
@@ -689,31 +697,19 @@ watch(
   }
 )
 
-function setEditingValidator(v: any) {
-  editingValidator.value = v
-}
-function setEditingEqualsMode(v: string) {
-  editingEqualsMode.value = v as 'none' | 'number' | 'string' | 'boolean' | 'json'
-}
-function setEditingEqualsNumber(v: number) {
-  editingEqualsNumber.value = v
-}
-function setEditingEqualsString(v: string) {
-  editingEqualsString.value = v
-}
-function setEditingEqualsBoolean(v: boolean) {
-  editingEqualsBoolean.value = v
-}
-function setEditingEqualsText(v: string) {
-  editingEqualsText.value = v
-}
+function setEditingValidator(v: any) { editingValidator.value = v }
+function setEditingEqualsMode(v: string) { editingEqualsMode.value = v as 'none' | 'number' | 'string' | 'boolean' | 'json' }
+function setEditingEqualsNumber(v: number) { editingEqualsNumber.value = v }
+function setEditingEqualsString(v: string) { editingEqualsString.value = v }
+function setEditingEqualsBoolean(v: boolean) { editingEqualsBoolean.value = v }
+function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 </script>
 
 <style scoped>
 .protocol {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -724,13 +720,15 @@ function setEditingEqualsText(v: string) {
   min-height: 0;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 360px 1fr;
-}
-.layout-refactor {
-  grid-template-columns: minmax(60%, 1fr) minmax(280px, 400px);
+  grid-template-columns: minmax(55%, 1fr) minmax(300px, 420px);
   gap: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-bg);
 }
 
+/* Right column: step list / detail */
 .column-steps {
   overflow: hidden;
   min-width: 0;
@@ -738,287 +736,467 @@ function setEditingEqualsText(v: string) {
   flex-direction: column;
   background: var(--card-bg);
 }
-.steps-header {
+
+/* Detail header */
+.detail-header {
   flex-shrink: 0;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--card-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  background: var(--card-bg);
 }
-.steps-header--detail {
-  padding: 8px 14px;
-}
-.back-btn {
+
+.back-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.step-detail-scroll {
+
+.back-link:hover {
+  color: var(--text-color);
+  background: var(--panel-bg);
+}
+
+.detail-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-step-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+  padding: 2px 8px;
+  background: var(--panel-bg);
+  border-radius: 4px;
+}
+
+.detail-step-id {
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  color: var(--text-color-secondary);
+}
+
+/* Detail scroll */
+.detail-scroll {
   flex: 1;
   overflow-y: auto;
   min-height: 0;
-  padding: 12px;
-}
-.editor-collapse {
-  border: none;
-}
-.editor-collapse :deep(.el-collapse-item__header) {
-  height: 40px;
-  font-weight: 600;
-}
-.editor-collapse :deep(.el-collapse-item__wrap) {
-  border-bottom: none;
-  overflow: visible;
-}
-.editor-collapse :deep(.el-collapse-item__content) {
-  overflow: visible;
-}
-.empty-editor {
-  padding: 40px 0;
-}
-.editor {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: visible;
-}
-.mb-3 {
-  margin-bottom: 12px;
-}
-.form-tight :deep(.el-form-item) {
-  margin-bottom: 10px;
-}
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-top: 4px;
-  line-height: 1.4;
-}
-.field-path-pick {
-  margin-top: 8px;
-}
-.field-path-pick-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  display: block;
-  margin-bottom: 6px;
-}
-.field-path-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.field-path-tag {
-  cursor: pointer;
-}
-.expected-value-row {
-  width: 100%;
-}
-.expected-value-row :deep(.el-textarea__inner) {
-  min-height: 56px;
-}
-.expected-value-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-.validators-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.validators-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.validator-summary {
-  color: var(--el-text-color-regular);
-}
-.validator-message {
-  color: var(--el-text-color-secondary);
-  display: inline-block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 240px;
-}
-.empty-hint {
-  padding: 10px 0 0;
+  padding: 14px;
 }
 
-/* 本步动作：动作列表 + 内联表单（不遮挡画布） */
-.step-actions-block {
+/* Empty editor */
+.empty-editor {
+  padding: 40px 20px;
+  text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: center;
+  gap: 12px;
 }
-.step-actions-desc {
+
+.empty-editor-icon {
+  color: var(--text-color-secondary);
+  opacity: 0.3;
+}
+
+.empty-editor-text {
   margin: 0;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.5;
+  font-size: 13px;
+  color: var(--text-color-secondary);
 }
-.step-actions-toolbar {
+
+/* Editor sections */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.editor-block {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: box-shadow 0.15s ease;
+}
+
+.editor-block:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.editor-block-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--card-border);
 }
-.step-actions-toolbar .btn-icon {
-  margin-right: 4px;
-  font-size: 14px;
+
+.editor-block-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-color-secondary);
+  flex-shrink: 0;
 }
-.action-list {
+
+.editor-block-icon--action { color: var(--el-color-primary); }
+.editor-block-icon--check { color: var(--el-color-success); }
+
+.editor-block-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color);
+  flex: 1;
+}
+
+.editor-block-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+  background: var(--card-bg);
+  border-radius: 9px;
+  border: 1px solid var(--card-border);
+}
+
+.editor-block-body {
+  padding: 12px 14px;
+}
+
+/* Form */
+.compact-form :deep(.el-form-item) {
+  margin-bottom: 12px;
+}
+
+.compact-form :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
+}
+
+.compact-form :deep(.el-form-item__label) {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  margin-bottom: 4px;
+}
+
+.form-row {
+  display: grid;
+  gap: 12px;
+}
+
+.form-row--pair {
+  grid-template-columns: 1fr 1fr;
+}
+
+/* Block shared */
+.block-desc {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.5;
+}
+
+.block-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.block-alert {
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+
+.block-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--text-color-placeholder);
+  line-height: 1.4;
+}
+
+.block-empty {
+  padding: 20px 14px;
+  text-align: center;
+  border: 1px dashed var(--card-border);
+  border-radius: 8px;
+  background: var(--panel-bg);
+}
+
+.block-empty-text {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+}
+
+.block-empty-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-color-placeholder);
+}
+
+/* Action cards */
+.action-cards {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+
 .action-card {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: var(--el-fill-color-blank);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-left: 3px solid var(--el-border-color);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  border-left: 3px solid var(--card-border);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
+
 .action-card:hover {
-  background: var(--el-fill-color-light);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
+
 .action-card--add { border-left-color: var(--el-color-primary); }
 .action-card--edge { border-left-color: var(--el-color-success); }
 .action-card--field { border-left-color: var(--el-color-warning); }
-.action-card__ordinal {
+
+.action-card-left {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
+}
+
+.action-card-num {
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color);
+  width: 22px;
+  height: 22px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-color-secondary);
+  background: var(--panel-bg);
   border-radius: 6px;
 }
-.action-card__main {
+
+.action-card-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
-.action-card__type {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--el-text-color-secondary);
+
+.action-card-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
 }
-.action-card__summary {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
+
+.action-card-detail {
+  font-size: 12px;
+  color: var(--text-color);
+  font-family: ui-monospace, monospace;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.action-card__ops {
+
+.action-card-ops {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
-}
-.action-list-empty {
-  padding: 24px 16px;
-  text-align: center;
-  background: var(--el-fill-color-lighter);
-  border-radius: 10px;
-  border: 1px dashed var(--el-border-color-lighter);
-}
-.action-list-empty__icon {
-  width: 40px;
-  height: 40px;
-  margin: 0 auto 10px;
-  background: var(--el-border-color-lighter);
-  border-radius: 50%;
-  opacity: 0.8;
-}
-.action-list-empty__text {
-  margin: 0 0 4px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-regular);
-}
-.action-list-empty__hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
-}
-.step-actions-note {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: var(--el-text-color-placeholder);
-  line-height: 1.4;
+  gap: 4px;
 }
 
-/* 内联表单面板 */
-.action-form-panel {
-  margin-top: 4px;
-  padding: 14px;
-  background: var(--el-fill-color-light);
-  border-radius: 10px;
-  border: 1px solid var(--el-border-color-lighter);
+.op-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease;
 }
-.action-form-panel__head {
+
+.op-btn:hover {
+  background: rgba(0, 181, 120, 0.08);
+}
+
+.op-btn--danger {
+  color: var(--el-color-danger);
+}
+
+.op-btn--danger:hover {
+  background: rgba(255, 77, 79, 0.08);
+}
+
+/* Action panel */
+.action-panel {
+  margin-top: 10px;
+  padding: 14px;
+  background: var(--panel-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+}
+
+.action-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-bottom: 1px solid var(--card-border);
 }
-.action-form-panel__title {
+
+.action-panel-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-color);
 }
-.action-form-panel__form :deep(.el-form-item) {
-  margin-bottom: 12px;
+
+.action-panel-close {
+  display: flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  color: var(--text-color-secondary);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
 }
-.action-form-panel__form .action-type-radios {
-  width: 100%;
+
+.action-panel-close:hover {
+  color: var(--text-color);
+  background: var(--card-bg);
 }
-.action-form-panel__form .action-type-radios :deep(.el-radio-button__inner) {
-  padding: 6px 12px;
-  font-size: 12px;
-}
-.action-form-panel__footer {
+
+.action-panel-footer {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
+  border-top: 1px solid var(--card-border);
 }
-.action-form-fade-enter-active,
-.action-form-fade-leave-active {
+
+.action-panel-fade-enter-active,
+.action-panel-fade-leave-active {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.action-form-fade-enter-from,
-.action-form-fade-leave-to {
+
+.action-panel-fade-enter-from,
+.action-panel-fade-leave-to {
   opacity: 0;
   transform: translateY(-6px);
+}
+
+.action-type-group {
+  width: 100%;
+}
+
+.action-type-group :deep(.el-radio-button__inner) {
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.field-path-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.field-path-tag {
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.expected-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Validators */
+.validators-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.validator-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  transition: box-shadow 0.15s ease;
+}
+
+.validator-card:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.validator-card-left {
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.validator-card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.validator-card-summary {
+  font-size: 12px;
+  color: var(--text-color);
+  font-family: ui-monospace, monospace;
+}
+
+.validator-card-hint {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.validator-card-ops {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 </style>

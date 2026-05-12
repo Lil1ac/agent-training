@@ -74,7 +74,7 @@ function contextUsedByNextLlm(ragStepIndex: number): string {
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 14px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border-bottom: 1px solid var(--panel-border);
   font-size: 13px;
 }
@@ -85,7 +85,7 @@ function contextUsedByNextLlm(ragStepIndex: number): string {
   color: var(--panel-muted);
   text-transform: uppercase;
   padding: 2px 6px;
-  background: #e2e8f0;
+  background: var(--el-fill-color-light);
   border-radius: 4px;
 }
 

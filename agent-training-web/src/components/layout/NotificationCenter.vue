@@ -119,7 +119,7 @@ import useAuth from '@/composables/useAuth'
 import { useAppStore, type NotificationItem } from '@/stores/appStore'
 
 const props = defineProps<{
-  audience: 'student' | 'teacher'
+  audience: 'student' | 'teacher' | 'admin'
 }>()
 
 const emit = defineEmits<{

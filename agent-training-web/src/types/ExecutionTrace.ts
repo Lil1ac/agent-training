@@ -24,6 +24,8 @@ export interface ExecutionTrace {
   comparisonGroupId?: string | null
   /** 预计算的输入预览文本（后端从 inputs 提取） */
   inputPreview?: string | null
+  /** 预计算的输出预览文本（后端从 outputs 提取，用于聊天工作流对话记录展示） */
+  outputPreview?: string | null
   /** 预计算的总 Token 数（后端从 outputs 提取） */
   totalTokens?: number | null
   /** 预计算的 runId 短版本（前8位） */

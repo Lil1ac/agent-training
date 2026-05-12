@@ -3,6 +3,7 @@ import request from '@/utils/request'
 export interface UserDTO {
   id: string
   username: string
+  password?: string
   email?: string
   avatar?: string
   role?: string
@@ -51,14 +52,28 @@ const userApi = {
   login,
   loginLocal,
   register,
-  /** 教师端：分页查询用户列表，支持按角色、关键词筛选 */
+  /** 管理端：分页查询用户列表，支持按角色、关键词筛选 */
   listUsers: (params: { role?: string; keyword?: string; page?: number; size?: number }) => {
-    return request.get<any, UserListResponse>('/users', { params })
+    return request.get<any, UserListResponse>('/admin/users', { params })
   },
 
-  /** 教师端：更新用户信息（如角色） */
+  /** 管理端：创建用户 */
+  createUser: (dto: Partial<UserDTO>) => {
+    return request.post<any, UserDTO>('/admin/users', dto)
+  },
+
+  /** 管理端：更新用户信息 */
   updateUser: (id: string, dto: Partial<UserDTO>) => {
-    return request.patch<any, UserDTO>(`/users/${id}`, dto)
+    return request.patch<any, UserDTO>(`/admin/users/${id}`, dto)
+  },
+
+  /** 管理端：删除用户 */
+  deleteUser: (id: string) => {
+    return request.delete<void>(`/admin/users/${id}`)
+  },
+
+  batchDeleteUsers: (ids: string[]) => {
+    return request.post<any, void>('/admin/users/batch-delete', ids)
   }
 }
 

@@ -88,6 +88,13 @@ body {
   --config-gap-lg: 20px;
   --config-gap-xl: 24px;
   --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
+
+  /* ===== Task sheet (student workbench task description) ===== */
+  --task-sheet-bg: var(--el-fill-color-lighter);
+  --task-sheet-accent: #0c5c54;
+  --task-sheet-text: var(--el-text-color-primary);
+  --task-sheet-muted: var(--el-text-color-regular);
+  --task-sheet-border: var(--el-border-color-light);
   --inspector-accent: var(--el-color-primary);
 
   /* ===== Teacher → mapped to Element Plus ===== */
@@ -97,6 +104,28 @@ body {
   --teacher-text: var(--el-text-color-primary);
   --teacher-muted: var(--el-text-color-regular);
   --teacher-primary: var(--el-color-primary);
+
+  /* ===== Admin shell ===== */
+  --admin-shell-bg: #f5f7fa;
+  --admin-header-bg: rgba(255, 255, 255, 0.94);
+  --admin-sidebar-bg: #101827;
+  --admin-sidebar-text: #e5e7eb;
+  --admin-sidebar-title: #ffffff;
+  --admin-sidebar-muted: #8b97aa;
+  --admin-sidebar-label: #7d889c;
+  --admin-sidebar-item: #b8c1d1;
+  --admin-sidebar-switch: #d2d8e3;
+  --admin-sidebar-border: rgba(255, 255, 255, 0.08);
+  --admin-sidebar-hover: rgba(255, 255, 255, 0.07);
+  --admin-sidebar-active: rgba(0, 181, 120, 0.16);
+  --admin-sidebar-avatar-bg: rgba(0, 181, 120, 0.18);
+  --admin-sidebar-avatar-text: #b9ffe5;
+  --admin-sidebar-danger-soft: rgba(255, 77, 79, 0.18);
+  --admin-logo-shadow: 0 8px 22px rgba(0, 181, 120, 0.24);
+  --admin-table-row-hover: rgba(0, 181, 120, 0.04);
+  --admin-warning-soft: rgba(255, 153, 0, 0.12);
+  --admin-warning-text: #92400e;
+  --admin-card-subtle-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 
   /* ===== Student → custom warm palette ===== */
   --student-shell-bg: #f5f2ed;
@@ -228,6 +257,27 @@ html.dark {
 
   /* Task config gradient */
   --task-config-bg: linear-gradient(165deg, #161b22 0%, #0d1117 50%, #161b2e 100%);
+
+  /* Task sheet dark accent */
+  --task-sheet-accent: #2dd4bf;
+
+  /* Primary light (hover/pressed states) — bump opacity for dark backgrounds */
+  --primary-light: rgba(0, 181, 120, 0.14);
+
+  /* Admin shell */
+  --admin-shell-bg: var(--el-bg-color-page);
+  --admin-header-bg: rgba(20, 20, 20, 0.92);
+  --admin-sidebar-bg: #0d1117;
+  --admin-sidebar-text: #d1d7e0;
+  --admin-sidebar-title: #f5f7fa;
+  --admin-sidebar-muted: #8b949e;
+  --admin-sidebar-label: #7d8590;
+  --admin-sidebar-item: #b1bac4;
+  --admin-sidebar-switch: #d1d7e0;
+  --admin-sidebar-border: rgba(255, 255, 255, 0.08);
+  --admin-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --admin-sidebar-active: rgba(0, 181, 120, 0.18);
+  --admin-table-row-hover: rgba(0, 181, 120, 0.08);
 
   /* Native elements */
   color-scheme: dark;

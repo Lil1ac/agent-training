@@ -1,26 +1,42 @@
-<template>
+﻿<template>
   <div class="pool-monitor">
     <section class="pm-kpis">
-      <article class="pm-kpi">
-        <span class="pm-kpi-bar"></span>
-        <span class="pm-kpi-label">总槽位</span>
-        <strong class="pm-kpi-value">{{ summary.total }}</strong>
+      <article class="pm-kpi accent-slate">
+        <div class="pm-kpi-icon">
+          <el-icon :size="20"><Grid /></el-icon>
+        </div>
+        <div class="pm-kpi-body">
+          <span class="pm-kpi-label">总槽位</span>
+          <strong class="pm-kpi-value">{{ summary.total }}</strong>
+        </div>
       </article>
-      <article class="pm-kpi">
-        <span class="pm-kpi-bar"></span>
-        <span class="pm-kpi-label">Busy</span>
-        <strong class="pm-kpi-value">{{ summary.busy }}</strong>
+      <article class="pm-kpi accent-orange">
+        <div class="pm-kpi-icon">
+          <el-icon :size="20"><VideoPlay /></el-icon>
+        </div>
+        <div class="pm-kpi-body">
+          <span class="pm-kpi-label">Busy</span>
+          <strong class="pm-kpi-value">{{ summary.busy }}</strong>
+        </div>
       </article>
-      <article class="pm-kpi">
-        <span class="pm-kpi-bar"></span>
-        <span class="pm-kpi-label">Idle</span>
-        <strong class="pm-kpi-value">{{ summary.idle }}</strong>
+      <article class="pm-kpi accent-green">
+        <div class="pm-kpi-icon">
+          <el-icon :size="20"><CircleCheck /></el-icon>
+        </div>
+        <div class="pm-kpi-body">
+          <span class="pm-kpi-label">Idle</span>
+          <strong class="pm-kpi-value">{{ summary.idle }}</strong>
+        </div>
       </article>
-      <article class="pm-kpi">
-        <span class="pm-kpi-bar pm-kpi-bar--accent"></span>
-        <span class="pm-kpi-label">占用率</span>
-        <strong class="pm-kpi-value">{{ loadRateText }}</strong>
-        <span class="pm-load-chip" :class="loadChipClass">{{ loadStatusText }}</span>
+      <article class="pm-kpi" :class="loadKpiAccent">
+        <div class="pm-kpi-icon">
+          <el-icon :size="20"><Odometer /></el-icon>
+        </div>
+        <div class="pm-kpi-body">
+          <span class="pm-kpi-label">占用率</span>
+          <strong class="pm-kpi-value">{{ loadRateText }}</strong>
+          <span class="pm-load-chip" :class="loadChipClass">{{ loadStatusText }}</span>
+        </div>
       </article>
     </section>
 
@@ -31,28 +47,41 @@
           <el-option label="workflow" value="workflow" />
           <el-option label="advanced-chat" value="advanced-chat" />
         </el-select>
-        <el-button @click="refreshAll">刷新</el-button>
+        <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
       </div>
-      <el-button type="warning" plain @click="handleReclaim">回收僵死槽位</el-button>
+      <el-button type="warning" plain :icon="Warning" @click="handleReclaim">回收僵死槽位</el-button>
     </div>
 
     <section class="pm-panels">
       <div class="pm-card">
         <div class="pm-card-head">
-          <h3 class="pm-card-title">队列状态</h3>
-          <span class="pm-card-sub">实时排队 / 超时丢弃</span>
+          <div class="pm-card-head__left">
+            <span class="head-accent head-accent--blue"></span>
+            <div>
+              <h3 class="pm-card-title">队列状态</h3>
+              <span class="pm-card-sub">实时排队 / 超时丢弃</span>
+            </div>
+          </div>
         </div>
         <div class="pm-card-body">
-          <div v-if="queueStats.length === 0" class="pm-empty">暂无排队数据</div>
+          <div v-if="queueStats.length === 0" class="pm-empty">
+            <el-empty description="暂无排队数据" :image-size="60" />
+          </div>
           <div v-for="q in queueStats" :key="q.appMode" class="pm-queue-row">
-            <div>
-              <div class="pm-queue-mode">{{ q.appMode }}</div>
-              <div class="pm-queue-meta">运行入口排队长度</div>
+            <div class="pm-queue-left">
+              <span class="pm-queue-badge">{{ q.appMode }}</span>
+              <span class="pm-queue-meta">运行入口排队长度</span>
             </div>
             <div class="pm-queue-values">
-              <span class="pm-queue-num">{{ q.queueSize }}</span>
+              <div class="pm-queue-item">
+                <span class="pm-queue-num">{{ q.queueSize }}</span>
+                <span class="pm-queue-sub">排队</span>
+              </div>
               <span class="pm-queue-sep">/</span>
-              <span class="pm-queue-drop">{{ q.droppedCount }}</span>
+              <div class="pm-queue-item">
+                <span class="pm-queue-num pm-queue-num--warn">{{ q.droppedCount }}</span>
+                <span class="pm-queue-sub">丢弃</span>
+              </div>
             </div>
           </div>
         </div>
@@ -60,33 +89,42 @@
 
       <div class="pm-card">
         <div class="pm-card-head">
-          <h3 class="pm-card-title">槽位扩缩容</h3>
-          <span class="pm-card-sub">自动在 Dify 创建 App 并按序号管理</span>
+          <div class="pm-card-head__left">
+            <span class="head-accent head-accent--green"></span>
+            <div>
+              <h3 class="pm-card-title">槽位扩缩容</h3>
+              <span class="pm-card-sub">自动在 Dify 创建 App，并按序号管理</span>
+            </div>
+          </div>
         </div>
         <div class="pm-card-body">
-          <div class="pm-scale-row">
+          <div class="pm-scale-group">
             <span class="pm-scale-label">快速增加</span>
-            <el-button size="small" type="primary" @click="handleBatchCreate(1)">+1</el-button>
-            <el-button size="small" type="primary" @click="handleBatchCreate(5)">+5</el-button>
-            <el-button size="small" type="primary" @click="handleBatchCreate(10)">+10</el-button>
+            <div class="pm-scale-btns">
+              <el-button size="small" type="primary" @click="handleBatchCreate(1)">+1</el-button>
+              <el-button size="small" type="primary" @click="handleBatchCreate(5)">+5</el-button>
+              <el-button size="small" type="primary" @click="handleBatchCreate(10)">+10</el-button>
+            </div>
           </div>
-          <div class="pm-scale-row">
+          <div class="pm-scale-group">
             <span class="pm-scale-label">快速删除</span>
-            <el-button size="small" type="danger" plain @click="handleBatchRemove(1)">-1</el-button>
-            <el-button size="small" type="danger" plain @click="handleBatchRemove(5)">-5</el-button>
-            <el-button size="small" type="danger" plain @click="handleBatchRemove(10)">-10</el-button>
+            <div class="pm-scale-btns">
+              <el-button size="small" type="danger" plain @click="handleBatchRemove(1)">-1</el-button>
+              <el-button size="small" type="danger" plain @click="handleBatchRemove(5)">-5</el-button>
+              <el-button size="small" type="danger" plain @click="handleBatchRemove(10)">-10</el-button>
+            </div>
           </div>
           <p class="pm-scale-tip">删除从最新创建的槽位开始，仅删除 Idle 状态的槽位</p>
           <el-divider />
-          <div class="pm-manual">
+          <div class="pm-scale-group">
             <span class="pm-scale-label">手动添加已有 App</span>
             <div class="pm-manual-row">
-              <el-input v-model="createForm.appId" placeholder="输入 Dify App ID" style="width: 240px" size="small" />
+              <el-input v-model="createForm.appId" placeholder="Dify App ID" style="width: 220px" size="small" />
               <el-select v-model="createForm.appMode" style="width: 140px" size="small">
                 <el-option label="workflow" value="workflow" />
                 <el-option label="advanced-chat" value="advanced-chat" />
               </el-select>
-              <el-button type="primary" size="small" @click="handleCreateSlot">添加</el-button>
+              <el-button type="primary" size="small" :icon="Plus" @click="handleCreateSlot">添加</el-button>
             </div>
           </div>
         </div>
@@ -95,18 +133,23 @@
 
     <div class="pm-card pm-card--table">
       <div class="pm-card-head">
-        <h3 class="pm-card-title">槽位明细</h3>
-        <span class="pm-card-sub">状态、占用者、锁定时间、人工干预</span>
+        <div class="pm-card-head__left">
+          <span class="head-accent head-accent--primary"></span>
+          <div>
+            <h3 class="pm-card-title">槽位明细</h3>
+            <span class="pm-card-sub">状态、占用者、锁定时间、人工干预</span>
+          </div>
+        </div>
       </div>
       <div class="pm-card-body pm-card-body--flush">
         <el-table :data="slots" stripe class="pm-table">
-          <el-table-column prop="appId" label="App ID" min-width="220" />
-          <el-table-column prop="name" label="名称" min-width="160" />
+          <el-table-column prop="appId" label="App ID" min-width="220" show-overflow-tooltip />
+          <el-table-column prop="name" label="名称" min-width="160" show-overflow-tooltip />
           <el-table-column prop="appMode" label="模式" width="140" />
           <el-table-column label="状态" width="110">
             <template #default="{ row }">
               <span class="pm-status" :class="row.status === 'busy' ? 'is-busy' : 'is-idle'">
-                <i></i>{{ row.status === 'busy' ? 'BUSY' : 'IDLE' }}
+                <span class="pm-status-dot"></span>{{ row.status === 'busy' ? 'BUSY' : 'IDLE' }}
               </span>
             </template>
           </el-table-column>
@@ -128,21 +171,32 @@
 
     <div class="pm-card pm-card--table">
       <div class="pm-card-head">
-        <h3 class="pm-card-title">最近运维审计</h3>
-        <span class="pm-card-sub">增删槽位、强制释放、回收记录</span>
+        <div class="pm-card-head__left">
+          <span class="head-accent head-accent--slate"></span>
+          <div>
+            <h3 class="pm-card-title">最近运维审计</h3>
+            <span class="pm-card-sub">增删槽位、强制释放、回收记录</span>
+          </div>
+        </div>
       </div>
       <div class="pm-card-body pm-card-body--flush">
         <el-table :data="audits" stripe class="pm-table">
-          <el-table-column prop="createdAt" label="时间" min-width="180" />
-          <el-table-column prop="action" label="动作" width="140" />
+          <el-table-column label="时间" min-width="180">
+            <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="动作" width="120">
+            <template #default="{ row }">
+              <span class="pm-action-tag" :class="actionClass(row.action)">{{ row.action }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="appMode" label="模式" width="140" />
-          <el-table-column label="App ID" min-width="240">
-            <template #default="{ row }">{{ row.appId || '—' }}</template>
+          <el-table-column label="App ID" min-width="240" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.appId || '-' }}</template>
           </el-table-column>
           <el-table-column label="操作者" min-width="200">
             <template #default="{ row }">{{ formatUserName(row.operatorUserId) }}</template>
           </el-table-column>
-          <el-table-column prop="reason" label="原因" min-width="180" />
+          <el-table-column prop="reason" label="原因" min-width="180" show-overflow-tooltip />
         </el-table>
       </div>
     </div>
@@ -152,6 +206,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { CircleCheck, Grid, Odometer, Plus, Refresh, VideoPlay, Warning } from '@element-plus/icons-vue'
 import workflowPoolApi, { type PoolAuditRecord, type PoolQueueStats, type PoolSlot, type PoolStats } from '@/api/workflowPoolApi'
 import userApi from '@/api/userApi'
 import { formatDateTime } from '@/utils/executionTraceFormat'
@@ -187,6 +242,19 @@ const loadStatusText = computed(() => {
   if (loadRate.value > 0.5) return '关注'
   return '健康'
 })
+const loadKpiAccent = computed(() => {
+  if (loadRate.value > 0.8) return 'accent-red'
+  if (loadRate.value > 0.5) return 'accent-orange'
+  return 'accent-green'
+})
+
+function actionClass(action: string) {
+  const a = (action || '').toLowerCase()
+  if (a.includes('create') || a.includes('add')) return 'pm-action--create'
+  if (a.includes('remove') || a.includes('delete')) return 'pm-action--remove'
+  if (a.includes('release') || a.includes('reclaim')) return 'pm-action--release'
+  return ''
+}
 
 async function refreshAll() {
   const mode = selectedMode.value || undefined
@@ -214,7 +282,7 @@ async function loadUserNameMap() {
     }
     const map = new Map<string, string>()
     for (const u of all) {
-      map.set(u.id, u.username || u.email || u.id)
+      map.set(u.id, u.username || u.email || '未知用户')
     }
     userNameMap.value = map
   } catch {
@@ -223,8 +291,8 @@ async function loadUserNameMap() {
 }
 
 function formatUserName(userId?: string | null): string {
-  if (!userId) return '—'
-  return userNameMap.value.get(userId) || userId
+  if (!userId) return '-'
+  return userNameMap.value.get(userId) || '未知用户'
 }
 
 function formatLockTime(raw?: string | null): string {
@@ -267,7 +335,7 @@ async function handleBatchRemove(count: number) {
 
 async function handleForceRelease(appId: string) {
   try {
-    await ElMessageBox.confirm(`确认强制释放 ${appId} ?`, '提示', { type: 'warning' })
+    await ElMessageBox.confirm(`确认强制释放 ${appId}？`, '提示', { type: 'warning' })
     await workflowPoolApi.forceRelease(appId, 'teacher manual force release')
     ElMessage.success('已强制释放')
     await refreshAll()
@@ -280,7 +348,7 @@ async function handleForceRelease(appId: string) {
 
 async function handleRemove(appId: string) {
   try {
-    await ElMessageBox.confirm(`确认删除槽位 ${appId} ?`, '提示', { type: 'warning' })
+    await ElMessageBox.confirm(`确认删除槽位 ${appId}？`, '提示', { type: 'warning' })
     await workflowPoolApi.removeSlot(appId, 'teacher remove idle slot')
     ElMessage.success('删除成功')
     await refreshAll()
@@ -310,34 +378,116 @@ onUnmounted(() => {
 
 <style scoped>
 .pool-monitor {
-  --pm-primary: var(--el-color-primary);
-  --pm-text: var(--text-color);
-  --pm-muted: var(--text-color-secondary);
-  --pm-border: var(--card-border);
-  --pm-bg: var(--card-bg);
-  --pm-bg-page: var(--bg-color);
-  --pm-success-soft: color-mix(in srgb, var(--status-success-color) 12%, var(--pm-bg));
-  --pm-success-text: var(--status-success-color);
-  --pm-warning-soft: color-mix(in srgb, var(--el-color-warning) 12%, var(--pm-bg));
-  --pm-warning-text: #b45309;
-  --pm-danger-soft: color-mix(in srgb, var(--el-color-danger) 12%, var(--pm-bg));
-  --pm-danger-text: var(--el-color-danger);
-  --pm-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  padding: 0;
-  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: fade-in 0.3s ease-out;
 }
 
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== KPIs ===== */
+.pm-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.pm-kpi {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 22px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  border-left: 3px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  transition: box-shadow 0.2s ease;
+}
+
+.pm-kpi:hover {
+  box-shadow: var(--card-shadow-hover);
+}
+
+.pm-kpi.accent-slate  { border-left-color: #64748b; }
+.pm-kpi.accent-orange { border-left-color: #f59e0b; }
+.pm-kpi.accent-green  { border-left-color: #00B578; }
+.pm-kpi.accent-red    { border-left-color: #ef4444; }
+
+.pm-kpi-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.accent-slate  .pm-kpi-icon { background: rgba(100,116,139,0.1);  color: #64748b; }
+.accent-orange .pm-kpi-icon { background: rgba(245,158,11,0.1);  color: #f59e0b; }
+.accent-green  .pm-kpi-icon { background: rgba(0,181,120,0.1);   color: #00B578; }
+.accent-red    .pm-kpi-icon { background: rgba(239,68,68,0.1);   color: #ef4444; }
+
+.pm-kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pm-kpi-label {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.pm-kpi-value {
+  font-size: 26px;
+  font-weight: 750;
+  color: var(--text-color);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.pm-load-chip {
+  margin-top: 3px;
+  display: inline-block;
+  width: fit-content;
+  padding: 1px 9px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.pm-load-chip.is-normal {
+  color: #00B578;
+  background: rgba(0,181,120,0.1);
+}
+
+.pm-load-chip.is-warning {
+  color: #f59e0b;
+  background: rgba(245,158,11,0.1);
+}
+
+.pm-load-chip.is-danger {
+  color: #ef4444;
+  background: rgba(239,68,68,0.1);
+}
+
+/* ===== Toolbar ===== */
 .pm-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--pm-bg);
-  border: 1px solid var(--pm-border);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  box-shadow: var(--pm-shadow);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  box-shadow: var(--card-shadow);
 }
 
 .pm-toolbar__left {
@@ -346,117 +496,60 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.pm-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.pm-kpi {
-  position: relative;
-  padding: 16px 20px 16px 24px;
-  background: var(--pm-bg);
-  border: 1px solid var(--pm-border);
-  border-radius: 10px;
-  box-shadow: var(--pm-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pm-kpi-bar {
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--pm-muted);
-  opacity: 0.5;
-}
-
-.pm-kpi-bar--accent {
-  background: var(--pm-primary);
-  opacity: 1;
-}
-
-.pm-kpi-label {
-  font-size: 12px;
-  color: var(--pm-muted);
-}
-
-.pm-kpi-value {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--pm-text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.pm-load-chip {
-  margin-top: 4px;
-  display: inline-block;
-  width: fit-content;
-  padding: 2px 10px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.pm-load-chip.is-normal {
-  color: var(--pm-success-text);
-  background: var(--pm-success-soft);
-}
-
-.pm-load-chip.is-warning {
-  color: var(--el-color-warning);
-  background: var(--pm-warning-soft);
-}
-
-.pm-load-chip.is-danger {
-  color: var(--pm-danger-text);
-  background: var(--pm-danger-soft);
-}
-
+/* ===== Panels Grid ===== */
 .pm-panels {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-  margin-bottom: 20px;
 }
 
+/* ===== Card ===== */
 .pm-card {
-  background: var(--pm-bg);
-  border: 1px solid var(--pm-border);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: 10px;
-  box-shadow: var(--pm-shadow);
+  box-shadow: var(--card-shadow);
   overflow: hidden;
-}
-
-.pm-card--table {
-  margin-bottom: 20px;
 }
 
 .pm-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--pm-border);
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--card-border);
   background: var(--panel-bg);
 }
 
+.pm-card-head__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.head-accent {
+  width: 3px;
+  height: 32px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.head-accent--primary { background: var(--el-color-primary); }
+.head-accent--blue    { background: #3b82f6; }
+.head-accent--green   { background: #00B578; }
+.head-accent--slate   { background: #64748b; }
+
 .pm-card-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pm-text);
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color);
 }
 
 .pm-card-sub {
   font-size: 12px;
-  color: var(--pm-muted);
+  color: var(--text-color-secondary);
 }
 
 .pm-card-body {
@@ -468,18 +561,16 @@ onUnmounted(() => {
 }
 
 .pm-empty {
-  text-align: center;
   padding: 24px;
-  color: var(--pm-muted);
-  font-size: 13px;
 }
 
+/* ===== Queue Rows ===== */
 .pm-queue-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 0;
-  border-bottom: 1px dashed var(--pm-border);
+  padding: 14px 0;
+  border-bottom: 1px dashed var(--card-border);
 }
 
 .pm-queue-row:last-child {
@@ -491,69 +582,95 @@ onUnmounted(() => {
   padding-top: 0;
 }
 
-.pm-queue-mode {
-  color: var(--pm-text);
-  font-size: 14px;
-  font-weight: 600;
+.pm-queue-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pm-queue-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 1px 9px;
+  border-radius: 6px;
+  background: rgba(0,181,120,0.08);
+  color: var(--el-color-primary);
+  font-size: 12px;
+  font-weight: 650;
+  font-family: ui-monospace, SFMono-Regular, monospace;
 }
 
 .pm-queue-meta {
-  color: var(--pm-muted);
   font-size: 12px;
-  margin-top: 2px;
+  color: var(--text-color-secondary);
 }
 
 .pm-queue-values {
-  font-variant-numeric: tabular-nums;
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
+}
+
+.pm-queue-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
 }
 
 .pm-queue-num {
-  color: var(--pm-text);
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 750;
+  color: var(--text-color);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pm-queue-num--warn {
+  color: var(--admin-warning-text);
+}
+
+.pm-queue-sub {
+  font-size: 10px;
+  color: var(--text-color-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .pm-queue-sep {
-  color: var(--pm-muted);
-  margin: 0 2px;
+  color: var(--card-border);
+  font-size: 18px;
 }
 
-.pm-queue-drop {
-  color: var(--pm-warning-text);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.pm-scale-row {
+/* ===== Scale Controls ===== */
+.pm-scale-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   margin-bottom: 10px;
+}
+
+.pm-scale-group:last-child {
+  margin-bottom: 0;
 }
 
 .pm-scale-label {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--pm-text);
-  min-width: 72px;
+  font-weight: 650;
+  color: var(--text-color);
+  min-width: 96px;
+  flex-shrink: 0;
+}
+
+.pm-scale-btns {
+  display: flex;
+  gap: 6px;
 }
 
 .pm-scale-tip {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   font-size: 12px;
-  color: var(--pm-muted);
-}
-
-.pm-manual {
-  margin-top: 4px;
-}
-
-.pm-manual .pm-scale-label {
-  display: block;
-  margin-bottom: 8px;
+  color: var(--text-color-secondary);
 }
 
 .pm-manual-row {
@@ -562,20 +679,22 @@ onUnmounted(() => {
   align-items: center;
 }
 
+/* ===== Table ===== */
 .pm-table {
   width: 100%;
 }
 
 .pm-table :deep(.el-table__header th) {
   font-weight: 600;
-  color: var(--pm-text);
-  background: var(--panel-bg);
+  color: var(--text-color);
+  background: var(--surface-muted);
 }
 
 .pm-table :deep(.el-table__body tr:hover > td) {
-  background: rgba(0, 181, 120, 0.04);
+  background: var(--admin-table-row-hover);
 }
 
+/* ===== Status indicator ===== */
 .pm-status {
   display: inline-flex;
   align-items: center;
@@ -583,33 +702,58 @@ onUnmounted(() => {
   border-radius: 10px;
   padding: 2px 10px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
-.pm-status i {
+.pm-status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
 }
 
 .pm-status.is-idle {
-  background: var(--pm-success-soft);
-  color: var(--pm-success-text);
+  background: rgba(0,181,120,0.08);
+  color: #00B578;
 }
 
-.pm-status.is-idle i {
-  background: var(--status-success-color);
+.pm-status.is-idle .pm-status-dot {
+  background: #00B578;
 }
 
 .pm-status.is-busy {
-  background: var(--pm-warning-soft);
-  color: var(--el-color-warning);
+  background: rgba(245,158,11,0.08);
+  color: #f59e0b;
 }
 
-.pm-status.is-busy i {
-  background: var(--el-color-warning);
+.pm-status.is-busy .pm-status-dot {
+  background: #f59e0b;
 }
 
+/* ===== Audit action tags ===== */
+.pm-action-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pm-action--create {
+  background: rgba(0,181,120,0.08);
+  color: #00B578;
+}
+
+.pm-action--remove {
+  background: rgba(239,68,68,0.08);
+  color: #ef4444;
+}
+
+.pm-action--release {
+  background: rgba(245,158,11,0.08);
+  color: #f59e0b;
+}
+
+/* ===== Responsive ===== */
 @media (max-width: 1200px) {
   .pm-kpis {
     grid-template-columns: repeat(2, 1fr);
@@ -624,13 +768,17 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: stretch;
   }
-
   .pm-toolbar__left {
     flex-wrap: wrap;
   }
-
   .pm-kpis {
     grid-template-columns: 1fr;
   }
+  .pm-scale-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
 }
 </style>
+

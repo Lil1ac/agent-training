@@ -233,7 +233,7 @@ const isMultiLineOutput = computed(() => {
 
 .edp-tt-output {
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
   font-size: 12px;

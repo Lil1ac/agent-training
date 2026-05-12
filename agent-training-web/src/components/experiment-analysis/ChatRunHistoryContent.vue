@@ -226,17 +226,27 @@ function getTraceUserQuestion(trace: ExecutionTrace): string {
       if (s) return s.length > 120 ? s.slice(0, 120) + '…' : s
     }
   }
+  // Fall back to pre-computed inputPreview from list API
+  if (trace.inputPreview) {
+    const s = trace.inputPreview
+    return s.length > 120 ? s.slice(0, 120) + '…' : s
+  }
   return '（该轮未记录用户问题）'
 }
 
 function getTraceAssistantAnswer(trace: ExecutionTrace): string {
   const out = trace.outputs
-  if (!out || typeof out !== 'object') return '(无回复)'
-  const o = out as Record<string, unknown>
-  // chat 工作流 workflow_finished 用 data.outputs.answer，普通工作流用 text/result
-  const text = o.text ?? o.answer ?? o.result
-  if (typeof text === 'string' && text.trim()) return text.length > 200 ? text.slice(0, 200) + '…' : text
-  if (Array.isArray(text) && text.length > 0 && typeof text[0] === 'string') return String(text[0]).slice(0, 200) + (text[0].length > 200 ? '…' : '')
+  if (out && typeof out === 'object') {
+    const o = out as Record<string, unknown>
+    const text = o.text ?? o.answer ?? o.result
+    if (typeof text === 'string' && text.trim()) return text.length > 200 ? text.slice(0, 200) + '…' : text
+    if (Array.isArray(text) && text.length > 0 && typeof text[0] === 'string') return String(text[0]).slice(0, 200) + (text[0].length > 200 ? '…' : '')
+  }
+  // Fall back to pre-computed outputPreview from list API
+  if (trace.outputPreview) {
+    const s = trace.outputPreview
+    return s.length > 200 ? s.slice(0, 200) + '…' : s
+  }
   return '(无回复)'
 }
 </script>

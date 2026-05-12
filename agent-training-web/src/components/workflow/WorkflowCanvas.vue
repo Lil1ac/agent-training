@@ -71,6 +71,7 @@ import LoopContainerNode from './nodes/loop/LoopContainerNode.vue'
 import LoopStartNode from './nodes/loop-start/LoopStartNode.vue'
 import IterationContainerNode from './nodes/iteration/IterationContainerNode.vue'
 import IterationStartNode from './nodes/iteration-start/IterationStartNode.vue'
+import { useAppStore } from '@/stores/appStore'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { difyToVueFlow } from '@/utils/workflowTransformer'
@@ -117,6 +118,7 @@ const props = withDefaults(defineProps<{
   selectedNode: undefined
 })
 
+const appStore = useAppStore()
 const taskStore = useTaskStore()
 const { canAddNode } = useWorkflowPermission()
 const { project, fitView, getViewport, removeEdges } = useVueFlow()
@@ -182,9 +184,10 @@ watch(() => props.selectedNode, () => {
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
 
-const gridColor = computed(() =>
-  document.documentElement.classList.contains('dark') ? '#30363d' : '#e2e8f0'
-)
+const gridColor = computed(() => {
+  const isDark = appStore.theme === 'dark' || (appStore.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  return isDark ? '#30363d' : '#e2e8f0'
+})
 
 const hasRunningExecution = computed(() => {
   const map = props.nodeExecutionByNodeId || {}

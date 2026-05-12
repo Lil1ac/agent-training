@@ -68,7 +68,13 @@ public class HealthController {
                 .bodyValue(Map.of("endpoint", "", "apiKey", ""))
                 .retrieve()
                 .bodyToMono(Map.class)
-                .map(response -> Boolean.TRUE.equals(response.get("success")))
+                .map(response -> {
+                    Object data = response.get("data");
+                    if (data instanceof Map) {
+                        return Boolean.TRUE.equals(((Map<?, ?>) data).get("success"));
+                    }
+                    return Boolean.TRUE.equals(response.get("success"));
+                })
                 .onErrorResume(e -> {
                     log.warn("[Health] Dify 检查失败: {}", e.getMessage());
                     return Mono.just(false);

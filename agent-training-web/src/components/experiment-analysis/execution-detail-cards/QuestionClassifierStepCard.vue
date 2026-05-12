@@ -232,13 +232,13 @@ const usageSummary = computed(() => {
   font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  color: #334155;
+  color: var(--text-color);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   padding: 10px 12px;
 }
@@ -251,7 +251,7 @@ const usageSummary = computed(() => {
   padding: 10px 12px;
   border-radius: 8px;
   background: #f5f3ff;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
 }
 
 .edp-qc-class-name {
@@ -273,7 +273,7 @@ const usageSummary = computed(() => {
 /* 推理过程（实训用） */
 .edp-qc-reasoning {
   background: linear-gradient(180deg, #faf9fc 0%, #f5f3ff 100%);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 16px 18px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -313,12 +313,12 @@ const usageSummary = computed(() => {
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .edp-qc-step-value {
   font-size: 13px;
-  color: #334155;
+  color: var(--text-color);
   line-height: 1.5;
   word-break: break-word;
 }
@@ -335,9 +335,9 @@ const usageSummary = computed(() => {
   gap: 4px;
   padding: 6px 10px;
   font-size: 12px;
-  color: #475569;
-  background: #e2e8f0;
-  border: 1px solid #cbd5e1;
+  color: var(--text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-fill-color);
   border-radius: 6px;
 }
 

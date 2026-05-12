@@ -68,7 +68,7 @@
 
       <!-- 用户管理：仅管理员可见 -->
       <div
-        v-if="isAdmin"
+        v-if="false"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-user-manage' }"
         @click="navigateTo('/workspace/user-manage')"
@@ -97,7 +97,7 @@
 
       <!-- 4. 系统：审计 - 仅管理员可见 -->
       <div
-        v-if="isAdmin"
+        v-if="false"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-pool-monitor' }"
         @click="navigateTo('/workspace/pool-monitor')"
@@ -111,7 +111,7 @@
       </div>
 
       <div
-        v-if="isAdmin"
+        v-if="false"
         class="nav-item"
         :class="{ active: currentRouteName === 'workspace-audit-log' }"
         @click="navigateTo('/workspace/audit-log')"
@@ -126,6 +126,18 @@
 
       <!-- 5. 学生端入口（与上方用分隔线隔开，但行高与其它项一致，保证选中框居中） -->
       <div class="nav-divider" aria-hidden="true" />
+      <div
+        v-if="isAdmin"
+        class="nav-item nav-item--role-switch"
+        @click="navigateTo('/admin')"
+        @mouseenter="prefetchRoute('admin-overview')"
+        @touchstart.passive="prefetchRoute('admin-overview')"
+      >
+        <div class="nav-icon-wrapper">
+          <el-icon><Monitor /></el-icon>
+        </div>
+        <span class="nav-label">管理端</span>
+      </div>
       <div
         class="nav-item nav-item--role-switch"
         @click="navigateTo('/learning/dashboard')"

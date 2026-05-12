@@ -132,29 +132,29 @@ function onDragStart(event: DragEvent, node: any) {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--card-bg, #fff);
-  border-right: 1px solid var(--card-border, #e2e8f0);
+  background: var(--card-bg);
+  border-right: 1px solid var(--card-border);
   font-family: var(--font-body);
 }
 
 .sidebar-header {
   flex-shrink: 0;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--card-border, #e2e8f0);
-  background: var(--bg-color, #f8fafc);
+  border-bottom: 1px solid var(--card-border);
+  background: var(--bg-color);
 }
 
 .sidebar-title {
   display: block;
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
 }
 
 .sidebar-hint {
   display: block;
   font-size: 11px;
-  color: var(--text-color-secondary, #64748b);
+  color: var(--text-color-secondary);
   margin-top: 2px;
 }
 
@@ -180,7 +180,7 @@ function onDragStart(event: DragEvent, node: any) {
 .group-title {
   font-size: 11px;
   font-weight: 600;
-  color: var(--text-color-secondary, #64748b);
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 4px 8px 6px;
@@ -200,14 +200,14 @@ function onDragStart(event: DragEvent, node: any) {
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid transparent;
-  background: var(--bg-color, #f8fafc);
+  background: var(--bg-color);
   cursor: grab;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .node-item:hover:not(.is-disabled) {
   border-color: var(--el-color-primary-light-5);
-  background: var(--card-bg, #fff);
+  background: var(--card-bg);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
@@ -218,7 +218,7 @@ function onDragStart(event: DragEvent, node: any) {
 .node-item.is-disabled {
   opacity: 0.55;
   cursor: not-allowed;
-  background: var(--bg-color, #f1f5f9);
+  background: var(--bg-color);
 }
 
 .node-icon {
@@ -260,7 +260,7 @@ function onDragStart(event: DragEvent, node: any) {
   min-width: 0;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-color, #0f172a);
+  color: var(--text-color);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;

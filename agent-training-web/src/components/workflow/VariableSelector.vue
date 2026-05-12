@@ -243,12 +243,12 @@ watch(visible, (val) => {
 
 <style scoped>
 .variable-input-wrapper {
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--el-border-color);
   border-radius: 4px;
   padding: 0 11px;
   height: 24px;
   line-height: 24px;
-  background-color: #fff;
+  background-color: var(--el-bg-color);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -258,12 +258,12 @@ watch(visible, (val) => {
 }
 
 .variable-input-wrapper:hover {
-  border-color: #c0c4cc;
+  border-color: var(--el-border-color-dark);
 }
 
 .variable-input-wrapper.is-focus {
-  border-color: #409eff;
-  box-shadow: 0 0 0 1px #409eff inset;
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
 }
 
 .selected-value {
@@ -274,7 +274,7 @@ watch(visible, (val) => {
 }
 
 .node-tag {
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
   max-width: 80px;
   overflow: hidden;
@@ -283,7 +283,7 @@ watch(visible, (val) => {
 }
 
 .var-tag {
-  color: #409eff;
+  color: var(--el-color-primary);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -291,23 +291,23 @@ watch(visible, (val) => {
 }
 
 .placeholder {
-  color: #a8abb2;
+  color: var(--el-text-color-placeholder);
 }
 
 .clear-icon {
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--el-border-color-dark);
   margin-left: 4px;
   flex-shrink: 0;
   cursor: pointer;
 }
 .clear-icon:hover {
-  color: #909399;
+  color: var(--el-text-color-secondary);
 }
 
 .arrow-icon {
   font-size: 12px;
-  color: #a8abb2;
+  color: var(--el-text-color-placeholder);
   margin-left: 6px;
   transition: transform 0.3s;
 }
@@ -322,7 +322,7 @@ watch(visible, (val) => {
 .variable-selector-popper {
   padding: 0 !important;
   border-radius: 8px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+  box-shadow: var(--el-box-shadow-light) !important;
 }
 
 .variable-selector-content {
@@ -333,10 +333,10 @@ watch(visible, (val) => {
 
 .search-box {
   padding: 8px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--el-border-color-lighter);
   position: sticky;
   top: 0;
-  background: white;
+  background: var(--el-bg-color);
   z-index: 1;
 }
 
@@ -349,8 +349,8 @@ watch(visible, (val) => {
 .group-title {
   padding: 6px 12px;
   font-size: 11px;
-  color: #909399;
-  background: #fcfcfc;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
   font-weight: 600;
   letter-spacing: 0.5px;
 }
@@ -365,7 +365,7 @@ watch(visible, (val) => {
 }
 
 .variable-option:hover {
-  background: #f5f7fa;
+  background: var(--el-fill-color-light);
 }
 
 .option-left {
@@ -377,12 +377,12 @@ watch(visible, (val) => {
 
 .var-icon {
   font-size: 14px;
-  color: #409eff;
+  color: var(--el-color-primary);
 }
 
 .var-name {
   font-size: 13px;
-  color: #303133;
+  color: var(--el-text-color-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -390,8 +390,8 @@ watch(visible, (val) => {
 
 .var-type {
   font-size: 11px;
-  color: #909399;
-  background: #f0f2f5;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
   padding: 1px 6px;
   border-radius: 4px;
   flex-shrink: 0;
@@ -400,7 +400,7 @@ watch(visible, (val) => {
 .empty-state {
   padding: 24px;
   text-align: center;
-  color: #909399;
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 </style>

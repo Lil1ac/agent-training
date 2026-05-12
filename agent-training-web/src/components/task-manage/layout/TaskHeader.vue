@@ -1,35 +1,26 @@
 <template>
   <div class="task-header">
-    <div class="task-header__info">
-      <div class="task-header__row">
-        <span class="task-header__title">{{ appName }}</span>
-        <el-tag v-if="task" size="small" :type="statusTagType" class="task-header__tag">{{ statusText }}</el-tag>
-        <el-tag v-if="isDirty" size="small" type="warning" class="task-header__tag">未保存</el-tag>
-        <span class="task-header__meta">App {{ appIdText }} · {{ publishedAtText }}</span>
-      </div>
-      <el-tooltip v-if="task" placement="bottom">
-        <template #content>
-          {{ task.publishStatus === 'PUBLISHED' ? '已发布版本对学生端可见' : '保存草稿后点击「发布任务」可对学生端开放' }}
-        </template>
-        <span class="task-header__hint">i</span>
-      </el-tooltip>
+    <div class="task-header__left">
+      <span class="task-header__dot" :class="{ published: task?.publishStatus === 'PUBLISHED' }" />
+      <span class="task-header__title">{{ appName }}</span>
+      <el-tag v-if="task" size="small" :type="statusTagType" effect="plain">{{ statusText }}</el-tag>
+      <el-tag v-if="isDirty" size="small" type="warning">未保存</el-tag>
+      <span class="task-header__meta">App {{ appIdText }} · {{ publishedAtText }}</span>
     </div>
 
-    <div class="task-header__actions">
+    <div class="task-header__right">
       <el-tooltip :content="task?.publishStatus === 'PUBLISHED' ? '取消后学生端将无法使用已发布版本' : '发布后学生端可使用当前任务'" placement="bottom">
         <el-button size="small" :type="publishButtonType" :loading="publishLoading" :disabled="!task" @click="$emit('publish')">
           {{ publishButtonText }}
         </el-button>
       </el-tooltip>
-      <el-tooltip content="保存任务配置与模板，不对外发布" placement="bottom">
+      <el-tooltip content="保存任务配置与模板" placement="bottom">
         <el-button size="small" :loading="saveLoading" :disabled="!task" @click="$emit('save')">保存草稿</el-button>
       </el-tooltip>
-      <el-tooltip content="从 Dify 控制台同步最新工作流配置到本任务" placement="bottom">
-        <el-button size="small" type="info" plain :loading="refreshLoading" :disabled="!task" @click="$emit('pull-latest')">
-          拉取最新
-        </el-button>
+      <el-tooltip content="从 Dify 同步最新配置" placement="bottom">
+        <el-button size="small" type="info" plain :loading="refreshLoading" :disabled="!task" @click="$emit('pull-latest')">拉取</el-button>
       </el-tooltip>
-      <el-tooltip content="放弃未保存修改，恢复为上次保存或拉取的状态" placement="bottom">
+      <el-tooltip content="放弃修改，恢复上次保存" placement="bottom">
         <el-button size="small" text :disabled="!task" @click="$emit('reset')">恢复</el-button>
       </el-tooltip>
     </div>
@@ -56,33 +47,17 @@ defineEmits<{
   (e: 'reset'): void
 }>()
 
-const appName = computed(() => {
-  return props.task?.difyAppName || props.selectedApp?.name || '未选择应用'
-})
+const appName = computed(() => props.task?.difyAppName || props.selectedApp?.name || '未选择应用')
 
-const appIdText = computed(() => {
-  return props.task?.difyAppId || props.selectedApp?.id || '-'
-})
+const appIdText = computed(() => props.task?.difyAppId || props.selectedApp?.id || '-')
 
-const statusText = computed(() => {
-  if (!props.task) return '-'
-  return props.task.publishStatus === 'PUBLISHED' ? '已发布' : '草稿'
-})
+const statusText = computed(() => props.task ? (props.task.publishStatus === 'PUBLISHED' ? '已发布' : '草稿') : '-')
 
-const statusTagType = computed(() => {
-  if (!props.task) return 'info'
-  return props.task.publishStatus === 'PUBLISHED' ? 'success' : 'info'
-})
+const statusTagType = computed(() => props.task?.publishStatus === 'PUBLISHED' ? 'success' : 'info')
 
-const publishButtonText = computed(() => {
-  if (props.task?.publishStatus === 'PUBLISHED') return '取消发布'
-  return '发布任务'
-})
+const publishButtonText = computed(() => props.task?.publishStatus === 'PUBLISHED' ? '取消发布' : '发布任务')
 
-const publishButtonType = computed(() => {
-  if (props.task?.publishStatus === 'PUBLISHED') return 'danger'
-  return 'primary'
-})
+const publishButtonType = computed(() => props.task?.publishStatus === 'PUBLISHED' ? 'danger' : 'primary')
 
 const publishedAtText = computed(() => {
   const raw = props.task?.publishedAt
@@ -100,78 +75,57 @@ const publishedAtText = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 12px;
-  background: var(--card-bg, #fff);
-  border: 1px solid var(--card-border, #e2e8f0);
+  padding: 5px 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
-  border-left: 3px solid var(--el-color-primary, #00b578);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  border-left: 3px solid var(--el-color-primary);
+  flex-shrink: 0;
 }
 
-.task-header:hover {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.task-header__info {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.task-header__row {
+.task-header__left {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex-wrap: wrap;
+}
+
+.task-header__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--card-border);
+  flex-shrink: 0;
+}
+
+.task-header__dot.published {
+  background: var(--el-color-success);
+  box-shadow: 0 0 5px rgba(0, 181, 120, 0.35);
 }
 
 .task-header__title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-color, #0f172a);
-  line-height: 1.3;
+  color: var(--text-color);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 220px;
-}
-
-.task-header__tag {
-  flex-shrink: 0;
+  max-width: 200px;
 }
 
 .task-header__meta {
   font-size: 11px;
-  color: var(--text-color-secondary, #64748b);
+  color: var(--text-color-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 200px;
 }
 
-.task-header__hint {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-color-primary);
-  background: var(--primary-light);
-  border-radius: 50%;
-  cursor: help;
-  flex-shrink: 0;
-}
-
-.task-header__actions {
+.task-header__right {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
+  gap: 6px;
   flex-shrink: 0;
 }
 </style>
