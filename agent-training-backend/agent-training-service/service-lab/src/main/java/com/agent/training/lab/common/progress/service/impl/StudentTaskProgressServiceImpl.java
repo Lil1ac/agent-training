@@ -86,6 +86,19 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     }
 
     @Override
+    public List<StudentTaskProgress> listByTaskIds(UUID userId, List<UUID> taskIds, String mode) {
+        if (taskIds == null || taskIds.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
+        qw.eq("deleted", 0);
+        if (userId != null) qw.eq("user_id", userId);
+        qw.in("task_id", taskIds);
+        if (mode != null) qw.eq("mode", mode);
+        return list(qw);
+    }
+
+    @Override
     public void saveGraph(UUID progressId, String graphData) {
         lambdaUpdate()
                 .eq(StudentTaskProgress::getId, progressId)

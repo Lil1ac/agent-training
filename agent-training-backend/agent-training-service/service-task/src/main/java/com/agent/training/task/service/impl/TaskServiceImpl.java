@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -80,14 +82,13 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
         if (taskIdsInOrder == null || taskIdsInOrder.isEmpty()) {
             return;
         }
-        log.info("更新任务展示顺序: 共 {} 个", taskIdsInOrder.size());
-        for (int i = 0; i < taskIdsInOrder.size(); i++) {
-            TaskRepository entity = getById(taskIdsInOrder.get(i));
-            if (entity != null) {
-                entity.setSortOrder(i);
-                updateById(entity);
-            }
+        List<UUID> distinctIds = new ArrayList<>(new LinkedHashSet<>(taskIdsInOrder));
+        List<TaskRepositoryMapper.SortOrderUpdate> updates = new ArrayList<>(distinctIds.size());
+        for (int i = 0; i < distinctIds.size(); i++) {
+            updates.add(new TaskRepositoryMapper.SortOrderUpdate(distinctIds.get(i), i));
         }
+        log.info("更新任务展示顺序: 共 {} 个", updates.size());
+        baseMapper.batchUpdateSortOrder(updates);
     }
 
     @Override

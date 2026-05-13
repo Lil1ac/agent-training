@@ -126,8 +126,8 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             return result;
         }
         Set<UUID> taskIdSet = new HashSet<>(taskIds);
-        // 批量获取所有任务的进度
-        List<StudentTaskProgress> allProgress = progressService.list(userId, null, mode);
+        // 只查询当前批次任务的进度，避免用户历史进度过多时拉全量。
+        List<StudentTaskProgress> allProgress = progressService.listByTaskIds(userId, taskIds, mode);
         Map<UUID, StudentTaskProgress> progressMap = allProgress.stream()
                 .filter(p -> p.getTaskId() != null && taskIdSet.contains(p.getTaskId()))
                 .collect(java.util.stream.Collectors.toMap(StudentTaskProgress::getTaskId, p -> p, (a, b) -> a));

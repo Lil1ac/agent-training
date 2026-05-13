@@ -1183,7 +1183,7 @@ onMounted(() => {
 /* 学习计划筛选栏：与整体设计统一 */
 .study-plan-filters {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
@@ -1916,18 +1916,18 @@ onMounted(() => {
     flex-direction: column;
     align-items: flex-start;
   }
-  .study-plan-filters {
-    flex-wrap: wrap;
-  }
   .study-plan-filters .filter-search,
   .study-plan-filters .filter-tags,
   .study-plan-filters .filter-sort,
   .study-plan-filters .filter-difficulty {
-    width: 100%;
     flex: 1 1 100%;
   }
   .study-plan-filters .filter-group-toggle {
     margin-left: 0;
+    width: 100%;
+  }
+  .study-plan-filters .filter-group-toggle :deep(.el-radio-group) {
+    width: 100%;
   }
 }
 </style>

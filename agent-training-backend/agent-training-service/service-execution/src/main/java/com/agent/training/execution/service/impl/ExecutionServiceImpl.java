@@ -61,7 +61,8 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ExecutionTrace saveTrace(ExecutionTrace trace) {
-        log.info("保存执行记录: {}", trace);
+        log.info("保存执行记录: id={}, userId={}, taskId={}, status={}, mode={}",
+                trace.getId(), trace.getUserId(), trace.getTaskId(), trace.getStatus(), trace.getExecutionMode());
         save(trace);
 
         // 写入节点快照

@@ -25,6 +25,8 @@ public interface StudentTaskProgressService {
 
     List<StudentTaskProgress> list(UUID userId, UUID taskId, String mode);
 
+    List<StudentTaskProgress> listByTaskIds(UUID userId, List<UUID> taskIds, String mode);
+
     void saveGraph(UUID progressId, String graphData);
 
     void saveGraph(StudentTaskProgress progress, String graphData);

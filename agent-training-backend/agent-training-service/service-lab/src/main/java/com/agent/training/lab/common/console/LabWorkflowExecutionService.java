@@ -69,10 +69,7 @@ public class LabWorkflowExecutionService {
             ChatWorkflowStreamEventParser chatParser = new ChatWorkflowStreamEventParser(objectMapper);
             AtomicBoolean tracePersisted = new AtomicBoolean(false);
             return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
-                    .doOnNext(sse -> {
-                        parseAndCollectChat(sse, chatParser, ctx);
-                        tryUpdateRunningWorkflowDifyTaskId(sse, userId);
-                    })
+                    .doOnNext(sse -> parseAndCollectChat(sse, chatParser, ctx, userId))
                     .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode, null, tracePersisted))
                     .doFinally(signalType -> {
                         persistTraceForTerminalSignal(ctx, userId, taskId, progressId, inputsForTrace, executionMode, signalType, tracePersisted);
@@ -83,10 +80,7 @@ public class LabWorkflowExecutionService {
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
         AtomicBoolean tracePersisted = new AtomicBoolean(false);
         return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
-                .doOnNext(sse -> {
-                    parseAndCollectWorkflow(sse, parser, ctx);
-                    tryUpdateRunningWorkflowDifyTaskId(sse, userId);
-                })
+                .doOnNext(sse -> parseAndCollectWorkflow(sse, parser, ctx, userId))
                 .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode, null, tracePersisted))
                 .doFinally(signalType -> {
                     persistTraceForTerminalSignal(ctx, userId, taskId, progressId, inputsForTrace, executionMode, signalType, tracePersisted);
@@ -120,10 +114,9 @@ public class LabWorkflowExecutionService {
     }
 
     /** 普通工作流：委托 {@link WorkflowStreamEventParser}。tts_message / tts_message_end 无 data 子对象时用根作为 payload。 */
-    private void tryUpdateRunningWorkflowDifyTaskId(ServerSentEvent<String> sse, UUID userId) {
-        if (sse == null || sse.data() == null || userId == null || runningWorkflowRegistry == null) return;
+    private void tryUpdateRunningWorkflowDifyTaskId(JsonNode root, UUID userId) {
+        if (root == null || userId == null || runningWorkflowRegistry == null) return;
         try {
-            JsonNode root = objectMapper.readTree(sse.data());
             String taskIdStr = null;
             if (root.has("task_id") && root.get("task_id").isTextual()) {
                 taskIdStr = root.get("task_id").asText();
@@ -138,7 +131,7 @@ public class LabWorkflowExecutionService {
         }
     }
 
-    private void parseAndCollectWorkflow(ServerSentEvent<String> sse, WorkflowStreamEventParser parser, WorkflowStreamAuditContext ctx) {
+    private void parseAndCollectWorkflow(ServerSentEvent<String> sse, WorkflowStreamEventParser parser, WorkflowStreamAuditContext ctx, UUID userId) {
         String json = sse.data();
         if (json == null) return;
         try {
@@ -148,13 +141,14 @@ public class LabWorkflowExecutionService {
             if (!data.isObject() && ("tts_message".equals(event) || "tts_message_end".equals(event) || "error".equals(event)))
                 data = root;
             parser.parseEvent(event, data.isObject() ? data : null, ctx);
+            tryUpdateRunningWorkflowDifyTaskId(root, userId);
         } catch (Exception e) {
             log.warn("解析工作流 SSE 失败: {}", e.getMessage());
         }
     }
 
     /** 聊天工作流：解析整条 payload，支持 message / message_end；conversation_id 从根补取。 */
-    private void parseAndCollectChat(ServerSentEvent<String> sse, ChatWorkflowStreamEventParser chatParser, WorkflowStreamAuditContext ctx) {
+    private void parseAndCollectChat(ServerSentEvent<String> sse, ChatWorkflowStreamEventParser chatParser, WorkflowStreamAuditContext ctx, UUID userId) {
         String json = sse.data();
         if (json == null) return;
         try {
@@ -165,6 +159,7 @@ public class LabWorkflowExecutionService {
                 String cid = root.path("conversation_id").asText(null);
                 if (cid != null && !cid.isBlank()) ctx.getConversationId().set(cid);
             }
+            tryUpdateRunningWorkflowDifyTaskId(root, userId);
         } catch (Exception e) {
             log.warn("解析聊天工作流 SSE 失败: {}", e.getMessage());
         }
