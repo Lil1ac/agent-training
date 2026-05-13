@@ -3,14 +3,16 @@ import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import ElementPlus from 'unplugin-element-plus/vite'
 
 export default defineConfig({
   plugins: [
     vue(),
+    ElementPlus(),
     Components({
       resolvers: [
         ElementPlusResolver({
-          importStyle: false,
+          importStyle: 'css',
         })
       ]
     })
@@ -28,9 +30,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          // 注意：echarts 不放在 manualChunks 里，否则 Vite 会自动为它添加
-          // <link rel="modulepreload">，导致登录页等不需要 echarts 的页面也下载它
-          'element-plus': ['element-plus'],
+          'vue-vendor': ['vue', 'vue-router', 'pinia'],
+          // 注意：echarts 和 element-plus 不放在 manualChunks 里，否则 Vite 会自动为它们添加
+          // <link rel="modulepreload">，导致登录页等轻量页面也下载大体积公共包
           'vue-flow': ['@vue-flow/core', '@vue-flow/background', '@vue-flow/controls'],
           'codemirror': ['codemirror', '@codemirror/lang-javascript', '@codemirror/lang-python', '@codemirror/theme-one-dark', 'vue-codemirror'],
         }

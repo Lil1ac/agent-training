@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS execution_trace (
 );
 
 CREATE INDEX IF NOT EXISTS ix_execution_trace_comparison ON execution_trace (comparison_group_id);
+CREATE INDEX IF NOT EXISTS ix_execution_trace_user_task_created ON execution_trace (user_id, task_id, deleted, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_execution_trace_task_created ON execution_trace (task_id, deleted, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_execution_trace_mode ON execution_trace (execution_mode, deleted);
+CREATE INDEX IF NOT EXISTS ix_execution_trace_feedback ON execution_trace (feedback, deleted);
+CREATE INDEX IF NOT EXISTS ix_execution_trace_bad_case ON execution_trace (bad_case_tag, deleted);
 
 -- 执行快照表
 CREATE TABLE IF NOT EXISTS execution_snapshot (

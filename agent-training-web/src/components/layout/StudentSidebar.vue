@@ -214,7 +214,13 @@ const groupedTasks = computed(() => {
 })
 
 const fetchTasks = async () => {
-  loading.value = true
+  const cachedTasks = taskApi.getCachedTasks()
+  if (cachedTasks) {
+    tasks.value = cachedTasks
+  } else {
+    loading.value = true
+  }
+
   try {
     const res = await taskApi.getAllTasks()
     tasks.value = res || []

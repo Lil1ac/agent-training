@@ -36,7 +36,7 @@ public interface WorkflowAppPoolMapper extends BaseMapper<WorkflowAppPool> {
     /**
      * 仅允许占用者本人释放槽位，避免误释放。
      */
-    int releaseOwned(@Param("appId") String appId, @Param("lockedByUserId") java.util.UUID lockedByUserId);
+    String releaseOwnedReturningMode(@Param("appId") String appId, @Param("lockedByUserId") java.util.UUID lockedByUserId);
 
     /**
      * 按类型与状态统计槽位数量（供指标与管理 API 使用）。

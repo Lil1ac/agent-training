@@ -85,7 +85,6 @@ export interface StandardTrainingView {
   difficulty?: string
   protocol: StandardStepProtocol
   state: StudentStandardState
-  parameters?: any
   taskGraphData?: any
   /** Dify 应用模式：workflow / advanced-chat，用于区分聊天工作流与普通工作流 */
   difyAppMode?: string

@@ -7,5 +7,6 @@ import java.util.UUID;
 
 public interface SnapshotService {
     ExecutionSnapshotDTO saveSnapshot(ExecutionSnapshotDTO dto);
+    void saveSnapshots(List<ExecutionSnapshotDTO> snapshots);
     List<ExecutionSnapshotDTO> listByTraceId(UUID traceId);
 }

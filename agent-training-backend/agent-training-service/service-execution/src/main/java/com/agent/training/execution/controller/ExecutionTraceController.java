@@ -14,7 +14,6 @@ import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
 import com.agent.training.execution.service.ExecutionService;
-import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -84,17 +83,6 @@ public class ExecutionTraceController {
     @GetMapping("/{id}")
     public ExecutionTraceDTO getExecutionTraceById(@PathVariable UUID id) {
         return executionTraceConverter.toDTO(executionService.getById(id));
-    }
-
-    /**
-     * 从 Dify 拉取某次运行的实时状态与 outputs。
-     */
-    @Operation(summary = "获取运行详情")
-    @GetMapping("/run-detail")
-    public WorkflowRunStatusResponse getRunDetail(
-            @RequestParam("taskId") UUID taskId,
-            @RequestParam("workflowRunId") String workflowRunId) {
-        return executionService.getRunDetail(taskId, workflowRunId);
     }
 
     /**

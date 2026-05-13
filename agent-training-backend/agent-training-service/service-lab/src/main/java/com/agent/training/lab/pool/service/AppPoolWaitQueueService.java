@@ -17,6 +17,7 @@ public class AppPoolWaitQueueService {
 
     private static final String KEY_PREFIX = "agent-training:pool:wait:";
     private static final String DROPPED_KEY_PREFIX = "agent-training:pool:wait:dropped:";
+    private static final String USER_MARKER_KEY_PREFIX = "agent-training:pool:wait:user:";
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
@@ -28,6 +29,12 @@ public class AppPoolWaitQueueService {
         item.setExpireAtMs(System.currentTimeMillis() + timeout.toMillis());
         try {
             String key = queueKey(appMode);
+            String markerKey = userMarkerKey(appMode, userId);
+            Boolean firstEnqueue = stringRedisTemplate.opsForValue().setIfAbsent(markerKey, "1", timeout);
+            if (!Boolean.TRUE.equals(firstEnqueue)) {
+                Long currentSize = stringRedisTemplate.opsForList().size(key);
+                return currentSize == null ? 1 : Math.toIntExact(currentSize);
+            }
             String payload = objectMapper.writeValueAsString(item);
             Long size = stringRedisTemplate.opsForList().rightPush(key, payload);
             stringRedisTemplate.expire(key, timeout.multipliedBy(2));
@@ -48,8 +55,11 @@ public class AppPoolWaitQueueService {
             try {
                 QueueItem item = objectMapper.readValue(raw, QueueItem.class);
                 if (item.getExpireAtMs() > System.currentTimeMillis()) {
-                    return UUID.fromString(item.getUserId());
+                    UUID userId = UUID.fromString(item.getUserId());
+                    stringRedisTemplate.delete(userMarkerKey(appMode, userId));
+                    return userId;
                 }
+                stringRedisTemplate.delete(userMarkerKey(appMode, UUID.fromString(item.getUserId())));
                 stringRedisTemplate.opsForValue().increment(droppedKey(appMode));
             } catch (Exception ex) {
                 log.debug("跳过无效排队项: {}", ex.getMessage());
@@ -80,6 +90,10 @@ public class AppPoolWaitQueueService {
 
     private static String droppedKey(String appMode) {
         return DROPPED_KEY_PREFIX + appMode;
+    }
+
+    private static String userMarkerKey(String appMode, UUID userId) {
+        return USER_MARKER_KEY_PREFIX + appMode + ":" + userId;
     }
 
     @Data

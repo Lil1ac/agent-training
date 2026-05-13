@@ -19,9 +19,16 @@ body {
   z-index: 10002 !important;
 }
 
-:root {
+html:root {
   /* ===== Brand tokens ===== */
   --el-color-primary: #00B578;
+  --el-color-primary-rgb: 0, 181, 120;
+  --el-color-primary-light-3: #33c493;
+  --el-color-primary-light-5: #80dabc;
+  --el-color-primary-light-7: #b3ead7;
+  --el-color-primary-light-8: #ccf0e4;
+  --el-color-primary-light-9: #e6f8f1;
+  --el-color-primary-dark-2: #009160;
   --el-color-success: #00B578;
   --el-color-warning: #FF9900;
   --el-color-danger: #FF4D4F;
@@ -226,6 +233,20 @@ body {
    We only override custom tokens that aren't mapped to --el-* equivalents.
    ===== */
 html.dark {
+  /* Brand tokens */
+  --el-color-primary: #00B578;
+  --el-color-primary-rgb: 0, 181, 120;
+  --el-color-primary-light-3: #26a771;
+  --el-color-primary-light-5: #1d7d57;
+  --el-color-primary-light-7: #15543d;
+  --el-color-primary-light-8: #123b30;
+  --el-color-primary-light-9: #0e231f;
+  --el-color-primary-dark-2: #33c493;
+  --el-color-success: #00B578;
+  --el-color-success-rgb: 0, 181, 120;
+  --el-color-warning: #FF9900;
+  --el-color-danger: #FF4D4F;
+
   /* Student warm palette → EP dark equivalents */
   --student-shell-bg: var(--el-bg-color-page);
   --student-surface: var(--el-bg-color);

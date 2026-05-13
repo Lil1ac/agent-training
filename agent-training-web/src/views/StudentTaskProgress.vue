@@ -500,7 +500,7 @@ async function loadUsers() {
     let page = 1
     const size = 500
     while (true) {
-      const res = await userApi.listUsers({ page, size })
+      const res = await userApi.listVisibleUsers({ page, size })
       const list = res?.items ?? []
       all.push(...list)
       if (list.length < size || all.length >= (res?.total ?? 0)) break

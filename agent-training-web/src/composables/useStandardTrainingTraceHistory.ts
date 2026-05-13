@@ -73,18 +73,14 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
   }
 
   const openRunDetail = (trace: ExecutionTrace) => {
-    const tid = toValue(taskId)
     selectedTraceForDetail.value = trace
     runDetailData.value = null
     detailTrace.value = null
     runDetailLoading.value = true
-    Promise.all([
-      executionTraceApi.getExecutionTraceById(trace.id),
-      trace?.runId && tid ? executionTraceApi.getRunDetail(tid, trace.runId) : Promise.resolve(null)
-    ])
-      .then(([fullTrace, runDetail]) => {
+    executionTraceApi.getExecutionTraceById(trace.id)
+      .then((fullTrace) => {
         detailTrace.value = fullTrace ?? null
-        runDetailData.value = runDetail
+        runDetailData.value = null
       })
       .catch(() => {
         detailTrace.value = null

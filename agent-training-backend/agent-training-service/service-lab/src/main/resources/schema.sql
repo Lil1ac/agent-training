@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS workflow_app_pool (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_workflow_app_pool_app_id ON workflow_app_pool(app_id) WHERE deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_workflow_app_pool_app_mode_status ON workflow_app_pool(app_mode, status) WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_workflow_app_pool_stale ON workflow_app_pool(app_mode, status, locked_at) WHERE deleted = 0;
 
 -- 每个 user/task/mode 组合唯一，允许同一用户在标准/实验模式各自有一条记录
 CREATE UNIQUE INDEX IF NOT EXISTS idx_student_workflow_user_task_mode ON student_workflow(user_id, task_id, mode) WHERE deleted = 0;

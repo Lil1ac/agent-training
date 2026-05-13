@@ -41,7 +41,6 @@
     <div class="panel-actions">
       <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
       <el-button v-if="showStop" type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
-      <el-button v-if="showViewResult && lastWorkflowRunId && !runLoading" plain @click="$emit('show-run-result', lastWorkflowRunId)">查看结果</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
@@ -107,14 +106,12 @@ const props = withDefaults(
     canRun?: boolean
     /** 自由模式：可编辑 Key、添加/删除参数 */
     editableParams?: boolean
-    /** 是否显示停止、查看结果（标准模式 true，自由模式可精简） */
+    /** 是否显示停止（标准模式 true，自由模式可精简） */
     showStop?: boolean
-    showViewResult?: boolean
     hasFileUpload?: boolean
     uploadedFileName?: string
     /** 文件上传中状态，用于公共文件上传组件 */
     fileUploadLoading?: boolean
-    lastWorkflowRunId?: string | null
     runJustFinished?: boolean
     userInputSummary?: string
     retrievalContext?: string
@@ -129,11 +126,9 @@ const props = withDefaults(
     canRun: true,
     editableParams: false,
     showStop: true,
-    showViewResult: true,
     hasFileUpload: false,
     uploadedFileName: '',
     fileUploadLoading: false,
-    lastWorkflowRunId: null,
     runJustFinished: false,
     userInputSummary: '',
     retrievalContext: '',
@@ -144,7 +139,6 @@ const props = withDefaults(
 defineEmits<{
   (e: 'run'): void
   (e: 'stop'): void
-  (e: 'show-run-result', runId: string): void
   (e: 'addParam'): void
   (e: 'removeParam', index: number): void
   (e: 'file-upload', file: File): void

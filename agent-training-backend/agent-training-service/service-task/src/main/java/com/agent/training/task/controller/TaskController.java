@@ -62,6 +62,18 @@ public class TaskController implements TaskClient {
         return taskConverter.toDTO(task);
     }
 
+    @Override
+    @PostMapping("/batch")
+    public List<TaskDTO> getTasksByIds(@RequestBody List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return taskService.getTasksByIds(ids)
+                .stream()
+                .map(taskConverter::toDTO)
+                .collect(Collectors.toList());
+    }
+
     /**
      * 创建任务
      */

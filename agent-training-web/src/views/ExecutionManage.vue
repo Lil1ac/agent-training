@@ -259,7 +259,7 @@ async function loadTasks() {
 
 async function loadUsers() {
   try {
-    const res = await userApi.listUsers({ page: 1, size: 1000 })
+    const res = await userApi.listVisibleUsers({ page: 1, size: 1000 })
     userList.value = res?.items ?? []
   } catch (e) {
     console.error('加载用户列表失败', e)

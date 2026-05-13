@@ -1,13 +1,12 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './style.css'
 import App from './App.vue'
 import router from './router/index.js'
 
 // 为 wheel/touch 事件默认使用 passive 监听器，消除控制台 [Violation] 警告并提升滚动流畅度
-const passiveEvents = ['touchstart', 'touchmove', 'touchend', 'wheel']
+const passiveEvents = ['touchstart', 'touchmove', 'touchend', 'wheel', 'mousewheel']
 const origAddEventListener = EventTarget.prototype.addEventListener
 EventTarget.prototype.addEventListener = function (
   type: string,

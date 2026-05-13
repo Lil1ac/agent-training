@@ -1,5 +1,5 @@
 <template>
-  <div class="header-actions">
+  <div class="header-actions" v-if="showActions">
     <!-- Search: opens command palette -->
     <div class="search-bar" role="search" @click="commandPalette.open()">
       <el-icon><Search /></el-icon>
@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search, Setting } from '@element-plus/icons-vue'
 import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/stores/appStore'
@@ -64,9 +64,11 @@ import NotificationCenter from './NotificationCenter.vue'
 import SettingsMenu from './SettingsMenu.vue'
 import CommandPalette from './CommandPalette.vue'
 
-defineProps<{
+const props = defineProps<{
   audience: 'student' | 'teacher' | 'admin'
 }>()
+
+const showActions = computed(() => props.audience === 'admin')
 
 const appStore = useAppStore()
 const { unreadCount } = storeToRefs(appStore)
@@ -81,7 +83,7 @@ const commandPalette = {
   toggle: () => commandPaletteRef.value?.toggle()
 }
 
-// Global Ctrl+K shortcut
+// Global Ctrl+K shortcut (admin only)
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
@@ -90,11 +92,15 @@ function onGlobalKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', onGlobalKeydown)
+  if (showActions.value) {
+    document.addEventListener('keydown', onGlobalKeydown)
+  }
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', onGlobalKeydown)
+  if (showActions.value) {
+    document.removeEventListener('keydown', onGlobalKeydown)
+  }
 })
 
 // Mark notifications seen when bell popover closes

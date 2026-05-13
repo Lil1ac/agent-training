@@ -30,6 +30,8 @@ public interface TaskService extends IService<TaskRepository> {
      */
     TaskRepository getTaskById(UUID id);
 
+    List<TaskRepository> getTasksByIds(List<UUID> ids);
+
     /**
      * 创建任务
      * @param task 任务信息

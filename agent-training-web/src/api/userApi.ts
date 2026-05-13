@@ -57,6 +57,11 @@ const userApi = {
     return request.get<any, UserListResponse>('/admin/users', { params })
   },
 
+  /** 教师端/普通业务：分页查询可见用户列表，不需要管理员权限 */
+  listVisibleUsers: (params: { role?: string; keyword?: string; page?: number; size?: number }) => {
+    return request.get<any, UserListResponse>('/users', { params })
+  },
+
   /** 管理端：创建用户 */
   createUser: (dto: Partial<UserDTO>) => {
     return request.post<any, UserDTO>('/admin/users', dto)

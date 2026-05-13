@@ -236,7 +236,12 @@
                       <el-icon v-if="row.progress === 100"><CircleCheckFilled /></el-icon>
                       <span v-else class="task-row-status-dot" />
                     </span>
-                    <span class="task-row-name">{{ row.task.name }}</span>
+                    <span class="task-row-main">
+                      <span class="task-row-name" :title="row.task.name">{{ row.task.name }}</span>
+                      <span v-if="getTaskTags(row.task).length > 0" class="task-row-tags" aria-label="任务标签">
+                        <span v-for="tag in getTaskTags(row.task)" :key="tag" class="task-row-tag">{{ tag }}</span>
+                      </span>
+                    </span>
                     <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
                     <span class="task-row-rate">{{ row.passRateText }}</span>
                   </div>
@@ -361,49 +366,6 @@
         </div>
       </div>
 
-      <!-- 底部：最近执行 -->
-      <div class="recent-runs-section dash-anim" style="--anim-order: 4">
-        <div class="chart-card recent-runs-card">
-          <div class="recent-runs-head">
-            <h3 class="card-title">最近执行</h3>
-            <p v-if="currentUserId && recentTraces.length > 0" class="recent-runs-desc">点击某条可查看该次运行详情</p>
-          </div>
-          <template v-if="!currentUserId">
-            <p class="recent-runs-empty">登录后查看最近执行记录</p>
-          </template>
-          <template v-else-if="recentTraces.length === 0">
-            <p class="recent-runs-empty">暂无执行记录，完成实验后将在此展示</p>
-          </template>
-          <template v-else>
-            <div class="recent-runs-list">
-              <div
-                v-for="t in recentTraces"
-                :key="t.id"
-                class="recent-run-item"
-                tabindex="0"
-                role="button"
-                :aria-label="`${getTaskName(t.taskId)}，${traceStatusLabel(t.status)}，${formatTimeAgo(t.createdAt)}`"
-                @click="goToTaskWithTrace(t.taskId, t.id)"
-                @keydown.enter.prevent="goToTaskWithTrace(t.taskId, t.id)"
-                @keydown.space.prevent="goToTaskWithTrace(t.taskId, t.id)"
-              >
-                <StatusDot :status="t.status" class="recent-run-dot" />
-                <div class="recent-run-body">
-                  <span class="recent-run-task">{{ getTaskName(t.taskId) }}</span>
-                  <span class="recent-run-meta">{{ formatTimeAgo(t.createdAt) }} · {{ traceStatusLabel(t.status) }}</span>
-                </div>
-              </div>
-            </div>
-            <a
-              class="recent-runs-link"
-              href="#"
-              @click.prevent="router.push({ name: 'learning-execution-trace' })"
-            >
-              查看全部执行记录
-            </a>
-          </template>
-        </div>
-      </div>
     </div>
 
   </div>
@@ -450,7 +412,6 @@ const isTeacher = computed(() => {
 
 const tasks = ref<Task[]>([])
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
-const recentTraces = ref<ExecutionTrace[]>([])
 const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
 const taskStatsMap = ref<Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>>(new Map())
 /** 各任务的标准演练步骤进展与状态：currentStepIndex、totalSteps、status（NOT_STARTED/IN_PROGRESS/SUBMITTED） */
@@ -739,6 +700,10 @@ function getTaskName(taskId: string): string {
   return task?.name ?? '未知任务'
 }
 
+function getTaskTags(task: Task): string[] {
+  return Array.isArray(task.tags) ? task.tags.filter(Boolean).slice(0, 3) : []
+}
+
 function enterTraining(task: Task) {
   router.push({ name: 'learning-training-mode', params: { taskId: task.id } })
 }
@@ -808,7 +773,6 @@ async function fetchData() {
 
     if (!currentUserId.value) {
       dashboardStats.value = null
-      recentTraces.value = []
       recentTracesFull.value = []
       lastRunByTaskId.value = new Map()
       taskStatsMap.value = new Map()
@@ -823,7 +787,6 @@ async function fetchData() {
     dashboardStats.value = stats
     const traceList = traceRes?.items ?? []
     recentTracesFull.value = traceList
-    recentTraces.value = traceList.slice(0, 5)
 
     const byTask = new Map<string, ExecutionTrace>()
     for (const t of traceList) {
@@ -1220,33 +1183,37 @@ onMounted(() => {
 /* 学习计划筛选栏：与整体设计统一 */
 .study-plan-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 10px 12px;
+  gap: 8px;
   margin-bottom: 16px;
   padding: 14px 0 0;
   border-top: 1px solid var(--dash-border);
 }
 
 .study-plan-filters .filter-search {
-  width: 160px;
+  flex: 1 1 140px;
+  min-width: 120px;
 }
 
 .study-plan-filters .filter-difficulty {
-  width: 100px;
+  width: 88px;
+  flex-shrink: 0;
 }
 
 .study-plan-filters .filter-tags {
-  min-width: 120px;
-  max-width: 200px;
+  width: 112px;
+  flex-shrink: 0;
 }
 
 .study-plan-filters .filter-sort {
-  width: 140px;
+  width: 124px;
+  flex-shrink: 0;
 }
 
 .study-plan-filters .filter-group-toggle {
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* 筛选输入框：暖色边框、聚焦主色 */
@@ -1465,6 +1432,14 @@ onMounted(() => {
 .task-row-status.status-submitted .task-row-status-dot { background: var(--dash-primary); }
 .task-row-status.status-pending .task-row-status-dot { background: #a8a29e; }
 
+.task-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .task-row-name {
   flex: 1;
   font-family: var(--dash-font-body);
@@ -1475,6 +1450,33 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.task-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: auto;
+}
+
+.task-row-tag {
+  max-width: 86px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 92, 84, 0.14);
+  background: rgba(13, 92, 84, 0.06);
+  color: var(--dash-primary);
+  font-family: var(--dash-font-body);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
 }
 
 .task-row-difficulty {
@@ -1676,115 +1678,6 @@ onMounted(() => {
   font-size: 0.75rem;
   color: var(--dash-muted);
   margin: -8px 0 12px 0;
-}
-
-/* 最近执行（底部） */
-.recent-runs-section {
-  margin-top: 28px;
-  width: 100%;
-}
-.recent-runs-head {
-  margin-bottom: 14px;
-  text-align: center;
-}
-.recent-runs-head .card-title {
-  margin-bottom: 4px;
-  text-align: center;
-}
-
-.recent-runs-desc {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  margin: 0;
-  letter-spacing: 0.01em;
-}
-
-.recent-runs-empty {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  color: var(--dash-muted);
-  margin: 0;
-}
-
-.recent-runs-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.recent-run-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--dash-border);
-  cursor: pointer;
-  background: var(--dash-card);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.recent-run-item:hover {
-  background: var(--dash-bg);
-  border-color: rgba(13, 92, 84, 0.35);
-}
-
-.recent-run-item:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.recent-run-dot {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.recent-run-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.recent-run-task {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent-run-meta {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-}
-
-.recent-runs-link {
-  display: inline-block;
-  margin-top: 14px;
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-primary);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.2s ease, text-decoration-color 0.2s ease;
-}
-
-.recent-runs-link:hover {
-  color: var(--dash-primary-hover);
-  text-decoration: underline;
-}
-
-.recent-runs-link:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 .chart-wrapper {
@@ -2022,6 +1915,19 @@ onMounted(() => {
   .card-title-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .study-plan-filters {
+    flex-wrap: wrap;
+  }
+  .study-plan-filters .filter-search,
+  .study-plan-filters .filter-tags,
+  .study-plan-filters .filter-sort,
+  .study-plan-filters .filter-difficulty {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .study-plan-filters .filter-group-toggle {
+    margin-left: 0;
   }
 }
 </style>

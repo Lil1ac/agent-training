@@ -10,7 +10,6 @@ import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
-import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -40,11 +39,6 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 批量获取任务维度的 Dashboard 统计（解决 N+1 查询问题）
      */
     Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(UUID userId, List<UUID> taskIds);
-
-    /**
-     * 从 Dify 拉取某次运行的实时状态与 outputs（需 taskId 取 apiKey）
-     */
-    WorkflowRunStatusResponse getRunDetail(UUID taskId, String workflowRunId);
 
     /**
      * 按任务聚合执行次数、成功/失败/停止数、平均耗时

@@ -18,6 +18,9 @@ public interface TaskClient {
     @GetMapping("/{id}")
     TaskDTO getTaskById(@PathVariable("id") UUID id);
 
+    @PostMapping("/batch")
+    List<TaskDTO> getTasksByIds(@RequestBody List<UUID> ids);
+
     @PostMapping("/create")
     TaskDTO createTask(@RequestBody TaskDTO task);
 

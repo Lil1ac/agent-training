@@ -75,7 +75,7 @@
           </el-tooltip>
           <el-tooltip content="行内代码 (`code`)" placement="bottom" :show-after="500">
             <button class="md-tool-btn" @click="insertMarkdown('`', '`', '代码')" title="行内代码">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 4 4 12 8 20"/><line x1="17 3" x2="13 21"/><polyline points="16 4 20 12 16 20"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 4 4 12 8 20"/><line x1="17" y1="3" x2="13" y2="21"/><polyline points="16 4 20 12 16 20"/></svg>
             </button>
           </el-tooltip>
           <el-tooltip content="表格" placement="bottom" :show-after="500">

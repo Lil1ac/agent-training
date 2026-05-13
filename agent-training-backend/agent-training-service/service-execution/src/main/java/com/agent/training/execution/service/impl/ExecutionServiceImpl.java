@@ -1,12 +1,10 @@
 package com.agent.training.execution.service.impl;
 
-import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.PageResult;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
-import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.StatsByModeResponse;
@@ -21,12 +19,8 @@ import com.agent.training.execution.mapper.ExecutionTraceStatsMapper;
 import com.agent.training.execution.service.ExecutionService;
 import com.agent.training.execution.service.SnapshotService;
 import com.agent.training.task.client.TaskClient;
-import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.dto.TaskListDTO;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
-import com.dify.infra.app.workflow.run.dto.WorkflowRunStatusResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -53,9 +47,6 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     private TaskClient taskClient;
 
     @Autowired
-    private DifyAppWorkflowClient difyAppWorkflowClient;
-
-    @Autowired
     private ExecutionTraceConverter executionTraceConverter;
 
     @Autowired
@@ -78,6 +69,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         if (parsedLogs instanceof Map) {
             Object stepsObj = ((Map<?, ?>) parsedLogs).get("steps");
             if (stepsObj instanceof List) {
+                List<ExecutionSnapshotDTO> snapshots = new ArrayList<>();
                 for (Object step : (List<?>) stepsObj) {
                     if (step instanceof Map) {
                         Map<?, ?> stepMap = (Map<?, ?>) step;
@@ -93,10 +85,11 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                                 snap.setNodeIndex(((Number) index).intValue());
                             }
                             snap.setSnapshotData(stepMap);
-                            snapshotService.saveSnapshot(snap);
+                            snapshots.add(snap);
                         }
                     }
                 }
+                snapshotService.saveSnapshots(snapshots);
             }
         }
 
@@ -177,39 +170,24 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     }
 
     @Override
-    public WorkflowRunStatusResponse getRunDetail(UUID taskId, String workflowRunId) {
-        if (taskId == null || workflowRunId == null || workflowRunId.isBlank()) {
-            throw new BusinessException("bad_request", "taskId、workflowRunId 不能为空");
-        }
-        TaskDTO task = taskClient.getTaskById(taskId);
-        if (task == null) {
-            throw new BusinessException("task_not_found", "未找到任务");
-        }
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
-            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
-        }
-        return difyAppWorkflowClient.getWorkflowRunBlocking(task.getDifyApiKey(), workflowRunId);
-    }
-
-    @Override
     public TaskStatsResponse getTaskStats(UUID taskId) {
         if (taskId == null) {
             return new TaskStatsResponse(0, 0, 0, 0, null);
         }
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("task_id", taskId).eq("deleted", 0);
-        List<ExecutionTrace> list = list(q);
-        long total = list.size();
-        long succeeded = list.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
-        long failed = list.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
-        long stopped = list.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
-        long satisfiedCount = list.stream().filter(t -> "satisfied".equalsIgnoreCase(t.getFeedback())).count();
-        Double avgDurationMs = list.isEmpty() ? null : list.stream()
-                .filter(t -> t.getDurationMs() != null)
-                .mapToLong(ExecutionTrace::getDurationMs)
-                .average()
-                .orElse(0);
-        return new TaskStatsResponse(total, succeeded, failed, stopped, avgDurationMs, satisfiedCount);
+        List<TaskStatsAggregateDTO> rows =
+                executionTraceStatsMapper.aggregateByTaskIds(new UUID[]{taskId});
+        if (rows.isEmpty()) {
+            return new TaskStatsResponse(0, 0, 0, 0, null);
+        }
+        TaskStatsAggregateDTO row = rows.get(0);
+        return new TaskStatsResponse(
+                row.getTotalCount(),
+                row.getSucceededCount(),
+                row.getFailedCount(),
+                row.getStoppedCount(),
+                row.getAvgDurationMs(),
+                row.getSatisfiedCount()
+        );
     }
 
     @Override
@@ -249,33 +227,19 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         if (from == null || to == null || to.isBefore(from)) {
             return List.of();
         }
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0);
-        if (taskId != null) {
-            q.eq("task_id", taskId);
-        }
         ZoneId zone = ZoneId.systemDefault();
         OffsetDateTime fromOdt = from.atStartOfDay(zone).toOffsetDateTime();
         OffsetDateTime toOdt = to.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
-        q.ge("created_at", fromOdt);
-        q.lt("created_at", toOdt);
-        q.orderByAsc("created_at");
-        List<ExecutionTrace> list = list(q);
+        List<DailyStatItem> rows = executionTraceStatsMapper.aggregateDaily(null, taskId, fromOdt, toOdt, zone.getId());
         Map<String, DailyStatItem> byDate = new TreeMap<>();
         DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
             byDate.put(d.format(fmt), new DailyStatItem(d.format(fmt), 0, 0, 0, 0));
         }
-        for (ExecutionTrace t : list) {
-            if (t.getCreatedAt() == null) continue;
-            String dateStr = t.getCreatedAt().atZoneSameInstant(zone).toLocalDate().format(fmt);
-            DailyStatItem item = byDate.get(dateStr);
-            if (item == null) continue;
-            byDate.put(dateStr, new DailyStatItem(dateStr,
-                    item.getCount() + 1,
-                    item.getSucceeded() + ("SUCCEEDED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
-                    item.getFailed() + ("FAILED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
-                    item.getStopped() + ("STOPPED".equalsIgnoreCase(t.getStatus()) ? 1 : 0)));
+        for (DailyStatItem row : rows) {
+            if (row.getDate() != null && byDate.containsKey(row.getDate())) {
+                byDate.put(row.getDate(), row);
+            }
         }
         return new ArrayList<>(byDate.values());
     }
@@ -287,47 +251,27 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         }
         LocalDate to = LocalDate.now(ZoneId.systemDefault());
         LocalDate from = to.minusDays(days - 1);
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0).eq("user_id", userId);
-        if (taskId != null) {
-            q.eq("task_id", taskId);
-        }
         ZoneId zone = ZoneId.systemDefault();
         OffsetDateTime fromOdt = from.atStartOfDay(zone).toOffsetDateTime();
         OffsetDateTime toOdt = to.plusDays(1).atStartOfDay(zone).toOffsetDateTime();
-        q.ge("created_at", fromOdt);
-        q.lt("created_at", toOdt);
-        q.orderByAsc("created_at");
-        List<ExecutionTrace> list = list(q);
+        List<DailyStatItem> rows = executionTraceStatsMapper.aggregateDaily(userId, taskId, fromOdt, toOdt, zone.getId());
         Map<String, DailyStatItem> byDate = new TreeMap<>();
         DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
             byDate.put(d.format(fmt), new DailyStatItem(d.format(fmt), 0, 0, 0, 0));
         }
-        for (ExecutionTrace t : list) {
-            if (t.getCreatedAt() == null) continue;
-            String dateStr = t.getCreatedAt().atZoneSameInstant(zone).toLocalDate().format(fmt);
-            DailyStatItem item = byDate.get(dateStr);
-            if (item == null) continue;
-            byDate.put(dateStr, new DailyStatItem(dateStr,
-                    item.getCount() + 1,
-                    item.getSucceeded() + ("SUCCEEDED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
-                    item.getFailed() + ("FAILED".equalsIgnoreCase(t.getStatus()) ? 1 : 0),
-                    item.getStopped() + ("STOPPED".equalsIgnoreCase(t.getStatus()) ? 1 : 0)));
+        for (DailyStatItem row : rows) {
+            if (row.getDate() != null && byDate.containsKey(row.getDate())) {
+                byDate.put(row.getDate(), row);
+            }
         }
         return new ArrayList<>(byDate.values());
     }
 
     @Override
     public StatsByModeResponse getStatsByMode(UUID taskId, UUID userId) {
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0);
-        if (taskId != null) q.eq("task_id", taskId);
-        if (userId != null) q.eq("user_id", userId);
-        List<ExecutionTrace> list = list(q);
-        long standard = list.stream().filter(t -> "STANDARD".equalsIgnoreCase(t.getExecutionMode())).count();
-        long experiment = list.stream().filter(t -> "EXPERIMENT".equalsIgnoreCase(t.getExecutionMode())).count();
-        return new StatsByModeResponse(standard, experiment);
+        StatsByModeResponse response = executionTraceStatsMapper.countByMode(taskId, userId);
+        return response != null ? response : new StatsByModeResponse(0, 0);
     }
 
     @Override
@@ -345,14 +289,10 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     @Override
     public List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId) {
         if (userId == null) return List.of();
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0).eq("user_id", userId);
-        if (taskId != null) q.eq("task_id", taskId);
-        q.isNotNull("bad_case_tag").ne("bad_case_tag", "");
-        List<ExecutionTrace> list = list(q);
-        Map<String, Long> countByTag = list.stream()
-                .filter(t -> t.getBadCaseTag() != null && !t.getBadCaseTag().isBlank())
-                .collect(Collectors.groupingBy(t -> t.getBadCaseTag().toLowerCase(), Collectors.counting()));
+        Map<String, Long> countByTag = executionTraceStatsMapper.countBadCasesByUser(userId, taskId)
+                .stream()
+                .filter(item -> item.getTag() != null && !item.getTag().isBlank())
+                .collect(Collectors.toMap(item -> item.getTag().toLowerCase(), BadCaseStatItem::getCount, Long::sum));
         return BAD_CASE_TAGS.stream()
                 .filter(countByTag::containsKey)
                 .map(tag -> new BadCaseStatItem(tag, countByTag.get(tag)))
@@ -378,13 +318,15 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 .filter(t -> t.getPublishStatus() != null && "PUBLISHED".equalsIgnoreCase(t.getPublishStatus().trim()))
                 .count();
 
+        List<UUID> taskIds = taskList.stream().map(TaskListDTO::getId).collect(Collectors.toList());
+        Map<UUID, TaskStatsResponse> statsByTask = getTaskStatsBatch(taskIds);
         long totalRuns = 0;
         long totalSucceeded = 0;
         long totalFinished = 0;
         List<TaskOverviewItem> tasks = new ArrayList<>();
         for (TaskListDTO task : taskList) {
             UUID taskId = task.getId();
-            TaskStatsResponse stats = getTaskStats(taskId);
+            TaskStatsResponse stats = statsByTask.getOrDefault(taskId, new TaskStatsResponse(0, 0, 0, 0, null));
             totalRuns += stats.getTotal();
             long finished = stats.getSucceeded() + stats.getFailed() + stats.getStopped();
             totalSucceeded += stats.getSucceeded();
@@ -425,38 +367,6 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     @Override
     public List<StudentTaskSummaryItem> getStudentTaskSummary(UUID taskId) {
-        QueryWrapper<ExecutionTrace> q = new QueryWrapper<>();
-        q.eq("deleted", 0);
-        if (taskId != null) {
-            q.eq("task_id", taskId);
-        }
-        q.orderByDesc("created_at");
-        List<ExecutionTrace> list = list(q);
-        // group by (userId, taskId), preserve order of first occurrence (latest run)
-        Map<String, List<ExecutionTrace>> byKey = new LinkedHashMap<>();
-        for (ExecutionTrace t : list) {
-            if (t.getUserId() == null || t.getTaskId() == null) continue;
-            String key = t.getUserId() + ":" + t.getTaskId();
-            byKey.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
-        }
-        List<StudentTaskSummaryItem> result = new ArrayList<>();
-        for (Map.Entry<String, List<ExecutionTrace>> e : byKey.entrySet()) {
-            List<ExecutionTrace> group = e.getValue();
-            ExecutionTrace first = group.get(0);
-            long succeeded = group.stream().filter(t -> "SUCCEEDED".equalsIgnoreCase(t.getStatus())).count();
-            long failed = group.stream().filter(t -> "FAILED".equalsIgnoreCase(t.getStatus())).count();
-            long stopped = group.stream().filter(t -> "STOPPED".equalsIgnoreCase(t.getStatus())).count();
-            result.add(new StudentTaskSummaryItem(
-                    first.getUserId(),
-                    first.getTaskId(),
-                    group.size(),
-                    succeeded,
-                    failed,
-                    stopped,
-                    first.getStatus(),
-                    first.getCreatedAt()
-            ));
-        }
-        return result;
+        return executionTraceStatsMapper.summarizeStudentTasks(taskId);
     }
 }

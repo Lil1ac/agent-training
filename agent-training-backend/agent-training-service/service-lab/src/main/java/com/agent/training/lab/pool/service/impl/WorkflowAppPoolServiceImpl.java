@@ -175,7 +175,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
                 appId = tryAllocateOne(lockedByUserId, mode);
             }
             if (appId != null && !appId.isBlank()) {
-                decrementIdleIncrementBusy(mode);
                 log.debug("池分配 app_id={} app_mode={} lockedBy={}", appId, mode, lockedByUserId);
                 return appId;
             }
@@ -190,7 +189,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
 
     private void recordReclaimCounter(String mode, int reclaimed) {
         reclaimCountersByMode.get(mode).increment(reclaimed);
-        adjustIdleBusy(mode, reclaimed, -reclaimed);
     }
 
     private void refreshDerivedMetricsCache() {
@@ -204,20 +202,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
 
     private String tryAllocateOne(UUID lockedByUserId, String mode) {
         return workflowAppPoolMapper.allocateOneReturning(mode, lockedByUserId);
-    }
-
-    private void decrementIdleIncrementBusy(String mode) {
-        adjustIdleBusy(mode, -1, 1);
-    }
-
-    private void incrementIdleDecrementBusy(String mode) {
-        adjustIdleBusy(mode, 1, -1);
-    }
-
-    private void adjustIdleBusy(String mode, int idleDelta, int busyDelta) {
-        ModeMetricCache cache = modeMetrics(mode);
-        cache.idle().addAndGet(idleDelta);
-        cache.busy().addAndGet(busyDelta);
     }
 
     /**
@@ -257,12 +241,8 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         if (appId == null || appId.isBlank() || lockedByUserId == null) {
             return;
         }
-        List<WorkflowAppPool> records = workflowAppPoolMapper.selectList(
-                new LambdaQueryWrapper<WorkflowAppPool>().eq(WorkflowAppPool::getAppId, appId));
-        int released = workflowAppPoolMapper.releaseOwned(appId, lockedByUserId);
-        if (released > 0) {
-            String mode = records.isEmpty() ? WorkflowAppPool.APP_MODE_WORKFLOW : records.get(0).getAppMode();
-            incrementIdleDecrementBusy(mode);
+        String mode = workflowAppPoolMapper.releaseOwnedReturningMode(appId, lockedByUserId);
+        if (mode != null && !mode.isBlank()) {
             log.debug("池释放 app_id={} lockedBy={}", appId, lockedByUserId);
             notifyQueuedUsers(mode, 1);
         }
@@ -350,13 +330,11 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         slot.setAppMode(mode);
         slot.setStatus(WorkflowAppPool.STATUS_IDLE);
         workflowAppPoolMapper.insert(slot);
-        modeMetrics(mode).idle().incrementAndGet();
         applicationEventPublisher.publishEvent(new PoolAuditEvent(
                 appId, mode, ACTION_ADD, operatorUserId, reason, null, WorkflowAppPool.STATUS_IDLE));
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public List<String> batchCreateAndAdd(int count, String appMode, UUID operatorUserId) {
         if (count <= 0) {
             throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "数量必须大于 0");
@@ -406,7 +384,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             workflowAppPoolMapper.insert(slot);
             createdAppIds.add(appId);
 
-            modeMetrics(mode).idle().incrementAndGet();
             applicationEventPublisher.publishEvent(new PoolAuditEvent(
                     appId, mode, ACTION_ADD, operatorUserId, "batch create", null, WorkflowAppPool.STATUS_IDLE));
         }
@@ -414,7 +391,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public int batchRemove(int count, String appMode, UUID operatorUserId) {
         if (count <= 0) {
             throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "数量必须大于 0");
@@ -438,12 +414,10 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         }
 
         int deleted = workflowAppPoolMapper.deleteIdleSlotsByModeOrdered(mode, count);
-        modeMetrics(mode).idle().addAndGet(-deleted);
         return deleted;
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void removeSlot(String appId, UUID operatorUserId, String reason) {
         if (appId == null || appId.isBlank()) {
             throw new BusinessException(PoolErrorCodes.INVALID_PARAM, "appId 不能为空");
@@ -466,7 +440,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
         if (removed <= 0) {
             throw new BusinessException(PoolErrorCodes.APP_POOL_SLOT_REMOVE_FAILED, "删除槽位失败");
         }
-        modeMetrics(existing.getAppMode()).idle().decrementAndGet();
         applicationEventPublisher.publishEvent(new PoolAuditEvent(
                 appId, existing.getAppMode(), ACTION_REMOVE, operatorUserId, reason,
                 WorkflowAppPool.STATUS_IDLE, null));
@@ -490,7 +463,6 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             if (existing.getLockedByUserId() != null) {
                 reconcileRunningStateForUsers(List.of(existing.getLockedByUserId()));
             }
-            incrementIdleDecrementBusy(existing.getAppMode());
             forceReleaseCountersByMode.get(existing.getAppMode()).increment();
             notifyQueuedUsers(existing.getAppMode(), 1);
             applicationEventPublisher.publishEvent(new PoolAuditEvent(

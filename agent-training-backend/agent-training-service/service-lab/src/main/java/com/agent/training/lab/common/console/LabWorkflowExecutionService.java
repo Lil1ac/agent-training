@@ -22,9 +22,11 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import reactor.core.publisher.SignalType;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 统一 Console 执行：同步草稿 + 流式/阻塞 run + 释放资源 + 写 trace、更新 lastRunId。
@@ -65,23 +67,31 @@ public class LabWorkflowExecutionService {
             ChatStreamAuditContext ctx = new ChatStreamAuditContext();
             if (initialConversationId != null && !initialConversationId.isBlank()) ctx.getConversationId().set(initialConversationId);
             ChatWorkflowStreamEventParser chatParser = new ChatWorkflowStreamEventParser(objectMapper);
+            AtomicBoolean tracePersisted = new AtomicBoolean(false);
             return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
-                    .doFinally(signalType -> { if (onFinally != null) onFinally.run(); })
                     .doOnNext(sse -> {
                         parseAndCollectChat(sse, chatParser, ctx);
                         tryUpdateRunningWorkflowDifyTaskId(sse, userId);
                     })
-                    .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode));
+                    .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode, null, tracePersisted))
+                    .doFinally(signalType -> {
+                        persistTraceForTerminalSignal(ctx, userId, taskId, progressId, inputsForTrace, executionMode, signalType, tracePersisted);
+                        if (onFinally != null) onFinally.run();
+                    });
         }
         WorkflowStreamAuditContext ctx = new WorkflowStreamAuditContext(true);
         WorkflowStreamEventParser parser = new WorkflowStreamEventParser(objectMapper);
+        AtomicBoolean tracePersisted = new AtomicBoolean(false);
         return difyWorkflowClient.runWorkflowDraftFlux(difyAppId, request, appMode)
-                .doFinally(signalType -> { if (onFinally != null) onFinally.run(); })
                 .doOnNext(sse -> {
                     parseAndCollectWorkflow(sse, parser, ctx);
                     tryUpdateRunningWorkflowDifyTaskId(sse, userId);
                 })
-                .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode));
+                .doOnComplete(() -> persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode, null, tracePersisted))
+                .doFinally(signalType -> {
+                    persistTraceForTerminalSignal(ctx, userId, taskId, progressId, inputsForTrace, executionMode, signalType, tracePersisted);
+                    if (onFinally != null) onFinally.run();
+                });
     }
 
     /**
@@ -160,10 +170,28 @@ public class LabWorkflowExecutionService {
         }
     }
 
-    private void persistTraceAndLastRunId(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId, Object inputsForTrace, String executionMode) {
+    private void persistTraceForTerminalSignal(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId,
+                                               Object inputsForTrace, String executionMode, SignalType signalType,
+                                               AtomicBoolean tracePersisted) {
+        if (signalType == SignalType.ON_COMPLETE) {
+            return;
+        }
+        String status = signalType == SignalType.CANCEL ? "CANCELLED" : "FAILED";
+        persistTraceAndLastRunId(ctx, userId, taskId, progressId, inputsForTrace, executionMode, status, tracePersisted);
+    }
+
+    private void persistTraceAndLastRunId(WorkflowStreamAuditContext ctx, UUID userId, UUID taskId, UUID progressId,
+                                          Object inputsForTrace, String executionMode, String statusOverride,
+                                          AtomicBoolean tracePersisted) {
+        if (tracePersisted != null && !tracePersisted.compareAndSet(false, true)) {
+            return;
+        }
         String conversationId = (ctx.getConversationId() != null && ctx.getConversationId().get() != null) ? ctx.getConversationId().get() : null;
         ExecutionTraceDTO trace = WorkflowStreamTraceBuilder.buildTrace(
                 ctx, userId, taskId, inputsForTrace, executionMode, progressId, objectMapper, conversationId);
+        if (statusOverride != null && !statusOverride.isBlank()) {
+            trace.setStatus(statusOverride);
+        }
         Mono.fromRunnable(() -> {
             try {
                 executionClient.saveTrace(trace);

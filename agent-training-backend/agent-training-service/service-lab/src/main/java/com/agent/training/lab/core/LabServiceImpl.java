@@ -17,7 +17,6 @@ import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
-import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
 import com.dify.infra.app.common.files.client.DifyAppFilesClient;
 import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
 import com.dify.infra.app.workflow.run.dto.StopTaskRequest;
@@ -47,7 +46,6 @@ public class LabServiceImpl implements LabService {
     private final TaskConfigValidator taskConfigValidator;
     private final StandardStepValidator stepValidator;
     private final DifyAppWorkflowClient difyAppWorkflowClient;
-    private final DifyAppInfoClient difyAppInfoClient;
     private final DifyAppFilesClient difyAppFilesClient;
     private final ObjectMapper objectMapper;
     private final StudentTaskProgressConverter progressConverter;
@@ -293,15 +291,14 @@ public class LabServiceImpl implements LabService {
     @Override
     public AppInfoViewDTO getAppInfo(UUID taskId) {
         TaskDTO task = getTaskOrThrow(taskId);
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
-            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
-        }
-        Object info = difyAppInfoClient.getInfoBlocking(task.getDifyApiKey());
-        Object site = difyAppInfoClient.getSiteBlocking(task.getDifyApiKey());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> infoMap = info != null ? objectMapper.convertValue(info, Map.class) : Collections.emptyMap();
-        @SuppressWarnings("unchecked")
-        Map<String, Object> siteMap = site != null ? objectMapper.convertValue(site, Map.class) : Collections.emptyMap();
+        Map<String, Object> infoMap = new LinkedHashMap<>();
+        infoMap.put("name", task.getDifyAppName() != null && !task.getDifyAppName().isBlank() ? task.getDifyAppName() : task.getName());
+        infoMap.put("description", task.getDescription());
+        infoMap.put("mode", task.getDifyAppMode());
+        infoMap.put("app_id", task.getDifyAppId());
+        Map<String, Object> siteMap = new LinkedHashMap<>();
+        siteMap.put("title", task.getName());
+        siteMap.put("description", task.getDescription());
         return new AppInfoViewDTO(infoMap, siteMap);
     }
 

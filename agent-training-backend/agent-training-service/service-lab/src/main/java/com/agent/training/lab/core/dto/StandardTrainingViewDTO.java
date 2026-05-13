@@ -17,7 +17,6 @@ public class StandardTrainingViewDTO {
     private StandardStepProtocolDTO protocol;
     private StudentStandardStateDTO state;
 
-    private Map<String, Object> parameters;
     private Map<String, Object> taskGraphData;
 
     /** Dify 应用模式：workflow / advanced-chat，用于前端区分聊天工作流与普通工作流 */

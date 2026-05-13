@@ -47,6 +47,14 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
     }
 
     @Override
+    public List<TaskRepository> getTasksByIds(List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        return listByIds(ids);
+    }
+
+    @Override
     public TaskRepository createTask(TaskRepository task) {
         log.info("创建任务: task={}", task);
         save(task);
@@ -85,11 +93,15 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
     @Override
     public List<TaskRepository> getPublishedTaskList() {
         return list(new LambdaQueryWrapper<TaskRepository>()
-                .select(TaskRepository.class, c ->
-                        !"difyGraph".equals(c) &&
-                        !"templateGraph".equals(c) &&
-                        !"testCases".equals(c) &&
-                        !"difyApiKey".equals(c))
+                .select(TaskRepository.class, c -> {
+                    String property = c.getProperty();
+                    return !"description".equals(property) &&
+                            !"difyGraph".equals(property) &&
+                            !"templateGraph".equals(property) &&
+                            !"testCases".equals(property) &&
+                            !"standardStepProtocol".equals(property) &&
+                            !"difyApiKey".equals(property);
+                })
                 .eq(TaskRepository::getPublishStatus, "PUBLISHED")
                 .orderByAsc(TaskRepository::getSortOrder)
                 .orderByAsc(TaskRepository::getId));

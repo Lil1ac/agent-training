@@ -1,10 +1,13 @@
 package com.agent.training.lab.pool.service;
 
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -13,10 +16,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 @Service
 @Slf4j
+@RequiredArgsConstructor
 public class AppPoolQueueNotifyService {
 
+    private static final String PENDING_KEY_PREFIX = "agent-training:pool:notify:pending:";
+    private static final Duration PENDING_TTL = Duration.ofMinutes(5);
+
+    private final StringRedisTemplate stringRedisTemplate;
     private final Map<UUID, List<SseEmitter>> emittersByUser = new ConcurrentHashMap<>();
-    private final Map<UUID, String> pendingNotificationsByUser = new ConcurrentHashMap<>();
 
     public SseEmitter subscribe(UUID userId) {
         SseEmitter emitter = new SseEmitter(70_000L);
@@ -26,7 +33,7 @@ public class AppPoolQueueNotifyService {
         emitter.onError(ex -> removeEmitter(userId, emitter));
         try {
             emitter.send(SseEmitter.event().name("ready").data("{\"status\":\"subscribed\"}"));
-            String pendingAppMode = pendingNotificationsByUser.remove(userId);
+            String pendingAppMode = getAndDeletePending(userId);
             if (pendingAppMode != null) {
                 emitter.send(SseEmitter.event().name("slot_available").data(slotAvailablePayload(pendingAppMode)));
                 emitter.complete();
@@ -41,7 +48,7 @@ public class AppPoolQueueNotifyService {
     public void notifySlotAvailable(UUID userId, String appMode) {
         List<SseEmitter> emitters = emittersByUser.get(userId);
         if (emitters == null || emitters.isEmpty()) {
-            pendingNotificationsByUser.put(userId, appMode);
+            stringRedisTemplate.opsForValue().set(pendingKey(userId), appMode, PENDING_TTL);
             return;
         }
         String payload = slotAvailablePayload(appMode);
@@ -69,5 +76,18 @@ public class AppPoolQueueNotifyService {
 
     private static String slotAvailablePayload(String appMode) {
         return "{\"type\":\"slot_available\",\"appMode\":\"" + appMode + "\"}";
+    }
+
+    private String getAndDeletePending(UUID userId) {
+        String key = pendingKey(userId);
+        String appMode = stringRedisTemplate.opsForValue().get(key);
+        if (appMode != null) {
+            stringRedisTemplate.delete(key);
+        }
+        return appMode;
+    }
+
+    private static String pendingKey(UUID userId) {
+        return PENDING_KEY_PREFIX + userId;
     }
 }

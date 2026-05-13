@@ -150,13 +150,12 @@ public class TaskConverter {
         return vo;
     }
 
-    /** 转换为列表 DTO（不包含大字段 difyGraph、templateGraph、testCases、standardStepProtocol） */
+    /** 转换为列表 DTO（不包含 description、difyGraph、templateGraph、testCases、standardStepProtocol 等列表页不需要的字段） */
     public TaskListDTO toListDTO(TaskRepository entity) {
         if (entity == null) return null;
         TaskListDTO dto = new TaskListDTO();
         dto.setId(entity.getId());
         dto.setName(entity.getName());
-        dto.setDescription(entity.getDescription());
         dto.setTaskType(entity.getTaskType());
         dto.setDifficulty(entity.getDifficulty());
         dto.setTags(tagsFromString(entity.getTags()));

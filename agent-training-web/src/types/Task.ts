@@ -21,7 +21,7 @@ export interface TaskTestCaseGroup {
 export interface Task {
   id: string
   name: string
-  description: string
+  description?: string
   // steps 字段已废弃：教学步骤统一使用 standardStepProtocol
   standardStepProtocol?: StandardStepProtocol | null
   difyGraph?: any

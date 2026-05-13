@@ -87,17 +87,14 @@
         :uploaded-file-name="uploadedFileName"
         :file-upload-loading="fileUploadLoading"
         :retrieval-context="isStandardMode ? lastRunRetrievalContext : undefined"
-        :last-workflow-run-id="isStandardMode ? lastWorkflowRunId : undefined"
         :run-just-finished="isStandardMode ? runJustFinished : undefined"
         :stop-loading="isStandardMode ? stopLoading : undefined"
         :show-stop="isExperimentMode ? false : undefined"
-        :show-view-result="isExperimentMode ? false : undefined"
-        editable-params
+        :editable-params="isExperimentMode"
         @run="rightPanelRunHandler"
-        @stop="isStandardMode ? stopRunClick : undefined"
-        @show-run-result="isStandardMode ? showRunResultByRunId : undefined"
-        @add-param="isExperimentMode ? addInputParam : undefined"
-        @remove-param="isExperimentMode ? removeInputParam : undefined"
+        @stop="isStandardMode && stopRunClick()"
+        @add-param="isExperimentMode && addInputParam()"
+        @remove-param="isExperimentMode && removeInputParam($event)"
         @file-upload="doUploadFile"
         @file-clear="clearUploadedFile"
       />
@@ -267,7 +264,6 @@ const completeLoading = ref(false)
 const runLoading = ref(false)
 const resetLoading = ref(false)
 const currentDifyTaskId = ref<string | null>(null)
-const lastWorkflowRunId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
 /** 由 WorkflowWorkbench 注入的运行记录，未注入时使用本地 composable */
@@ -366,7 +362,7 @@ const feedbackLoading = injectedRunHistory ? injectedRunHistory.feedbackLoading 
 const runDetailLoading = injectedRunHistory ? (injectedRunHistory as any).runDetailLoading : localRunDetailLoading
 const nodeExecutionByNodeIdFromTrace = injectedRunHistory ? (injectedRunHistory as any).nodeExecutionByNodeIdFromTrace : localNodeExecutionByNodeIdFromTrace
 const logEntriesFromTrace = computed(() => (injectedRunHistory ? (injectedRunHistory as any).logEntriesFromTrace?.value : localLogEntriesFromTrace.value) ?? [])
-/** 可写 ref，用于在 showRunResultByRunId 等处赋值 */
+/** 可写 ref，用于运行记录等处赋值 */
 const detailTraceRef = injectedRunHistory ? injectedRunHistory.detailTrace : localDetailTrace
 const runDetailDataRef = injectedRunHistory ? injectedRunHistory.runDetailData : localRunDetailData
 const selectedTraceForDetailRef = injectedRunHistory ? (injectedRunHistory as any).selectedTraceForDetail : localSelectedTraceForDetail
@@ -503,7 +499,6 @@ function handleSSEEvent(eventData: any) {
       }
     },
     setTaskId: (id) => { if (!currentDifyTaskId.value) currentDifyTaskId.value = id },
-    setWorkflowRunId: (id) => { lastWorkflowRunId.value = id },
     setConversationId: (id) => { conversationId.value = id },
     setParentMessageId: (id) => { parentMessageId.value = id },
     onTtsAudioChunk: (b64) => {
@@ -871,12 +866,7 @@ const {
   buildInputParamsFromStartNode
 } = useWorkbenchStartNodeInputs()
 
-const hasFileUpload = computed(() => {
-  if (isExperimentMode.value) return startNodeHasFileVariable.value
-  const fu = viewData.value?.parameters?.file_upload
-  const fromParams = fu && typeof fu === 'object' && (fu.document?.enabled || fu.image?.enabled) === true
-  return fromParams || startNodeHasFileVariable.value
-})
+const hasFileUpload = computed(() => startNodeHasFileVariable.value)
 
 const uploadedFileId = ref<string | null>(null)
 const uploadedFileName = ref('')
@@ -899,38 +889,6 @@ const doUploadFile = async (file: File) => {
 const clearUploadedFile = () => {
   uploadedFileId.value = null
   uploadedFileName.value = ''
-}
-
-const showRunResultByRunId = async (workflowRunId: string) => {
-  if (!taskId.value || !workflowRunId) return
-  runHistoryDrawerVisible.value = true
-  selectedTraceForDetailRef.value = null
-  detailTraceRef.value = null
-  runDetailDataRef.value = null
-  runDetailLoading.value = true
-  const findAndOpenTrace = () => {
-    const runIdNorm = String(workflowRunId).trim()
-    const found = traceList.value.find(
-      (t) =>
-        (t.runId && String(t.runId).trim() === runIdNorm) ||
-        ((t as unknown as { executionId?: string }).executionId && String((t as unknown as { executionId?: string }).executionId).trim() === runIdNorm)
-    )
-    if (found) {
-      openRunDetail(found)
-      return true
-    }
-    return false
-  }
-  tracePageRef.value = 1
-  await loadTraceList()
-  if (findAndOpenTrace()) {
-    return
-  }
-  // 刚跑完可能尚未入库，稍后重试一次
-  await new Promise((r) => setTimeout(r, 1500))
-  await loadTraceList()
-  findAndOpenTrace()
-  runDetailLoading.value = false
 }
 
 function fillTestInputs(variableValues: Record<string, string>) {
@@ -1143,92 +1101,15 @@ const handleReset = async () => {
   }
 }
 
-
-/** 从 Dify parameters 中仅提取变量默认值 Map，不用于决定有哪些变量（变量以开始节点为准） */
-const getDefaultValueMapFromParameters = (parameters: any): Map<string, string> => {
-  const map = new Map<string, string>()
-  try {
-    const form = Array.isArray(parameters?.user_input_form) ? parameters.user_input_form : []
-    const allowedControlTypes = ['text-input', 'paragraph', 'select'] as const
-    for (const item of form) {
-      if (!item || typeof item !== 'object') continue
-      const [rawControlType] = Object.keys(item)
-      if (!allowedControlTypes.includes(rawControlType as any)) continue
-      const config = (item as any)[rawControlType]
-      if (!config?.variable) continue
-      const variable = String(config.variable).trim()
-      if (!variable) continue
-      map.set(variable, config.default ?? '')
-    }
-  } catch (e) {
-    console.warn('从 parameters 提取默认值失败', e)
-  }
-  return map
-}
-
-/** 从 Dify parameters.user_input_form 构建实验输入列表，变量名与发布态 API 一致，避免「X is required in input form」 */
-function buildInputListFromParameters(parameters: any, valueMap: Map<string, string>): Array<{ key: string; value: string; fixedKey?: boolean; label?: string; required?: boolean; controlType?: 'text-input' | 'paragraph' | 'select'; options?: string[] }> {
-  const list: Array<{ key: string; value: string; fixedKey?: boolean; label?: string; required?: boolean; controlType?: 'text-input' | 'paragraph' | 'select'; options?: string[] }> = []
-  const form = Array.isArray(parameters?.user_input_form) ? parameters.user_input_form : []
-  const allowedControlTypes = ['text-input', 'paragraph', 'select'] as const
-  const normalizeOptions = (raw: unknown): string[] | undefined => {
-    if (!Array.isArray(raw)) return undefined
-    const items = raw
-      .map((item) => {
-        if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
-          return String(item).trim()
-        }
-        if (item && typeof item === 'object') {
-          const anyItem = item as Record<string, unknown>
-          const fromLabel = anyItem.label
-          const fromValue = anyItem.value
-          if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
-          if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
-        }
-        return ''
-      })
-      .filter((x) => x.length > 0)
-    return items.length > 0 ? items : undefined
-  }
-  for (const item of form) {
-    if (!item || typeof item !== 'object') continue
-    const rawControlType = Object.keys(item).find((k) => allowedControlTypes.includes(k as any))
-    if (!rawControlType) continue
-    const config = (item as any)[rawControlType]
-    if (!config || typeof config !== 'object') continue
-    const variable = config.variable != null ? String(config.variable).trim() : ''
-    if (!variable) continue
-    const controlType = rawControlType as 'text-input' | 'paragraph' | 'select'
-    list.push({
-      key: variable,
-      value: valueMap.get(variable) ?? config.default ?? '',
-      fixedKey: true,
-      label: (config.label ?? variable).trim(),
-      required: config.required === true,
-      controlType,
-      options: normalizeOptions(config.options)
-    })
-  }
-  return list
-}
-
 const loadView = async () => {
   if (!currentUserId.value) return
   viewData.value = await labApi.getView(currentUserId.value, taskId.value)
 
   const baseGraph = viewData.value?.state?.graphData || viewData.value?.taskGraphData
   const graphObj = processGraphData(baseGraph)
-  const valueMap = viewData.value?.parameters
-    ? getDefaultValueMapFromParameters(viewData.value.parameters)
-    : new Map<string, string>()
-  // 标准模式：实验输入以当前图的 Start 节点为准，与画布一致；教师修改模板并保存后，实验输入会同步为新变量。
-  // 仅当图中无 Start 或 Start 无 variables 时，才回退到 Dify parameters.user_input_form。
-  const fromStartNode = buildInputListFromStartNode(graphObj, valueMap, isChatWorkflow.value)
+  const fromStartNode = buildInputListFromStartNode(graphObj, new Map(), isChatWorkflow.value)
   if (fromStartNode.length > 0) {
     inputList.value = fromStartNode
-  } else {
-    const fromParams = buildInputListFromParameters(viewData.value?.parameters, valueMap)
-    inputList.value = fromParams
   }
 
   taskStore.setTaskData(graphObj, undefined, [])
@@ -1316,9 +1197,6 @@ const saveGraph = async () => {
     const fromStartNode = buildInputListFromStartNode(newGraphObj, valueMapFromCurrent, isChatWorkflow.value)
     if (fromStartNode.length > 0) {
       inputList.value = fromStartNode
-    } else {
-      const valueMapParams = viewData.value?.parameters ? getDefaultValueMapFromParameters(viewData.value.parameters) : new Map<string, string>()
-      inputList.value = buildInputListFromParameters(viewData.value?.parameters ?? null, valueMapParams)
     }
     ElMessage.success('已保存标准演练进度')
   } catch (e) {
@@ -1486,7 +1364,6 @@ const runStandard = async (retryAttempt = 0) => {
 
   runLoading.value = true
   currentDifyTaskId.value = null
-  lastWorkflowRunId.value = null
   runAbortController.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
@@ -1574,16 +1451,12 @@ const runStandard = async (retryAttempt = 0) => {
       runLoading.value = false
       currentDifyTaskId.value = null
       runAbortController.value = null
-      // 保留 lastWorkflowRunId 以便超时/断开后点击「查看结果」
     },
     () => {
       appendLog('执行完成', 'success')
       runLoading.value = false
       currentDifyTaskId.value = null
       runAbortController.value = null
-      runJustFinished.value = true
-      setTimeout(() => { runJustFinished.value = false }, 700)
-      // 保留 lastWorkflowRunId 以便点击「查看结果」
     }
   )
   runAbortController.value = controller ?? null
@@ -1601,7 +1474,6 @@ const runStandardChat = async (retryAttempt = 0) => {
   ttsAudioChunks.value = []
   runLoading.value = true
   currentDifyTaskId.value = null
-  lastWorkflowRunId.value = null
   runAbortController.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null

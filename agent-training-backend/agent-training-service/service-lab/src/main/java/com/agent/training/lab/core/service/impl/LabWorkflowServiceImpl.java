@@ -24,8 +24,6 @@ import com.agent.training.lab.core.dto.StepValidationResultDTO;
 import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
-import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
-import com.dify.infra.app.common.appinfo.dto.AppParametersResponse;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.dify.infra.console.response.DifyWorkflowRunResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,9 +34,11 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -57,7 +57,6 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     private final ExecutionClient executionClient;
     private final WorkflowRunLockManager workflowRunLockManager;
     private final WorkflowAppPoolService workflowAppPoolService;
-    private final DifyAppInfoClient difyAppInfoClient;
     private final ObjectMapper objectMapper;
     private final RunningWorkflowRegistry runningWorkflowRegistry;
     private final StudentTaskProgressConverter progressConverter;
@@ -107,18 +106,6 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             progress = progressService.get(userId, taskId, mode);
         }
 
-        Map<String, Object> parameters = null;
-        if (task.getDifyApiKey() != null && !task.getDifyApiKey().isBlank()) {
-            try {
-                AppParametersResponse response = difyAppInfoClient.getParametersBlocking(task.getDifyApiKey());
-                @SuppressWarnings("unchecked")
-                Map<String, Object> params = objectMapper.convertValue(response, Map.class);
-                parameters = params;
-            } catch (Exception e) {
-                log.warn("获取 Dify 参数失败 taskId={}: {}", taskId, e.getMessage());
-            }
-        }
-
         StandardTrainingViewDTO view = new StandardTrainingViewDTO();
         view.setTaskId(taskId);
         view.setTaskName(task.getName());
@@ -127,7 +114,6 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         view.setTaskGraphData(task.getTemplateGraph());
         view.setProtocol(protocol);
         view.setState(progressConverter.toStandardStateDTO(progress));
-        view.setParameters(parameters);
         view.setDifyAppMode(task.getDifyAppMode());
         view.setTestCases(task.getTestCases() != null ? task.getTestCases() : Collections.emptyList());
         return view;
@@ -139,24 +125,15 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         if (taskIds == null || taskIds.isEmpty()) {
             return result;
         }
+        Set<UUID> taskIdSet = new HashSet<>(taskIds);
         // 批量获取所有任务的进度
         List<StudentTaskProgress> allProgress = progressService.list(userId, null, mode);
         Map<UUID, StudentTaskProgress> progressMap = allProgress.stream()
-                .filter(p -> p.getTaskId() != null && taskIds.contains(p.getTaskId()))
+                .filter(p -> p.getTaskId() != null && taskIdSet.contains(p.getTaskId()))
                 .collect(java.util.stream.Collectors.toMap(StudentTaskProgress::getTaskId, p -> p, (a, b) -> a));
 
         // 批量获取任务信息，用于提取 protocol 总步数
-        List<TaskDTO> taskList = taskIds.stream()
-                .map(id -> {
-                    try {
-                        return taskClient.getTaskById(id);
-                    } catch (Exception e) {
-                        log.warn("获取任务信息失败 taskId={}: {}", id, e.getMessage());
-                        return null;
-                    }
-                })
-                .filter(t -> t != null)
-                .collect(java.util.stream.Collectors.toList());
+        List<TaskDTO> taskList = taskClient.getTasksByIds(taskIds);
         Map<UUID, TaskDTO> taskMap = taskList.stream()
                 .collect(java.util.stream.Collectors.toMap(TaskDTO::getId, t -> t, (a, b) -> a));
 
@@ -234,9 +211,16 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Map<String, Object> graph,
                                                     DifyWorkflowRunRequest request, RunStreamOptions options, String mode) {
         TaskDTO task = getTaskOrThrow(taskId);
+        if (runningWorkflowRegistry.isRunning(userId)) {
+            return Flux.error(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
+        }
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
         WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
         if (lockHandle == null) {
+            return Flux.error(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
+        }
+        if (runningWorkflowRegistry.isRunning(userId)) {
+            workflowRunLockManager.release(lockHandle);
             return Flux.error(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
         }
         String appMode = appMode(task);
@@ -289,9 +273,16 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     public DifyWorkflowRunResponse runBlocking(UUID userId, UUID taskId, Map<String, Object> graph,
                                                DifyWorkflowRunRequest request, RunOptions options, String mode) {
         TaskDTO task = getTaskOrThrow(taskId);
+        if (runningWorkflowRegistry.isRunning(userId)) {
+            throw new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试");
+        }
         String runLockKey = workflowRunLockManager.lockKeyForUser(userId.toString());
         WorkflowRunLockManager.LockHandle lockHandle = workflowRunLockManager.tryAcquire(runLockKey);
         if (lockHandle == null) {
+            throw new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试");
+        }
+        if (runningWorkflowRegistry.isRunning(userId)) {
+            workflowRunLockManager.release(lockHandle);
             throw new BusinessException("workflow_running", "该学生已有正在运行的实验，请稍后重试");
         }
         String appMode = appMode(task);
@@ -312,6 +303,8 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             request.setResponseMode("blocking");
             request.setUser(userId.toString());
             String executionMode = options != null ? options.getExecutionMode() : "EXPERIMENT";
+            String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
+            runningWorkflowRegistry.register(userId, taskId, difyApiKey);
             return labWorkflowExecutionService.runBlocking(
                     difyAppId, appMode, graph, request, userId, taskId, progress.getId(), request.getInputs(), executionMode);
         } catch (BusinessException e) {
@@ -323,6 +316,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             log.error("执行工作流异常", e);
             throw new BusinessException("workflow_execution_failed", e.getMessage());
         } finally {
+            runningWorkflowRegistry.unregister(userId);
             if (difyAppId != null) workflowAppPoolService.release(difyAppId, userId);
             workflowRunLockManager.release(lockHandle);
         }
@@ -371,6 +365,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         if (task == null) throw new BusinessException("task_not_found", "未找到任务: " + taskId);
         return task;
     }
+
 
     private static String appMode(TaskDTO task) {
         return (task.getDifyAppMode() != null && !task.getDifyAppMode().isBlank())
