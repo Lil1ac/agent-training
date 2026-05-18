@@ -104,6 +104,15 @@ dify-plugin.exe
 # --- Claude local settings ---
 .claude/settings.local.json
 
+# --- JMeter generated output ---
+scripts/jmeter/*-graph.csv
+scripts/jmeter/*-graph.png
+scripts/jmeter/*-summary.csv
+scripts/jmeter/aggregate.csv
+scripts/jmeter/classroom-chain-performance-trend-*.png
+scripts/jmeter/high-frequency-api-*-trend.png
+scripts/jmeter/data/
+
 # --- Thesis generated artifacts ---
 docs/thesis/unpacked_thesis/
 docs/thesis/**/unpacked_template/

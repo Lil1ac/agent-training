@@ -103,10 +103,11 @@ def summaryPath = readCfg('summary_output', 'D:/prog/agent-training/scripts/jmet
 def output = Paths.get(summaryPath)
 Files.createDirectories(output.parent)
 
-def header = 'concurrency,success_started,preflight_or_lock_blocked,queue_observed_count,runtime_rejected_count,run_failed_count,avg_first_packet_s,avg_complete_s,slot_release_ok,slot_release_remark\n'
+def header = 'concurrency,stream_started,stream_completed,preflight_or_lock_blocked,queue_observed_count,runtime_rejected_count,run_failed_count,avg_first_packet_s,avg_complete_s,slot_release_ok,slot_release_remark\n'
 def row = [
         concurrency,
         started,
+        completed,
         preflightBlocked,
         queueObserved,
         runtimeRejected,
@@ -125,7 +126,8 @@ props.put('classroom.summaryWritten', 'true')
 
 def body = JsonOutput.toJson([
         concurrency               : concurrency,
-        successStarted            : started,
+        streamStarted             : started,
+        streamCompleted           : completed,
         preflightOrLockBlocked    : preflightBlocked,
         queueObservedCount        : queueObserved,
         runtimeRejectedCount      : runtimeRejected,

@@ -100,10 +100,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
 
     @Override
     public void saveGraph(UUID progressId, String graphData) {
-        lambdaUpdate()
-                .eq(StudentTaskProgress::getId, progressId)
-                .set(StudentTaskProgress::getGraphData, graphData)
-                .update();
+        baseMapper.updateGraphData(progressId, graphData);
     }
 
     @Override
@@ -112,13 +109,10 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
             progress.setGraphData(graphData);
             if (TaskProgressStatus.isNotStartedOrNull(progress.getStatus())) {
                 progress.setStatus(TaskProgressStatus.IN_PROGRESS);
+                baseMapper.updateGraphDataAndStatus(progress.getId(), graphData, TaskProgressStatus.IN_PROGRESS);
+            } else {
+                baseMapper.updateGraphData(progress.getId(), graphData);
             }
-            lambdaUpdate()
-                    .eq(StudentTaskProgress::getId, progress.getId())
-                    .set(StudentTaskProgress::getGraphData, progress.getGraphData())
-                    .set(TaskProgressStatus.IN_PROGRESS.equals(progress.getStatus()),
-                            StudentTaskProgress::getStatus, TaskProgressStatus.IN_PROGRESS)
-                    .update();
         }
     }
 
@@ -129,10 +123,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
 
     @Override
     public void updateCompletedSteps(UUID progressId, String completedSteps) {
-        lambdaUpdate()
-                .eq(StudentTaskProgress::getId, progressId)
-                .set(StudentTaskProgress::getCompletedSteps, completedSteps)
-                .update();
+        baseMapper.updateCompletedSteps(progressId, completedSteps);
     }
 
     @Override
@@ -171,14 +162,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         }
         String initialGraphData = buildInitialGraphData(task);
         String protocolVersion = extractProtocolVersion(task);
-        lambdaUpdate()
-                .eq(StudentTaskProgress::getId, progress.getId())
-                .set(StudentTaskProgress::getGraphData, initialGraphData)
-                .set(StudentTaskProgress::getCompletedSteps, writeJson(new ArrayList<>()))
-                .set(StudentTaskProgress::getCurrentStepIndex, 0)
-                .set(StudentTaskProgress::getProtocolVersion, protocolVersion != null ? protocolVersion : "v1")
-                .set(StudentTaskProgress::getStatus, TaskProgressStatus.NOT_STARTED)
-                .update();
+        baseMapper.resetForStandard(progress.getId(), initialGraphData, writeJson(new ArrayList<>()),
+                0, protocolVersion != null ? protocolVersion : "v1", TaskProgressStatus.NOT_STARTED);
     }
 
     @Override

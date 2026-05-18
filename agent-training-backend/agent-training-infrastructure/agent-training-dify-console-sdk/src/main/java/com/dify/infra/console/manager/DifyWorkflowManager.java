@@ -9,15 +9,21 @@ import com.dify.infra.console.api.DifyWorkflowRunFeign;
 import com.dify.infra.console.config.DifyAuthExchangeFilterFunction;
 import com.dify.infra.console.support.AuthRefreshedException;
 import com.dify.infra.console.support.RetryOnAuthRefresh;
+import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
+
+import java.time.Duration;
 
 import jakarta.annotation.PostConstruct;
 
@@ -42,8 +48,19 @@ public class DifyWorkflowManager {
 
     @PostConstruct
     public void init() {
+        ConnectionProvider provider = ConnectionProvider.builder("dify-console-pool")
+                .maxConnections(200)
+                .pendingAcquireMaxCount(200)
+                .pendingAcquireTimeout(Duration.ofSeconds(60))
+                .maxIdleTime(Duration.ofSeconds(300))
+                .maxLifeTime(Duration.ofSeconds(600))
+                .build();
+        HttpClient httpClient = HttpClient.create(provider)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10000)
+                .responseTimeout(Duration.ofMinutes(30));
         this.webClient = WebClient.builder()
                 .baseUrl(difyApiUrl)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .filter(authFilter)
                 .build();
     }

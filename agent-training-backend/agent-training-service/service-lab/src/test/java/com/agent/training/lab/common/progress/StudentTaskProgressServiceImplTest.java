@@ -62,8 +62,7 @@ class StudentTaskProgressServiceImplTest {
         service.saveGraph(progressId, "{\"nodes\":[]}");
 
         verify(mapper, never()).selectById(progressId);
-        ArgumentCaptor<Wrapper<StudentTaskProgress>> wrapperCaptor = ArgumentCaptor.forClass(Wrapper.class);
-        verify(mapper).update(isNull(), wrapperCaptor.capture());
-        assertThat(wrapperCaptor.getValue().getSqlSet()).contains("graph_data");
+        verify(mapper, never()).update(isNull(), any(Wrapper.class));
+        verify(mapper).updateGraphData(progressId, "{\"nodes\":[]}");
     }
 }

@@ -1,12 +1,14 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.net.HttpURLConnection
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.net.URL
 import java.nio.charset.StandardCharsets
 
 def slurper = new JsonSlurper()
+System.setProperty('http.keepAlive', 'false')
 
 def readCfg = { String key, String defaultValue = '' ->
     def value = vars.get(key)
@@ -55,9 +57,10 @@ def request = { String method, String path, String bearerToken = null, String xU
     def apiPrefix = readCfg('api_prefix', '/api')
     HttpURLConnection conn = (HttpURLConnection) new URL("${protocol}://${host}:${port}${apiPrefix}${path}").openConnection()
     conn.setRequestMethod(method)
-    conn.setConnectTimeout(15000)
-    conn.setReadTimeout(15000)
+    conn.setConnectTimeout(60000)
+    conn.setReadTimeout(60000)
     conn.setRequestProperty('Accept', 'application/json')
+    conn.setRequestProperty('Connection', 'close')
     if (bearerToken != null && !bearerToken.isBlank()) {
         conn.setRequestProperty('Authorization', "Bearer ${bearerToken}")
     }
@@ -96,6 +99,33 @@ def observerQueueSize = {
     return -1L
 }
 
+def diag = [
+        phase          : 'init',
+        threadNum      : null,
+        username       : null,
+        userId         : null,
+        taskId         : null,
+        mode           : null,
+        firstPacketSeen: false,
+        firstPacketMs  : -1L,
+        lastEvent      : null,
+        lastStatus     : null,
+        httpCode       : null
+]
+
+def requestWithConnectionResetRetry = { String method, String path, String bearerToken = null, String xUserId = null, Object body = null ->
+    try {
+        return request(method, path, bearerToken, xUserId, body)
+    } catch (SocketException ex) {
+        if (ex.message == null || !ex.message.toLowerCase().contains('connection reset')) {
+            throw ex
+        }
+        diag.phase = "${diag.phase}_retry_after_connection_reset"
+        Thread.sleep(200L)
+        return request(method, path, bearerToken, xUserId, body)
+    }
+}
+
 def failSample = { int code, String message, String body = '', boolean countAsRunFailed = true ->
     if (countAsRunFailed) {
         incProp('classroom.streamFailed', 1L)
@@ -103,42 +133,52 @@ def failSample = { int code, String message, String body = '', boolean countAsRu
     SampleResult.setSuccessful(false)
     SampleResult.setResponseCode(String.valueOf(code))
     SampleResult.setResponseMessage(message)
-    SampleResult.setResponseData(body != null ? body : '', StandardCharsets.UTF_8.name())
+    SampleResult.setResponseData(JsonOutput.toJson([
+            error     : message,
+            diagnostic: diag,
+            rawBody   : body
+    ]), StandardCharsets.UTF_8.name())
 }
 
-def username = vars.get('username')
-def password = vars.get('password')
-def taskId = vars.get('task_id')
-def mode = readCfg('mode', readCfg('default_mode', 'standard'))
-def graphData = parseJsonText(vars.get('graph_data_json'), [:])
-def inputs = parseJsonText(vars.get('inputs_json'), [:])
-def query = vars.get('query')
+// Use thread number as index — deterministic across Setup and Execute phases
+def threadNum = ctx.getThreadNum()
+diag.threadNum = threadNum
 
 props.put('classroom.targetConcurrency', String.valueOf(ctx.getThreadGroup().getNumThreads()))
 
 try {
-    def loginResp = request('POST', '/users/login', null, null, [username: username, password: password])
-    if (loginResp.code != 200) {
-        failSample(loginResp.code, "登录失败 code=${loginResp.code}", loginResp.text)
-        return
-    }
-
-    def loginRoot = slurper.parseText(loginResp.text)
-    def loginData = loginRoot?.data ?: loginRoot
-    def token = loginData?.token?.toString()
-    def userId = loginData?.userId?.toString()
+    diag.phase = 'load_setup_context'
+    // Read credentials from SetUp phase (stored by thread number)
+    def token = props.get("classroom.token.${threadNum}")
+    def userId = props.get("classroom.userId.${threadNum}")
+    def taskId = props.get("classroom.taskId.${threadNum}")
+    def username = props.get("classroom.username.${threadNum}") ?: "thread-${threadNum}"
+    diag.username = username
+    diag.userId = userId
+    diag.taskId = taskId
     if (token == null || token.isBlank() || userId == null || userId.isBlank()) {
-        failSample(500, '登录响应缺少 token 或 userId', loginResp.text)
+        failSample(500, "SetUp token 缺失：thread=${threadNum}，请确认 TG-SetUp Classroom 已先执行")
         return
     }
 
-    def saveResp = request('POST', "/lab/${mode}/workflow", token, userId, [userId: userId, taskId: taskId, graphData: graphData])
-    if (saveResp.code != 200) {
-        failSample(saveResp.code, "保存工作流失败 code=${saveResp.code}", saveResp.text)
-        return
+    def mode = readCfg('mode', props.get("classroom.mode.${threadNum}") ?: 'experiment')
+    diag.mode = mode
+    if (vars.get('task_id') != null && !vars.get('task_id').trim().isEmpty()) {
+        taskId = vars.get('task_id')
+        diag.taskId = taskId
+    }
+    def graphData = parseJsonText(vars.get('graph_data_json'),
+        parseJsonText(props.get("classroom.graphData.${threadNum}"), [:]))
+    def inputs = parseJsonText(vars.get('inputs_json'),
+        parseJsonText(props.get("classroom.inputs.${threadNum}"), [:]))
+    def query = vars.get('query')
+    if (query == null || query.trim().isEmpty()) {
+        query = props.get("classroom.query.${threadNum}")
     }
 
-    def preflightResp = request('GET', "/lab/${mode}/run/preflight?userId=${URLEncoder.encode(userId, StandardCharsets.UTF_8.name())}", token, userId, null)
+    diag.phase = 'preflight'
+    def preflightResp = requestWithConnectionResetRetry('GET', "/lab/${mode}/run/preflight?userId=${URLEncoder.encode(userId, StandardCharsets.UTF_8.name())}", token, userId, null)
+    diag.httpCode = preflightResp.code
     if (preflightResp.code != 200) {
         failSample(preflightResp.code, "预检失败 code=${preflightResp.code}", preflightResp.text)
         return
@@ -156,6 +196,7 @@ try {
         return
     }
 
+    diag.phase = 'execute_open_connection'
     HttpURLConnection conn = (HttpURLConnection) new URL("${readCfg('protocol', 'http')}://${readCfg('host', 'localhost')}:${readCfg('port', '8080')}${readCfg('api_prefix', '/api')}/lab/${mode}/execute/stream").openConnection()
     conn.setRequestMethod('POST')
     conn.setConnectTimeout(15000)
@@ -163,6 +204,7 @@ try {
     conn.setDoOutput(true)
     conn.setRequestProperty('Content-Type', 'application/json')
     conn.setRequestProperty('Accept', 'text/event-stream')
+    conn.setRequestProperty('Connection', 'close')
     conn.setRequestProperty('Authorization', "Bearer ${token}")
     conn.setRequestProperty('X-User-Id', userId)
 
@@ -172,8 +214,11 @@ try {
     }
 
     def startNs = System.nanoTime()
+    diag.phase = 'execute_send_body'
     conn.outputStream.withWriter(StandardCharsets.UTF_8.name()) { it << JsonOutput.toJson(executeBody) }
+    diag.phase = 'execute_wait_response_code'
     int code = conn.responseCode
+    diag.httpCode = code
     if (code != 200) {
         String errText = conn.errorStream != null ? conn.errorStream.getText(StandardCharsets.UTF_8.name()) : ''
         incProp('classroom.runtimeRejected', 1L)
@@ -189,6 +234,7 @@ try {
     boolean runFailed = false
     long firstPacketMs = -1L
 
+    diag.phase = 'execute_read_stream'
     conn.inputStream.withReader(StandardCharsets.UTF_8.name()) { reader ->
         String line
         while ((line = reader.readLine()) != null) {
@@ -206,15 +252,19 @@ try {
                 addProp('classroom.firstPacketSumMs', firstPacketMs)
                 maxProp('classroom.firstPacketMaxMs', firstPacketMs)
                 SampleResult.setLatency(firstPacketMs)
+                diag.firstPacketSeen = true
+                diag.firstPacketMs = firstPacketMs
             }
             try {
                 def eventRoot = slurper.parseText(payload)
                 def eventName = eventRoot?.event?.toString()
                 def eventData = eventRoot?.data
+                diag.lastEvent = eventName
                 if ('error'.equalsIgnoreCase(eventName)) {
                     runFailed = true
                 }
                 def status = eventData instanceof Map ? eventData.status?.toString() : null
+                diag.lastStatus = status
                 if (status != null && 'failed'.equalsIgnoreCase(status)) {
                     runFailed = true
                 }
@@ -227,6 +277,7 @@ try {
     addProp('classroom.completeSumMs', completeMs)
     incProp('classroom.completeCount', 1L)
     maxProp('classroom.completeMaxMs', completeMs)
+    diag.phase = 'stream_finished'
 
     if (firstPacketSeen && !runFailed) {
         incProp('classroom.streamCompleted', 1L)
@@ -242,12 +293,15 @@ try {
             taskId        : taskId,
             firstPacketMs : firstPacketMs,
             completeMs    : completeMs,
-            runFailed     : runFailed
+            runFailed     : runFailed,
+            diagnostic    : diag
     ]), StandardCharsets.UTF_8.name())
 } catch (SocketTimeoutException ex) {
+    diag.phase = "${diag.phase}_socket_timeout"
     failSample(500, '前置链路超时（15s）', ex.toString())
     log.warn("6.5 课堂并发运行链路测试出现前置链路超时：${ex.message}")
 } catch (Exception ex) {
+    diag.phase = "${diag.phase}_exception"
     failSample(500, ex.getMessage(), ex.toString())
     log.error('6.5 课堂并发运行链路测试执行失败', ex)
 }

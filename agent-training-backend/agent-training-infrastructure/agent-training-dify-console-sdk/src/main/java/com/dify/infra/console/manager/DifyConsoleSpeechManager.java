@@ -3,6 +3,7 @@ package com.dify.infra.console.manager;
 import com.dify.infra.console.config.DifyAuthExchangeFilterFunction;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.netty.channel.ChannelOption;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,13 +13,17 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -42,8 +47,19 @@ public class DifyConsoleSpeechManager {
 
     @PostConstruct
     public void init() {
+        ConnectionProvider provider = ConnectionProvider.builder("dify-speech-pool")
+                .maxConnections(50)
+                .pendingAcquireMaxCount(50)
+                .pendingAcquireTimeout(Duration.ofSeconds(30))
+                .maxIdleTime(Duration.ofSeconds(300))
+                .maxLifeTime(Duration.ofSeconds(600))
+                .build();
+        HttpClient httpClient = HttpClient.create(provider)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 10000)
+                .responseTimeout(Duration.ofSeconds(120));
         this.webClient = WebClient.builder()
                 .baseUrl(difyApiUrl)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .filter(authFilter)
                 .build();
     }

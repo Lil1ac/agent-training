@@ -10,6 +10,15 @@ spring:
       discovery:
         locator:
           enabled: true
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 60s
+        pool:
+          type: elastic
+          max-connections: 1000
+          max-connections-per-host: 200
+          max-life-time: 5m
+          eviction-interval: 10s
       default-filters:
         - StripPrefix=1
       routes:

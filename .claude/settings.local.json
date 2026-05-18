@@ -36,7 +36,9 @@
       "mcp__chrome-devtools__take_snapshot",
       "mcp__chrome-devtools__fill",
       "Bash(Select-Object -First 30)",
-      "Bash(powershell -Command \"Get-ChildItem 'd:\\\\prog\\\\agent-training\\\\agent-training-web\\\\src\\\\views\\\\AdminOverview.vue'\")"
+      "Bash(powershell -Command \"Get-ChildItem 'd:\\\\prog\\\\agent-training\\\\agent-training-web\\\\src\\\\views\\\\AdminOverview.vue'\")",
+      "Bash(mvn clean *)",
+      "Bash(git -C \"d:\\\\prog\\\\agent-training\" ls-files --deleted)"
     ]
   }
 }
