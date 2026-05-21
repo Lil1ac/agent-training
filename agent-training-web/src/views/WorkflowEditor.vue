@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
     <template #header-actions>
       <span class="pool-load-badge" :class="poolLoadBadgeClass">
@@ -119,7 +119,7 @@
         @open-run-detail="openRunDetail"
         @fill-inputs-from-trace="fillInputsFromTraceAndCloseDrawer"
         @set-feedback="onSetFeedback"
-        @clear-detail-trace="localClearDetailTrace"
+        @clear-detail-trace="clearDetailTrace"
       />
     </template>
   </WorkflowWorkbenchLayout>
@@ -144,7 +144,7 @@ import type { StandardTrainingView, StandardStep, StepValidationResult, StepVali
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff, processGraphData, validateDifyDSLGraph } from '@/utils/workflowSerializer'
-import { useStandardTrainingTraceHistory } from '@/composables/useStandardTrainingTraceHistory'
+import { useRunHistory, type InputParam } from '@/composables/useRunHistory'
 
 import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
 import type { WorkbenchLayoutContext } from '@/components/workflow/WorkflowWorkbenchLayout.vue'
@@ -266,161 +266,32 @@ const resetLoading = ref(false)
 const currentDifyTaskId = ref<string | null>(null)
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
-/** 由 WorkflowWorkbench 注入的运行记录，未注入时使用本地 composable */
-const injectedRunHistory = inject<{
-  runHistoryDrawerVisible: Ref<boolean>
-  setRunHistoryDrawerVisible: (v: boolean) => void
-  clearDetailTrace: () => void
-  traceList: Ref<any[]>
-  traceListLoading: Ref<boolean>
-  traceTotal: Ref<number>
-  tracePage: Ref<number>
-  tracePageSize: Ref<number>
-  detailTrace: Ref<any>
-  runDetailData: Ref<any>
-  loadTraceList: () => Promise<void>
-  onTracePageChange: (p: number) => void
-  openRunDetail: (trace: any) => void
-  createFillInputsFromTraceAndCloseDrawer: (inputListRef: Ref<{ key: string; value: string }[]>) => (trace: any) => void
-  selectedTraceIdsForCompare: Ref<Set<string>>
-  compareTraces: Ref<[any, any] | null>
-  compareTracesLoading: Ref<boolean>
-  feedbackLoading: Ref<boolean>
-  toggleTraceForCompare: (trace: any, selected: boolean) => void
-  openCompareFromHistory: () => Promise<void>
-  onSetFeedback: (traceId: string, feedback: 'satisfied' | 'unsatisfied') => Promise<void>
-}>('workbenchRunHistory')
+	const {
+	  drawerVisible: runHistoryDrawerVisible,
+	  traceList, traceListLoading, traceTotal, tracePage, tracePageSize,
+	  detailTrace, runDetailData, detailTraceRef, runDetailDataRef,
+	  selectedTraceForDetailRef, tracePageRef,
+	  loadTraceList, onTracePageChange, openRunDetail, clearDetailTrace,
+	  selectedTraceIdsForCompare, compareTraces, compareTracesLoading,
+	  feedbackLoading, runDetailLoading,
+	  nodeExecutionByNodeIdFromTrace, logEntriesFromTrace,
+	  toggleTraceForCompare, onSetFeedback, openCompareFromHistory,
+	  createFillInputsFromTraceAndCloseDrawer
+	} = useRunHistory(taskId, currentUserId)
 
-const localRunHistoryDrawerVisible = ref(false)
-/** 仅声明用到的实例方法，避免 InstanceType<typeof WorkflowWorkbenchLayout> 导致堆栈深度过高 */
-const layoutRef = ref<{ focusNodeById?: (nodeId: string) => void } | null>(null)
-/** 运行刚结束，用于右侧回答区飞入高亮动效 */
-const runJustFinished = ref(false)
-const activeNodeId = ref<string | null>(null)
-const focusNodeId = ref<string | null>(null)
-const {
-  traceList: localTraceList,
-  traceListLoading: localTraceListLoading,
-  traceTotal: localTraceTotal,
-  tracePage: localTracePage,
-  tracePageSize: localTracePageSize,
-  selectedTraceForDetail: localSelectedTraceForDetail,
-  detailTrace: localDetailTrace,
-  runDetailData: localRunDetailData,
-  runDetailLoading: localRunDetailLoading,
-  nodeExecutionByNodeIdFromTrace: localNodeExecutionByNodeIdFromTrace,
-  logEntriesFromTrace: localLogEntriesFromTrace,
-  loadTraceList: localLoadTraceList,
-  onTracePageChange: localOnTracePageChange,
-  openRunDetail: localOpenRunDetail,
-  fillInputsFromTrace: localFillInputsFromTrace
-} = useStandardTrainingTraceHistory(taskId, currentUserId)
+	/** 仅声明用到的实例方法，避免 InstanceType<typeof WorkflowWorkbenchLayout> 导致堆栈深度过高 */
+	const layoutRef = ref<{ focusNodeById?: (nodeId: string) => void } | null>(null)
+	/** 运行刚结束，用于右侧回答区飞入高亮动效 */
+	const runJustFinished = ref(false)
+	const activeNodeId = ref<string | null>(null)
+	const focusNodeId = ref<string | null>(null)
 
-const localClearDetailTrace = () => {
-  if (injectedRunHistory) {
-    injectedRunHistory.clearDetailTrace()
-  } else {
-    localDetailTrace.value = null
-    localSelectedTraceForDetail.value = null
-  }
-}
+	const inputList = ref<InputParam[]>([])
 
-const localSelectedTraceIdsForCompare = ref<Set<string>>(new Set())
-const localCompareTraces = ref<[ExecutionTrace, ExecutionTrace] | null>(null)
-const localCompareTracesLoading = ref(false)
+	const fillInputsFromTraceAndCloseDrawer = createFillInputsFromTraceAndCloseDrawer(inputList)
 
-interface InputParam {
-  key: string
-  value: string
-  fixedKey?: boolean
-  label?: string
-  required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select'
-  options?: string[]
-}
-const inputList = ref<InputParam[]>([])
-
-const runHistoryDrawerVisible = computed({
-  get: () => injectedRunHistory ? injectedRunHistory.runHistoryDrawerVisible.value : localRunHistoryDrawerVisible.value,
-  set: (v) => (injectedRunHistory ? injectedRunHistory.setRunHistoryDrawerVisible(v) : (localRunHistoryDrawerVisible.value = v))
-})
-const traceList = computed(() => injectedRunHistory?.traceList.value ?? localTraceList.value)
-const traceListLoading = computed(() => injectedRunHistory?.traceListLoading.value ?? localTraceListLoading.value)
-const traceTotal = computed(() => injectedRunHistory?.traceTotal.value ?? localTraceTotal.value)
-const tracePage = computed(() => injectedRunHistory?.tracePage.value ?? localTracePage.value)
-const tracePageSize = computed(() => injectedRunHistory?.tracePageSize.value ?? localTracePageSize.value)
-const detailTrace = computed(() => injectedRunHistory?.detailTrace.value ?? localDetailTrace.value)
-const runDetailData = computed(() => injectedRunHistory?.runDetailData.value ?? localRunDetailData.value)
-const loadTraceList = () => (injectedRunHistory ? injectedRunHistory.loadTraceList() : localLoadTraceList())
-const onTracePageChange = (p: number) => (injectedRunHistory ? injectedRunHistory.onTracePageChange(p) : localOnTracePageChange(p))
-const openRunDetail = (t: any) => (injectedRunHistory ? injectedRunHistory.openRunDetail(t) : localOpenRunDetail(t))
-const selectedTraceIdsForCompare = injectedRunHistory ? injectedRunHistory.selectedTraceIdsForCompare : localSelectedTraceIdsForCompare
-const compareTraces = injectedRunHistory ? injectedRunHistory.compareTraces : localCompareTraces
-const compareTracesLoading = injectedRunHistory ? injectedRunHistory.compareTracesLoading : localCompareTracesLoading
-const localFeedbackLoading = ref(false)
-const feedbackLoading = injectedRunHistory ? injectedRunHistory.feedbackLoading : localFeedbackLoading
-const runDetailLoading = injectedRunHistory ? (injectedRunHistory as any).runDetailLoading : localRunDetailLoading
-const nodeExecutionByNodeIdFromTrace = injectedRunHistory ? (injectedRunHistory as any).nodeExecutionByNodeIdFromTrace : localNodeExecutionByNodeIdFromTrace
-const logEntriesFromTrace = computed(() => (injectedRunHistory ? (injectedRunHistory as any).logEntriesFromTrace?.value : localLogEntriesFromTrace.value) ?? [])
-/** 可写 ref，用于运行记录等处赋值 */
-const detailTraceRef = injectedRunHistory ? injectedRunHistory.detailTrace : localDetailTrace
-const runDetailDataRef = injectedRunHistory ? injectedRunHistory.runDetailData : localRunDetailData
-const selectedTraceForDetailRef = injectedRunHistory ? (injectedRunHistory as any).selectedTraceForDetail : localSelectedTraceForDetail
-const tracePageRef = injectedRunHistory ? injectedRunHistory.tracePage : localTracePage
-const toggleTraceForCompare = (trace: ExecutionTrace, selected: boolean) =>
-  injectedRunHistory ? injectedRunHistory.toggleTraceForCompare(trace, selected) : localToggleTraceForCompare(trace, selected)
-const onSetFeedback = (traceId: string, feedback: 'satisfied' | 'unsatisfied') =>
-  injectedRunHistory ? injectedRunHistory.onSetFeedback(traceId, feedback) : localOnSetFeedback(traceId, feedback)
-const fillInputsFromTraceAndCloseDrawer = injectedRunHistory
-  ? injectedRunHistory.createFillInputsFromTraceAndCloseDrawer(inputList)
-  : ((trace: ExecutionTrace) => {
-      localFillInputsFromTrace(trace, inputList)
-      localRunHistoryDrawerVisible.value = false
-    })
-
-async function localOpenCompareFromHistory() {
-  const set = localSelectedTraceIdsForCompare.value
-  if (set.size !== 2) return
-  const [id1, id2] = Array.from(set)
-  const t1 = localTraceList.value.find((t: any) => t.id === id1)
-  const t2 = localTraceList.value.find((t: any) => t.id === id2)
-  if (!t1 || !t2) return
-  localCompareTraces.value = null
-  localCompareTracesLoading.value = true
-  try {
-    const [full1, full2] = await Promise.all([
-      executionTraceApi.getExecutionTraceById(t1.id),
-      executionTraceApi.getExecutionTraceById(t2.id)
-    ])
-    localCompareTraces.value = [full1, full2]
-  } catch (e) {
-    localCompareTraces.value = [t1, t2]
-  } finally {
-    localCompareTracesLoading.value = false
-  }
-}
-function localToggleTraceForCompare(trace: ExecutionTrace, selected: boolean) {
-  const set = new Set(localSelectedTraceIdsForCompare.value)
-  if (selected) {
-    if (set.size >= 2) return
-    set.add(trace.id)
-  } else set.delete(trace.id)
-  localSelectedTraceIdsForCompare.value = set
-  if (set.size === 2) localOpenCompareFromHistory()
-}
-async function localOnSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfied') {
-  localFeedbackLoading.value = true
-  try {
-    const next = localDetailTrace.value?.id === traceId && localDetailTrace.value?.feedback === feedback ? null : feedback
-    await executionTraceApi.updateFeedback(traceId, next)
-    if (localDetailTrace.value?.id === traceId) localDetailTrace.value = { ...localDetailTrace.value, feedback: next ?? undefined }
-  } finally {
-    localFeedbackLoading.value = false
-  }
-}
-
-/** 执行流日志（公共 composable，与自由实验共用 workbench 时保证实时刷新） */
-const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutionLogEntries()
+	/** 执行流日志（公共 composable，与自由实验共用 workbench 时保证实时刷新） */
+	const { logEntries, pushEntry, appendLog, clear: clearLogEntries } = useExecutionLogEntries()
 
 /** 运行动画：从 logEntries 推导节点执行状态，实验模式专用 */
 const {

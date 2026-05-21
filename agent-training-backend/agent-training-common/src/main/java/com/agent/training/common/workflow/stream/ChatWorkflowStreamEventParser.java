@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static com.agent.training.common.workflow.stream.StreamEventType.*;
+
 /**
  * 解析 Dify 高级聊天工作流（advanced-chat）SSE 事件。
  * 支持：message / agent_message（流式回复）、message_end（元数据）、workflow_started / node_* / workflow_finished /
@@ -33,29 +35,29 @@ public class ChatWorkflowStreamEventParser {
      * @param ctx       审计上下文
      */
     public void parseEvent(String eventType, JsonNode root, WorkflowStreamAuditContext ctx) {
-        if (eventType != null && "ping".equals(eventType)) return;
+        if (eventType != null && PING.equals(eventType)) return;
         if (root == null || !root.isObject()) return;
 
         try {
             String ev = eventType != null ? eventType : "";
             switch (ev) {
-                case "message":
-                case "agent_message":
+                case MESSAGE:
+                case AGENT_MESSAGE:
                     onMessage(root, ctx);
                     break;
-                case "message_end":
+                case MESSAGE_END:
                     onMessageEnd(root, ctx);
                     break;
-                case "tts_message":
-                case "tts_message_end":
+                case TTS_MESSAGE:
+                case TTS_MESSAGE_END:
                     workflowParser.parseEvent(ev, root, ctx);
                     break;
-                case "workflow_started":
-                case "node_started":
-                case "node_finished":
-                case "text_chunk":
-                case "workflow_finished":
-                case "error": {
+                case WORKFLOW_STARTED:
+                case NODE_STARTED:
+                case NODE_FINISHED:
+                case TEXT_CHUNK:
+                case WORKFLOW_FINISHED:
+                case ERROR: {
                     JsonNode data = root.path("data");
                     if (data != null && data.isObject()) {
                         workflowParser.parseEvent(eventType, data, ctx);

@@ -26,12 +26,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.agent.training.common.workflow.stream.StreamEventType;
+
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,36 +68,53 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 trace.getId(), trace.getUserId(), trace.getTaskId(), trace.getStatus(), trace.getExecutionMode());
         save(trace);
 
-        // 写入节点快照
-        Object parsedLogs = trace.getParsedLogs();
-        if (parsedLogs instanceof Map) {
-            Object stepsObj = ((Map<?, ?>) parsedLogs).get("steps");
-            if (stepsObj instanceof List) {
-                List<ExecutionSnapshotDTO> snapshots = new ArrayList<>();
-                for (Object step : (List<?>) stepsObj) {
-                    if (step instanceof Map) {
-                        Map<?, ?> stepMap = (Map<?, ?>) step;
-                        String event = String.valueOf(stepMap.get("event"));
-                        if ("node_finished".equals(event)) {
-                            ExecutionSnapshotDTO snap = new ExecutionSnapshotDTO();
-                            snap.setExecutionTraceId(trace.getId());
-                            snap.setUserId(trace.getUserId());
-                            snap.setTaskId(trace.getTaskId());
-                            snap.setNodeId(String.valueOf(stepMap.get("node_id")));
-                            Object index = stepMap.get("index");
-                            if (index instanceof Number) {
-                                snap.setNodeIndex(((Number) index).intValue());
-                            }
-                            snap.setSnapshotData(stepMap);
-                            snapshots.add(snap);
-                        }
-                    }
-                }
-                snapshotService.saveSnapshots(snapshots);
-            }
+        List<ExecutionSnapshotDTO> snapshots = buildSnapshots(trace);
+        if (!snapshots.isEmpty()) {
+            snapshotService.saveSnapshots(snapshots);
         }
 
         return trace;
+    }
+
+    private List<ExecutionSnapshotDTO> buildSnapshots(ExecutionTrace trace) {
+        List<Map<?, ?>> steps = extractSteps(trace.getParsedLogs());
+        if (steps.isEmpty()) return Collections.emptyList();
+
+        List<ExecutionSnapshotDTO> snapshots = new ArrayList<>();
+        for (Map<?, ?> step : steps) {
+            String event = String.valueOf(step.get(StreamEventType.KEY_EVENT));
+            if (!StreamEventType.NODE_FINISHED.equals(event)) continue;
+
+            Object index = step.get(StreamEventType.KEY_INDEX);
+            if (!(index instanceof Number)) {
+                // 复合节点（循环/迭代）完成事件没有 index，不生成快照
+                continue;
+            }
+
+            ExecutionSnapshotDTO snap = new ExecutionSnapshotDTO();
+            snap.setExecutionTraceId(trace.getId());
+            snap.setUserId(trace.getUserId());
+            snap.setTaskId(trace.getTaskId());
+            snap.setNodeId(String.valueOf(step.get(StreamEventType.KEY_NODE_ID)));
+            snap.setNodeIndex(((Number) index).intValue());
+            snap.setSnapshotData(step);
+            snapshots.add(snap);
+        }
+        return snapshots;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<?, ?>> extractSteps(Object parsedLogs) {
+        if (!(parsedLogs instanceof Map)) return Collections.emptyList();
+        Object stepsObj = ((Map<?, ?>) parsedLogs).get(StreamEventType.KEY_STEPS);
+        if (!(stepsObj instanceof List)) return Collections.emptyList();
+        List<Map<?, ?>> result = new ArrayList<>();
+        for (Object item : (List<?>) stepsObj) {
+            if (item instanceof Map) {
+                result.add((Map<?, ?>) item);
+            }
+        }
+        return result;
     }
 
     private static final List<String> BAD_CASE_TAGS = Arrays.asList("logic_hallucination", "retrieval_fail", "format_error", "timeout", "other");

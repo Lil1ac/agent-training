@@ -1,4 +1,4 @@
-package com.agent.training.lab.common.web;
+package com.agent.training.lab.common;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

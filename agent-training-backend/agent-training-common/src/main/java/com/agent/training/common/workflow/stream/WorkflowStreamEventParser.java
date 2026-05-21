@@ -8,11 +8,10 @@ import org.slf4j.LoggerFactory;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static com.agent.training.common.workflow.stream.StreamEventType.*;
+
 /**
  * 解析 Dify 工作流 SSE 事件，填充 {@link WorkflowStreamAuditContext}。
- * 支持：workflow_started / node_started / node_finished / text_chunk / workflow_finished / error /
- * tts_message / tts_message_end / ping（与 DIFY 工作流 API 文档一致）；
- * 循环节点：loop_started / loop_next / loop_completed。
  * 标准演练与自由实验共用。
  */
 public class WorkflowStreamEventParser {
@@ -27,33 +26,29 @@ public class WorkflowStreamEventParser {
 
     /**
      * 根据事件类型解析 data 并更新上下文。
-     *
-     * @param eventType SSE event 类型
-     * @param data      SSE data 节点（可为 null）
-     * @param ctx       审计上下文
      */
     public void parseEvent(String eventType, JsonNode data, WorkflowStreamAuditContext ctx) {
-        if ("ping".equals(eventType != null ? eventType : "")) return;
+        if (PING.equals(eventType != null ? eventType : "")) return;
         if (data == null || !data.isObject()) return;
         String cid = getText(data, "conversation_id");
         if (cid != null && !cid.isBlank()) ctx.getConversationId().set(cid);
         long at = getLong(data, "created_at", System.currentTimeMillis() / 1000);
         try {
             switch (eventType != null ? eventType : "") {
-                case "workflow_started" -> onWorkflowStarted(data, ctx);
-                case "node_started" -> onNodeStarted(data, at, ctx);
-                case "node_finished" -> onNodeFinished(data, at, ctx);
-                case "loop_started" -> onLoopStarted(data, at, ctx);
-                case "loop_next" -> onLoopNext(data, at, ctx);
-                case "loop_completed" -> onLoopCompleted(data, at, ctx);
-                case "iteration_started" -> onIterationStarted(data, at, ctx);
-                case "iteration_next" -> onIterationNext(data, at, ctx);
-                case "iteration_completed" -> onIterationCompleted(data, at, ctx);
-                case "text_chunk" -> onTextChunk(data, ctx);
-                case "workflow_finished" -> onWorkflowFinished(data, at, ctx);
-                case "error" -> onStreamError(data, at, ctx);
-                case "tts_message" -> onTtsMessage(data, at, ctx);
-                case "tts_message_end" -> onTtsMessageEnd(data, at, ctx);
+                case WORKFLOW_STARTED    -> onWorkflowStarted(data, ctx);
+                case NODE_STARTED        -> onNodeStarted(data, at, ctx);
+                case NODE_FINISHED       -> onNodeFinished(data, at, ctx);
+                case LOOP_STARTED        -> onCompositeStarted(data, at, ctx, LOOP_STARTED, NODE_TYPE_LOOP);
+                case LOOP_NEXT           -> { /* 不写入 steps，避免覆盖卡片状态 */ }
+                case LOOP_COMPLETED      -> onCompositeCompleted(data, at, ctx, NODE_TYPE_LOOP);
+                case ITERATION_STARTED   -> onCompositeStarted(data, at, ctx, ITERATION_STARTED, NODE_TYPE_ITERATION);
+                case ITERATION_NEXT      -> { /* 不写入 steps */ }
+                case ITERATION_COMPLETED -> onCompositeCompleted(data, at, ctx, NODE_TYPE_ITERATION);
+                case TEXT_CHUNK          -> onTextChunk(data, ctx);
+                case WORKFLOW_FINISHED   -> onWorkflowFinished(data, at, ctx);
+                case ERROR               -> onStreamError(data, at, ctx);
+                case TTS_MESSAGE         -> onTtsMessage(data, at, ctx);
+                case TTS_MESSAGE_END     -> onTtsMessageEnd(data, at, ctx);
                 default -> { }
             }
         } catch (Exception e) {
@@ -61,124 +56,100 @@ public class WorkflowStreamEventParser {
         }
     }
 
+    // ======================== workflow 级别 ========================
+
     private void onWorkflowStarted(JsonNode data, WorkflowStreamAuditContext ctx) {
         String id = getText(data, "id");
         if (id != null && !id.isBlank()) ctx.getRunId().set(id);
     }
+
+    // ======================== 普通节点 ========================
 
     private void onNodeStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
         if (ctx.isResetFullTextOnNodeStarted()) {
             ctx.getFullText().set(new StringBuilder());
         }
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "node_started");
-        step.put("at", at);
-        putIfPresent(step, "node_id", getText(data, "node_id"));
-        putIfPresent(step, "node_type", getText(data, "node_type"));
-        putIfPresent(step, "title", getText(data, "title"));
-        step.put("index", getInt(data, "index", 0));
-        putIfPresent(step, "loop_id", getText(data, "loop_id"));
-        putIfPresent(step, "iteration_id", getText(data, "iteration_id"));
-        if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
+        step.put(KEY_EVENT, NODE_STARTED);
+        step.put(KEY_AT, at);
+        putIfPresent(step, KEY_NODE_ID, getText(data, "node_id"));
+        putIfPresent(step, KEY_NODE_TYPE, getText(data, "node_type"));
+        putIfPresent(step, KEY_TITLE, getText(data, "title"));
+        step.put(KEY_INDEX, getInt(data, "index", 0));
+        putIfPresent(step, KEY_LOOP_ID, getText(data, "loop_id"));
+        putIfPresent(step, KEY_ITERATION_ID, getText(data, "iteration_id"));
+        if (data.has("inputs")) step.put(KEY_INPUTS, objectMapper.convertValue(data.path("inputs"), Object.class));
         ctx.getSteps().add(step);
     }
 
     private void onNodeFinished(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "node_finished");
-        step.put("at", at);
-        putIfPresent(step, "node_id", getText(data, "node_id"));
-        putIfPresent(step, "node_type", getText(data, "node_type"));
-        putIfPresent(step, "title", getText(data, "title"));
-        step.put("index", getInt(data, "index", 0));
-        putIfPresent(step, "status", getText(data, "status"));
-        step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
-        putIfPresent(step, "loop_id", getText(data, "loop_id"));
-        putIfPresent(step, "iteration_id", getText(data, "iteration_id"));
-        putIfHas(data, step, "inputs", "inputs");
-        putIfHas(data, step, "process_data", "process_data");
-        putIfHas(data, step, "outputs", "outputs");
-        putIfPresent(step, "error", getText(data, "error"));
-        putIfHas(data, step, "execution_metadata", "execution_metadata");
+        step.put(KEY_EVENT, NODE_FINISHED);
+        step.put(KEY_AT, at);
+        putIfPresent(step, KEY_NODE_ID, getText(data, "node_id"));
+        putIfPresent(step, KEY_NODE_TYPE, getText(data, "node_type"));
+        putIfPresent(step, KEY_TITLE, getText(data, "title"));
+        step.put(KEY_INDEX, getInt(data, "index", 0));
+        putIfPresent(step, KEY_STATUS, getText(data, "status"));
+        step.put(KEY_ELAPSED_TIME, getDouble(data, "elapsed_time", 0));
+        putIfPresent(step, KEY_LOOP_ID, getText(data, "loop_id"));
+        putIfPresent(step, KEY_ITERATION_ID, getText(data, "iteration_id"));
+        putIfHas(data, step, KEY_INPUTS, "inputs");
+        putIfHas(data, step, KEY_PROCESS_DATA, "process_data");
+        putIfHas(data, step, KEY_OUTPUTS, "outputs");
+        putIfPresent(step, KEY_ERROR, getText(data, "error"));
+        putIfHas(data, step, KEY_EXECUTION_METADATA, "execution_metadata");
         ctx.getSteps().add(step);
     }
 
-    /** 循环开始：记录为 step，与前端 loop_started 展示一致。 */
-    private void onLoopStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
+    // ======================== 复合节点（循环/迭代） ========================
+
+    /** 循环/迭代开始：记录为 step。 */
+    private void onCompositeStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx,
+                                    String eventType, String nodeType) {
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "loop_started");
-        step.put("at", at);
-        putIfPresent(step, "node_id", getText(data, "node_id"));
-        step.put("node_type", "loop");
-        putIfPresent(step, "title", getText(data, "title"));
-        if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
+        step.put(KEY_EVENT, eventType);
+        step.put(KEY_AT, at);
+        String nodeId = resolveNodeId(data, nodeType);
+        putIfPresent(step, KEY_NODE_ID, nodeId);
+        step.put(KEY_NODE_TYPE, nodeType);
+        putIfPresent(step, KEY_TITLE, getText(data, "title"));
+        if (data.has("inputs")) step.put(KEY_INPUTS, objectMapper.convertValue(data.path("inputs"), Object.class));
         if (data.has("metadata")) step.put("metadata", objectMapper.convertValue(data.path("metadata"), Object.class));
         ctx.getSteps().add(step);
     }
 
-    /** 循环进入下一轮：不写入 steps，避免覆盖循环卡片状态；仅做顺序上的占位忽略。 */
-    private void onLoopNext(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
-        // 不添加 step，parsedLogs 中只保留 loop_started 与 loop_completed（node_finished）
+    /**
+     * 循环/迭代结束：记录为 node_finished step。
+     * 不设置 index 字段，因为 Dify 的复合节点事件不携带节点索引；
+     * 下游通过 node_type 字段区分是否生成快照。
+     */
+    private void onCompositeCompleted(JsonNode data, long at, WorkflowStreamAuditContext ctx, String nodeType) {
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put(KEY_EVENT, NODE_FINISHED);
+        step.put(KEY_AT, at);
+        String nodeId = resolveNodeId(data, nodeType);
+        putIfPresent(step, KEY_NODE_ID, nodeId);
+        step.put(KEY_NODE_TYPE, nodeType);
+        putIfPresent(step, KEY_TITLE, getText(data, "title"));
+        putIfPresent(step, KEY_STATUS, getText(data, "status"));
+        step.put(KEY_ELAPSED_TIME, getDouble(data, "elapsed_time", 0));
+        putIfHas(data, step, KEY_OUTPUTS, "outputs");
+        putIfHas(data, step, KEY_INPUTS, "inputs");
+        putIfHas(data, step, KEY_EXECUTION_METADATA, "execution_metadata");
+        ctx.getSteps().add(step);
     }
 
-    /** 循环结束：记录为 step，含 outputs（含 loop_round）、execution_metadata（含 loop_duration_map 等）。 */
-    private void onLoopCompleted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "node_finished");
-        step.put("at", at);
-        putIfPresent(step, "node_id", getText(data, "node_id"));
-        step.put("node_type", "loop");
-        putIfPresent(step, "title", getText(data, "title"));
-        putIfPresent(step, "status", getText(data, "status"));
-        step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
-        if (data.has("outputs")) {
-            Map<String, Object> outputs = objectMapper.convertValue(data.path("outputs"), Map.class);
-            step.put("outputs", outputs);
-            if (outputs != null && outputs.containsKey("loop_round")) {
-                step.put("loop_round", outputs.get("loop_round"));
-            }
+    /** 迭代节点 id 优先从 "id" 字段获取，兼容两种 Dify API 格式。 */
+    private static String resolveNodeId(JsonNode data, String nodeType) {
+        if (NODE_TYPE_ITERATION.equals(nodeType)) {
+            String id = getText(data, "id");
+            if (id != null && !id.isBlank()) return id;
         }
-        putIfHas(data, step, "inputs", "inputs");
-        putIfHas(data, step, "execution_metadata", "execution_metadata");
-        ctx.getSteps().add(step);
+        return getText(data, "node_id");
     }
 
-    /** 迭代开始：记录为 step，与前端 iteration_started 展示一致（参考 loop_started）。 */
-    private void onIterationStarted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "iteration_started");
-        step.put("at", at);
-        String nodeId = getText(data, "id");
-        if (nodeId == null || nodeId.isBlank()) nodeId = getText(data, "node_id");
-        putIfPresent(step, "node_id", nodeId);
-        step.put("node_type", "iteration");
-        putIfPresent(step, "title", getText(data, "title"));
-        if (data.has("inputs")) step.put("inputs", objectMapper.convertValue(data.path("inputs"), Object.class));
-        if (data.has("metadata")) step.put("metadata", objectMapper.convertValue(data.path("metadata"), Object.class));
-        ctx.getSteps().add(step);
-    }
-
-    /** 迭代进入下一轮：不写入 steps（参考 loop_next）。 */
-    private void onIterationNext(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
-    }
-
-    /** 迭代结束：记录为 step，含 outputs、execution_metadata（参考 loop_completed）。 */
-    private void onIterationCompleted(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "node_finished");
-        step.put("at", at);
-        String nodeId = getText(data, "node_id");
-        if (nodeId == null || nodeId.isBlank()) nodeId = getText(data, "id");
-        putIfPresent(step, "node_id", nodeId);
-        step.put("node_type", "iteration");
-        putIfPresent(step, "title", getText(data, "title"));
-        putIfPresent(step, "status", getText(data, "status"));
-        step.put("elapsed_time", getDouble(data, "elapsed_time", 0));
-        putIfHas(data, step, "outputs", "outputs");
-        putIfHas(data, step, "inputs", "inputs");
-        putIfHas(data, step, "execution_metadata", "execution_metadata");
-        ctx.getSteps().add(step);
-    }
+    // ======================== 其他事件 ========================
 
     private void onTextChunk(JsonNode data, WorkflowStreamAuditContext ctx) {
         String text = getText(data, "text");
@@ -193,25 +164,25 @@ public class WorkflowStreamEventParser {
         JsonNode outputs = data.path("outputs");
         if (outputs != null && outputs.isObject()) ctx.getOutputs().set(objectMapper.convertValue(outputs, Map.class));
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("total_steps", getInt(data, "total_steps", 0));
-        summary.put("total_tokens", getInt(data, "total_tokens", 0));
+        summary.put(KEY_TOTAL_STEPS, getInt(data, "total_steps", 0));
+        summary.put(KEY_TOTAL_TOKENS, getInt(data, "total_tokens", 0));
         summary.put("workflow_status", status);
         summary.put("workflow_error", data.has("error") && !data.path("error").isNull() ? data.path("error").asText(null) : null);
         ctx.getSummary().set(summary);
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "workflow_finished");
-        step.put("at", at);
-        step.put("status", status);
-        step.put("total_steps", summary.get("total_steps"));
-        step.put("total_tokens", summary.get("total_tokens"));
-        putIfPresent(step, "error", data.has("error") && !data.path("error").isNull() ? data.path("error").asText(null) : null);
+        step.put(KEY_EVENT, WORKFLOW_FINISHED);
+        step.put(KEY_AT, at);
+        putIfPresent(step, KEY_STATUS, status);
+        step.put(KEY_TOTAL_STEPS, summary.get(KEY_TOTAL_STEPS));
+        step.put(KEY_TOTAL_TOKENS, summary.get(KEY_TOTAL_TOKENS));
+        putIfPresent(step, KEY_ERROR, data.has("error") && !data.path("error").isNull() ? data.path("error").asText(null) : null);
         ctx.getSteps().add(step);
     }
 
     private void onStreamError(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "error");
-        step.put("at", at);
+        step.put(KEY_EVENT, ERROR);
+        step.put(KEY_AT, at);
         if (data != null) {
             if (data.has("message")) step.put("message", getText(data, "message"));
             else if (data.has("code")) step.put("code", getText(data, "code"));
@@ -220,11 +191,10 @@ public class WorkflowStreamEventParser {
         ctx.getSteps().add(step);
     }
 
-    /** TTS 音频块：记录为 step，payload 可能在 data 或根。 */
     private void onTtsMessage(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "tts_message");
-        step.put("at", at);
+        step.put(KEY_EVENT, TTS_MESSAGE);
+        step.put(KEY_AT, at);
         if (data != null) {
             putIfPresent(step, "message_id", getText(data, "message_id"));
             if (data.has("audio")) step.put("audio_length", data.path("audio").asText("").length());
@@ -232,14 +202,15 @@ public class WorkflowStreamEventParser {
         ctx.getSteps().add(step);
     }
 
-    /** TTS 结束：记录为 step。 */
     private void onTtsMessageEnd(JsonNode data, long at, WorkflowStreamAuditContext ctx) {
         Map<String, Object> step = new LinkedHashMap<>();
-        step.put("event", "tts_message_end");
-        step.put("at", at);
+        step.put(KEY_EVENT, TTS_MESSAGE_END);
+        step.put(KEY_AT, at);
         if (data != null) putIfPresent(step, "message_id", getText(data, "message_id"));
         ctx.getSteps().add(step);
     }
+
+    // ======================== JSON 工具方法 ========================
 
     private static String getText(JsonNode n, String key) {
         return (n != null && n.has(key)) ? n.path(key).asText(null) : null;

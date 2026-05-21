@@ -1,6 +1,6 @@
 package com.agent.training.lab.pool.service.impl;
 
-import com.agent.training.lab.common.lock.WorkflowRunLockManager;
+import com.agent.training.lab.common.WorkflowRunLockManager;
 import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.pool.config.WorkflowAppPoolProperties;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;

@@ -1,5 +1,6 @@
 package com.agent.training.execution.service.impl;
 
+import com.agent.training.common.workflow.stream.StreamEventType;
 import com.agent.training.execution.entity.ExecutionTrace;
 import com.agent.training.execution.mapper.ExecutionTraceMapper;
 import com.agent.training.execution.service.SnapshotService;
@@ -42,10 +43,10 @@ class ExecutionServiceImplTest {
         trace.setId(traceId);
         trace.setUserId(userId);
         trace.setTaskId(taskId);
-        trace.setParsedLogs(Map.of("steps", List.of(
-                Map.of("event", "node_started", "node_id", "start"),
-                Map.of("event", "node_finished", "node_id", "n1", "index", 1),
-                Map.of("event", "node_finished", "node_id", "n2", "index", 2)
+        trace.setParsedLogs(Map.of(StreamEventType.KEY_STEPS, List.of(
+                Map.of(StreamEventType.KEY_EVENT, StreamEventType.NODE_STARTED, StreamEventType.KEY_NODE_ID, "start"),
+                Map.of(StreamEventType.KEY_EVENT, StreamEventType.NODE_FINISHED, StreamEventType.KEY_NODE_ID, "n1", StreamEventType.KEY_INDEX, 1),
+                Map.of(StreamEventType.KEY_EVENT, StreamEventType.NODE_FINISHED, StreamEventType.KEY_NODE_ID, "n2", StreamEventType.KEY_INDEX, 2)
         )));
 
         service.saveTrace(trace);

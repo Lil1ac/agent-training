@@ -1,6 +1,6 @@
 <!--
-  实训首页：核心看板、学习计划专题折叠、任务行、能力雷达、待优化与近期异常、实训活跃度热力图。
-  路由：/learning/dashboard。视觉与登录页统一：暖色中性、Instrument Serif + Fira Sans、深青绿强调。
+  实训首页：核心看板、学习计划专题折叠、任务行。
+  路由：/learning/dashboard。
 -->
 <template>
   <div class="dashboard-page" role="main" aria-label="实训首页">
@@ -11,28 +11,6 @@
           <div class="header-text">
             <h1 class="greeting">{{ user?.username || 'Student' }}，你好</h1>
             <p class="sub-greeting">从下方学习计划选择任务开始练习，或查看执行记录与统计。</p>
-          </div>
-          <div class="header-cta">
-            <el-button
-              v-if="todayGoalTask"
-              type="primary"
-              size="large"
-              class="main-cta"
-              @click="enterTraining(todayGoalTask)"
-            >
-              <el-icon class="cta-icon"><VideoPlay /></el-icon>
-              开始今日实训
-            </el-button>
-            <el-button
-              v-else-if="levelTasks.length > 0"
-              type="primary"
-              size="large"
-              class="main-cta"
-              @click="goToFirstTask"
-            >
-              <el-icon class="cta-icon"><VideoPlay /></el-icon>
-              开始实训
-            </el-button>
           </div>
         </div>
         <div class="quick-entries">
@@ -90,33 +68,20 @@
             <el-icon><Timer /></el-icon>
           </div>
         </div>
-        <div class="stat-card" tabindex="0" role="region" aria-label="调优成功率">
+        <div class="stat-card" tabindex="0" role="region" aria-label="运行成功率">
           <div class="stat-content">
             <div class="stat-number">{{ successRateText }}</div>
-            <div class="stat-label">调优成功率</div>
+            <div class="stat-label">运行成功率</div>
           </div>
           <div class="stat-icon icon-success">
             <el-icon><Check /></el-icon>
           </div>
         </div>
-        <div class="stat-card" tabindex="0" role="region" aria-label="满意任务数">
-          <div class="stat-content">
-            <div class="stat-number">{{ dashboardStats?.satisfiedCount ?? 0 }}</div>
-            <div class="stat-label">满意任务数</div>
-            <div class="stat-trend" v-if="dashboardStats && dashboardStats.totalCount > 0">
-              <span class="trend-text">共 {{ dashboardStats.totalCount }} 次实验</span>
-            </div>
-          </div>
-          <div class="stat-icon icon-satisfied">
-            <el-icon><Star /></el-icon>
-          </div>
-        </div>
       </div>
 
-      <div class="dashboard-layout">
-        <!-- 左侧：实训专题 · 学习计划 -->
-        <div class="main-panel dash-anim" style="--anim-order: 2">
-          <div class="chart-card study-plan-card">
+      <!-- 实训专题 · 学习计划 -->
+      <div class="dash-anim" style="--anim-order: 2">
+        <div class="chart-card study-plan-card">
             <div class="study-plan-head">
               <div class="card-title-row">
                 <h3 class="card-title">实训专题 · 学习计划</h3>
@@ -249,122 +214,50 @@
               </div>
             </template>
           </div>
-        </div>
-
-        <!-- 右侧：题目完成总览、能力雷达、需要关注 -->
-        <div class="right-panel dash-anim" style="--anim-order: 3">
-          <!-- 题目完成总览 + 按难度 -->
-          <div v-if="levelTasks.length > 0" class="chart-card progress-overview-card">
-            <h3 class="card-title">任务完成</h3>
-            <div class="progress-overview-inner">
-              <div class="progress-overview-left">
-                <div class="progress-ring-wrap">
-                  <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
-                    <circle class="progress-ring-bg" cx="60" cy="60" r="52" fill="none" stroke-width="12" />
-                    <circle
-                      class="progress-ring-fill"
-                      cx="60"
-                      cy="60"
-                      r="52"
-                      fill="none"
-                      stroke-width="12"
-                      :stroke-dasharray="progressRingDash"
-                      stroke-dashoffset="0"
-                    />
-                  </svg>
-                  <div class="progress-ring-center">
-                    <div class="progress-ring-main">{{ progressSummary.completed }}/{{ progressSummary.total }}</div>
-                    <div class="progress-ring-label">
-                      <el-icon class="progress-ring-icon"><CircleCheckFilled /></el-icon>
-                      已解答
-                    </div>
-                    <div v-if="progressSummary.inProgress > 0" class="progress-ring-sub">{{ progressSummary.inProgress }} 尝试中</div>
-                  </div>
-                </div>
-              </div>
-              <div class="progress-overview-right">
-                <div
-                  v-for="d in difficultyStats"
-                  :key="d.difficulty"
-                  class="difficulty-stat-card"
-                  :class="`is-${d.difficultyClass}`"
-                >
-                  <span class="difficulty-stat-label">{{ d.label }}</span>
-                  <span class="difficulty-stat-value">{{ d.completed }}/{{ d.total }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 能力评估 · 五维雷达 -->
-          <div class="chart-card radar-card">
-            <h3 class="card-title">能力评估 · 五维雷达</h3>
-            <div class="radar-wrapper">
-              <v-chart v-if="radarOption.indicator?.length" class="echart" :option="radarOption" autoresize />
-              <el-empty v-else description="完成实验后生成能力雷达" :image-size="80" />
-            </div>
-          </div>
-
-          <!-- 需要关注：待优化 + 近期异常 合并 -->
-          <div v-if="needOptimizationTasks.length > 0 || recentBadTraces.length > 0" class="chart-card need-attention-card">
-            <div class="need-attention-head">
-              <h3 class="card-title">需要关注</h3>
-              <p class="need-attention-desc">成功率偏低或近期异常，建议优先处理</p>
-            </div>
-            <div v-if="needOptimizationTasks.length > 0" class="need-attention-block">
-              <p class="need-attention-subtitle">成功率低于 80%</p>
-              <div class="need-optimize-list">
-                <div
-                  v-for="t in needOptimizationTasks"
-                  :key="t.task.id"
-                  class="need-optimize-item"
-                  tabindex="0"
-                  role="button"
-                  @click="enterTraining(t.task)"
-                  @keydown.enter.prevent="enterTraining(t.task)"
-                  @keydown.space.prevent="enterTraining(t.task)"
-                >
-                  <span class="need-optimize-name">{{ t.task.name }}</span>
-                  <span class="need-optimize-rate">{{ t.passRateText }}</span>
-                </div>
-              </div>
-            </div>
-            <div v-if="recentBadTraces.length > 0" class="need-attention-block">
-              <p class="need-attention-subtitle">近期运行异常</p>
-              <div class="recent-snapshot">
-                <div
-                  v-for="t in recentBadTraces.slice(0, 3)"
-                  :key="t.id"
-                  class="recent-item"
-                  tabindex="0"
-                  role="button"
-                  :aria-label="`查看运行记录：${getTaskName(t.taskId)}，${formatTimeAgo(t.createdAt)}`"
-                  @click="goToTaskWithTrace(t.taskId, t.id)"
-                  @keydown.enter="goToTaskWithTrace(t.taskId, t.id)"
-                  @keydown.space.prevent="goToTaskWithTrace(t.taskId, t.id)"
-                >
-                  <StatusDot :status="t.status" class="recent-dot" />
-                  <div class="recent-item-body">
-                    <div class="recent-item-meta">
-                      <span class="recent-task-name">{{ getTaskName(t.taskId) }}</span>
-                      <span class="recent-time">{{ formatTimeAgo(t.createdAt) }}</span>
-                    </div>
-                    <span class="recent-status-text">{{ traceStatusLabel(t.status) }}</span>
-                  </div>
-                </div>
-              </div>
-              <a
-                v-if="recentBadTraces.length > 0"
-                class="view-all-link"
-                href="#"
-                @click.prevent="router.push({ name: 'learning-execution-trace' })"
-              >
-                查看全部执行记录
-              </a>
-            </div>
-          </div>
-        </div>
       </div>
+
+      <!-- 任务完成 -->
+      <!-- <div v-if="levelTasks.length > 0" class="chart-card progress-overview-card dash-anim" style="--anim-order: 3">
+        <h3 class="card-title">任务完成</h3>
+        <div class="progress-overview-inner">
+          <div class="progress-overview-left">
+            <div class="progress-ring-wrap">
+              <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="progress-ring-bg" cx="60" cy="60" r="52" fill="none" stroke-width="12" />
+                <circle
+                  class="progress-ring-fill"
+                  cx="60"
+                  cy="60"
+                  r="52"
+                  fill="none"
+                  stroke-width="12"
+                  :stroke-dasharray="progressRingDash"
+                  stroke-dashoffset="0"
+                />
+              </svg>
+              <div class="progress-ring-center">
+                <div class="progress-ring-main">{{ progressSummary.completed }}/{{ progressSummary.total }}</div>
+                <div class="progress-ring-label">
+                  <el-icon class="progress-ring-icon"><CircleCheckFilled /></el-icon>
+                  已解答
+                </div>
+                <div v-if="progressSummary.inProgress > 0" class="progress-ring-sub">{{ progressSummary.inProgress }} 尝试中</div>
+              </div>
+            </div>
+          </div>
+          <div class="progress-overview-right">
+            <div
+              v-for="d in difficultyStats"
+              :key="d.difficulty"
+              class="difficulty-stat-card"
+              :class="`is-${d.difficultyClass}`"
+            >
+              <span class="difficulty-stat-label">{{ d.label }}</span>
+              <span class="difficulty-stat-value">{{ d.completed }}/{{ d.total }}</span>
+            </div>
+          </div>
+        </div>
+      </div> -->
 
     </div>
 
@@ -374,16 +267,14 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Check, Star, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight, VideoPlay, MoreFilled, ArrowDown, Search } from '@element-plus/icons-vue'
+import { Timer, Check, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight, MoreFilled, ArrowDown, Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import labApi from '@/api/labApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, ExecutionTrace } from '@/api/types'
-import { traceStatusLabel } from '@/utils/executionTraceFormat'
 import { ElMessage } from 'element-plus'
-import StatusDot from '@/components/common/StatusDot.vue'
 import {
   getTopicsByTaskType,
   taskBelongsToTaskType,
@@ -394,13 +285,12 @@ import {
   DIFFICULTY_OPTIONS
 } from '@/constants/studyPlan'
 
-import { use } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import { RadarChart } from 'echarts/charts'
-import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
-import VChart from 'vue-echarts'
-
-use([CanvasRenderer, RadarChart, TooltipComponent, LegendComponent, GridComponent])
+// echarts 暂时隐藏（五维雷达）
+// import { use } from 'echarts/core'
+// import { CanvasRenderer } from 'echarts/renderers'
+// import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
+// import VChart from 'vue-echarts'
+// use([CanvasRenderer, TooltipComponent, LegendComponent, GridComponent])
 
 const { user } = useAuth()
 const router = useRouter()
@@ -536,23 +426,6 @@ function buildTaskRow(task: LevelTask) {
   }
 }
 
-/** 按 taskType 分组的任务列表，专题顺序由配置与数据决定 */
-const topicsWithTasks = computed(() => {
-  const levelList = levelTasks.value
-  const topics = getTopicsByTaskType(levelList)
-  return topics.map(topic => {
-    const tasksInTopic = levelList.filter(t => taskBelongsToTaskType(t, topic.id))
-    const completedCount = tasksInTopic.filter(t => (t as LevelTask).progress === 100).length
-    const rows = tasksInTopic.map(t => buildTaskRow(t as LevelTask))
-    return {
-      id: topic.id,
-      title: topic.title,
-      tasks: rows,
-      completedCount
-    }
-  })
-})
-
 /** 难度排序权重：简单=0 中等=1 困难=2 */
 function difficultySortKey(d: string | undefined): number {
   if (d === '简单') return 0
@@ -614,40 +487,6 @@ const topicsWithTasksFiltered = computed(() => {
   return [{ id: '_all', title: '全部任务', tasks: rows, completedCount }]
 })
 
-/** 待优化：成功率 < 80% 且至少运行过 1 次 */
-const needOptimizationTasks = computed(() => {
-  const list: { task: LevelTask; passRateText: string }[] = []
-  for (const t of levelTasks.value) {
-    const stats = taskStatsMap.value.get(t.id)
-    const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
-    if (total < 1) continue
-    const rate = stats!.succeeded / total
-    if (rate < 0.8) {
-      list.push({ task: t, passRateText: `${Math.round(rate * 100)}%` })
-    }
-  }
-  return list
-})
-
-/** 近期 5 条运行异常（FAILED / STOPPED） */
-const recentBadTraces = computed(() => {
-  return recentTracesFull.value
-    .filter(t => ['FAILED', 'STOPPED', 'ERROR'].includes((t.status || '').toUpperCase()))
-    .slice(0, 5)
-})
-
-/** 今日推荐任务：优先待优化中的第一个，否则按专题顺序第一个未完成 */
-const todayGoalTask = computed((): LevelTask | null => {
-  if (needOptimizationTasks.value.length > 0) {
-    return needOptimizationTasks.value[0].task
-  }
-  for (const topic of topicsWithTasks.value) {
-    const firstIncomplete = topic.tasks.find(r => r.progress < 100)
-    if (firstIncomplete) return firstIncomplete.task
-  }
-  return null
-})
-
 /** 题目完成总览：已解答数、总数、尝试中数（用于圆形进度区） */
 const progressSummary = computed(() => {
   const list = levelTasks.value
@@ -684,22 +523,6 @@ const difficultyStats = computed(() => {
   }).filter(d => d.total > 0)
 })
 
-function formatTimeAgo(createdAt: string | undefined): string {
-  if (!createdAt) return '—'
-  const d = new Date(createdAt).getTime()
-  const now = Date.now()
-  const diff = Math.floor((now - d) / 1000)
-  if (diff < 60) return '刚刚'
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`
-  return `${Math.floor(diff / 86400)} 天前`
-}
-
-function getTaskName(taskId: string): string {
-  const task = tasks.value.find(t => t.id === taskId)
-  return task?.name ?? '未知任务'
-}
-
 function getTaskTags(task: Task): string[] {
   return Array.isArray(task.tags) ? task.tags.filter(Boolean).slice(0, 3) : []
 }
@@ -708,63 +531,49 @@ function enterTraining(task: Task) {
   router.push({ name: 'learning-training-mode', params: { taskId: task.id } })
 }
 
-function goToTaskWithTrace(_taskId: string, traceId: string) {
-  router.push({ name: 'learning-execution-trace', query: { traceId } })
-}
-
-function goToFirstTask() {
-  for (const topic of topicsWithTasks.value) {
-    const first = topic.tasks[0]?.task
-    if (first) {
-      enterTraining(first)
-      return
-    }
-  }
-}
-
 function handleQuickCommand(command: string) {
   if (command === 'workspace-statistics') router.push({ name: 'workspace-statistics' })
   else if (command === 'workspace-task-manage') router.push({ name: 'workspace-task-manage' })
 }
 
-// 五维雷达：五个任务类型完成的数量的百分比当作得分（基础功能、插件工具、知识问答、流程编排、智能对话）
-const RADAR_TASK_TYPES = ['基础功能', '插件工具', '知识问答', '流程编排', '智能对话'] as const
-const radarOption = computed(() => {
-  const list = levelTasks.value
-  const indicators = RADAR_TASK_TYPES.map(name => ({ name, max: 100 }))
-  const values = RADAR_TASK_TYPES.map(typeId => {
-    const inType = list.filter(t => taskBelongsToTaskType(t, typeId))
-    const total = inType.length
-    if (total === 0) return 0
-    const completed = inType.filter(t => t.progress === 100).length
-    return Math.round((completed / total) * 100)
-  })
-  return {
-    backgroundColor: 'transparent',
-    indicator: indicators,
-    tooltip: {},
-    radar: {
-      indicator: indicators,
-      splitArea: { areaStyle: { color: ['rgba(13, 92, 84, 0.06)', 'rgba(13, 92, 84, 0.02)'] } },
-      axisLine: { lineStyle: { color: '#e8e4dd' } },
-      splitLine: { lineStyle: { color: '#e8e4dd' } }
-    },
-    series: [
-      {
-        type: 'radar',
-        data: [
-          {
-            value: values,
-            name: '能力',
-            areaStyle: { color: 'rgba(13, 92, 84, 0.22)' },
-            lineStyle: { color: '#0d5c54' },
-            itemStyle: { color: '#0d5c54' }
-          }
-        ]
-      }
-    ]
-  }
-})
+// 五维雷达：五个任务类型完成的数量的百分比当作得分（基础功能、插件工具、知识问答、流程编排、智能对话）—— 暂时隐藏
+// const RADAR_TASK_TYPES = ['基础功能', '插件工具', '知识问答', '流程编排', '智能对话'] as const
+// const radarOption = computed(() => {
+//   const list = levelTasks.value
+//   const indicators = RADAR_TASK_TYPES.map(name => ({ name, max: 100 }))
+//   const values = RADAR_TASK_TYPES.map(typeId => {
+//     const inType = list.filter(t => taskBelongsToTaskType(t, typeId))
+//     const total = inType.length
+//     if (total === 0) return 0
+//     const completed = inType.filter(t => t.progress === 100).length
+//     return Math.round((completed / total) * 100)
+//   })
+//   return {
+//     backgroundColor: 'transparent',
+//     indicator: indicators,
+//     tooltip: {},
+//     radar: {
+//       indicator: indicators,
+//       splitArea: { areaStyle: { color: ['rgba(13, 92, 84, 0.06)', 'rgba(13, 92, 84, 0.02)'] } },
+//       axisLine: { lineStyle: { color: '#e8e4dd' } },
+//       splitLine: { lineStyle: { color: '#e8e4dd' } }
+//     },
+//     series: [
+//       {
+//         type: 'radar',
+//         data: [
+//           {
+//             value: values,
+//             name: '能力',
+//             areaStyle: { color: 'rgba(13, 92, 84, 0.22)' },
+//             lineStyle: { color: '#0d5c54' },
+//             itemStyle: { color: '#0d5c54' }
+//           }
+//         ]
+//       }
+//     ]
+//   }
+// })
 
 async function fetchData() {
   try {
@@ -928,34 +737,6 @@ onMounted(() => {
   min-width: 0;
 }
 
-.header-cta {
-  flex-shrink: 0;
-}
-
-.main-cta {
-  font-family: var(--dash-font-body);
-  font-weight: 600;
-  background: var(--dash-primary) !important;
-  border-color: var(--dash-primary) !important;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.main-cta:hover {
-  background: var(--dash-primary-hover) !important;
-  border-color: var(--dash-primary-hover) !important;
-  box-shadow: 0 6px 20px rgba(13, 92, 84, 0.25);
-}
-
-.main-cta:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.cta-icon {
-  margin-right: 6px;
-  vertical-align: middle;
-}
-
 .greeting {
   font-family: var(--dash-font-title);
   font-size: 1.5rem;
@@ -1091,32 +872,6 @@ onMounted(() => {
   color: var(--dash-primary);
 }
 
-.icon-satisfied {
-  background: rgba(180, 83, 9, 0.12);
-  color: #b45309;
-}
-
-.dashboard-layout {
-  display: flex;
-  gap: 24px;
-  width: 100%;
-}
-
-.main-panel {
-  flex: 3;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.right-panel {
-  flex: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 280px;
-}
 
 .chart-card {
   background: var(--dash-card);
@@ -1511,168 +1266,7 @@ onMounted(() => {
   text-align: right;
 }
 
-/* 需要关注（待优化 + 近期异常 合并） */
-.need-attention-head {
-  margin-bottom: 14px;
-  text-align: center;
-}
-.need-attention-head .card-title {
-  margin-bottom: 4px;
-  text-align: center;
-}
-.need-attention-head .need-attention-desc {
-  text-align: center;
-}
-
-.need-attention-desc {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  margin: 0;
-  letter-spacing: 0.01em;
-}
-
-.need-attention-block {
-  margin-top: 18px;
-}
-
-.need-attention-block:first-of-type {
-  margin-top: 0;
-}
-
-.need-attention-subtitle {
-  font-family: var(--dash-font-body);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--dash-muted);
-  margin: 0 0 8px 0;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.view-all-link {
-  display: inline-block;
-  margin-top: 12px;
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-primary);
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.2s ease, text-decoration-color 0.2s ease;
-}
-
-.view-all-link:hover {
-  color: var(--dash-primary-hover);
-  text-decoration: underline;
-}
-
-.view-all-link:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.need-optimize-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.need-optimize-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--dash-border);
-  cursor: pointer;
-  background: var(--dash-card);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.need-optimize-item:hover {
-  background: var(--dash-bg);
-  border-color: rgba(13, 92, 84, 0.35);
-}
-
-.need-optimize-item:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.need-optimize-name {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.need-optimize-rate {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #b91c1c;
-  flex-shrink: 0;
-  margin-left: 8px;
-}
-
-/* 需要关注 · 近期异常列表 */
-.recent-snapshot {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.need-attention-card .recent-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--dash-border);
-  cursor: pointer;
-  background: var(--dash-card);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.need-attention-card .recent-item:hover {
-  background: var(--dash-bg);
-  border-color: rgba(13, 92, 84, 0.35);
-}
-
-.need-attention-card .recent-item:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.need-attention-card .recent-item-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.need-attention-card .recent-task-name {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-text);
-}
-
-.need-attention-card .recent-time {
-  font-size: 0.6875rem;
-  color: var(--dash-muted);
-}
-
-.need-attention-card .recent-status-text {
-  font-size: 0.6875rem;
-  color: var(--dash-muted);
-}
+/* 需要关注相关样式已移除 */
 
 .card-desc {
   font-size: 0.75rem;
@@ -1806,92 +1400,9 @@ onMounted(() => {
   color: var(--dash-text);
 }
 
-.radar-card .card-title {
-  text-align: center;
-  margin-bottom: 12px;
-}
-.radar-wrapper {
-  height: 250px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.recent-snapshot {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.recent-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-  border: 1px solid transparent;
-}
-
-.recent-item:hover {
-  background: var(--dash-bg);
-}
-
-.recent-item:focus-visible,
 .stat-card:focus-within {
   outline: 2px solid var(--dash-primary);
   outline-offset: 2px;
-}
-
-.recent-dot {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.recent-item-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.recent-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.recent-task-name {
-  font-weight: 500;
-  color: var(--dash-text);
-}
-
-.recent-time {
-  color: var(--dash-muted);
-}
-
-.recent-status-text {
-  color: var(--dash-muted);
-  font-size: 11px;
-}
-
-.recent-preview {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  color: var(--dash-muted);
-}
-
-@media (max-width: 1024px) {
-  .dashboard-layout {
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 768px) {
@@ -1901,9 +1412,6 @@ onMounted(() => {
   .header-top {
     flex-direction: column;
     align-items: stretch;
-  }
-  .header-cta .main-cta {
-    width: 100%;
   }
   .stats-row {
     flex-direction: column;

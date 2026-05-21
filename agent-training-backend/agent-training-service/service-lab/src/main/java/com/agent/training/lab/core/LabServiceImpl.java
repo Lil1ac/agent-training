@@ -1,8 +1,8 @@
 package com.agent.training.lab.core;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.lab.common.options.RunOptions;
-import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.RunOptions;
+import com.agent.training.lab.common.RunStreamOptions;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;

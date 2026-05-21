@@ -1,7 +1,7 @@
 package com.agent.training.lab.core.service;
 
-import com.agent.training.lab.common.options.RunOptions;
-import com.agent.training.lab.common.options.RunStreamOptions;
+import com.agent.training.lab.common.RunOptions;
+import com.agent.training.lab.common.RunStreamOptions;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;

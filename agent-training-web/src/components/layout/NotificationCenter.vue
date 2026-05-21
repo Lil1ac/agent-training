@@ -116,7 +116,8 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, CircleCheck, Histogram, InfoFilled, ArrowRight } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
-import { useAppStore, type NotificationItem } from '@/stores/appStore'
+import { useNotifications, type NotificationItem } from '@/composables/useNotifications'
+import { relativeTime } from '@/stores/appStore'
 
 const props = defineProps<{
   audience: 'student' | 'teacher' | 'admin'
@@ -128,7 +129,7 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const { user } = useAuth()
-const appStore = useAppStore()
+const { notifications, fetchNotifications } = useNotifications()
 const activeTab = ref('pending')
 const loaded = ref(false)
 
@@ -139,7 +140,7 @@ const role = computed(() => {
 })
 const isAdmin = computed(() => role.value === 'admin')
 
-const notifications = computed(() => appStore.notifications)
+// notifications is now directly from useNotifications() above
 
 const pendingItems = computed(() => notifications.value.filter(n => n.group === 'pending'))
 const dynamicItems = computed(() => notifications.value.filter(n => n.group === 'dynamic'))
@@ -168,7 +169,7 @@ function dotClass(item: NotificationItem) {
 }
 
 function relativeTime(iso: string | null): string {
-  return appStore.relativeTime(iso)
+  return relativeTime(iso)
 }
 
 function handleAction(item: NotificationItem) {
@@ -184,7 +185,7 @@ watch(() => props.audience, () => {
 
 async function loadNotifications() {
   if (!userId.value) return
-  await appStore.fetchNotifications(userId.value, role.value, isAdmin.value)
+  await fetchNotifications(userId.value, role.value, isAdmin.value)
   loaded.value = true
 }
 

@@ -58,8 +58,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search, Setting } from '@element-plus/icons-vue'
-import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/stores/appStore'
+import { useNotifications } from '@/composables/useNotifications'
 import NotificationCenter from './NotificationCenter.vue'
 import SettingsMenu from './SettingsMenu.vue'
 import CommandPalette from './CommandPalette.vue'
@@ -71,7 +71,7 @@ const props = defineProps<{
 const showActions = computed(() => props.audience === 'admin')
 
 const appStore = useAppStore()
-const { unreadCount } = storeToRefs(appStore)
+const { unreadCount, markAllSeen } = useNotifications()
 
 const noticeOpen = ref(false)
 const settingsOpen = ref(false)
@@ -105,7 +105,7 @@ onUnmounted(() => {
 
 // Mark notifications seen when bell popover closes
 watch(noticeOpen, (open) => {
-  if (!open) appStore.markAllSeen()
+  if (!open) markAllSeen()
 })
 </script>
 

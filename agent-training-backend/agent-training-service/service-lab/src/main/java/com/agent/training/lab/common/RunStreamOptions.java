@@ -1,4 +1,4 @@
-package com.agent.training.lab.common.options;
+package com.agent.training.lab.common;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;

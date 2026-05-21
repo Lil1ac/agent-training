@@ -1,4 +1,4 @@
-package com.agent.training.lab.common.lock;
+package com.agent.training.lab.common;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
