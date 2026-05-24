@@ -92,7 +92,7 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
   }
 
   /** 用 trace 的 inputs 回填输入列表（需传入 inputList ref） */
-  const fillInputsFromTrace = (trace: ExecutionTrace, inputListRef: Ref<{ key: string; value: string }[]>) => {
+  const fillInputsFromTrace = (trace: ExecutionTrace, inputListRef: Ref<{ key: string; value: any }[]>) => {
     const inp = trace.inputs
     if (!inp || typeof inp !== 'object') return
     const map = new Map(

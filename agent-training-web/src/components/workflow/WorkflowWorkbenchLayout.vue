@@ -94,10 +94,12 @@
                     <transition name="slide-fade">
                       <div
                         v-if="workbench.selectedNode && workbench.inspectorAnchor"
+                        ref="inspectorRef"
                         class="floating-inspector"
+                        :class="{ 'is-dragging': isDraggingInspector }"
                         :style="floatingInspectorStyle"
                       >
-                        <header class="drawer-header">
+                        <header class="drawer-header" @mousedown="onInspectorHeaderMouseDown">
                           <span class="drawer-header-accent" aria-hidden="true" />
                           <div class="drawer-header-inner">
                             <div class="drawer-header-text">
@@ -467,6 +469,45 @@ const INSPECTOR_MAX_HEIGHT_PX = 600
 const VIEWPORT_PADDING = 16
 const VIEWPORT_BOTTOM_PADDING = 24
 
+// 拖拽状态
+const inspectorRef = ref<HTMLElement | null>(null)
+const isDraggingInspector = ref(false)
+const dragOffset = ref({ left: 0, top: 0 })
+
+function onInspectorHeaderMouseDown(e: MouseEvent) {
+  if (!inspectorRef.value) return
+  e.preventDefault()
+  isDraggingInspector.value = true
+
+  const rect = inspectorRef.value.getBoundingClientRect()
+  const startLeft = rect.left
+  const startTop = rect.top
+  dragOffset.value = { left: startLeft, top: startTop }
+
+  const startX = e.clientX
+  const startY = e.clientY
+
+  const onMouseMove = (moveEvent: MouseEvent) => {
+    const deltaX = moveEvent.clientX - startX
+    const deltaY = moveEvent.clientY - startY
+    dragOffset.value = { left: startLeft + deltaX, top: startTop + deltaY }
+  }
+
+  const onMouseUp = () => {
+    isDraggingInspector.value = false
+    window.removeEventListener('mousemove', onMouseMove)
+    window.removeEventListener('mouseup', onMouseUp)
+  }
+
+  window.addEventListener('mousemove', onMouseMove)
+  window.addEventListener('mouseup', onMouseUp)
+}
+
+// 切换节点时重置拖拽偏移
+watch(() => props.workbench.selectedNode?.id, () => {
+  dragOffset.value = { left: 0, top: 0 }
+})
+
 function onCanvasClick() {
   props.workbench.clearSelectedNode?.()
   props.workbench.setInspectorAnchor?.(null)
@@ -480,24 +521,33 @@ const floatingInspectorStyle = computed(() => {
   const winW = window.innerWidth
   const winH = window.innerHeight
   const panelMaxH = Math.min(INSPECTOR_MAX_HEIGHT_PX, winH * 0.7)
-  const minLeft = VIEWPORT_PADDING
-  const maxLeft = winW - INSPECTOR_WIDTH - VIEWPORT_PADDING
 
-  const rightOfNode = anchor.left + anchor.width + INSPECTOR_GAP
-  const leftOfNode = anchor.left - INSPECTOR_WIDTH - INSPECTOR_GAP
   let left: number
-  if (rightOfNode + INSPECTOR_WIDTH <= winW - VIEWPORT_PADDING) {
-    left = Math.max(minLeft, rightOfNode)
-  } else if (leftOfNode >= minLeft) {
-    left = leftOfNode
-  } else {
-    left = Math.max(minLeft, Math.min(rightOfNode, maxLeft))
-  }
+  let top: number
 
-  const desiredTop = anchor.top
-  const minTop = VIEWPORT_PADDING
-  const maxTop = winH - panelMaxH - VIEWPORT_BOTTOM_PADDING
-  const top = Math.max(minTop, Math.min(desiredTop, maxTop))
+  // 拖拽后使用拖拽位置
+  if (dragOffset.value.left !== 0 || dragOffset.value.top !== 0) {
+    left = dragOffset.value.left
+    top = dragOffset.value.top
+  } else {
+    const minLeft = VIEWPORT_PADDING
+    const maxLeft = winW - INSPECTOR_WIDTH - VIEWPORT_PADDING
+
+    const rightOfNode = anchor.left + anchor.width + INSPECTOR_GAP
+    const leftOfNode = anchor.left - INSPECTOR_WIDTH - INSPECTOR_GAP
+    if (rightOfNode + INSPECTOR_WIDTH <= winW - VIEWPORT_PADDING) {
+      left = Math.max(minLeft, rightOfNode)
+    } else if (leftOfNode >= minLeft) {
+      left = leftOfNode
+    } else {
+      left = Math.max(minLeft, Math.min(rightOfNode, maxLeft))
+    }
+
+    const desiredTop = anchor.top
+    const minTop = VIEWPORT_PADDING
+    const maxTop = winH - panelMaxH - VIEWPORT_BOTTOM_PADDING
+    top = Math.max(minTop, Math.min(desiredTop, maxTop))
+  }
 
   return {
     position: 'fixed' as const,
@@ -505,7 +555,7 @@ const floatingInspectorStyle = computed(() => {
     top: `${top}px`,
     width: `${INSPECTOR_WIDTH}px`,
     maxHeight: 'min(600px, 70vh)',
-    zIndex: 9999
+    zIndex: 1050
   }
 })
 </script>
@@ -988,6 +1038,16 @@ const floatingInspectorStyle = computed(() => {
   border-bottom: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
   background: var(--card-bg);
   backdrop-filter: blur(8px);
+  cursor: grab;
+  user-select: none;
+}
+
+.floating-inspector.is-dragging .drawer-header {
+  cursor: grabbing;
+}
+
+.floating-inspector.is-dragging {
+  user-select: none;
 }
 
 .drawer-header-accent {

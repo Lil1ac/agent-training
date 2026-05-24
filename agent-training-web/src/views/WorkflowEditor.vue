@@ -66,6 +66,10 @@
         v-model="rightPanelChatInput"
         :messages="rightPanelChatMessages"
         :loading="rightPanelRunLoading"
+        :input-list="rightPanelInputList"
+        :has-file-upload="hasFileUpload"
+        :uploaded-file-name="uploadedFileName"
+        :file-upload-loading="fileUploadLoading"
         speech-enabled
         :audio-playing-index="rightPanelChatAudioIndex"
         :stt-loading="rightPanelChatSttLoading"
@@ -74,6 +78,8 @@
         @play-audio="rightPanelPlayAudioHandler"
         @stop-audio="rightPanelStopAudioHandler"
         @voice-input="handleChatVoiceInput"
+        @file-upload="doUploadFile"
+        @file-clear="clearUploadedFile"
       />
       <!-- 普通工作流输入/结果面板 -->
       <RunInputAndResultPanel
@@ -774,6 +780,36 @@ function fillTestInputs(variableValues: Record<string, string>) {
   })
 }
 
+function toDifyInputValue(param: InputParam): any {
+  if (param.controlType === 'number') {
+    if (param.value === '' || param.value == null) return ''
+    const n = Number(param.value)
+    return Number.isNaN(n) ? param.value : n
+  }
+  if (param.controlType === 'checkbox') {
+    return Boolean(param.value)
+  }
+  if (param.controlType === 'json_object') {
+    if (param.value == null || param.value === '') return ''
+    if (typeof param.value !== 'string') return param.value
+    try {
+      return JSON.parse(param.value)
+    } catch {
+      return param.value
+    }
+  }
+  return param.value
+}
+
+function buildInputsFromParams(params: InputParam[]): Record<string, any> {
+  const inputs: Record<string, any> = {}
+  params.forEach((param) => {
+    const key = (param.key || '').trim()
+    if (key) inputs[key] = toDifyInputValue(param)
+  })
+  return inputs
+}
+
 const currentStep = computed<StandardStep | null>(() => {
   const protocol = viewData.value?.protocol
   const state = viewData.value?.state
@@ -1245,10 +1281,7 @@ const runStandard = async (retryAttempt = 0) => {
   focusNodeId.value = null
   appendLog('开始执行（发布态）...', 'info')
 
-  const inputs: Record<string, any> = {}
-  inputList.value.forEach(param => {
-    if (param.key) inputs[param.key] = param.value
-  })
+  const inputs = buildInputsFromParams(inputList.value)
   if (uploadedFileId.value) {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
@@ -1352,10 +1385,15 @@ const runStandardChat = async (retryAttempt = 0) => {
   lastRunResultText.value = ''
   lastRunError.value = ''
   appendLog('开始对话...', 'info')
+  const inputs = buildInputsFromParams(inputList.value)
+  if (uploadedFileId.value) {
+    const fileKey = startNodeFileVariableName.value
+    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+  }
   const payload: import('@/api/labApi').LabRunRequest = {
     userId: currentUserId.value,
     taskId: taskId.value,
-    inputs: {},
+    inputs,
     query,
     conversation_id: conversationId.value ?? undefined,
     parent_message_id: parentMessageId.value ?? undefined,
@@ -1755,8 +1793,7 @@ const runWorkflow = async () => {
   lastRunError.value = ''
   clearActiveOnFinish()
   appendLog('开始执行（自由实验）...', 'info')
-  const inputs: Record<string, any> = {}
-  experimentInputList.value.forEach(param => { if (param.key) inputs[param.key] = param.value })
+  const inputs = buildInputsFromParams(experimentInputList.value)
   if (uploadedFileId.value) {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
@@ -1820,13 +1857,18 @@ const runChatWorkflow = async () => {
       description: v.description ?? ''
     }))
   }
+  const inputs = buildInputsFromParams(experimentInputList.value)
+  if (uploadedFileId.value) {
+    const fileKey = startNodeFileVariableName.value
+    inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
+  }
   const req: ExecuteChatWorkflowRequest = {
     workflowId: studentWorkflow.value.id,
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
     graph: graphPayload,
     query,
-    inputs: {},
+    inputs,
     files: [],
     conversation_id: conversationId.value ?? undefined,
     parent_message_id: parentMessageId.value ?? undefined

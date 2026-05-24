@@ -16,6 +16,22 @@
             <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
               <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
             </el-select>
+            <el-input-number
+              v-else-if="param.controlType === 'number'"
+              v-model="param.value"
+              class="param-value"
+              controls-position="right"
+            />
+            <el-switch v-else-if="param.controlType === 'checkbox'" v-model="param.value" class="param-value-switch" />
+            <el-input
+              v-else-if="param.controlType === 'paragraph' || param.controlType === 'json_object'"
+              v-model="param.value"
+              type="textarea"
+              :rows="2"
+              placeholder="Value"
+              class="param-value"
+              clearable
+            />
             <el-input v-else v-model="param.value" placeholder="Value" class="param-value" clearable />
             <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove" @click="$emit('removeParam', index)">
               <el-icon><Delete /></el-icon>
@@ -89,11 +105,11 @@ import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export interface InputParam {
   key: string
-  value: string
+  value: any
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select'
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
   options?: string[]
 }
 
@@ -162,10 +178,19 @@ const displayUserInput = computed(() => {
   const queryKeys = ['query', 'expression', 'message', 'input', 'user_message', 'text']
   for (const key of queryKeys) {
     const p = list.find((x) => (x.key || '').toLowerCase() === key.toLowerCase())
-    if (p?.value?.trim()) return p.value.trim()
+    const value = stringifyInputValue(p?.value)
+    if (value.trim()) return value.trim()
   }
-  return list.length > 0 && list[0].value?.trim() ? list[0].value.trim() : ''
+  const firstValue = stringifyInputValue(list[0]?.value)
+  return firstValue.trim() ? firstValue.trim() : ''
 })
+
+function stringifyInputValue(value: unknown): string {
+  if (value == null) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
 
 const lastRunThinkText = computed(() => extractThinkBlock(props.lastRunResultText))
 
@@ -244,6 +269,11 @@ const lastRunThinkParts = computed(() => {
 
 .param-value {
   flex: 1;
+}
+
+.param-value-switch {
+  flex: 1;
+  justify-content: flex-start;
 }
 
 .separator {
