@@ -70,6 +70,41 @@
         <p class="chat-empty-state__text">在下方输入并发送，开始对话</p>
       </div>
     </div>
+    <div v-if="inputList.length > 0 || hasFileUpload" class="chat-vars">
+      <div class="chat-vars__title">自定义变量</div>
+      <div v-for="param in inputList" :key="param.key" class="chat-var-row">
+        <span class="chat-var-label" :title="param.label || param.key">
+          {{ param.label || param.key }}<i v-if="param.required">*</i>
+        </span>
+        <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="chat-var-control" clearable>
+          <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
+        </el-select>
+        <el-input-number
+          v-else-if="param.controlType === 'number'"
+          v-model="param.value"
+          class="chat-var-control"
+          controls-position="right"
+        />
+        <el-switch v-else-if="param.controlType === 'checkbox'" v-model="param.value" class="chat-var-switch" />
+        <el-input
+          v-else-if="param.controlType === 'paragraph' || param.controlType === 'json_object'"
+          v-model="param.value"
+          type="textarea"
+          :rows="2"
+          class="chat-var-control"
+          clearable
+        />
+        <el-input v-else v-model="param.value" class="chat-var-control" clearable />
+      </div>
+      <div v-if="hasFileUpload" class="chat-file-upload">
+        <WorkflowFileUpload
+          :uploaded-file-name="uploadedFileName"
+          :loading="fileUploadLoading"
+          @upload="emit('fileUpload', $event)"
+          @clear="emit('fileClear')"
+        />
+      </div>
+    </div>
     <div class="chat-input-wrap">
       <el-input
         :model-value="modelValue"
@@ -129,12 +164,27 @@ import { User, Service, Promotion, VideoPause, Headset, Microphone, Loading } fr
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText } from '@/utils/traceOutput'
 import { ElMessage } from 'element-plus'
+import WorkflowFileUpload from './WorkflowFileUpload.vue'
+
+export interface ChatInputParam {
+  key: string
+  value: any
+  fixedKey?: boolean
+  label?: string
+  required?: boolean
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
+  options?: string[]
+}
 
 withDefaults(
   defineProps<{
     messages: { role: 'user' | 'assistant'; content: string }[]
     modelValue: string
     loading?: boolean
+    inputList?: ChatInputParam[]
+    hasFileUpload?: boolean
+    uploadedFileName?: string
+    fileUploadLoading?: boolean
     /** 聊天工作流：显示语音输入与朗读 */
     speechEnabled?: boolean
     /** 当前正在朗读的助手消息索引，-1 表示无 */
@@ -142,6 +192,10 @@ withDefaults(
     sttLoading?: boolean
   }>(),
   {
+    inputList: () => [],
+    hasFileUpload: false,
+    uploadedFileName: '',
+    fileUploadLoading: false,
     speechEnabled: false,
     audioPlayingIndex: -1,
     sttLoading: false
@@ -155,6 +209,8 @@ const emit = defineEmits<{
   (e: 'playAudio', index: number): void
   (e: 'stopAudio'): void
   (e: 'voiceInput', blob: Blob): void
+  (e: 'fileUpload', file: File): void
+  (e: 'fileClear'): void
 }>()
 
 const messagesScrollRef = ref<HTMLElement | null>(null)
@@ -262,6 +318,59 @@ defineExpose({ messagesScrollRef })
   font-size: 11px;
   color: var(--chat-text-muted);
   letter-spacing: 0.01em;
+}
+
+.chat-vars {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--chat-space-xs);
+  padding: var(--chat-space-sm);
+  background: var(--chat-surface);
+  border: 1px solid var(--chat-border);
+  border-radius: var(--chat-radius);
+}
+
+.chat-vars__title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--chat-text-muted);
+}
+
+.chat-var-row {
+  display: flex;
+  align-items: center;
+  gap: var(--chat-space-xs);
+}
+
+.chat-var-label {
+  width: 88px;
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--chat-text);
+}
+
+.chat-var-label i {
+  margin-left: 2px;
+  color: var(--status-fail-color);
+  font-style: normal;
+}
+
+.chat-var-control {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-var-switch {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.chat-file-upload {
+  margin-top: var(--chat-space-xs);
 }
 
 .chat-messages {

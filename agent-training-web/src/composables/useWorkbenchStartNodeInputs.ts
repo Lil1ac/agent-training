@@ -1,16 +1,11 @@
-/**
- * 工作台画布共用：从当前图的 Start 节点解析输入变量与文件变量。
- * 供标准演练 / 自由实验两模式共用，与 WorkflowWorkbenchLayout 的“画布相关两模式共用”一致。
- * 「校验本步」逻辑不在此处，保留在 StandardTraining 中。
- */
 import { computed } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
 
-export type InputParamControlType = 'text-input' | 'paragraph' | 'select'
+export type InputParamControlType = 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
 
 export interface InputParamLike {
   key: string
-  value: string
+  value: any
   fixedKey?: boolean
   label?: string
   required?: boolean
@@ -20,32 +15,25 @@ export interface InputParamLike {
 
 function normalizeOptions(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined
-  const list = raw
-    .map((item) => {
-      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
-        return String(item).trim()
-      }
-      if (item && typeof item === 'object') {
-        const anyItem = item as Record<string, unknown>
-        const fromLabel = anyItem.label
-        const fromValue = anyItem.value
-        if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
-        if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
-      }
-      return ''
-    })
-    .filter((x) => x.length > 0)
+  const seen = new Set<string>()
+  const list: string[] = []
+  for (const item of raw) {
+    const value = typeof item === 'object' && item != null
+      ? String((item as any).label ?? (item as any).value ?? '').trim()
+      : String(item ?? '').trim()
+    if (!value || seen.has(value)) continue
+    seen.add(value)
+    list.push(value)
+  }
   return list.length > 0 ? list : undefined
 }
 
-/** 判断是否为 Start 节点（与 Dify 图中 type/originalType/id 多种写法兼容） */
 function isStartNode(n: any): boolean {
   if (!n?.data) return false
   const t = (n.data.type ?? n.data.originalType ?? '').toString().toLowerCase()
   return t === 'start' || n.id === 'sys'
 }
 
-/** 从 taskStore 当前图（originalGraph + addedNodes - deletedNodes）取 Start 节点并应用 changedData */
 function getStartNodeFromStore() {
   const taskStore = useTaskStore()
   const deleted = new Set(taskStore.deletedNodes || [])
@@ -59,33 +47,67 @@ function getStartNodeFromStore() {
   return { ...start, data: { ...start.data, variables } }
 }
 
-/** 从节点数组中找到 Start 节点（与 Dify 图中 type/originalType/id 多种写法兼容） */
 function findStartNodeInGraph(nodes: any[]): any {
   if (!Array.isArray(nodes)) return undefined
   return nodes.find((n: any) => isStartNode(n))
 }
 
-/**
- * 两模式共用：Start 节点是否包含 file/file-list 变量（用于展示文件上传区）
- */
+function isFileVariableType(type: string): boolean {
+  return type === 'file-list' || type === 'file' || type === 'file[]' || type === 'files'
+}
+
+function normalizeControlType(type: string): InputParamControlType {
+  const t = type.toLowerCase()
+  if (t === 'paragraph') return 'paragraph'
+  if (t === 'select') return 'select'
+  if (t === 'number') return 'number'
+  if (t === 'checkbox') return 'checkbox'
+  if (t === 'json_object' || t === 'json' || t === 'object') return 'json_object'
+  return 'text-input'
+}
+
+function defaultValueForControl(type: InputParamControlType): any {
+  if (type === 'checkbox') return false
+  return ''
+}
+
+function makeInputFromStartVariable(v: any, currentMap: Map<string, any>): InputParamLike | null {
+  const t = (v?.type ?? '').toString().toLowerCase()
+  if (isFileVariableType(t)) return null
+  const key = (v?.variable ?? v?.label ?? '').trim()
+  if (!key) return null
+  const controlType = normalizeControlType(t)
+  return {
+    key,
+    value: currentMap.has(key) ? currentMap.get(key) : (v.default ?? defaultValueForControl(controlType)),
+    fixedKey: true,
+    label: (v?.label ?? key).trim(),
+    required: v?.required === true,
+    controlType,
+    options: normalizeOptions(v?.options)
+  }
+}
+
+function filterChatSystemVariables(variables: any[], isChatWorkflow: boolean): any[] {
+  if (!isChatWorkflow) return variables
+  const chatOnly = new Set(['query', 'files', 'input'])
+  return variables.filter((v: any) => !chatOnly.has((v?.variable ?? v?.label ?? '').toLowerCase().trim()))
+}
+
 export function useWorkbenchStartNodeInputs() {
   const startNodeHasFileVariable = computed(() => {
     const start = getStartNodeFromStore()
     if (!start?.data?.variables) return false
-    return start.data.variables.some((v: any) => v?.type === 'file-list' || v?.type === 'file')
+    return start.data.variables.some((v: any) => isFileVariableType((v?.type ?? '').toString().toLowerCase()))
   })
 
   const startNodeFileVariableName = computed(() => {
     const start = getStartNodeFromStore()
     if (!start?.data?.variables) return 'file'
-    const fileVar = start.data.variables.find((v: any) => v?.type === 'file-list' || v?.type === 'file')
+    const fileVar = start.data.variables.find((v: any) => isFileVariableType((v?.type ?? '').toString().toLowerCase()))
     return (fileVar?.variable ?? fileVar?.label ?? 'file').trim() || 'file'
   })
 
-  /**
-   * 从图中 start 节点补充输入项（仅 text 类变量，不包含 file/file-list）。
-   * 用于标准演练：在 parameters 同步后补充缺失的文本输入项。
-   */
   function syncInputListFromStartNodeVariables(
     graphObj: { nodes?: any[] } | null,
     inputList: { value: InputParamLike[] },
@@ -96,101 +118,40 @@ export function useWorkbenchStartNodeInputs() {
     if (!start?.data?.variables || !Array.isArray(start.data.variables)) return
     const currentKeys = new Set(inputList.value.map((i) => i.key))
     const currentMap = new Map(inputList.value.map((i) => [i.key, i.value]))
-    const textTypes = ['text-input', 'paragraph', 'select']
     for (const v of start.data.variables) {
-      const key = (v?.variable ?? v?.label ?? '').trim()
-      if (!key || currentKeys.has(key)) continue
-      const t = (v?.type ?? '').toString().toLowerCase()
-      if (t === 'file-list' || t === 'file') continue
-      const controlType = textTypes.includes(t) ? (t as 'text-input' | 'paragraph' | 'select') : 'text-input'
-      inputList.value.push({
-        key,
-        value: currentMap.get(key) ?? (v.default ?? ''),
-        fixedKey: true,
-        label: (v?.label ?? key).trim(),
-        required: v?.required === true,
-        controlType,
-        options: normalizeOptions(v?.options)
-      })
-      currentKeys.add(key)
+      const input = makeInputFromStartVariable(v, currentMap)
+      if (!input || currentKeys.has(input.key)) continue
+      inputList.value.push(input)
+      currentKeys.add(input.key)
     }
   }
 
-  /**
-   * 从图中 start 节点构建完整输入列表（仅文本变量，排除 file/file-list）。
-   * 用于自由实验：整表替换 inputList，且不包含文件行。
-   */
   function buildInputParamsFromStartNode(
     graphObj: { nodes?: any[] } | null,
-    currentMap: Map<string, string>,
+    currentMap: Map<string, any>,
     isChatWorkflow: boolean
   ): InputParamLike[] {
     if (!graphObj?.nodes) return []
     const start = findStartNodeInGraph(graphObj.nodes)
     if (!start?.data?.variables || !Array.isArray(start.data.variables)) return []
-    let variables = start.data.variables
-    if (isChatWorkflow) {
-      const chatOnly = new Set(['query', 'files', 'input'])
-      variables = variables.filter((v: any) => !chatOnly.has((v?.variable || '').toLowerCase().trim()))
-    }
-    const textTypes = ['text-input', 'paragraph', 'select']
-    const newInputs: InputParamLike[] = []
-    for (const v of variables) {
-      const t = (v?.type ?? '').toString().toLowerCase()
-      if (t === 'file-list' || t === 'file') continue
-      const key = (v?.variable ?? v?.label ?? '').trim()
-      if (!key) continue
-      const controlType = textTypes.includes(t) ? (t as InputParamControlType) : 'text-input'
-      newInputs.push({
-        key,
-        value: currentMap.get(key) ?? (v.default ?? ''),
-        fixedKey: true,
-        label: (v?.label ?? key).trim(),
-        required: v?.required === true,
-        controlType,
-        options: normalizeOptions(v?.options)
-      })
-    }
-    return newInputs
+    const variables = filterChatSystemVariables(start.data.variables, isChatWorkflow)
+    return variables
+      .map((v: any) => makeInputFromStartVariable(v, currentMap))
+      .filter((v): v is InputParamLike => v != null)
   }
 
-  /**
-   * 从图的开始节点构建完整输入项列表（InputParamLike[]），作为实验输入的唯一数据源。
-   * 用于标准演练：教师修改模板后，实验输入应完全以当前图的 start 节点为准，避免沿用旧的 parameters。
-   * 聊天工作流时仍返回 Start 节点中非 query/files/input 的变量，以便 parameters 为空时实验输入有可填项。
-   */
   function buildInputListFromStartNode(
     graphObj: { nodes?: any[] } | null,
-    valueMap: Map<string, string>,
+    valueMap: Map<string, any>,
     isChatWorkflow: boolean
   ): InputParamLike[] {
     if (!graphObj?.nodes) return []
     const start = findStartNodeInGraph(graphObj.nodes)
     if (!start?.data?.variables || !Array.isArray(start.data.variables)) return []
-    const chatOnly = new Set(['query', 'files', 'input'])
-    let variables = start.data.variables
-    if (isChatWorkflow) {
-      variables = variables.filter((v: any) => !chatOnly.has((v?.variable ?? v?.label ?? '').toLowerCase().trim()))
-    }
-    const textTypes = ['text-input', 'paragraph', 'select']
-    const list: InputParamLike[] = []
-    for (const v of variables) {
-      const t = (v?.type ?? '').toString().toLowerCase()
-      if (t === 'file-list' || t === 'file') continue
-      const key = (v?.variable ?? v?.label ?? '').trim()
-      if (!key) continue
-      const controlType = textTypes.includes(t) ? (t as 'text-input' | 'paragraph' | 'select') : 'text-input'
-      list.push({
-        key,
-        value: valueMap.get(key) ?? (v.default ?? ''),
-        fixedKey: true,
-        label: (v?.label ?? key).trim(),
-        required: v?.required === true,
-        controlType,
-        options: normalizeOptions(v?.options)
-      })
-    }
-    return list
+    const variables = filterChatSystemVariables(start.data.variables, isChatWorkflow)
+    return variables
+      .map((v: any) => makeInputFromStartVariable(v, valueMap))
+      .filter((v): v is InputParamLike => v != null)
   }
 
   return {

@@ -12,6 +12,124 @@ export interface GenerateDiffResult {
   viewport?: { x: number; y: number; zoom: number } | null
 }
 
+type StartVariableType =
+  | 'text-input'
+  | 'paragraph'
+  | 'select'
+  | 'number'
+  | 'checkbox'
+  | 'file'
+  | 'file-list'
+  | 'json_object'
+
+const START_VARIABLE_TYPES = new Set<StartVariableType>([
+  'text-input',
+  'paragraph',
+  'select',
+  'number',
+  'checkbox',
+  'file',
+  'file-list',
+  'json_object'
+])
+
+function normalizeStartVariableType(raw: unknown): StartVariableType {
+  const type = String(raw ?? 'text-input').toLowerCase()
+  if (type === 'file[]' || type === 'files') return 'file-list'
+  if (type === 'json' || type === 'object') return 'json_object'
+  return START_VARIABLE_TYPES.has(type as StartVariableType) ? (type as StartVariableType) : 'text-input'
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item) => String(item ?? '').trim()).filter(Boolean)
+}
+
+function normalizeFileExtensions(raw: unknown): string[] {
+  return normalizeStringList(raw).map((item) => item.startsWith('.') ? item : `.${item}`)
+}
+
+function normalizeStartOptions(raw: unknown): string[] {
+  const seen = new Set<string>()
+  const options: string[] = []
+  if (!Array.isArray(raw)) return options
+  for (const item of raw) {
+    const value = typeof item === 'object' && item != null
+      ? String((item as any).label ?? (item as any).value ?? '').trim()
+      : String(item ?? '').trim()
+    if (!value || seen.has(value)) continue
+    seen.add(value)
+    options.push(value)
+  }
+  return options
+}
+
+function defaultStartVariableValue(type: StartVariableType): any {
+  if (type === 'checkbox') return false
+  if (type === 'number' || type === 'select' || type === 'file' || type === 'file-list') return undefined
+  return ''
+}
+
+function normalizeStartNodeDataForDify(data: any) {
+  if (!data || data.type !== 'start') return data
+  const normalized = { ...data }
+  const variables = Array.isArray(normalized.variables) ? normalized.variables : []
+  normalized.variables = variables
+    .map((raw: any) => {
+      const type = normalizeStartVariableType(raw?.type)
+      const variable = String(raw?.variable ?? raw?.label ?? '').trim()
+      if (!variable) return null
+      const payload: Record<string, any> = {
+        variable,
+        label: String(raw?.label ?? variable).trim() || variable,
+        description: String(raw?.description ?? raw?.hint ?? ''),
+        type,
+        required: raw?.required !== false,
+        default: raw?.default ?? defaultStartVariableValue(type),
+        hint: String(raw?.hint ?? raw?.description ?? ''),
+        placeholder: String(raw?.placeholder ?? '')
+      }
+
+      if (type === 'text-input' || type === 'paragraph') {
+        payload.max_length = Number(raw?.max_length ?? (type === 'text-input' ? 256 : 4096))
+        payload.options = []
+      } else if (type === 'select') {
+        payload.options = normalizeStartOptions(raw?.options)
+        if (payload.default && !payload.options.includes(String(payload.default))) delete payload.default
+      } else if (type === 'number') {
+        if (raw?.unit != null) payload.unit = String(raw.unit)
+      } else if (type === 'checkbox') {
+        payload.default = Boolean(raw?.default)
+      } else if (type === 'json_object') {
+        const jsonSchema = String(raw?.json_schema ?? '').trim()
+        if (jsonSchema) {
+          try {
+            JSON.parse(jsonSchema)
+            payload.json_schema = jsonSchema
+          } catch {
+            payload.json_schema = ''
+          }
+        } else {
+          payload.json_schema = ''
+        }
+      } else if (type === 'file' || type === 'file-list') {
+        payload.max_length = type === 'file-list' ? Number(raw?.max_length ?? 5) : 1
+        payload.allowed_file_types = normalizeStringList(raw?.allowed_file_types)
+        if (payload.allowed_file_types.length === 0) payload.allowed_file_types = ['document']
+        payload.allowed_file_extensions = normalizeFileExtensions(raw?.allowed_file_extensions)
+        payload.allowed_file_upload_methods = normalizeStringList(raw?.allowed_file_upload_methods)
+        if (payload.allowed_file_upload_methods.length === 0) payload.allowed_file_upload_methods = ['local_file', 'remote_url']
+        delete payload.default
+        delete payload.options
+      }
+
+      if (raw?.hide === true) payload.hide = true
+      return payload
+    })
+    .filter(Boolean)
+  return normalized
+}
+
 export const generateDiff = (): GenerateDiffResult => {
   const taskStore = useTaskStore()
   const changes = taskStore.changedData
@@ -125,6 +243,9 @@ export const generateDiff = (): GenerateDiffResult => {
     normalizeModelProvider(cleaned)
     normalizeCompletionParams(cleaned.model?.completion_params)
     normalizeCompletionParams(cleaned.agent_parameters?.model?.value?.completion_params)
+    if ((cleaned.type || '').toString() === 'start') {
+      return normalizeStartNodeDataForDify(cleaned)
+    }
     if ((cleaned.type || '').toString() === 'parameter-extractor') {
       return normalizeParameterExtractorDataForDify(cleaned)
     }

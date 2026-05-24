@@ -4,11 +4,11 @@ import { useStandardTrainingTraceHistory } from '@/composables/useStandardTraini
 
 export interface InputParam {
   key: string
-  value: string
+  value: any
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select'
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
   options?: string[]
 }
 
@@ -30,7 +30,7 @@ export function useRunHistory(taskId: Ref<string>, currentUserId: Ref<string>) {
     loadTraceList: () => Promise<void>
     onTracePageChange: (p: number) => void
     openRunDetail: (trace: any) => void
-    createFillInputsFromTraceAndCloseDrawer: (inputListRef: Ref<{ key: string; value: string }[]>) => (trace: any) => void
+    createFillInputsFromTraceAndCloseDrawer: (inputListRef: Ref<{ key: string; value: any }[]>) => (trace: any) => void
     selectedTraceIdsForCompare: Ref<Set<string>>
     compareTraces: Ref<[any, any] | null>
     compareTracesLoading: Ref<boolean>
@@ -158,7 +158,7 @@ export function useRunHistory(taskId: Ref<string>, currentUserId: Ref<string>) {
   const onSetFeedback = (traceId: string, feedback: 'satisfied' | 'unsatisfied') =>
     injectedRunHistory ? injectedRunHistory.onSetFeedback(traceId, feedback) : localOnSetFeedback(traceId, feedback)
 
-  function createFillInputsFromTraceAndCloseDrawer(inputListRef: Ref<{ key: string; value: string }[]>) {
+  function createFillInputsFromTraceAndCloseDrawer(inputListRef: Ref<{ key: string; value: any }[]>) {
     if (injectedRunHistory) {
       return injectedRunHistory.createFillInputsFromTraceAndCloseDrawer(inputListRef)
     }

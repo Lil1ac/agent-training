@@ -128,7 +128,7 @@ async function onSetFeedback(traceId: string, feedback: 'satisfied' | 'unsatisfi
 
 /** 供子视图“从历史回填并关闭抽屉”的便捷方法：子视图传入自己的 inputList ref */
 function createFillInputsFromTraceAndCloseDrawer(
-  inputListRef: import('vue').Ref<{ key: string; value: string }[]>
+  inputListRef: import('vue').Ref<{ key: string; value: any }[]>
 ) {
   return (trace: ExecutionTrace) => {
     fillInputsFromTrace(trace, inputListRef)

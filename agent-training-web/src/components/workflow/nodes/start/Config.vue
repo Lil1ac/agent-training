@@ -1,473 +1,649 @@
 <template>
-  <div class="variables-section">
-    <!-- 聊天工作流：系统变量只读展示 + 其他输入变量可编辑 -->
+  <div class="start-config">
     <template v-if="isChatWorkflow">
       <div class="section-header">
-        <h4>系统变量（只读）</h4>
+        <h4>系统变量</h4>
       </div>
-      <p class="form-tip">由实训系统在对话时自动传入，下游节点可直接引用。</p>
+      <p class="form-tip">对话工作流由系统传入本轮输入和附件，下游节点可直接引用。</p>
       <div class="sys-var-readonly-list">
         <div v-for="sv in CHAT_SYSTEM_VARIABLES" :key="sv.id" class="sys-var-readonly-item">
           <span class="sys-var-readonly__name">{{ sv.name }}</span>
           <code class="sys-var-readonly__ref">{{ sv.ref }}</code>
         </div>
       </div>
-      <div v-if="userDefinedVariables.length > 0" class="section-header">
-        <h4>其他输入变量</h4>
-        <el-button link type="primary" size="small" @click="addVariable" :disabled="!canEdit('data.variables')">
-          <el-icon><Plus /></el-icon> 添加
-        </el-button>
+    </template>
+
+    <div class="section-header">
+      <h4>{{ isChatWorkflow ? '自定义输入变量' : '输入变量' }}</h4>
+      <el-button link type="primary" size="small" :disabled="!canEdit('data.variables')" @click="openCreateDialog">
+        <el-icon><Plus /></el-icon>
+        添加
+      </el-button>
+    </div>
+    <p class="form-tip">变量名用于下游节点引用，保存时会转换为 Dify Start 节点 variables。</p>
+
+    <div v-if="displayVariables.length === 0" class="empty-tip">暂无变量，请点击添加</div>
+    <div v-else class="start-var-list">
+      <div v-for="item in displayVariables" :key="`${item.index}-${item.variable.variable}`" class="start-var-item">
+        <div class="start-var-main">
+          <div class="start-var-title">
+            <span class="start-var-name">{{ item.variable.variable }}</span>
+            <span v-if="item.variable.label && item.variable.label !== item.variable.variable" class="start-var-label">
+              {{ item.variable.label }}
+            </span>
+          </div>
+          <div class="start-var-meta">
+            <el-tag size="small" effect="plain">{{ variableTypeLabel(item.variable.type) }}</el-tag>
+            <el-tag v-if="item.variable.required" size="small" type="danger" effect="plain">必填</el-tag>
+            <span v-if="item.variable.default !== undefined && item.variable.default !== ''" class="start-var-default">
+              默认值：{{ formatDefaultValue(item.variable.default) }}
+            </span>
+          </div>
+        </div>
+        <div class="start-var-actions">
+          <el-button link size="small" :disabled="!canEdit('data.variables')" @click="openEditDialog(item.index)">
+            <el-icon><EditPen /></el-icon>
+          </el-button>
+          <el-button link type="danger" size="small" :disabled="!canEdit('data.variables')" @click="removeVariable(item.index)">
+            <el-icon><Delete /></el-icon>
+          </el-button>
+        </div>
       </div>
-      <template v-else>
-        <p class="form-tip">除系统变量外，可添加其他输入变量供下游引用。</p>
-        <el-button link type="primary" size="small" @click="addVariable" :disabled="!canEdit('data.variables')">
-          <el-icon><Plus /></el-icon> 添加变量
-        </el-button>
+    </div>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingIndex === -1 ? '添加输入变量' : '编辑输入变量'"
+      width="560px"
+      append-to-body
+      destroy-on-close
+    >
+      <el-form label-position="top" class="start-var-dialog-form">
+        <el-form-item label="字段类型" required>
+          <el-select v-model="dialogForm.type" class="full-width" @change="onDialogTypeChange">
+            <el-option v-for="option in VARIABLE_TYPE_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="变量名" required>
+          <el-input v-model="dialogForm.variable" placeholder="例如 user_id" @input="onVariableNameInput" />
+        </el-form-item>
+        <el-form-item label="展示标签" required>
+          <el-input v-model="dialogForm.label" placeholder="例如 用户 ID" />
+        </el-form-item>
+        <el-form-item v-if="isTextLike(dialogForm.type)" label="最大长度">
+          <el-input-number v-model="dialogForm.max_length" :min="1" :max="100000" class="full-width" controls-position="right" />
+        </el-form-item>
+        <el-form-item v-if="dialogForm.type === 'number'" label="单位">
+          <el-input v-model="dialogForm.unit" placeholder="可选，例如 次、元、%" />
+        </el-form-item>
+
+        <template v-if="dialogForm.type === 'select'">
+          <el-form-item label="选项" required>
+            <div class="option-editor">
+              <div v-for="(_opt, index) in dialogForm.options" :key="index" class="option-row">
+                <el-input v-model="dialogForm.options[index]" placeholder="选项内容" />
+                <el-button link type="danger" @click="removeOption(index)">
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </div>
+              <el-button link type="primary" @click="addOption">
+                <el-icon><Plus /></el-icon>
+                添加选项
+              </el-button>
+            </div>
+          </el-form-item>
+        </template>
+
+        <template v-if="isFileLike(dialogForm.type)">
+          <el-form-item label="允许的文件类型" required>
+            <el-checkbox-group v-model="dialogForm.allowed_file_types">
+              <el-checkbox v-for="type in FILE_TYPE_OPTIONS" :key="type" :label="type">{{ fileTypeLabel(type) }}</el-checkbox>
+            </el-checkbox-group>
+          </el-form-item>
+          <el-form-item v-if="dialogAllowedFileTypes.includes('custom')" label="自定义扩展名" required>
+            <el-input
+              v-model="customExtensionsText"
+              placeholder="例如 .txt,.md,.log"
+              @input="syncCustomExtensions"
+            />
+          </el-form-item>
+          <el-form-item label="上传方式" required>
+            <el-checkbox-group v-model="dialogForm.allowed_file_upload_methods">
+              <el-checkbox label="local_file">本地上传</el-checkbox>
+              <el-checkbox label="remote_url">远程 URL</el-checkbox>
+            </el-checkbox-group>
+          </el-form-item>
+          <el-form-item v-if="dialogForm.type === 'file-list'" label="最大文件数">
+            <el-input-number v-model="dialogForm.max_length" :min="1" :max="20" class="full-width" controls-position="right" />
+          </el-form-item>
+        </template>
+
+        <el-form-item v-if="dialogForm.type === 'json_object'" label="JSON Schema">
+          <el-input
+            v-model="dialogForm.json_schema"
+            type="textarea"
+            :rows="5"
+            placeholder='{"type":"object","properties":{}}'
+          />
+        </el-form-item>
+
+        <el-form-item v-if="showDefaultField" label="默认值">
+          <el-select v-if="dialogForm.type === 'select'" v-model="dialogForm.default" class="full-width" clearable>
+            <el-option v-for="opt in normalizedDialogOptions" :key="opt" :label="opt" :value="opt" />
+          </el-select>
+          <el-switch v-else-if="dialogForm.type === 'checkbox'" v-model="dialogForm.default" />
+          <el-input-number v-else-if="dialogForm.type === 'number'" v-model="dialogForm.default" class="full-width" controls-position="right" />
+          <el-input v-else-if="dialogForm.type === 'paragraph'" v-model="dialogForm.default" type="textarea" :rows="3" />
+          <el-input v-else v-model="dialogForm.default" />
+        </el-form-item>
+
+        <el-form-item label="提示文案">
+          <el-input v-model="dialogForm.placeholder" placeholder="输入框占位提示，可选" />
+        </el-form-item>
+        <el-form-item label="帮助说明">
+          <el-input v-model="dialogForm.hint" placeholder="字段说明，可选" />
+        </el-form-item>
+        <div class="dialog-flags">
+          <el-checkbox v-model="dialogForm.required">必填</el-checkbox>
+          <el-checkbox v-model="dialogForm.hide" :disabled="dialogForm.required">隐藏</el-checkbox>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmDialog">确定</el-button>
       </template>
-      <div v-for="(variable, index) in userDefinedVariables" :key="index" class="variable-item">
-        <div class="variable-row">
-          <el-input
-            v-model="variable.variable"
-            size="small"
-            placeholder="变量名"
-            @change="updateVariables"
-            :disabled="!canEdit('data.variables')"
-          >
-            <template #prepend>变量名</template>
-          </el-input>
-          <el-button link type="danger" size="small" @click="removeVariable(resolvedIndex(index))" :disabled="!canEdit('data.variables')">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </div>
-        <div class="variable-row mt-1">
-          <el-input
-            v-model="variable.label"
-            size="small"
-            placeholder="展示标签（可与变量名一致）"
-            @change="updateVariables"
-            :disabled="!canEdit('data.variables')"
-          >
-            <template #prepend>Label</template>
-          </el-input>
-        </div>
-        <div class="variable-row mt-1">
-          <span class="var-type-label">类型</span>
-          <el-select
-            :model-value="resolveVariableType(variable)"
-            size="small"
-            placeholder="类型"
-            style="flex: 1; min-width: 120px"
-            :disabled="!canEdit('data.variables')"
-            @update:model-value="onUserVariableTypeChange(index, $event)"
-          >
-            <el-option label="文本" value="text-input" />
-            <el-option label="段落" value="paragraph" />
-            <el-option label="下拉" value="select" />
-            <el-option label="文件列表" value="file-list" />
-          </el-select>
-        </div>
-        <div v-if="resolveVariableType(variable) === 'select'" class="variable-row mt-1">
-          <div class="select-options-editor">
-            <div class="select-options-editor__head">
-              <span class="select-options-editor__title">选项</span>
-              <el-button
-                link
-                type="primary"
-                size="small"
-                :disabled="!canEdit('data.variables')"
-                @click="onAddUserVariableOption(index)"
-              >
-                <el-icon><Plus /></el-icon> 添加选项
-              </el-button>
-            </div>
-            <div
-              v-for="(opt, optIndex) in getVariableOptions(variable)"
-              :key="`${resolvedIndex(index)}-${optIndex}`"
-              class="select-option-row"
-            >
-              <el-input
-                :model-value="opt"
-                size="small"
-                placeholder="请输入选项内容"
-                :disabled="!canEdit('data.variables')"
-                @update:model-value="onUserOptionInput(index, optIndex, $event)"
-              />
-              <el-button
-                link
-                type="danger"
-                size="small"
-                :disabled="!canEdit('data.variables')"
-                @click="onRemoveUserVariableOption(index, optIndex)"
-              >
-                <el-icon><Delete /></el-icon>
-              </el-button>
-            </div>
-            <div v-if="getVariableOptions(variable).length === 0" class="empty-tip">暂无选项，请添加</div>
-          </div>
-        </div>
-      </div>
-    </template>
-    <!-- 普通工作流：原有输入变量列表 -->
-    <template v-else>
-      <div class="section-header">
-        <h4>输入变量</h4>
-        <el-button link type="primary" size="small" @click="addVariable" :disabled="!canEdit('data.variables')">
-          <el-icon><Plus /></el-icon> 添加
-        </el-button>
-      </div>
-      <p class="form-tip">变量名（Key）供下游节点引用。</p>
-      <div v-for="(variable, index) in (props.formData?.variables || [])" :key="index" class="variable-item">
-        <div class="variable-row">
-          <el-input
-            v-model="variable.variable"
-            size="small"
-            placeholder="变量名，如 a、b"
-            @change="updateVariables"
-            :disabled="!canEdit('data.variables')"
-          >
-            <template #prepend>变量名</template>
-          </el-input>
-          <el-button link type="danger" size="small" @click="removeVariable(index)" :disabled="!canEdit('data.variables')">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </div>
-        <div class="variable-row mt-1">
-          <el-input
-            v-model="variable.label"
-            size="small"
-            placeholder="展示标签（可与变量名一致）"
-            @change="updateVariables"
-            :disabled="!canEdit('data.variables')"
-          >
-            <template #prepend>Label</template>
-          </el-input>
-        </div>
-        <div class="variable-row mt-1">
-          <span class="var-type-label">类型</span>
-          <el-select
-            :model-value="resolveVariableType(variable)"
-            size="small"
-            placeholder="类型"
-            style="flex: 1; min-width: 120px"
-            :disabled="!canEdit('data.variables')"
-            @update:model-value="onNormalVariableTypeChange(index, $event)"
-          >
-            <el-option label="文本" value="text-input" />
-            <el-option label="段落" value="paragraph" />
-            <el-option label="下拉" value="select" />
-            <el-option label="文件列表" value="file-list" />
-          </el-select>
-        </div>
-        <div v-if="resolveVariableType(variable) === 'select'" class="variable-row mt-1">
-          <div class="select-options-editor">
-            <div class="select-options-editor__head">
-              <span class="select-options-editor__title">选项</span>
-              <el-button
-                link
-                type="primary"
-                size="small"
-                :disabled="!canEdit('data.variables')"
-                @click="onAddNormalVariableOption(index)"
-              >
-                <el-icon><Plus /></el-icon> 添加选项
-              </el-button>
-            </div>
-            <div v-for="(opt, optIndex) in getVariableOptions(variable)" :key="`${index}-${optIndex}`" class="select-option-row">
-              <el-input
-                :model-value="opt"
-                size="small"
-                placeholder="请输入选项内容"
-                :disabled="!canEdit('data.variables')"
-                @update:model-value="onNormalOptionInput(index, optIndex, $event)"
-              />
-              <el-button
-                link
-                type="danger"
-                size="small"
-                :disabled="!canEdit('data.variables')"
-                @click="onRemoveNormalVariableOption(index, optIndex)"
-              >
-                <el-icon><Delete /></el-icon>
-              </el-button>
-            </div>
-            <div v-if="getVariableOptions(variable).length === 0" class="empty-tip">暂无选项，请添加</div>
-          </div>
-        </div>
-      </div>
-      <div v-if="!(props.formData?.variables?.length)" class="empty-tip">暂无变量，请添加</div>
-    </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Plus, Delete } from '@element-plus/icons-vue'
-import { CHAT_SYS_QUERY_VAR, CHAT_SYS_FILES_VAR, CHAT_SYSTEM_VARIABLES } from '@/utils/workflowChatUtils'
+import { computed, reactive, ref } from 'vue'
+import { Delete, EditPen, Plus } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { CHAT_SYS_FILES_VAR, CHAT_SYS_QUERY_VAR, CHAT_SYSTEM_VARIABLES } from '@/utils/workflowChatUtils'
 
-function normalizeVariableOptions(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return []
-  return raw
-    .map((item) => {
-      if (typeof item === 'string' || typeof item === 'number' || typeof item === 'boolean') {
-        return String(item).trim()
-      }
-      if (item && typeof item === 'object') {
-        const opt = item as Record<string, unknown>
-        const fromLabel = opt.label
-        const fromValue = opt.value
-        if (fromLabel != null && String(fromLabel).trim()) return String(fromLabel).trim()
-        if (fromValue != null && String(fromValue).trim()) return String(fromValue).trim()
-      }
-      return ''
-    })
-    .filter((x) => x.length > 0)
+type StartVariableType = 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'file' | 'file-list' | 'json_object'
+
+interface StartVariable {
+  variable: string
+  label: string
+  type: StartVariableType
+  required: boolean
+  default: any
+  hint: string
+  description: string
+  placeholder: string
+  max_length: number
+  options: string[]
+  unit: string
+  json_schema: string
+  allowed_file_types: string[]
+  allowed_file_extensions: string[]
+  allowed_file_upload_methods: string[]
+  hide: boolean
 }
 
-function toDifyVariable(raw: any): Record<string, unknown> {
-  const variable = String(raw?.variable ?? '').trim() || 'text'
-  const label = String(raw?.label ?? '').trim() || variable
-  const rawType = (raw?.type ?? 'text-input').toString().toLowerCase()
-  const isFile = variable === CHAT_SYS_FILES_VAR || rawType === 'file' || rawType === 'file-list' || rawType === 'file[]'
-  const type = isFile
-    ? (rawType === 'paragraph' ? 'text-input' : rawType === 'file-list' ? 'file-list' : 'file')
-    : (rawType === 'paragraph' ? 'paragraph' : rawType === 'select' ? 'select' : 'text-input')
-  return {
-    variable,
-    label,
-    type,
-    max_length: type === 'file-list' || type === 'file' ? undefined : (raw?.max_length ?? 4096),
-    required: raw?.required !== false,
-    options: type === 'select' ? normalizeVariableOptions(raw?.options) : [],
-    placeholder: '',
-    default: '',
-    hint: ''
-  }
-}
+const VARIABLE_TYPE_OPTIONS: Array<{ label: string; value: StartVariableType }> = [
+  { label: '文本', value: 'text-input' },
+  { label: '段落', value: 'paragraph' },
+  { label: '下拉选择', value: 'select' },
+  { label: '数字', value: 'number' },
+  { label: '布尔值', value: 'checkbox' },
+  { label: '单文件', value: 'file' },
+  { label: '文件列表', value: 'file-list' },
+  { label: 'JSON 对象', value: 'json_object' }
+]
 
-/** 用于下拉展示的变量类型 */
-function resolveVariableType(variable: any): string {
-  const t = (variable?.type ?? '').toString().toLowerCase()
-  if (t === 'file-list' || t === 'file' || t === 'file[]') return 'file-list'
-  if (t === 'select') return 'select'
-  if (t === 'paragraph') return 'paragraph'
-  return 'text-input'
-}
-
-function setVariableType(index: number, value: string) {
-  const list = props.formData?.variables || []
-  if (index < 0 || index >= list.length) return
-  const next = list.map((item: any, i: number) =>
-    i === index ? toDifyVariable({ ...item, type: value }) : toDifyVariable(item)
-  )
-  props.updateField('data.variables', next)
-}
-
-function getVariableOptions(variable: any): string[] {
-  return normalizeVariableOptions(variable?.options)
-}
-
-function addVariableOption(index: number) {
-  const list = props.formData?.variables || []
-  if (index < 0 || index >= list.length) return
-  const current = normalizeVariableOptions(list[index]?.options)
-  current.push(`选项${current.length + 1}`)
-  const next = list.map((item: any, i: number) =>
-    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
-  )
-  props.updateField('data.variables', next)
-}
-
-function setVariableOptionText(index: number, optionIndex: number, value: string) {
-  const list = props.formData?.variables || []
-  if (index < 0 || index >= list.length || optionIndex < 0) return
-  const current = normalizeVariableOptions(list[index]?.options)
-  if (optionIndex >= current.length) return
-  current[optionIndex] = String(value ?? '').trim()
-  const next = list.map((item: any, i: number) =>
-    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
-  )
-  props.updateField('data.variables', next)
-}
-
-function removeVariableOption(index: number, optionIndex: number) {
-  const list = props.formData?.variables || []
-  if (index < 0 || index >= list.length || optionIndex < 0) return
-  const current = normalizeVariableOptions(list[index]?.options)
-  if (optionIndex >= current.length) return
-  current.splice(optionIndex, 1)
-  const next = list.map((item: any, i: number) =>
-    i === index ? toDifyVariable({ ...item, options: current }) : toDifyVariable(item)
-  )
-  props.updateField('data.variables', next)
-}
+const FILE_TYPE_OPTIONS = ['document', 'image', 'audio', 'video', 'custom']
+const DEFAULT_FILE_UPLOAD_METHODS = ['local_file', 'remote_url']
 
 const props = defineProps<{
   formData: Record<string, any>
   updateField: (path: string, value: any) => void
   canEdit: (path: string) => boolean
-  /** 是否为聊天工作流（Start 的 query/files 为系统变量，不在此编辑） */
   isChatWorkflow?: boolean
 }>()
 
-/** 聊天工作流下排除系统变量后的“其他输入变量”列表（仅展示用，写回仍用完整 variables） */
-const userDefinedVariables = computed(() => {
-  const list = props.formData?.variables
-  if (!Array.isArray(list) || !props.isChatWorkflow) return list || []
-  return list.filter((v: any) => {
-    const key = (v?.variable ?? '').trim()
-    return key !== CHAT_SYS_QUERY_VAR && key !== CHAT_SYS_FILES_VAR
-  })
+const dialogVisible = ref(false)
+const editingIndex = ref(-1)
+const customExtensionsText = ref('')
+
+const dialogForm = reactive<StartVariable>({
+  variable: '',
+  label: '',
+  type: 'text-input',
+  max_length: 256,
+  required: true,
+  options: [],
+  placeholder: '',
+  default: '',
+  hint: '',
+  description: '',
+  unit: '',
+  json_schema: '',
+  allowed_file_types: ['document'],
+  allowed_file_extensions: [],
+  allowed_file_upload_methods: [...DEFAULT_FILE_UPLOAD_METHODS],
+  hide: false
 })
 
-/** 在完整 variables 数组中的下标（用于删除时 splice） */
-function resolvedIndex(userDefinedIndex: number | string) {
-  const idxNum = typeof userDefinedIndex === 'number' ? userDefinedIndex : Number(userDefinedIndex)
-  const list = props.formData?.variables || []
-  if (!props.isChatWorkflow) return idxNum
-  let idx = 0
-  for (let i = 0; i < list.length; i++) {
-    const key = (list[i]?.variable ?? '').trim()
-    if (key === CHAT_SYS_QUERY_VAR || key === CHAT_SYS_FILES_VAR) continue
-    if (idx === idxNum) return i
-    idx++
+const displayVariables = computed(() => {
+  const list = Array.isArray(props.formData?.variables) ? props.formData.variables : []
+  return list
+    .map((variable: any, index: number) => ({ variable: normalizeVariable(variable), index }))
+    .filter((item: { variable: StartVariable }) => {
+      if (!props.isChatWorkflow) return true
+      return !isChatSystemVariable(item.variable.variable)
+    })
+})
+
+const normalizedDialogOptions = computed(() => normalizeOptions(dialogForm.options))
+const showDefaultField = computed(() => !isFileLike(dialogForm.type) && dialogForm.type !== 'json_object')
+const dialogAllowedFileTypes = computed(() => dialogForm.allowed_file_types ?? [])
+
+function isChatSystemVariable(variable: string): boolean {
+  return variable === CHAT_SYS_QUERY_VAR || variable === CHAT_SYS_FILES_VAR
+}
+
+function isTextLike(type: string): boolean {
+  return type === 'text-input' || type === 'paragraph'
+}
+
+function isFileLike(type: string): boolean {
+  return type === 'file' || type === 'file-list'
+}
+
+function normalizeType(raw: unknown): StartVariableType {
+  const type = String(raw ?? 'text-input').toLowerCase()
+  if (type === 'file[]' || type === 'files') return 'file-list'
+  if (type === 'json' || type === 'object') return 'json_object'
+  return VARIABLE_TYPE_OPTIONS.some((item) => item.value === type)
+    ? (type as StartVariableType)
+    : 'text-input'
+}
+
+function normalizeOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const list: string[] = []
+  for (const item of raw) {
+    const value = typeof item === 'object' && item != null
+      ? String((item as any).label ?? (item as any).value ?? '').trim()
+      : String(item ?? '').trim()
+    if (!value || seen.has(value)) continue
+    seen.add(value)
+    list.push(value)
   }
-  return idxNum
+  return list
 }
 
-type TemplateIndex = string | number
-type ModelValue = string | number | boolean | null | undefined
-
-function asIndex(v: TemplateIndex): number {
-  return typeof v === 'number' ? v : Number(v)
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item) => String(item ?? '').trim()).filter(Boolean)
 }
 
-function asText(v: ModelValue): string {
-  return String(v ?? '')
+function normalizeFileExtensions(raw: unknown): string[] {
+  return normalizeStringList(raw).map((item) => item.startsWith('.') ? item : `.${item}`)
 }
 
-function onUserVariableTypeChange(index: TemplateIndex, value: ModelValue) {
-  setVariableType(resolvedIndex(asIndex(index)), asText(value))
+function normalizeVariable(raw: any): StartVariable {
+  const type = normalizeType(raw?.type)
+  const variable = String(raw?.variable ?? raw?.label ?? '').trim()
+  const label = String(raw?.label ?? variable).trim()
+  const base: StartVariable = {
+    variable,
+    label: label || variable,
+    type,
+    required: raw?.required !== false,
+    default: raw?.default ?? defaultValueForType(type),
+    hint: String(raw?.hint ?? raw?.description ?? ''),
+    description: String(raw?.description ?? raw?.hint ?? ''),
+    placeholder: String(raw?.placeholder ?? ''),
+    max_length: Number(raw?.max_length ?? (type === 'file-list' ? 5 : type === 'text-input' ? 256 : 4096)),
+    options: type === 'select' ? normalizeOptions(raw?.options) : [],
+    unit: String(raw?.unit ?? ''),
+    json_schema: String(raw?.json_schema ?? ''),
+    allowed_file_types: [],
+    allowed_file_extensions: [],
+    allowed_file_upload_methods: [],
+    hide: raw?.hide === true
+  }
+  if (isTextLike(type)) base.max_length = Number(raw?.max_length ?? (type === 'text-input' ? 256 : 4096))
+  if (isFileLike(type)) {
+    base.max_length = type === 'file-list' ? Number(raw?.max_length ?? 5) : 1
+    base.allowed_file_types = normalizeStringList(raw?.allowed_file_types)
+    if (base.allowed_file_types.length === 0) base.allowed_file_types = ['document']
+    base.allowed_file_extensions = normalizeFileExtensions(raw?.allowed_file_extensions)
+    base.allowed_file_upload_methods = normalizeStringList(raw?.allowed_file_upload_methods)
+    if (base.allowed_file_upload_methods.length === 0) base.allowed_file_upload_methods = [...DEFAULT_FILE_UPLOAD_METHODS]
+    base.default = raw?.default
+  }
+  return base
 }
 
-function onNormalVariableTypeChange(index: TemplateIndex, value: ModelValue) {
-  setVariableType(asIndex(index), asText(value))
+function toDifyVariable(raw: any): StartVariable {
+  const normalized = normalizeVariable(raw)
+  const variable = normalized.variable.trim()
+  const label = normalized.label.trim() || variable
+  const payload: StartVariable = {
+    variable,
+    label,
+    type: normalized.type,
+    required: normalized.required,
+    default: normalized.default ?? defaultValueForType(normalized.type),
+    hint: normalized.hint ?? '',
+    description: normalized.description || normalized.hint || '',
+    placeholder: normalized.placeholder ?? '',
+    max_length: normalized.max_length ?? 0,
+    options: [],
+    unit: normalized.unit ?? '',
+    json_schema: normalized.json_schema ?? '',
+    allowed_file_types: [],
+    allowed_file_extensions: [],
+    allowed_file_upload_methods: [],
+    hide: normalized.hide === true
+  }
+  if (isTextLike(normalized.type)) payload.max_length = normalized.max_length ?? (normalized.type === 'text-input' ? 256 : 4096)
+  if (normalized.type === 'select') {
+    payload.options = normalizeOptions(normalized.options)
+    if (payload.default && !payload.options.includes(String(payload.default))) payload.default = undefined
+  } else {
+    payload.options = []
+  }
+  if (normalized.type === 'number') payload.unit = normalized.unit ?? ''
+  if (normalized.type === 'checkbox') payload.default = Boolean(normalized.default)
+  if (normalized.type === 'json_object') payload.json_schema = normalized.json_schema ?? ''
+  if (isFileLike(normalized.type)) {
+    payload.max_length = normalized.type === 'file-list' ? (normalized.max_length ?? 5) : 1
+    payload.allowed_file_types = normalized.allowed_file_types?.length ? normalized.allowed_file_types : ['document']
+    payload.allowed_file_extensions = normalizeFileExtensions(normalized.allowed_file_extensions)
+    payload.allowed_file_upload_methods = normalized.allowed_file_upload_methods?.length
+      ? normalized.allowed_file_upload_methods
+      : [...DEFAULT_FILE_UPLOAD_METHODS]
+  }
+  return payload
 }
 
-function onAddUserVariableOption(index: TemplateIndex) {
-  addVariableOption(resolvedIndex(asIndex(index)))
+function defaultValueForType(type: StartVariableType): any {
+  if (type === 'checkbox') return false
+  if (type === 'number') return undefined
+  if (type === 'select') return undefined
+  if (isFileLike(type)) return undefined
+  return ''
 }
 
-function onAddNormalVariableOption(index: TemplateIndex) {
-  addVariableOption(asIndex(index))
+function variableTypeLabel(type: string): string {
+  return VARIABLE_TYPE_OPTIONS.find((item) => item.value === normalizeType(type))?.label ?? type
 }
 
-function onUserOptionInput(index: TemplateIndex, optionIndex: TemplateIndex, value: ModelValue) {
-  setVariableOptionText(resolvedIndex(asIndex(index)), asIndex(optionIndex), asText(value))
+function fileTypeLabel(type: string): string {
+  const labels: Record<string, string> = {
+    document: '文档',
+    image: '图片',
+    audio: '音频',
+    video: '视频',
+    custom: '自定义'
+  }
+  return labels[type] ?? type
 }
 
-function onNormalOptionInput(index: TemplateIndex, optionIndex: TemplateIndex, value: ModelValue) {
-  setVariableOptionText(asIndex(index), asIndex(optionIndex), asText(value))
+function formatDefaultValue(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
-function onRemoveUserVariableOption(index: TemplateIndex, optionIndex: TemplateIndex) {
-  removeVariableOption(resolvedIndex(asIndex(index)), asIndex(optionIndex))
+function getVariables(): StartVariable[] {
+  return Array.isArray(props.formData?.variables)
+    ? props.formData.variables.map(toDifyVariable)
+    : []
 }
 
-function onRemoveNormalVariableOption(index: TemplateIndex, optionIndex: TemplateIndex) {
-  removeVariableOption(asIndex(index), asIndex(optionIndex))
+function writeVariables(list: StartVariable[]) {
+  props.updateField('data.variables', list.map(toDifyVariable))
 }
 
-function updateVariables() {
-  const list = props.formData?.variables
-  if (!Array.isArray(list)) return
-  const normalized = list.map(toDifyVariable)
-  props.updateField('data.variables', normalized)
+function resetDialogForm(variable?: StartVariable) {
+  const next = variable ?? makeNewVariable()
+  Object.assign(dialogForm, normalizeVariable(next))
+  customExtensionsText.value = (dialogForm.allowed_file_extensions ?? []).join(',')
 }
 
-function addVariable() {
-  const data = props.formData
-  if (!data) return
-  if (!data.variables) data.variables = []
-  data.variables.push(toDifyVariable({ variable: 'text', label: 'text' }) as any)
-  updateVariables()
+function makeNewVariable(): StartVariable {
+  const existing = new Set(getVariables().map((item) => item.variable))
+  let index = 1
+  let variable = 'text'
+  while (existing.has(variable)) {
+    index += 1
+    variable = `text_${index}`
+  }
+  return toDifyVariable({ variable, label: variable, type: 'text-input', required: true })
 }
 
-function removeVariable(index: number | string) {
-  const idxNum = typeof index === 'number' ? index : Number(index)
-  const list = props.formData?.variables
-  if (!Array.isArray(list) || Number.isNaN(idxNum) || idxNum < 0 || idxNum >= list.length) return
-  list.splice(idxNum, 1)
-  updateVariables()
+function openCreateDialog() {
+  editingIndex.value = -1
+  resetDialogForm()
+  dialogVisible.value = true
+}
+
+function openEditDialog(index: number) {
+  const list = getVariables()
+  const variable = list[index]
+  if (!variable) return
+  editingIndex.value = index
+  resetDialogForm(variable)
+  dialogVisible.value = true
+}
+
+function onVariableNameInput(value: string) {
+  const normalized = value.replace(/\s+/g, '_')
+  if (normalized !== value) dialogForm.variable = normalized
+  if (!dialogForm.label) dialogForm.label = normalized
+}
+
+function onDialogTypeChange() {
+  const type = normalizeType(dialogForm.type)
+  dialogForm.type = type
+  dialogForm.default = defaultValueForType(type)
+  if (type === 'select' && dialogForm.options.length === 0) dialogForm.options = ['选项1']
+  if (isTextLike(type)) dialogForm.max_length = type === 'text-input' ? 256 : 4096
+  if (isFileLike(type)) {
+    dialogForm.max_length = type === 'file-list' ? 5 : 1
+    dialogForm.allowed_file_types = ['document']
+    dialogForm.allowed_file_upload_methods = [...DEFAULT_FILE_UPLOAD_METHODS]
+  }
+}
+
+function addOption() {
+  if (!Array.isArray(dialogForm.options)) dialogForm.options = []
+  dialogForm.options.push(`选项${dialogForm.options.length + 1}`)
+}
+
+function removeOption(index: number) {
+  if (!Array.isArray(dialogForm.options)) dialogForm.options = []
+  dialogForm.options.splice(index, 1)
+}
+
+function syncCustomExtensions() {
+  dialogForm.allowed_file_extensions = customExtensionsText.value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => item.startsWith('.') ? item : `.${item}`)
+}
+
+function validateDialog(): boolean {
+  const variable = dialogForm.variable.trim()
+  if (!variable) {
+    ElMessage.warning('变量名不能为空')
+    return false
+  }
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) {
+    ElMessage.warning('变量名只能包含字母、数字、下划线，且不能以数字开头')
+    return false
+  }
+  if (!dialogForm.label.trim()) {
+    ElMessage.warning('展示标签不能为空')
+    return false
+  }
+  const list = getVariables()
+  const duplicate = list.some((item, index) => index !== editingIndex.value && item.variable === variable)
+  if (duplicate) {
+    ElMessage.warning('变量名已存在')
+    return false
+  }
+  if (dialogForm.type === 'select') {
+    const rawOptions = Array.isArray(dialogForm.options) ? dialogForm.options : []
+    const options = normalizeOptions(rawOptions)
+    if (options.length === 0) {
+      ElMessage.warning('下拉选择至少需要一个选项')
+      return false
+    }
+    if (options.length !== rawOptions.filter((item) => String(item ?? '').trim()).length) {
+      ElMessage.warning('选项不能为空或重复')
+      return false
+    }
+  }
+  if (isFileLike(dialogForm.type)) {
+    const allowedFileTypes = dialogForm.allowed_file_types ?? []
+    const uploadMethods = dialogForm.allowed_file_upload_methods ?? []
+    if (!allowedFileTypes.length) {
+      ElMessage.warning('请选择允许的文件类型')
+      return false
+    }
+    if (allowedFileTypes.includes('custom') && !dialogForm.allowed_file_extensions?.length) {
+      ElMessage.warning('自定义文件类型需要填写扩展名')
+      return false
+    }
+    if (!uploadMethods.length) {
+      ElMessage.warning('请选择上传方式')
+      return false
+    }
+  }
+  if (dialogForm.type === 'json_object' && dialogForm.json_schema?.trim()) {
+    try {
+      JSON.parse(dialogForm.json_schema)
+    } catch {
+      ElMessage.warning('JSON Schema 不是合法 JSON')
+      return false
+    }
+  }
+  return true
+}
+
+function confirmDialog() {
+  if (!validateDialog()) return
+  const list = getVariables()
+  const payload = toDifyVariable(dialogForm)
+  if (editingIndex.value >= 0) list.splice(editingIndex.value, 1, payload)
+  else list.push(payload)
+  writeVariables(list)
+  dialogVisible.value = false
+}
+
+function removeVariable(index: number) {
+  const list = getVariables()
+  if (index < 0 || index >= list.length) return
+  list.splice(index, 1)
+  writeVariables(list)
 }
 </script>
 
 <style scoped>
-.variables-section {
+.start-config {
   margin-top: var(--config-gap-md);
 }
+
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: var(--config-gap-md);
 }
+
 .section-header h4 {
   margin: 0;
   font-size: var(--config-title-size);
   font-weight: var(--config-title-weight);
   color: var(--config-title-color);
 }
-.variable-item {
-  background: var(--config-section-bg);
-  padding: var(--config-gap-md);
-  border-radius: var(--config-section-radius);
-  border: 1px solid var(--config-section-border);
-  margin-bottom: var(--config-gap-sm);
-}
-.variable-row {
-  display: flex;
-  align-items: center;
-  gap: var(--config-gap-sm);
-}
-.mt-1 {
-  margin-top: var(--config-gap-sm);
-}
+
 .form-tip {
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
   margin: 0 0 var(--config-gap-sm) 0;
   line-height: 1.5;
 }
+
 .empty-tip {
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
-  padding: var(--config-gap-sm) 0;
+  padding: var(--config-gap-md);
+  background: var(--config-empty-bg);
+  border: 1px dashed var(--config-section-border);
+  border-radius: var(--config-section-radius);
 }
-.var-type-label {
-  font-size: var(--config-label-size);
-  color: var(--config-label-color);
-  min-width: 36px;
-  flex-shrink: 0;
-}
-.select-options-editor {
-  width: 100%;
+
+.start-var-list {
   display: flex;
   flex-direction: column;
   gap: var(--config-gap-sm);
 }
-.select-options-editor__head {
+
+.start-var-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--config-gap-md);
+  padding: var(--config-gap-md);
+  background: var(--config-section-bg);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
 }
-.select-options-editor__title {
-  font-size: var(--config-label-size);
-  color: var(--config-label-color);
+
+.start-var-main {
+  min-width: 0;
+  flex: 1;
 }
-.select-option-row {
+
+.start-var-title,
+.start-var-meta,
+.start-var-actions {
   display: flex;
   align-items: center;
+}
+
+.start-var-title {
   gap: var(--config-gap-sm);
+  min-width: 0;
+}
+
+.start-var-meta {
+  gap: var(--config-gap-sm);
+  margin-top: var(--config-gap-xs);
+  flex-wrap: wrap;
+}
+
+.start-var-name {
+  font-family: ui-monospace, "SF Mono", monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--config-title-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.start-var-label,
+.start-var-default {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.start-var-actions {
+  flex-shrink: 0;
+  gap: var(--config-gap-xs);
 }
 
 .sys-var-readonly-list {
@@ -498,7 +674,36 @@ function removeVariable(index: number | string) {
   padding: 2px 6px;
   background: var(--config-panel-bg);
   border-radius: 4px;
-  font-family: ui-monospace, 'SF Mono', monospace;
+  font-family: ui-monospace, "SF Mono", monospace;
   color: var(--config-tip-color);
+}
+
+.start-var-dialog-form {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.option-editor {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--config-gap-sm);
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: var(--config-gap-sm);
+}
+
+.dialog-flags {
+  display: flex;
+  align-items: center;
+  gap: var(--config-gap-lg);
 }
 </style>
