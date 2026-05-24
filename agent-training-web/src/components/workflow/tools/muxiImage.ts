@@ -17,12 +17,12 @@ const IMAGE_MODEL_OPTIONS = [
 
 export const muxiImageDefinition: WorkflowToolDefinition = {
   id: muxiImageToolId,
-  label: 'MuXi 文生图（单节点）',
+  label: '文生图',
   provider_id: 'langgenius/muxi_image_tool/muxi_image',
   provider_type: 'api',
   provider_name: 'langgenius/muxi_image_tool/muxi_image',
   tool_name: 'submit_text_to_image_task',
-  tool_label: '文生图（单节点）',
+  tool_label: '文生图',
   settings: [],
   parameters: [
     {
@@ -38,7 +38,7 @@ export const muxiImageDefinition: WorkflowToolDefinition = {
       label: '提示词',
       valueType: 'variable',
       default: '',
-      placeholder: '请选择上游变量（如开始节点.theme）'
+      placeholder: '请选择上游变量，例如开始节点 theme'
     },
     {
       key: 'size',

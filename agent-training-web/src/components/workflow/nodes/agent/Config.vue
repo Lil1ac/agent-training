@@ -326,8 +326,8 @@ function addAgentToolByType(toolId: string) {
 function getAgentToolDisplayName(tool: any, idx?: number): string {
   if (!tool) return ''
   const name =
-    tool.tool_label ||
     getToolDisplayLabel(tool.provider_name ?? '', tool.tool_name ?? '') ||
+    tool.tool_label ||
     tool.tool_name ||
     ''
   return name || `工具 ${Number(idx ?? 0) + 1}` 

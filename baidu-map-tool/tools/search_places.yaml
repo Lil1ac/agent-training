@@ -1,0 +1,61 @@
+identity:
+  author: langgenius
+  name: search_places
+  label:
+    en_US: Search Places
+    zh_Hans: 地点搜索
+description:
+  human:
+    en_US: Search places by keyword and region.
+    zh_Hans: 根据关键词和区域搜索地点。
+  llm: Search places by query and region. The query is a place keyword such as attraction, museum, restaurant, or hotel. The optional limit is a local output limit and must be an integer from 1 to 20.
+parameters:
+  - name: query
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Query
+      zh_Hans: 搜索关键词
+    human_description:
+      en_US: Place keyword, such as attraction, museum, restaurant, or hotel.
+      zh_Hans: 地点关键词，例如景点、博物馆、餐厅或酒店。
+    llm_description: Place keyword. Do not put numbers, city names, or limit values here.
+  - name: region
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Region
+      zh_Hans: 城市或区域
+    human_description:
+      en_US: City or region used to limit the search scope.
+      zh_Hans: 用于限定搜索范围的城市或区域。
+    llm_description: City or region, for example Shanghai or Beijing Haidian.
+  - name: limit
+    type: number
+    required: false
+    form: llm
+    min: 1
+    max: 20
+    label:
+      en_US: Limit
+      zh_Hans: 返回数量
+    human_description:
+      en_US: Local maximum number of places to return. Must be an integer from 1 to 20.
+      zh_Hans: 本地限制返回的地点数量，只能填写 1 到 20 的整数。
+    llm_description: Local output limit, integer from 1 to 20. Never pass place keywords such as attraction or city names to this parameter.
+output_schema:
+  type: object
+  properties:
+    places:
+      type: array
+      items:
+        type: object
+    summary:
+      type: string
+    error_message:
+      type: string
+extra:
+  python:
+    source: tools/search_places.py

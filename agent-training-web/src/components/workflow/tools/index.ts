@@ -1,29 +1,37 @@
 /**
- * 工作流工具节点 - 适配工具注册表
- * 工作流工具节点与 Agent 节点共用本列表，在本目录新增工具并在此注册即可
+ * 工作流工具节点适配注册表。
+ * 工具节点与 Agent 节点共用本列表，在本目录新增工具并在此注册即可。
  */
 import type { WorkflowToolDefinition, ToolCardConfig } from './types'
 import { currentTimeDefinition } from './currentTime'
 import { muxiImageDefinition } from './muxiImage'
+import {
+  baiduMapDirectionsDefinition,
+  baiduMapSearchPlacesDefinition,
+  baiduMapWeatherDefinition
+} from './baiduMap'
 
 const registry: WorkflowToolDefinition[] = [
-  currentTimeDefinition,
-  muxiImageDefinition
+  // currentTimeDefinition,
+  // muxiImageDefinition,
+  baiduMapSearchPlacesDefinition,
+  baiduMapDirectionsDefinition,
+  baiduMapWeatherDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
 
-/** 所有已适配工具列表（供工作流工具节点 / Agent 节点下拉选择） */
+/** 所有已适配工具列表，供工具节点和 Agent 节点下拉选择。 */
 export function getWorkflowToolsList(): WorkflowToolDefinition[] {
   return registry
 }
 
-/** 根据 id 获取工具定义 */
+/** 根据 id 获取工具定义。 */
 export function getWorkflowToolById(id: string): WorkflowToolDefinition | undefined {
   return registry.find((t) => t.id === id)
 }
 
-/** 根据 provider_name + tool_name 获取工具定义 */
+/** 根据 provider_name + tool_name 获取工具定义。 */
 export function getWorkflowToolByProviderAndName(
   providerName: string,
   toolName: string
@@ -36,15 +44,15 @@ export function getWorkflowToolByProviderAndName(
   return byName.length === 1 ? byName[0] : undefined
 }
 
-/** 根据节点当前 provider + tool_name 解析出工具 id（便于回显选择） */
+/** 根据节点当前 provider + tool_name 解析工具 id，便于回显选择。 */
 export function resolveWorkflowToolId(providerName: string, toolName: string): string | undefined {
   const found = getWorkflowToolByProviderAndName(providerName, toolName)
   return found?.id
 }
 
 /**
- * 根据 provider_name + tool_name 获取该工具的执行流卡片配置；
- * 若 providerName 为空则仅按 toolName 匹配（仅当唯一时返回），无配置时返回 undefined，卡片侧使用通用 tool 展示。
+ * 根据 provider_name + tool_name 获取执行流卡片配置。
+ * providerName 为空时仅按 toolName 匹配，只有唯一匹配时返回。
  */
 export function getToolCardConfig(providerName: string, toolName: string): ToolCardConfig | undefined {
   if (toolName) {
@@ -61,7 +69,7 @@ export function getToolCardConfig(providerName: string, toolName: string): ToolC
 }
 
 /**
- * 根据步骤标题（节点名称）匹配工具并返回其卡片配置，用于执行流中 step.inputs 无 provider_name/tool_name 时回退匹配。
+ * 根据步骤标题匹配工具并返回卡片配置，用于执行流缺少 provider_name/tool_name 时回退匹配。
  */
 export function getToolCardConfigByTitle(stepTitle: string): ToolCardConfig | undefined {
   if (!stepTitle || typeof stepTitle !== 'string') return undefined
@@ -71,7 +79,7 @@ export function getToolCardConfigByTitle(stepTitle: string): ToolCardConfig | un
 }
 
 /**
- * 根据 provider_name + tool_name 解析工具的中文展示名（tool_label），用于画布与执行流卡片统一显示。
+ * 根据 provider_name + tool_name 解析工具展示名，用于画布与执行流卡片统一显示。
  */
 export function getToolDisplayLabel(providerName: string, toolName: string): string | undefined {
   const tool = getWorkflowToolByProviderAndName(providerName, toolName)
@@ -79,8 +87,8 @@ export function getToolDisplayLabel(providerName: string, toolName: string): str
 }
 
 /**
- * 将适配工具定义转为 Agent 节点使用的工具项（agent_parameters.tools.value 数组元素）
- * Agent 使用 settings[key].value = { type, value } 的嵌套结构
+ * 将适配工具定义转为 Agent 节点使用的工具项。
+ * Agent 使用 settings[key].value = { type, value } 的嵌套结构。
  */
 export function toAgentToolItem(definition: WorkflowToolDefinition): Record<string, unknown> {
   const settings: Record<string, { value: { type: string; value: string | [string, string] } }> = {}
@@ -94,8 +102,8 @@ export function toAgentToolItem(definition: WorkflowToolDefinition): Record<stri
   })
   return {
     provider_name: definition.provider_name,
-    provider_show_name: definition.provider_name,
-    type: definition.provider_type === 'builtin' ? 'builtin' : 'api',
+    provider_show_name: definition.tool_label,
+    type: definition.provider_type,
     tool_name: definition.tool_name,
     tool_label: definition.tool_label,
     tool_description: `${definition.tool_label}（来自工作流工具列表）`,
@@ -108,3 +116,11 @@ export function toAgentToolItem(definition: WorkflowToolDefinition): Record<stri
 
 export { currentTimeToolId, currentTimeDefinition, TIMEZONE_OPTIONS } from './currentTime'
 export { muxiImageToolId, muxiImageDefinition } from './muxiImage'
+export {
+  baiduMapDirectionsDefinition,
+  baiduMapDirectionsToolId,
+  baiduMapSearchPlacesDefinition,
+  baiduMapSearchPlacesToolId,
+  baiduMapWeatherDefinition,
+  baiduMapWeatherToolId
+} from './baiduMap'

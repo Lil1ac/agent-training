@@ -1,5 +1,6 @@
-﻿/**
- * 浠庢墽琛岃褰曠殑 outputs 鍙栨鏂囥€佸幓 think銆佹彁鍙栨€濊€冮摼锛屼緵 StandardTraining / ExecutionTrace 绛夊鐢ㄣ€?
+/**
+ * 从执行记录的 outputs 中取正文、移除 think、提取思考链，
+ * 供 StandardTraining / ExecutionTrace 等页面复用。
  */
 export interface TraceLike {
   outputs?: unknown
@@ -39,7 +40,7 @@ function normalizeImageUrls(raw: unknown): string[] {
 
 function imageUrlsToMarkdown(urls: string[]): string {
   if (!urls.length) return ''
-  return urls.map((url, idx) => `![鐢熸垚鍥剧墖${idx + 1}](${url})`).join('\n\n')
+  return urls.map((url, idx) => `![生成图片${idx + 1}](${url})`).join('\n\n')
 }
 
 function structuredObjectToDisplayText(obj: Record<string, unknown>): string {
@@ -76,14 +77,14 @@ export function getOutputText(trace: TraceLike | null | undefined): string {
   return ''
 }
 
-/** 琛ラ綈鏈棴鍚堢殑 <think> 鏍囩锛岃鍚庣画姝ｅ垯鑳芥甯稿尮閰?*/
+/** 补齐未闭合的 <think> 标签，让后续正则能够正常匹配。 */
 function closeUnclosedThinkTags(text: string): string {
   const opens = (text.match(/<think>/gi) || []).length
   const closes = (text.match(/<\/think>/gi) || []).length
   return opens > closes ? text + '</think>'.repeat(opens - closes) : text
 }
 
-/** 鍘绘帀鎵€鏈?<think>...</think> 鍧楋紙鏀寔宓屽 + 鏈棴鍚堝厹搴曪級 */
+/** 移除所有 <think>...</think> 块，支持嵌套和未闭合兜底。 */
 function stripAllThinkBlocks(text: string): string {
   let s = closeUnclosedThinkTags(text || '')
   let prev = ''
@@ -98,7 +99,7 @@ export function getOutputTextWithoutThink(trace: TraceLike | null | undefined): 
   return stripAllThinkBlocks(getOutputText(trace))
 }
 
-/** 鎻愬彇绗竴涓?<think>...</think> 鍧楀唴瀹癸紙鍏滃簳鏈棴鍚堟爣绛撅級 */
+/** 提取第一个 <think>...</think> 块内容，兼容未闭合标签。 */
 export function extractThinkBlock(text: string): string {
   if (!text) return ''
   const fixed = closeUnclosedThinkTags(text)
@@ -106,7 +107,7 @@ export function extractThinkBlock(text: string): string {
   return m ? m[1].trim() : ''
 }
 
-/** 鎻愬彇鎵€鏈?<think>...</think> 鍧楀唴瀹癸紙鎸夊嚭鐜伴『搴忥紱鍏滃簳鏈棴鍚堟爣绛撅級 */
+/** 提取所有 <think>...</think> 块内容，按出现顺序返回，兼容未闭合标签。 */
 export function extractAllThinkBlocks(text: string): string[] {
   if (!text) return []
   const fixed = closeUnclosedThinkTags(text)
@@ -117,17 +118,17 @@ export function extractAllThinkBlocks(text: string): string[] {
   return out
 }
 
-/** 浠庢暣娈垫枃鏈腑鍘绘帀鎵€鏈?<think>...</think> 寰楀埌姝ｆ枃锛堟敮鎸佸祵濂楋紝鐢ㄤ簬鏈杩愯娴佸紡缁撴灉锛?*/
+/** 从整段文本中移除所有 <think>...</think>，得到正文。 */
 export function stripThinkFromText(text: string): string {
   return stripAllThinkBlocks(text || '')
 }
 
-/** 宸茬煡娑堟伅瀛楁锛岀敤浜庝粠銆屼粎 JSON銆嶄腑鍙栨鏂囷紱鏃犺繖浜涘瓧娈垫椂瑙嗕负缁撴瀯鍖栬緭鍑猴紝鏁存灞曠ず */
+/** 已知消息字段，用于从“仅 JSON”结果中取正文；无这些字段时按结构化输出展示。 */
 const MESSAGE_KEYS = ['text', 'result', 'answer', 'message', 'content', 'output'] as const
 
 /**
- * 浠庛€屾帹鐞嗘鏂?+ 灏鹃儴 JSON銆嶄腑鎷嗗嚭鎺ㄧ悊涓庣粨鏋勫寲杈撳嚭锛堟ā鍨嬫湭鐢?<think> 鏃剁敤锛夈€?
- * 浠庢渶鍚庝竴涓畬鏁?JSON 瀵硅薄锛堝尮閰嶈姳鎷彿锛夊鍒囧紑锛氫箣鍓嶄负 reasoning锛屼箣鍚庝负 structuredOutput銆?
+ * 从“推理正文 + 尾部 JSON”中拆出推理与结构化输出，供模型未使用 <think> 时使用。
+ * 从最后一个完整 JSON 对象处切开：之前为 reasoning，之后为 structuredOutput。
  */
 export function splitReasoningAndStructuredOutput(text: string): { reasoning: string; structuredOutput: string } {
   const t = (text || '').trim()
@@ -158,13 +159,13 @@ export function splitReasoningAndStructuredOutput(text: string): { reasoning: st
 }
 
 /**
- * 浠庡師濮嬬粨鏋滀腑鍙栧嚭鍙睍绀虹殑姝ｆ枃锛氬尯鍒嗘€濊€冮摼涓庢渶缁堝洖绛旓紱
- * 鑻ヤ负銆屼粎缁撴瀯鍖?JSON銆嶅垯鏍煎紡鍖栧睍绀猴紝閬垮厤鍙充晶鏈€缁堝洖绛旇娓呯┖銆?
+ * 从原始结果中取出可展示正文：区分思考链与最终回答。
+ * 若为“仅结构化 JSON”，则格式化展示，避免右侧最终回答被清空。
  */
 export function getDisplayableResultText(raw: string): string {
   const t = stripThinkFromText(raw || '').trim()
   if (!t) return ''
-  // 鍏堝皾璇曟媶鍒嗐€屾帹鐞?+ 灏鹃儴 JSON銆嶏細鏈€缁堝洖绛斿彧灞曠ず JSON 閮ㄥ垎
+  // 先尝试拆分“推理 + 尾部 JSON”：最终回答只展示 JSON 部分。
   const { reasoning, structuredOutput } = splitReasoningAndStructuredOutput(t)
   if (structuredOutput) {
     try {
@@ -174,21 +175,21 @@ export function getDisplayableResultText(raw: string): string {
         return text || formatJsonForDisplay(structuredOutput)
       }
     } catch {
-      // 闈炲悎娉?JSON锛屼笅闈㈡寜鏁存澶勭悊
+      // 非合法 JSON，下面按整段文本处理。
     }
   }
-  // 鏁存鏄崟涓?JSON 瀵硅薄锛堟棤鎺ㄧ悊鍓嶇紑锛?
+  // 整段是单个 JSON 对象或数组，无推理前缀。
   if ((t.startsWith('{') && t.includes('}')) || (t.startsWith('[') && t.includes(']'))) {
     try {
       const parsed = JSON.parse(t)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const text = structuredObjectToDisplayText(parsed as Record<string, unknown>)
         if (text) return text
-        // 鏃犳秷鎭瓧娈垫椂瑙嗕负缁撴瀯鍖栬緭鍑猴紝鏍煎紡鍖栧睍绀猴紝閬垮厤鍙充晶琚竻绌?
+        // 无消息字段时视为结构化输出，格式化展示，避免右侧被清空。
         return formatJsonForDisplay(t)
       }
     } catch {
-      // 闈炲悎娉?JSON锛屾寜鍘熸枃灞曠ず
+      // 非合法 JSON，按原文展示。
     }
   }
   return t
@@ -202,4 +203,3 @@ function formatJsonForDisplay(jsonStr: string): string {
     return jsonStr
   }
 }
-

@@ -400,8 +400,8 @@ const nodeCardSummaryLines = computed((): string[] => {
       const lines: string[] = []
       toolsList.forEach((tool: any, idx: number) => {
         const name =
-          tool?.tool_label ||
           getToolDisplayLabel(tool?.provider_name ?? '', tool?.tool_name ?? '') ||
+          tool?.tool_label ||
           tool?.tool_name ||
           ''
         lines.push(name ? name : `工具 ${idx + 1}`)
@@ -431,7 +431,7 @@ const nodeCardSummaryLines = computed((): string[] => {
     case 'template-transform':
       return ['模板转换']
     case 'tool': {
-      const label = d.tool_label ?? getToolDisplayLabel(d.provider_name ?? '', d.tool_name ?? '') ?? d.tool_name ?? d.name ?? d.provider ?? ''
+      const label = getToolDisplayLabel(d.provider_name ?? '', d.tool_name ?? '') ?? d.tool_label ?? d.tool_name ?? d.name ?? d.provider ?? ''
       return typeof label === 'string' && label ? [label] : []
     }
     case 'variable-aggregator': {

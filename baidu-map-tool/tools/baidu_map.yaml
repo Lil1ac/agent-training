@@ -1,0 +1,36 @@
+identity:
+  author: langgenius
+  name: baidu_map
+  label:
+    en_US: Travel Map Tools
+    zh_Hans: 旅游地图工具
+  description:
+    en_US: Search places, plan routes, and query weather through a map MCP server.
+    zh_Hans: 通过地图 MCP 服务搜索地点、规划路线、查询天气。
+  icon: baidu-map.svg
+  tags:
+    - travel
+    - utilities
+credentials_for_provider:
+  mcp_server_url:
+    type: secret-input
+    required: true
+    label:
+      en_US: MCP Server URL
+      zh_Hans: MCP 服务地址
+    placeholder:
+      en_US: https://mcp.map.baidu.com/mcp
+      zh_Hans: https://mcp.map.baidu.com/mcp
+  baidu_map_ak:
+    type: secret-input
+    required: true
+    label:
+      en_US: Map API Key
+      zh_Hans: 地图 AK
+tools:
+  - tools/search_places.yaml
+  - tools/directions.yaml
+  - tools/weather.yaml
+extra:
+  python:
+    source: tools/baidu_map_provider.py
