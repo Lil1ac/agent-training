@@ -70,6 +70,40 @@ cd agent-training-web
 pnpm dev  # Default http://localhost:5173
 ```
 
+## Git Branch and Deployment Workflow
+
+Use the following branch model for every development and deployment cycle:
+
+- `main`: production/demo branch. Only keep code that is ready to show to the teacher and safe to deploy to the server.
+- `dev`: local daily development branch. Put all real development progress here, including finished work that should not be reported yet.
+- `feature/*`: optional short-lived branch for a single larger feature. Merge it into `dev` after the feature is done.
+- `report-*`: temporary report/release candidate branch. Use it when `dev` contains some work that should not be shown yet.
+
+Default rules:
+
+1. Do not develop directly on `main`.
+2. Commit normal development work to `dev`.
+3. Deploy from `main` by default.
+4. If all current `dev` changes can be reported, merge `dev` into `main`, verify, then deploy `main`.
+5. If only part of `dev` can be reported, create a `report-*` branch from `main`, cherry-pick only the commits that should be shown, verify that branch, then merge it into `main` for deployment.
+6. Never cherry-pick or merge work that should be saved for a later report, such as unfinished tool-node MCP/plugin integrations.
+
+Typical partial-report flow:
+
+```bash
+git checkout main
+git checkout -b report-YYYY-MM-topic
+git log --oneline dev
+git cherry-pick <commit-to-report-1>
+git cherry-pick <commit-to-report-2>
+
+# verify the report branch, then publish it to main
+git checkout main
+git merge report-YYYY-MM-topic
+```
+
+If a commit mixes reportable and non-reportable work, do not cherry-pick it directly. Split the work first or cherry-pick with `-n`, remove the non-reportable files, then commit only the reportable part.
+
 ## Architecture Overview
 
 ### Backend Structure (Maven Multi-Module)
