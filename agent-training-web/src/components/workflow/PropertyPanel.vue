@@ -94,10 +94,8 @@ import { Document, EditPen, Select, Setting } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
-import { getConfigComponent, getOutputVariables } from './nodes'
-import { getDefaultLlmModel, getDefaultAgentModelValue, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import { getConfigComponent, getNodeTypeLabel, getOutputVariables, normalizeNodeFormData } from './nodes'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
-import { randomUUID } from '@/utils/uuid'
 
 const props = defineProps<{
   node: any | null
@@ -134,28 +132,7 @@ const isLLMNode = computed(() => currentType.value === 'llm')
 const nodeTypeLabel = computed(() => {
   const raw = props.node?.data?.originalType || props.node?.data?.type || currentType.value || ''
   const t = String(raw).toLowerCase().replace(/_/g, '-')
-  const labels: Record<string, string> = {
-    start: '开始',
-    end: '结束',
-    llm: 'LLM',
-    agent: 'Agent',
-    'knowledge-retrieval': '知识检索',
-    'template-transform': '模板转换',
-    tool: '工具',
-    code: '代码',
-    'http-request': 'HTTP 请求',
-    'if-else': '条件分支',
-    'question-classifier': '问题分类',
-    'variable-aggregator': '变量聚合',
-    assigner: '变量赋值',
-    loop: '循环',
-    iteration: '迭代',
-    'parameter-extractor': '参数提取',
-    'document-extractor': '文档提取',
-    'list-operator': '列表操作',
-    answer: '回答'
-  }
-  return labels[t] || raw || '节点'
+  return getNodeTypeLabel(t) || raw || '节点'
 })
 
 /** 身份区类型色（用于左侧色条/徽章），复用 --node-type-* */
@@ -280,17 +257,6 @@ const llmVariableGroups = computed(() => {
   ]
 })
 
-function normalizePromptItem(item: any): { role: string; text: string; id: string } {
-  if (item && typeof item === 'object' && item.role != null) {
-    return {
-      role: String(item.role),
-      text: item.text != null ? String(item.text) : '',
-      id: item.id && typeof item.id === 'string' ? item.id : randomUUID()
-    }
-  }
-  return { role: 'system', text: '', id: randomUUID() }
-}
-
 /** 将 changedData 中记录的路径值合并到 data 对象（path 形如 data.title、data.model.name） */
 function applyChangedDataToData(data: Record<string, any>, changedData: Record<string, any>) {
   for (const [path, value] of Object.entries(changedData)) {
@@ -315,154 +281,7 @@ watch(
       applyChangedDataToData(raw, changes)
       formData.value = reactive(raw)
 
-      if (isLLMNode.value) {
-        const defaultLlm = getDefaultLlmModel()
-        if (!formData.value.model) formData.value.model = { ...defaultLlm }
-        if (!formData.value.model.name) formData.value.model.name = defaultLlm.name
-        if (!formData.value.model.completion_params) formData.value.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
-        if (isChatFromMode.value && !formData.value.model.mode) formData.value.model.mode = 'chat'
-        if (!formData.value.context) formData.value.context = { enabled: false, variable_selector: [] }
-        if (!Array.isArray(formData.value.context.variable_selector)) formData.value.context.variable_selector = []
-        if (isChatFromMode.value) {
-          if (!formData.value.memory) {
-            formData.value.memory = {
-              window: { size: 50, enabled: false },
-              role_prefix: { user: '', assistant: '' },
-              query_prompt_template: '{{#sys.query#}}\n\n{{#sys.files#}}'
-            }
-          }
-          if (!formData.value.memory.window) formData.value.memory.window = { size: 50, enabled: false }
-          if (!formData.value.memory.role_prefix) formData.value.memory.role_prefix = { user: '', assistant: '' }
-          if (formData.value.memory.query_prompt_template === undefined) formData.value.memory.query_prompt_template = '{{#sys.query#}}\n\n{{#sys.files#}}'
-        }
-        const pt = formData.value.prompt_template
-        if (!Array.isArray(pt)) {
-          formData.value.prompt_template =
-            pt != null && typeof pt === 'object' && pt.role != null ? [normalizePromptItem(pt)] : [{ role: 'system', text: '', id: randomUUID() }]
-        } else {
-          formData.value.prompt_template = pt.map(normalizePromptItem)
-        }
-      }
-
-      if (currentType.value === 'agent') {
-        if (!formData.value.agent_parameters) formData.value.agent_parameters = {}
-        if (!formData.value.agent_parameters.instruction) formData.value.agent_parameters.instruction = { type: 'constant', value: '' }
-        if (!formData.value.agent_parameters.query) formData.value.agent_parameters.query = { type: 'constant', value: '' }
-        if (!formData.value.agent_parameters.tools) formData.value.agent_parameters.tools = { type: 'constant', value: [] }
-        if (formData.value.agent_parameters.max_iterations?.value == null)
-          formData.value.agent_parameters.max_iterations = { type: 'constant', value: 3 }
-        let m = formData.value.agent_parameters.model
-        if (!m || typeof m.value !== 'object') {
-          m = {
-            type: 'constant',
-            value: getDefaultAgentModelValue()
-          }
-          formData.value.agent_parameters.model = m
-        }
-        const v = m.value as any
-        if (!v.completion_params) v.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
-      }
-
-      if (currentType.value === 'start') {
-        if (!formData.value.variables) formData.value.variables = []
-      }
-
-      if (currentType.value === 'end') {
-        if (!formData.value.outputs) formData.value.outputs = []
-        formData.value.outputs.forEach((o: any) => {
-          if (!o.value_selector) o.value_selector = ['', '']
-        })
-      }
-
-      if (currentType.value === 'knowledge-retrieval') {
-        if (!Array.isArray(formData.value.query_variable_selector)) formData.value.query_variable_selector = []
-        if (!Array.isArray(formData.value.query_attachment_selector)) formData.value.query_attachment_selector = []
-        if (!Array.isArray(formData.value.dataset_ids)) formData.value.dataset_ids = []
-        if (!formData.value.retrieval_mode) formData.value.retrieval_mode = 'multiple'
-        if (!formData.value.multiple_retrieval_config) {
-          formData.value.multiple_retrieval_config = {
-            top_k: 4,
-            reranking_mode: 'reranking_model',
-            reranking_model: { provider: 'langgenius/muxi/muxi', model: 'Qwen3-Reranker-8B' },
-            reranking_enable: true
-          }
-        }
-        if (!formData.value.single_retrieval_config) {
-          formData.value.single_retrieval_config = {
-            top_k: 3,
-            score_threshold_enabled: false,
-            score_threshold: 0.5
-          }
-        }
-      }
-
-      if (currentType.value === 'assigner') {
-        if (!Array.isArray(formData.value.items)) {
-          if (Array.isArray(formData.value.variables) && formData.value.variables.length > 0) {
-            formData.value.items = formData.value.variables.map((v: any) => ({
-              variable_selector: Array.isArray(v?.variable_selector) && v.variable_selector.length >= 2
-                ? [String(v.variable_selector[0]), String(v.variable_selector[1])]
-                : ['conversation', ''],
-              write_mode: v?.write_mode ?? 'over-write',
-              input_type: v?.input_type ?? 'constant',
-              value: v?.value ?? '',
-              operation: v?.operation ?? 'set'
-            }))
-          } else {
-            formData.value.items = [{
-              variable_selector: ['conversation', ''],
-              write_mode: 'over-write',
-              input_type: 'constant',
-              value: '',
-              operation: 'set'
-            }]
-          }
-        }
-        if (formData.value.version !== '2') formData.value.version = '2'
-      }
-
-      if (currentType.value === 'parameter-extractor') {
-        if (!formData.value.model) formData.value.model = getDefaultLlmModel()
-        if (!formData.value.model.name) formData.value.model.name = formData.value.model.name || getDefaultLlmModel().name
-        if (!formData.value.model.completion_params) formData.value.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
-        if (!Array.isArray(formData.value.query)) formData.value.query = []
-        if (!Array.isArray(formData.value.parameters)) formData.value.parameters = []
-        if (formData.value.instruction == null) formData.value.instruction = ''
-        if (!formData.value.reasoning_mode) formData.value.reasoning_mode = 'function_call'
-      }
-
-      if (currentType.value === 'document-extractor') {
-        if (!Array.isArray(formData.value.variable_selector) || formData.value.variable_selector.length < 2) {
-          formData.value.variable_selector = ['', '']
-        }
-        if (formData.value.is_array_file == null) formData.value.is_array_file = false
-        if (!formData.value.extract_mode) formData.value.extract_mode = 'text'
-        if (!formData.value.preview_mode) formData.value.preview_mode = 'auto'
-      }
-
-      if (currentType.value === 'list-operator') {
-        if (!Array.isArray(formData.value.list)) formData.value.list = []
-        if (!formData.value.operation) formData.value.operation = 'get'
-        if (formData.value.index == null) formData.value.index = 0
-      }
-
-      if (currentType.value === 'loop') {
-        if (!Array.isArray(formData.value.loop_variables)) formData.value.loop_variables = []
-        if (formData.value.loop_count == null) formData.value.loop_count = 10
-        if (!Array.isArray(formData.value.break_conditions)) formData.value.break_conditions = []
-        if (!formData.value.logical_operator) formData.value.logical_operator = 'and'
-        if (!formData.value.error_handle_mode) formData.value.error_handle_mode = 'terminated'
-        if (formData.value.start_node_id == null) formData.value.start_node_id = ''
-      }
-
-      if (currentType.value === 'iteration') {
-        if (!Array.isArray(formData.value.iterator_selector)) formData.value.iterator_selector = ['', '']
-        if (!Array.isArray(formData.value.output_selector)) formData.value.output_selector = ['', '']
-      }
-
-      if (currentType.value === 'answer') {
-        if (formData.value.answer == null) formData.value.answer = ''
-      }
+      normalizeNodeFormData(currentType.value, formData.value, { isChatWorkflow: isChatFromMode.value })
 
       nextTick(() => {
         panelContentRef.value?.scrollTo?.(0, 0)

@@ -168,10 +168,6 @@ function dotClass(item: NotificationItem) {
   return map[item.status || ''] || ''
 }
 
-function relativeTime(iso: string | null): string {
-  return relativeTime(iso)
-}
-
 function handleAction(item: NotificationItem) {
   if (item.actionRoute) {
     router.push(item.actionRoute)

@@ -13,6 +13,66 @@ export function formatJson(obj: unknown): string {
   }
 }
 
+function fileDisplayName(file: unknown, index: number): string {
+  if (!file || typeof file !== 'object') return `文件 ${index + 1}`
+  const obj = file as Record<string, unknown>
+  const name = obj.name ?? obj.filename ?? obj.file_name ?? obj.upload_file_id ?? obj.url
+  return String(name ?? `文件 ${index + 1}`).trim() || `文件 ${index + 1}`
+}
+
+function looksLikeFileValue(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const obj = value as Record<string, unknown>
+  return obj.upload_file_id != null || obj.transfer_method != null || obj.filename != null || obj.file_name != null
+}
+
+export function summarizeStartFiles(value: unknown): string {
+  const files = Array.isArray(value)
+    ? value
+    : looksLikeFileValue(value) || typeof value === 'string'
+      ? [value]
+      : []
+  if (files.length === 0) return ''
+  const names = files.slice(0, 3).map(fileDisplayName)
+  const suffix = files.length > names.length ? ` 等 ${files.length - names.length} 个` : ''
+  return `已上传 ${files.length} 个文件${names.length ? `：${names.join('、')}${suffix}` : ''}`
+}
+
+export function isStartSystemInputKey(key: string): boolean {
+  const normalized = String(key || '').trim().toLowerCase()
+  return (
+    normalized === 'sys' ||
+    normalized.startsWith('sys.') ||
+    normalized === 'query' ||
+    normalized === 'query_text' ||
+    normalized === 'input' ||
+    normalized === 'message' ||
+    normalized === 'files' ||
+    normalized === 'system_prompt'
+  )
+}
+
+export function formatStartInputValue(value: unknown, key = ''): string {
+  const lowerKey = key.toLowerCase()
+  if (lowerKey.includes('file') || lowerKey === 'files' || lowerKey === 'sys.files') {
+    const summary = summarizeStartFiles(value)
+    if (summary) return summary
+  }
+  if (value == null || value === '') return '—'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (typeof value === 'number') return String(value)
+  if (typeof value === 'string') return value
+  if (Array.isArray(value) && value.every((item) => looksLikeFileValue(item) || typeof item === 'string')) {
+    const summary = summarizeStartFiles(value)
+    if (summary) return summary
+  }
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
 /** 统一归一化 node_type：小写并替换下划线为连字符，便于与 Dify 约定一致 */
 export function normalizedNodeType(step: { node_type?: string }): string {
   return (step.node_type || '').toLowerCase().replace(/_/g, '-')

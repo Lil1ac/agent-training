@@ -36,7 +36,7 @@
 import { computed } from 'vue'
 import { Lock } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
-import { NODE_TYPES, getDefaultDataForType } from './nodes'
+import { NODE_DEFINITIONS, getDefaultDataForType } from './nodes'
 
 /** 节点分类及顺序：分类名 -> 该分类下节点 type 顺序 */
 const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = [
@@ -76,9 +76,15 @@ const inLoopContext = computed(() => {
 
 const typeToNode = computed(() => {
   const map = new Map<string, any>()
-  NODE_TYPES.forEach((item) => {
-    if (item.type !== 'loop-start' && item.type !== 'iteration-start') {
-      map.set(item.type, item)
+  NODE_DEFINITIONS.forEach((definition) => {
+    if (!definition.sidebar.internal) {
+      map.set(definition.type, {
+        type: definition.type,
+        label: definition.label,
+        icon: definition.icon,
+        defaultData: definition.defaultData(),
+        sidebar: definition.sidebar
+      })
     }
   })
   return map
@@ -249,7 +255,6 @@ function onDragStart(event: DragEvent, node: any) {
 .node-icon.parameter-extractor { background: var(--node-type-parameter-extractor); }
 .node-icon.document-extractor { background: var(--node-type-document-extractor); }
 .node-icon.list-operator { background: var(--node-type-list-operator); }
-.node-icon.human-input { background: var(--node-type-human-input); }
 .node-icon.loop { background: var(--node-type-loop); }
 .node-icon.iteration { background: var(--node-type-iteration); }
 .node-icon.loop-end { background: var(--node-type-loop-end); }
