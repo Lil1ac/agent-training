@@ -7,8 +7,8 @@ import { currentTimeDefinition } from './currentTime'
 import { muxiImageDefinition } from './muxiImage'
 
 const registry: WorkflowToolDefinition[] = [
-  currentTimeDefinition,
-  muxiImageDefinition
+  // currentTimeDefinition,
+  // muxiImageDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
