@@ -1,9 +1,0 @@
-# 使用官方镜像（不启用自定义 Training API）。如需暴露 API 端口可保留 ports。
-services:
-  api:
-    environment:
-      ADMIN_API_KEY_ENABLE: ${ADMIN_API_KEY_ENABLE:-false}
-      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
-    ports:
-      - "5001:5001"
-  # worker / worker_beat 使用 docker-compose.yaml 默认镜像
