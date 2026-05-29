@@ -1,0 +1,80 @@
+identity:
+  author: langgenius
+  name: directions
+  label:
+    en_US: Directions
+    zh_Hans: 路线规划
+description:
+  human:
+    en_US: Plan a route between origin and destination.
+    zh_Hans: 规划起点到终点的路线。
+  llm: Plan route by origin, destination, and mode. Returns route_summary, distance, duration, steps, and error_message.
+parameters:
+  - name: origin
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Origin
+      zh_Hans: 起点
+    human_description:
+      en_US: Route origin.
+      zh_Hans: 路线起点。
+    llm_description: Route origin.
+  - name: destination
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Destination
+      zh_Hans: 终点
+    human_description:
+      en_US: Route destination.
+      zh_Hans: 路线终点。
+    llm_description: Route destination.
+  - name: mode
+    type: select
+    required: false
+    form: llm
+    label:
+      en_US: Mode
+      zh_Hans: 出行方式
+    human_description:
+      en_US: Travel mode.
+      zh_Hans: 出行方式。
+    llm_description: Travel mode. One of driving, walking, cycling, transit.
+    options:
+      - value: driving
+        label:
+          en_US: Driving
+          zh_Hans: 驾车
+      - value: walking
+        label:
+          en_US: Walking
+          zh_Hans: 步行
+      - value: cycling
+        label:
+          en_US: Cycling
+          zh_Hans: 骑行
+      - value: transit
+        label:
+          en_US: Transit
+          zh_Hans: 公交
+output_schema:
+  type: object
+  properties:
+    route_summary:
+      type: string
+    distance:
+      type: string
+    duration:
+      type: string
+    steps:
+      type: array
+      items:
+        type: string
+    error_message:
+      type: string
+extra:
+  python:
+    source: tools/directions.py

@@ -45,42 +45,6 @@
         <el-icon class="node-prompt-preview-icon"><Document /></el-icon>
         <span>{{ promptPreviewText }}</span>
       </div>
-      <!-- if-else：画布上仅展示第一行，多行时完整内容放 hover Popover -->
-      <template v-if="normalizedType === 'if-else' && ifElseBranchSummary.length">
-        <div class="node-desc if-else-branches">
-          <div class="branch-line">{{ ifElseBranchSummary[0] }}</div>
-          <el-popover v-if="ifElseBranchSummary.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
-            <template #reference>
-              <span class="summary-detail-trigger" title="查看详情">…</span>
-            </template>
-            <div v-for="(line, i) in ifElseBranchSummary" :key="i" class="branch-line">{{ line }}</div>
-          </el-popover>
-        </div>
-      </template>
-      <!-- question-classifier：画布上仅展示第一行，多行时完整内容放 hover Popover -->
-      <template v-else-if="normalizedType === 'question-classifier' && questionClassifierSummary.length">
-        <div class="node-desc if-else-branches">
-          <div class="branch-line">{{ questionClassifierSummary[0] }}</div>
-          <el-popover v-if="questionClassifierSummary.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
-            <template #reference>
-              <span class="summary-detail-trigger" title="查看详情">…</span>
-            </template>
-            <div v-for="(name, i) in questionClassifierSummary" :key="i" class="branch-line">{{ name }}</div>
-          </el-popover>
-        </div>
-      </template>
-      <!-- 变量赋值/assigner：在循环内时仅展示第一行，多行时完整内容放 hover Popover -->
-      <template v-else-if="normalizedType === 'assigner' && assignerInLoopSummary.length">
-        <div class="node-desc assigner-loop-summary">
-          <div class="assigner-loop-line">{{ assignerInLoopSummary[0] }}</div>
-          <el-popover v-if="assignerInLoopSummary.length > 1" placement="top" :width="280" trigger="hover" popper-class="node-summary-detail-popover">
-            <template #reference>
-              <span class="summary-detail-trigger" title="查看详情">…</span>
-            </template>
-            <div v-for="(line, i) in assignerInLoopSummary" :key="i" class="assigner-loop-line">{{ line }}</div>
-          </el-popover>
-        </div>
-      </template>
       <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover（LLM/template 已用徽章/预览） -->
       <template v-else-if="nodeCardSummaryLines.length && normalizedType !== 'llm' && normalizedType !== 'template-transform'">
         <div class="node-desc node-card-summary">
@@ -157,9 +121,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
- import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
-import { getIcon, getNodeTypeLabel } from './nodes'
-import { getToolDisplayLabel } from './tools'
+import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
+import { getCanvasSummary, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
@@ -262,93 +225,15 @@ function handleTopPct(index: number, total: number): string {
 
 /** 多分支节点出口：if-else 为 IF/ELIF/ELSE，question-classifier 为每个分类一个出口（id=class.id） */
 const sourceHandles = computed(() => {
-  if (normalizedType.value === 'question-classifier') {
-    const classes = props.data?.classes
-    if (!Array.isArray(classes) || classes.length === 0) return []
-    return classes.map((c: { id?: string; name?: string }) => ({
-      id: c.id || '',
-      label: (c.name || '').trim() || '—'
-    })).filter((h: { id: string }) => h.id)
-  }
-  if (normalizedType.value !== 'if-else') return []
-  const cases = props.data?.cases
-  if (!Array.isArray(cases) || cases.length === 0) {
-    return [{ id: 'true', label: 'IF' }, { id: 'false', label: 'ELSE' }]
-  }
-  const list: { id: string; label: string }[] = cases.map((c: { case_id?: string }, idx: number) => ({
-    id: idx === 0 ? 'true' : (c.case_id || 'true'),
-    label: idx === 0 ? 'IF' : `ELIF ${idx}`
-  }))
-  list.push({ id: 'false', label: 'ELSE' })
-  return list.sort((a, b) => {
-    if (a.id === 'true') return -1
-    if (b.id === 'true') return 1
-    if (a.id === 'false') return 1
-    if (b.id === 'false') return -1
-    return 0
-  })
+  return getSourceHandles(normalizedType.value, props.data || {}, { nodeId: props.id })
 })
 
 /** 是否展示多出口（if-else 至少 2 个，question-classifier 至少 1 个分类） */
 const showMultiSourceHandles = computed(() => {
-  const n = sourceHandles.value.length
-  if (normalizedType.value === 'if-else') return n > 1
-  if (normalizedType.value === 'question-classifier') return n > 0
-  return false
+  return sourceHandles.value.length > 0
 })
 
 const nodeTypeLabel = computed(() => (getNodeTypeLabel(normalizedType.value) || props.data?.originalType) ?? '')
-
-/** question-classifier 画布摘要：分类名称列表 */
-const questionClassifierSummary = computed(() => {
-  if (normalizedType.value !== 'question-classifier') return []
-  const classes = props.data?.classes
-  if (!Array.isArray(classes)) return []
-  return classes.map((c: { name?: string }) => (c.name || '').trim() || '—')
-})
-
-/** 变量赋值节点在循环内时的画布摘要：∞循环/变量 操作 值（与 Dify 前端一致） */
-const assignerInLoopSummary = computed(() => {
-  const type = normalizedType.value
-  if (type !== 'assigner') return []
-  if (!props.data?.loop_id) return []
-  const items = props.data?.items ?? props.data?.variables ?? []
-  if (!Array.isArray(items) || items.length === 0) return []
-  const prefix = '∞循环'
-  return items.slice(0, 6).map((item: any) => {
-    const varName = Array.isArray(item.variable_selector) && item.variable_selector[1] != null
-      ? String(item.variable_selector[1]).trim()
-      : (item.variable ?? '—')
-    const op = item.operation === 'add' ? '+=' : (item.write_mode === 'over-write' ? '覆盖' : (item.operation || '='))
-    const val = (item.value ?? '').toString().trim()
-    return `${prefix}/${varName} ${op}${val ? ` ${val}` : ''}`
-  })
-})
-
-/** if-else 节点在画布上的分支摘要 */
-const ifElseBranchSummary = computed(() => {
-  if (normalizedType.value !== 'if-else') return []
-  const cases = props.data?.cases
-  if (!Array.isArray(cases) || cases.length === 0) return ['IF —', 'ELSE']
-  const lines: string[] = []
-  cases.forEach((c: { conditions?: Array<{ variable_selector?: string[]; comparison_operator?: string; value?: string }> }, idx: number) => {
-    const tag = idx === 0 ? 'IF' : `ELIF ${idx}`
-    const conds = c.conditions || []
-    const text = conds.length
-      ? conds.map((cond: { variable_selector?: string[]; comparison_operator?: string; value?: string }) => {
-          const varName = Array.isArray(cond.variable_selector) && cond.variable_selector.length >= 2
-            ? String(cond.variable_selector[1]).trim() || '?'
-            : '?'
-          const op = cond.comparison_operator || 'is'
-          const val = (cond.value ?? '').toString().trim()
-          return val ? `${varName} ${op} ${val}` : `${varName} ${op}`
-        }).join(', ')
-      : '—'
-    lines.push(`${tag} ${text}`.trim())
-  })
-  lines.push('ELSE')
-  return lines
-})
 
 /** LLM 节点：模型名（用于徽章展示），支持 data.model 为字符串或对象 { name } */
 const llmModelLabel = computed(() => {
@@ -359,118 +244,12 @@ const llmModelLabel = computed(() => {
 
 /** 模板/Prompt 类节点：前 20 字预览（用于微缩展示） */
 const promptPreviewText = computed(() => {
-  const type = normalizedType.value
-  const d = props.data || {}
-  const raw = type === 'template-transform' ? (d.template ?? '') : (d.prompt ?? d.system_message ?? '')
-  const str = typeof raw === 'string' ? raw.trim() : ''
-  if (str.length <= 24) return str || '点击编辑'
-  return str.slice(0, 24) + '…'
+  return nodeCardSummaryLines.value[0] || ''
 })
 
 /** 各节点类型画布 card 摘要（返回一行或多行，无摘要时为空数组） */
 const nodeCardSummaryLines = computed((): string[] => {
-  const type = normalizedType.value
-  const d = props.data || {}
-  switch (type) {
-    case 'start': {
-      const vars = d.variables
-      if (Array.isArray(vars) && vars.length > 0) {
-        const names = vars.map((v: any) => (v.variable || v.label || '').trim()).filter(Boolean)
-        return names.length ? [names.join(', ')] : ['用户输入']
-      }
-      return ['用户输入']
-    }
-    case 'end': {
-      const outs = d.outputs
-      if (Array.isArray(outs) && outs.length > 0) {
-        const names = outs.map((o: any) => (o.variable ?? o.value_variable ?? o).toString?.() ?? String(o)).filter(Boolean)
-        return names.length ? [names.join(', ')] : []
-      }
-      return []
-    }
-    case 'llm': {
-      const model = d.model
-      const modelLabel = typeof model === 'string' ? model : model?.name
-      return modelLabel ? [modelLabel] : []
-    }
-    case 'agent': {
-      const ap = d.agent_parameters || {}
-      const toolsVal = ap.tools?.value ?? d.tools ?? []
-      const toolsList = Array.isArray(toolsVal) ? toolsVal : []
-      const lines: string[] = []
-      toolsList.forEach((tool: any, idx: number) => {
-        const name =
-          tool?.tool_label ||
-          getToolDisplayLabel(tool?.provider_name ?? '', tool?.tool_name ?? '') ||
-          tool?.tool_name ||
-          ''
-        lines.push(name ? name : `工具 ${idx + 1}`)
-      })
-      return lines
-    }
-    case 'knowledge-retrieval': {
-      const mode = d.retrieval_mode || 'multiple'
-      const ids = d.dataset_ids ?? []
-      const n = Array.isArray(ids) ? ids.length : 0
-      const modeLabel = mode === 'multiple' ? '多路召回' : '单路'
-      return [`${modeLabel}${n > 0 ? ` · ${n} 个知识库` : ''}`.trim()]
-    }
-    case 'code': {
-      const lang = d.code_language || 'python3'
-      const out = d.outputs
-      const keys = out && typeof out === 'object' && !Array.isArray(out) ? Object.keys(out) : []
-      const keyStr = keys.length ? keys.join(', ') : ''
-      return keyStr ? [`${lang} · ${keyStr}`] : [lang]
-    }
-    case 'http-request': {
-      const method = (d.method || 'GET').toUpperCase()
-      const url = (d.url || '').toString().trim()
-      const short = url.length > 30 ? url.slice(0, 30) + '…' : url
-      return short ? [`${method} ${short}`] : [method]
-    }
-    case 'template-transform':
-      return ['模板转换']
-    case 'tool': {
-      const label = d.tool_label ?? getToolDisplayLabel(d.provider_name ?? '', d.tool_name ?? '') ?? d.tool_name ?? d.name ?? d.provider ?? ''
-      return typeof label === 'string' && label ? [label] : []
-    }
-    case 'variable-aggregator': {
-      const outType = d.output_type || 'string'
-      const vars = d.variables ?? []
-      const n = Array.isArray(vars) ? vars.length : 0
-      return [`${outType} · ${n} 项`]
-    }
-    case 'parameter-extractor': {
-      const params = d.parameters ?? []
-      if (!Array.isArray(params) || params.length === 0) return []
-      const names = params.map((p: any) => (p.name ?? '').toString().trim()).filter(Boolean)
-      return names.length ? [names.join(', ')] : []
-    }
-    case 'document-extractor':
-      return ['文档解析']
-    case 'list-operator': {
-      const op = d.operation || 'get'
-      return [String(op)]
-    }
-    case 'loop': {
-      const vars = d.loop_variables ?? []
-      if (!Array.isArray(vars) || vars.length === 0) return []
-      const labels = vars.map((v: any) => (v.label ?? '').toString().trim()).filter(Boolean)
-      return labels.length ? [labels.join(', ')] : []
-    }
-    case 'iteration':
-      return ['迭代']
-    case 'answer': {
-      const vars = d.variables ?? []
-      if (Array.isArray(vars) && vars.length > 0) {
-        const names = vars.map((v: any) => (v.variable ?? v.label ?? '').toString().trim()).filter(Boolean)
-        return names.length ? ['直接回复 · ' + names.join(', ')] : ['直接回复']
-      }
-      return ['直接回复']
-    }
-    default:
-      return []
-  }
+  return getCanvasSummary(normalizedType.value, props.data || {}, { nodeId: props.id })
 })
 
 const headerTypeClass = computed(() => `type-${normalizedType.value}`)
@@ -627,7 +406,6 @@ const executionPopoverMeta = computed(() => {
 .node-header.type-parameter-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-parameter-extractor) 6%, var(--node-card-bg))); color: var(--node-type-parameter-extractor); border-left-color: var(--node-type-parameter-extractor); }
 .node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-document-extractor) 6%, var(--node-card-bg))); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
 .node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-list-operator) 6%, var(--node-card-bg))); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
-.node-header.type-human-input { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-human-input) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-human-input) 6%, var(--node-card-bg))); color: var(--node-type-human-input); border-left-color: var(--node-type-human-input); }
 .node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-answer) 8%, var(--node-card-bg))); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); }
 .custom-node .node-header.type-answer .node-title { color: var(--node-type-answer); }
 .node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-generic) 6%, var(--node-card-bg))); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
@@ -669,7 +447,6 @@ const executionPopoverMeta = computed(() => {
 .icon-parameter-extractor { color: var(--node-type-parameter-extractor); }
 .icon-document-extractor { color: var(--node-type-document-extractor); }
 .icon-list-operator { color: var(--node-type-list-operator); }
-.icon-human-input { color: var(--node-type-human-input); }
 .icon-answer { color: var(--node-type-answer); }
 
 /* 仅在节点运行时展示动效（execution-running） */

@@ -1,0 +1,48 @@
+identity:
+  author: langgenius
+  name: geocode
+  label:
+    en_US: Geocode
+    zh_Hans: 地址转坐标
+description:
+  human:
+    en_US: Convert a structured address to Amap longitude and latitude.
+    zh_Hans: 将结构化地址转换为高德经纬度坐标。
+  llm: Convert an address to Amap coordinates. Returns location, formatted_address, adcode, and error_message.
+parameters:
+  - name: address
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Address
+      zh_Hans: 地址
+    human_description:
+      en_US: Structured address or landmark name.
+      zh_Hans: 结构化地址或地标名称。
+    llm_description: Address or landmark name to geocode.
+  - name: city
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: City
+      zh_Hans: 城市
+    human_description:
+      en_US: Optional city to improve geocoding accuracy.
+      zh_Hans: 可选城市，用于提高地理编码准确度。
+    llm_description: Optional city name.
+output_schema:
+  type: object
+  properties:
+    location:
+      type: string
+    formatted_address:
+      type: string
+    adcode:
+      type: string
+    error_message:
+      type: string
+extra:
+  python:
+    source: tools/geocode.py

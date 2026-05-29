@@ -161,8 +161,7 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
     { label: '操作', path: 'data.operation' },
     { label: '索引', path: 'data.index' },
     { label: '列表来源', path: 'data.list' }
-  ],
-  'human-input': [...COMMON_FIELDS]
+  ]
 }
 
 export type FieldOption = { label: string; value: string }

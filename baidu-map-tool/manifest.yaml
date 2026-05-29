@@ -1,0 +1,37 @@
+author: langgenius
+created_at: '2026-05-23T00:00:00.000000000+08:00'
+description:
+  en_US: Travel tools backed by a maps MCP server.
+  zh_Hans: 基于地图 MCP Server 的旅游工具插件。
+icon: baidu-map.svg
+label:
+  en_US: Travel Map Tools
+  zh_Hans: 旅游地图工具
+meta:
+  arch:
+    - amd64
+    - arm64
+  runner:
+    entrypoint: main
+    language: python
+    version: '3.12'
+  version: 0.0.8
+name: baidu_map_tool
+plugins:
+  tools:
+    - tools/baidu_map.yaml
+resource:
+  memory: 268435456
+  permission:
+    model:
+      enabled: false
+      llm: false
+      moderation: false
+      rerank: false
+      speech2text: false
+      text_embedding: false
+      tts: false
+    tool:
+      enabled: true
+type: plugin
+version: 0.0.8

@@ -881,7 +881,6 @@ const NODE_TYPE_CLASS_MAP: Record<string, string> = {
   'parameter-extractor': 'exec-node--type-parameter-extractor',
   'document-extractor': 'exec-node--type-document-extractor',
   'list-operator': 'exec-node--type-list-operator',
-  'human-input': 'exec-node--type-human-input',
   answer: 'exec-node--type-answer'
 }
 
@@ -1232,7 +1231,6 @@ watch(
 .exec-node--type-parameter-extractor { border-left: 3px solid var(--node-type-parameter-extractor); }
 .exec-node--type-document-extractor { border-left: 3px solid var(--node-type-document-extractor); }
 .exec-node--type-list-operator { border-left: 3px solid var(--node-type-list-operator); }
-.exec-node--type-human-input { border-left: 3px solid var(--node-type-human-input); }
 .exec-node--type-answer { border-left: 3px solid var(--node-type-answer); }
 .exec-node--loop { border-left: 3px solid var(--node-type-loop); }
 .exec-node--loop .exec-node__icon { color: var(--node-type-loop); }
@@ -1260,7 +1258,6 @@ watch(
 .exec-node--type-parameter-extractor .exec-node__icon { color: var(--node-type-parameter-extractor); }
 .exec-node--type-document-extractor .exec-node__icon { color: var(--node-type-document-extractor); }
 .exec-node--type-list-operator .exec-node__icon { color: var(--node-type-list-operator); }
-.exec-node--type-human-input .exec-node__icon { color: var(--node-type-human-input); }
 .exec-node--type-answer .exec-node__icon { color: var(--node-type-answer); }
 
 .exec-node__icon {
