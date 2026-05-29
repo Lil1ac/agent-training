@@ -1,0 +1,667 @@
+app:
+  description: 教学版旅游规划工作流：显式编排沐曦模型、高德工具、代码处理和模板汇总节点
+  icon: 🧭
+  icon_background: '#E6F4FF'
+  mode: workflow
+  name: 旅游智能体
+  use_icon_as_answer_icon: false
+dependencies: []
+kind: app
+version: 0.5.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+    - data: {isInIteration: false, isInLoop: false, sourceType: start, targetType: parameter-extractor}
+      id: start_node-source-extract_params-target
+      source: start_node
+      sourceHandle: source
+      target: extract_params
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: parameter-extractor, targetType: code}
+      id: extract_params-source-normalize_params-target
+      source: extract_params
+      sourceHandle: source
+      target: normalize_params
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-weather_tool-target
+      source: normalize_params
+      sourceHandle: source
+      target: weather_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-attractions_tool-target
+      source: normalize_params
+      sourceHandle: source
+      target: attractions_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-food_tool-target
+      source: normalize_params
+      sourceHandle: source
+      target: food_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-hotel_tool-target
+      source: normalize_params
+      sourceHandle: source
+      target: hotel_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-origin_geocode-target
+      source: normalize_params
+      sourceHandle: source
+      target: origin_geocode
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: tool}
+      id: normalize_params-source-destination_geocode-target
+      source: normalize_params
+      sourceHandle: source
+      target: destination_geocode
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: tool}
+      id: origin_geocode-source-route_tool-target
+      source: origin_geocode
+      sourceHandle: source
+      target: route_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: tool}
+      id: destination_geocode-source-route_tool-target
+      source: destination_geocode
+      sourceHandle: source
+      target: route_tool
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: template-transform}
+      id: weather_tool-source-context_template-target
+      source: weather_tool
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: template-transform}
+      id: attractions_tool-source-context_template-target
+      source: attractions_tool
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: template-transform}
+      id: food_tool-source-context_template-target
+      source: food_tool
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: template-transform}
+      id: hotel_tool-source-context_template-target
+      source: hotel_tool
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: tool, targetType: template-transform}
+      id: route_tool-source-context_template-target
+      source: route_tool
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: code, targetType: template-transform}
+      id: normalize_params-source-context_template-target
+      source: normalize_params
+      sourceHandle: source
+      target: context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: template-transform, targetType: llm}
+      id: context_template-source-plan_llm-target
+      source: context_template
+      sourceHandle: source
+      target: plan_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: llm, targetType: llm}
+      id: plan_llm-source-review_llm-target
+      source: plan_llm
+      sourceHandle: source
+      target: review_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data: {isInIteration: false, isInLoop: false, sourceType: llm, targetType: end}
+      id: review_llm-source-end_node-target
+      source: review_llm
+      sourceHandle: source
+      target: end_node
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 1 输入旅游需求
+        type: start
+        variables:
+        - label: 自然语言需求
+          max_length: null
+          options: []
+          required: true
+          type: paragraph
+          variable: query
+        - label: 目的地（可选，优先级高于自然语言）
+          max_length: 80
+          options: []
+          required: false
+          type: text-input
+          variable: destination
+        - label: 天数（可选）
+          max_length: null
+          options: []
+          required: false
+          type: number
+          variable: days
+        - label: 预算（可选）
+          max_length: 80
+          options: []
+          required: false
+          type: text-input
+          variable: budget
+        - label: 出发地（可选）
+          max_length: 80
+          options: []
+          required: false
+          type: text-input
+          variable: departure_city
+        - label: 偏好（可选）
+          max_length: 80
+          options:
+          - 轻松休闲
+          - 美食优先
+          - 亲子家庭
+          - 人文历史
+          - 特种兵
+          required: false
+          type: select
+          variable: travel_style
+      height: 178
+      id: start_node
+      position: {x: 80, y: 282}
+      positionAbsolute: {x: 80, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 从自然语言中提取目的地、天数、预算、偏好等字段
+        model:
+          completion_params: {temperature: 0.2}
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        parameters:
+        - description: 旅游目的地城市或区域，例如杭州、成都、北京
+          name: destination
+          required: true
+          type: string
+        - description: 旅行天数，整数，例如3
+          name: days
+          required: false
+          type: number
+        - description: 预算，例如3000元、人均5000元、经济型
+          name: budget
+          required: false
+          type: string
+        - description: 出发城市或到达交通枢纽
+          name: departure_city
+          required: false
+          type: string
+        - description: 旅行偏好，例如亲子、美食、人文、轻松、特种兵
+          name: travel_style
+          required: false
+          type: string
+        - description: 出行日期或季节
+          name: travel_date
+          required: false
+          type: string
+        - description: 同行人，例如情侣、亲子、朋友、老人
+          name: companion
+          required: false
+          type: string
+        - description: 城内主要交通方式，例如driving、walking、cycling、transit
+          name: transport_mode
+          required: false
+          type: string
+        query:
+        - start_node
+        - query
+        reasoning_mode: function_call
+        selected: false
+        title: 2 参数提取
+        type: parameter-extractor
+      height: 126
+      id: extract_params
+      position: {x: 384, y: 282}
+      positionAbsolute: {x: 384, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        code: "def pick(*values):\n    for value in values:\n        if value is None:\n            continue\n        text = str(value).strip()\n        if text and text.lower() not in {'none', 'null', 'undefined'}:\n            return text\n    return ''\n\n\ndef main(query: str, start_destination: str = '', start_days=None, start_budget: str = '', start_departure_city: str = '', start_travel_style: str = '', destination: str = '', days=None, budget: str = '', departure_city: str = '', travel_style: str = '', travel_date: str = '', companion: str = '', transport_mode: str = '') -> dict:\n    dest = pick(start_destination, destination, '杭州')\n    day_value = pick(start_days, days, '3')\n    budget_value = pick(start_budget, budget, '未指定')\n    style = pick(start_travel_style, travel_style, '轻松休闲')\n    depart = pick(start_departure_city, departure_city, '')\n    date = pick(travel_date, '未指定')\n    people = pick(companion, '未指定')\n    mode = pick(transport_mode, 'transit')\n    if mode not in {'driving', 'walking', 'cycling', 'transit'}:\n        mode = 'transit'\n    arrival_address = f'{dest}火车站' if not depart else f'{dest}{depart}' if depart.endswith(('站', '机场')) else f'{dest}火车站'\n    core_address = f'{dest}市中心'\n    return {\n        'destination': dest,\n        'days': day_value,\n        'budget': budget_value,\n        'departure_city': depart or '未指定',\n        'travel_style': style,\n        'travel_date': date,\n        'companion': people,\n        'transport_mode': mode,\n        'attraction_keyword': f'{dest} 景点',\n        'food_keyword': f'{dest} 美食 餐厅',\n        'hotel_keyword': f'{dest} 酒店 住宿',\n        'arrival_address': arrival_address,\n        'core_address': core_address,\n        'brief': f'目的地：{dest}；天数：{day_value}；预算：{budget_value}；偏好：{style}；日期：{date}；同行：{people}；原始需求：{query}'\n    }\n"
+        code_language: python3
+        desc: 统一显式输入和自然语言提取结果，并生成工具节点参数
+        outputs:
+          arrival_address: {children: null, type: string}
+          attraction_keyword: {children: null, type: string}
+          brief: {children: null, type: string}
+          budget: {children: null, type: string}
+          companion: {children: null, type: string}
+          core_address: {children: null, type: string}
+          days: {children: null, type: string}
+          departure_city: {children: null, type: string}
+          destination: {children: null, type: string}
+          food_keyword: {children: null, type: string}
+          hotel_keyword: {children: null, type: string}
+          transport_mode: {children: null, type: string}
+          travel_date: {children: null, type: string}
+          travel_style: {children: null, type: string}
+        selected: false
+        title: 3 参数归一化
+        type: code
+        variables:
+        - {value_selector: [start_node, query], variable: query}
+        - {value_selector: [start_node, destination], variable: start_destination}
+        - {value_selector: [start_node, days], variable: start_days}
+        - {value_selector: [start_node, budget], variable: start_budget}
+        - {value_selector: [start_node, departure_city], variable: start_departure_city}
+        - {value_selector: [start_node, travel_style], variable: start_travel_style}
+        - {value_selector: [extract_params, destination], variable: destination}
+        - {value_selector: [extract_params, days], variable: days}
+        - {value_selector: [extract_params, budget], variable: budget}
+        - {value_selector: [extract_params, departure_city], variable: departure_city}
+        - {value_selector: [extract_params, travel_style], variable: travel_style}
+        - {value_selector: [extract_params, travel_date], variable: travel_date}
+        - {value_selector: [extract_params, companion], variable: companion}
+        - {value_selector: [extract_params, transport_mode], variable: transport_mode}
+      height: 126
+      id: normalize_params
+      position: {x: 688, y: 282}
+      positionAbsolute: {x: 688, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 查询目的地天气
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4A 高德天气
+        tool_configurations: {}
+        tool_label: 天气查询
+        tool_name: weather
+        tool_node_version: '2'
+        tool_parameters:
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+        type: tool
+      height: 90
+      id: weather_tool
+      position: {x: 992, y: 60}
+      positionAbsolute: {x: 992, y: 60}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 搜索目的地景点
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4B 高德景点搜索
+        tool_configurations: {}
+        tool_label: 地点搜索
+        tool_name: search_places
+        tool_node_version: '2'
+        tool_parameters:
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+          keywords: {type: mixed, value: '{{#normalize_params.attraction_keyword#}}'}
+          limit: {type: constant, value: 8}
+        type: tool
+      height: 90
+      id: attractions_tool
+      position: {x: 992, y: 190}
+      positionAbsolute: {x: 992, y: 190}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 搜索餐饮候选
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4C 高德餐饮搜索
+        tool_configurations: {}
+        tool_label: 地点搜索
+        tool_name: search_places
+        tool_node_version: '2'
+        tool_parameters:
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+          keywords: {type: mixed, value: '{{#normalize_params.food_keyword#}}'}
+          limit: {type: constant, value: 6}
+        type: tool
+      height: 90
+      id: food_tool
+      position: {x: 992, y: 320}
+      positionAbsolute: {x: 992, y: 320}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 搜索酒店住宿候选
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4D 高德住宿搜索
+        tool_configurations: {}
+        tool_label: 地点搜索
+        tool_name: search_places
+        tool_node_version: '2'
+        tool_parameters:
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+          keywords: {type: mixed, value: '{{#normalize_params.hotel_keyword#}}'}
+          limit: {type: constant, value: 5}
+        type: tool
+      height: 90
+      id: hotel_tool
+      position: {x: 992, y: 450}
+      positionAbsolute: {x: 992, y: 450}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 将到达点转为坐标
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4E 到达点地理编码
+        tool_configurations: {}
+        tool_label: 地址转坐标
+        tool_name: geocode
+        tool_node_version: '2'
+        tool_parameters:
+          address: {type: mixed, value: '{{#normalize_params.arrival_address#}}'}
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+        type: tool
+      height: 90
+      id: origin_geocode
+      position: {x: 1296, y: 580}
+      positionAbsolute: {x: 1296, y: 580}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 将核心区域转为坐标
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 4F 目的地区域地理编码
+        tool_configurations: {}
+        tool_label: 地址转坐标
+        tool_name: geocode
+        tool_node_version: '2'
+        tool_parameters:
+          address: {type: mixed, value: '{{#normalize_params.core_address#}}'}
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+        type: tool
+      height: 90
+      id: destination_geocode
+      position: {x: 1296, y: 710}
+      positionAbsolute: {x: 1296, y: 710}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 从到达点规划到目的地核心区域
+        provider_id: langgenius/amap_map_tool/amap_map
+        provider_name: langgenius/amap_map_tool/amap_map
+        provider_type: builtin
+        selected: false
+        title: 5 高德路线规划
+        tool_configurations: {}
+        tool_label: 路线规划
+        tool_name: directions
+        tool_node_version: '2'
+        tool_parameters:
+          city: {type: mixed, value: '{{#normalize_params.destination#}}'}
+          cityd: {type: mixed, value: '{{#normalize_params.destination#}}'}
+          destination: {type: mixed, value: '{{#destination_geocode.location#}}'}
+          mode: {type: mixed, value: '{{#normalize_params.transport_mode#}}'}
+          origin: {type: mixed, value: '{{#origin_geocode.location#}}'}
+        type: tool
+      height: 90
+      id: route_tool
+      position: {x: 1600, y: 645}
+      positionAbsolute: {x: 1600, y: 645}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 将多路工具结果整理为 LLM 可读上下文
+        selected: false
+        template: |-
+          # 用户需求
+          {{ brief }}
+
+          # 结构化参数
+          - 目的地：{{ destination }}
+          - 天数：{{ days }}
+          - 预算：{{ budget }}
+          - 偏好：{{ travel_style }}
+          - 日期：{{ travel_date }}
+          - 同行：{{ companion }}
+          - 城内交通方式：{{ transport_mode }}
+
+          # 高德天气
+          {{ weather }}
+
+          # 高德景点候选
+          {{ attractions }}
+
+          # 高德餐饮候选
+          {{ food }}
+
+          # 高德住宿候选
+          {{ hotels }}
+
+          # 到达点路线
+          {{ route }}
+        title: 6 旅行上下文汇总
+        type: template-transform
+        variables:
+        - {value_selector: [normalize_params, brief], variable: brief}
+        - {value_selector: [normalize_params, destination], variable: destination}
+        - {value_selector: [normalize_params, days], variable: days}
+        - {value_selector: [normalize_params, budget], variable: budget}
+        - {value_selector: [normalize_params, travel_style], variable: travel_style}
+        - {value_selector: [normalize_params, travel_date], variable: travel_date}
+        - {value_selector: [normalize_params, companion], variable: companion}
+        - {value_selector: [normalize_params, transport_mode], variable: transport_mode}
+        - {value_selector: [weather_tool, weather_text], variable: weather}
+        - {value_selector: [attractions_tool, summary], variable: attractions}
+        - {value_selector: [food_tool, summary], variable: food}
+        - {value_selector: [hotel_tool, summary], variable: hotels}
+        - {value_selector: [route_tool, route_summary], variable: route}
+      height: 126
+      id: context_template
+      position: {x: 1904, y: 282}
+      positionAbsolute: {x: 1904, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context: {enabled: false, variable_selector: []}
+        desc: 基于工具上下文生成完整行程
+        memory: {enabled: false, window: {enabled: false, size: 50}}
+        model:
+          completion_params: {max_tokens: 4096, temperature: 0.7, top_p: 0.7}
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是专业旅行规划师。只能基于给定工具上下文和用户需求生成方案；如果工具信息缺失，要明确说明限制，不要伪造真实 POI、天气或路线数据。
+        - role: user
+          text: |-
+            请根据以下上下文生成中文旅游方案：
+
+            {{#context_template.output#}}
+
+            输出结构必须包含：
+            1. 行程概览
+            2. 每日详细安排（上午/下午/晚上）
+            3. 景点选择理由
+            4. 餐饮与住宿建议
+            5. 到达和城内交通建议
+            6. 预算提醒
+            7. 天气与风险提醒
+        retry_config: {enabled: false, max_retries: 1, retry_interval: 1000, exponential_backoff: {enabled: false, multiplier: 2, max_interval: 10000}}
+        selected: false
+        structured_output: {enabled: false}
+        title: 7 行程生成 LLM
+        type: llm
+        vision: {enabled: false, configs: {variable_selector: []}}
+      height: 126
+      id: plan_llm
+      position: {x: 2208, y: 282}
+      positionAbsolute: {x: 2208, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context: {enabled: false, variable_selector: []}
+        desc: 检查行程是否覆盖输入、工具信息和风险提醒
+        memory: {enabled: false, window: {enabled: false, size: 50}}
+        model:
+          completion_params: {max_tokens: 4096, temperature: 0.3, top_p: 0.7}
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是旅游方案质检员。请在不改变事实依据的前提下优化方案，使它更适合直接给用户使用。
+        - role: user
+          text: |-
+            请检查并优化下面的旅游方案：
+
+            {{#plan_llm.text#}}
+
+            质检要求：
+            - 不得新增工具上下文之外的具体天气、路线距离或不存在的 POI。
+            - 确认每日安排和旅行天数一致。
+            - 明确哪些建议来自高德工具，哪些是基于偏好的规划推断。
+            - 最终只输出优化后的完整方案。
+        retry_config: {enabled: false, max_retries: 1, retry_interval: 1000, exponential_backoff: {enabled: false, multiplier: 2, max_interval: 10000}}
+        selected: false
+        structured_output: {enabled: false}
+        title: 8 方案质检优化
+        type: llm
+        vision: {enabled: false, configs: {variable_selector: []}}
+      height: 126
+      id: review_llm
+      position: {x: 2512, y: 282}
+      positionAbsolute: {x: 2512, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: ''
+        outputs:
+        - value_selector: [review_llm, text]
+          value_type: string
+          variable: travel_plan
+        selected: false
+        title: 9 输出旅游方案
+        type: end
+      height: 90
+      id: end_node
+      position: {x: 2816, y: 282}
+      positionAbsolute: {x: 2816, y: 282}
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    viewport: {x: 0, y: 0, zoom: 0.55}

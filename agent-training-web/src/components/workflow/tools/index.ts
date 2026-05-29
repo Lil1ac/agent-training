@@ -6,17 +6,19 @@ import type { WorkflowToolDefinition, ToolCardConfig } from './types'
 import { currentTimeDefinition } from './currentTime'
 import { muxiImageDefinition } from './muxiImage'
 import {
-  baiduMapDirectionsDefinition,
-  baiduMapSearchPlacesDefinition,
-  baiduMapWeatherDefinition
-} from './baiduMap'
+  amapMapDirectionsDefinition,
+  amapMapGeocodeDefinition,
+  amapMapSearchPlacesDefinition,
+  amapMapWeatherDefinition
+} from './amapMap'
 
 const registry: WorkflowToolDefinition[] = [
   // currentTimeDefinition,
   // muxiImageDefinition,
-  baiduMapSearchPlacesDefinition,
-  baiduMapDirectionsDefinition,
-  baiduMapWeatherDefinition
+  amapMapSearchPlacesDefinition,
+  amapMapGeocodeDefinition,
+  amapMapDirectionsDefinition,
+  amapMapWeatherDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
@@ -116,6 +118,16 @@ export function toAgentToolItem(definition: WorkflowToolDefinition): Record<stri
 
 export { currentTimeToolId, currentTimeDefinition, TIMEZONE_OPTIONS } from './currentTime'
 export { muxiImageToolId, muxiImageDefinition } from './muxiImage'
+export {
+  amapMapDirectionsDefinition,
+  amapMapDirectionsToolId,
+  amapMapGeocodeDefinition,
+  amapMapGeocodeToolId,
+  amapMapSearchPlacesDefinition,
+  amapMapSearchPlacesToolId,
+  amapMapWeatherDefinition,
+  amapMapWeatherToolId
+} from './amapMap'
 export {
   baiduMapDirectionsDefinition,
   baiduMapDirectionsToolId,

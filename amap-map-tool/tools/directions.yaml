@@ -1,0 +1,104 @@
+identity:
+  author: langgenius
+  name: directions
+  label:
+    en_US: Directions
+    zh_Hans: 路线规划
+description:
+  human:
+    en_US: Plan an Amap route between coordinates.
+    zh_Hans: 基于高德经纬度坐标规划路线。
+  llm: Plan route by Amap coordinate origin and destination. Transit mode also requires city and cityd.
+parameters:
+  - name: origin
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Origin
+      zh_Hans: 起点坐标
+    human_description:
+      en_US: Origin coordinate in longitude,latitude format.
+      zh_Hans: 起点坐标，格式为经度,纬度。
+    llm_description: Origin coordinate in longitude,latitude format.
+  - name: destination
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: Destination
+      zh_Hans: 终点坐标
+    human_description:
+      en_US: Destination coordinate in longitude,latitude format.
+      zh_Hans: 终点坐标，格式为经度,纬度。
+    llm_description: Destination coordinate in longitude,latitude format.
+  - name: mode
+    type: select
+    required: false
+    form: llm
+    label:
+      en_US: Mode
+      zh_Hans: 出行方式
+    human_description:
+      en_US: Travel mode.
+      zh_Hans: 出行方式。
+    llm_description: Travel mode. One of driving, walking, cycling, transit.
+    options:
+      - value: driving
+        label:
+          en_US: Driving
+          zh_Hans: 驾车
+      - value: walking
+        label:
+          en_US: Walking
+          zh_Hans: 步行
+      - value: cycling
+        label:
+          en_US: Cycling
+          zh_Hans: 骑行
+      - value: transit
+        label:
+          en_US: Transit
+          zh_Hans: 公交
+  - name: city
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Origin City
+      zh_Hans: 起点城市
+    human_description:
+      en_US: Required for transit mode.
+      zh_Hans: 公交模式必填。
+    llm_description: Origin city. Required for transit mode.
+  - name: cityd
+    type: string
+    required: false
+    form: llm
+    label:
+      en_US: Destination City
+      zh_Hans: 终点城市
+    human_description:
+      en_US: Required for transit mode.
+      zh_Hans: 公交模式必填。
+    llm_description: Destination city. Required for transit mode.
+output_schema:
+  type: object
+  properties:
+    route_summary:
+      type: string
+    distance:
+      type: string
+    duration:
+      type: string
+    steps:
+      type: array
+      items:
+        type: string
+    raw_result:
+      type: object
+    error_message:
+      type: string
+extra:
+  python:
+    source: tools/directions.py
