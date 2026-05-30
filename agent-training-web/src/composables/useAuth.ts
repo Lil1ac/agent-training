@@ -1,3 +1,7 @@
+/**
+ * 全局认证状态组合逻辑：封装登录、登出、当前用户信息读取。
+ * 仅放跨布局/跨页面复用的认证能力，不承载具体页面跳转或业务权限判断。
+ */
 import { reactive, toRefs } from 'vue'
 import { login as loginApi, loginLocal as loginLocalApi } from '../api/userApi'
 import type { UserDTO, SsoLoginResponse } from '../api/userApi'

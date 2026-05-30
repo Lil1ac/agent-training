@@ -4,7 +4,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { preloadEcharts, shouldPreloadEcharts } from '@/composables/useEchartsPreload'
+import { preloadEcharts, shouldPreloadEcharts } from '@/utils/echartsPreload'
 
 onMounted(() => {
   // 只有需要 echarts 的页面才预加载，避免登录页等不需要 echarts 的页面也加载

@@ -44,8 +44,16 @@ export interface WorkflowToolDefinition {
   provider_id: string
   provider_type: 'api' | 'builtin' | 'plugin' | 'mcp' | 'workflow'
   provider_name: string
+  provider_icon?: unknown
+  provider_icon_dark?: unknown
+  plugin_id?: string
+  plugin_unique_identifier?: string
+  is_team_authorization?: boolean
   tool_name: string
   tool_label: string
+  tool_description?: string
+  paramSchemas?: Record<string, any>[]
+  params?: Record<string, any>
   /** 工具配置项，对应 Dify tool_configurations。 */
   settings: ToolSettingDef[]
   /** 工具参数项，对应 Dify tool_parameters。 */
@@ -59,5 +67,5 @@ export interface WorkflowToolDefinition {
 /** Dify tool_configurations 单项扁平结构。 */
 export interface DifyToolSettingValue {
   type: 'constant' | 'variable' | 'mixed'
-  value: string | [string, string]
+  value: string | number | boolean | [string, string]
 }

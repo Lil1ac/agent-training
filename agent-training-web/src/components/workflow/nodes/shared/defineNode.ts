@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type {
   CanvasNodeContext,
   GetOutputVariablesOptions,
+  NormalizeDifyDataContext,
   NormalizeFormDataContext,
   SourceHandle,
   WorkflowNodeDefinition,
@@ -28,6 +29,10 @@ interface DefineNodeOptions {
     data: Record<string, any>,
     context: NormalizeFormDataContext
   ) => Record<string, any>
+  normalizeDifyData?: (
+    data: Record<string, any>,
+    context: NormalizeDifyDataContext
+  ) => Record<string, any>
   sidebar?: WorkflowNodeSidebarMeta
 }
 
@@ -42,6 +47,7 @@ export function defineNode(meta: NodeMetaLike, options: DefineNodeOptions = {}):
     canvasSummary: options.canvasSummary ?? (() => []),
     sourceHandles: options.sourceHandles ?? (() => []),
     normalizeFormData: options.normalizeFormData ?? (data => data),
+    normalizeDifyData: options.normalizeDifyData ?? (data => data),
     sidebar: options.sidebar ?? { draggable: true }
   }
 }

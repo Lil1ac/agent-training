@@ -3,6 +3,7 @@ import { Setting } from '@element-plus/icons-vue'
 import type {
   CanvasNodeContext,
   GetOutputVariablesOptions,
+  NormalizeDifyDataContext,
   SourceHandle,
   WorkflowNodeDefinition
 } from './types'
@@ -33,6 +34,7 @@ import { definition as iterationStartDefinition } from './iteration-start/defini
 export type {
   CanvasNodeContext,
   GetOutputVariablesOptions,
+  NormalizeDifyDataContext,
   NormalizeFormDataContext,
   SourceHandle,
   WorkflowNodeDefinition,
@@ -142,4 +144,12 @@ export function normalizeNodeFormData(
   context: { isChatWorkflow?: boolean } = {}
 ): Record<string, any> {
   return getNodeDefinition(type)?.normalizeFormData(data, context) ?? data
+}
+
+export function normalizeNodeDataForDify(
+  type: string,
+  data: Record<string, any>,
+  context: NormalizeDifyDataContext = {}
+): Record<string, any> {
+  return getNodeDefinition(type)?.normalizeDifyData(data, context) ?? data
 }

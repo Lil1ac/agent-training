@@ -1,0 +1,34 @@
+identity:
+  author: langgenius
+  name: bailian_web_search
+  label:
+    en_US: Bailian Web Search
+    zh_Hans: 百炼网页搜索
+  description:
+    en_US: Search the web through Alibaba Cloud Bailian WebSearch MCP.
+    zh_Hans: 通过阿里云百炼 WebSearch MCP 搜索网页。
+  icon: bailian-web-search.svg
+  tags:
+    - search
+    - utilities
+credentials_for_provider:
+  mcp_server_url:
+    type: secret-input
+    required: true
+    label:
+      en_US: MCP Server URL
+      zh_Hans: MCP 服务地址
+    placeholder:
+      en_US: https://dashscope.aliyuncs.com/api/v1/mcps/WebSearch/mcp
+      zh_Hans: https://dashscope.aliyuncs.com/api/v1/mcps/WebSearch/mcp
+  dashscope_api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: DashScope API Key
+      zh_Hans: 百炼 DashScope API Key
+tools:
+  - tools/web_search.yaml
+extra:
+  python:
+    source: tools/bailian_web_search_provider.py

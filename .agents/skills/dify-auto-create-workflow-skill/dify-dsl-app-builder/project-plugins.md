@@ -126,6 +126,135 @@ tool_parameters:
     value: '{{#normalize_params.destination#}}'
 ```
 
+## Native MCP Providers In Local Dify
+
+When generating DSL for workflows that use Dify's native MCP tool provider, prefer the exact provider and tool identifiers from a dragged node or `/workspaces/current/tools/mcp`.
+
+Known local MCP providers from the user's Dify draft:
+
+### Amap MCP
+
+- `provider_id`: `amap-mcp-server`
+- `provider_name`: `高德地图`
+- `provider_type`: `mcp`
+- `plugin_id`: empty string
+- `plugin_unique_identifier`: empty string
+- `is_team_authorization`: `true`
+
+Known tools:
+
+| Tool | Purpose | Parameters |
+|---|---|---|
+| `maps_weather` | Query weather by city name or adcode. | `city` |
+
+Observed node shape:
+
+```yaml
+data:
+  provider_id: amap-mcp-server
+  provider_type: mcp
+  provider_name: 高德地图
+  plugin_id: ''
+  plugin_unique_identifier: ''
+  tool_name: maps_weather
+  tool_label: maps_weather
+  tool_description: 根据城市名称或者标准adcode查询指定城市的天气
+  is_team_authorization: true
+  tool_configurations: {}
+  tool_node_version: '2'
+  tool_parameters:
+    city:
+      type: mixed
+      value: '{{#normalize_params.destination#}}'
+  paramSchemas:
+  - name: city
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: city
+      zh_Hans: city
+    human_description:
+      en_US: 城市名称或者adcode
+      zh_Hans: 城市名称或者adcode
+    llm_description: 城市名称或者adcode
+  params:
+    city: ''
+  type: tool
+```
+
+Before using other Amap MCP tools such as text search, geocoding, or directions, get the exact `tool_name` and `paramSchemas` from Dify or MCP `tools/list`; do not infer them from the old wrapped plugin names.
+
+### Bailian Web Search MCP
+
+- `provider_id`: `websearch`
+- `provider_name`: `联网搜索`
+- `provider_type`: `mcp`
+- `plugin_id`: empty string
+- `plugin_unique_identifier`: empty string
+- `provider_icon`: emoji object `{ content: "🔗", background: "#6366F1" }`
+- `is_team_authorization`: `true`
+
+Known tools:
+
+| Tool | Purpose | Parameters |
+|---|---|---|
+| `bailian_web_search` | Search encyclopedia, news, weather, and other web information. | `query` required string, `count` optional number |
+
+Observed node shape:
+
+```yaml
+data:
+  provider_id: websearch
+  provider_type: mcp
+  provider_name: 联网搜索
+  plugin_id: ''
+  plugin_unique_identifier: ''
+  provider_icon:
+    content: 🔗
+    background: '#6366F1'
+  tool_name: bailian_web_search
+  tool_label: bailian_web_search
+  tool_description: 搜索可用于查询百科知识、时事新闻、天气等信息
+  is_team_authorization: true
+  tool_configurations: {}
+  tool_node_version: '2'
+  tool_parameters:
+    query:
+      type: mixed
+      value: '{{#normalize_params.destination#}} 旅游 最新 攻略 开放时间 风险 提醒'
+    count:
+      type: constant
+      value: 3
+  paramSchemas:
+  - name: query
+    type: string
+    required: true
+    form: llm
+    label:
+      en_US: query
+      zh_Hans: query
+    human_description:
+      en_US: user query in the format of string
+      zh_Hans: user query in the format of string
+    llm_description: user query in the format of string
+  - name: count
+    type: number
+    required: false
+    form: llm
+    label:
+      en_US: count
+      zh_Hans: count
+    human_description:
+      en_US: number of search results
+      zh_Hans: number of search results
+    llm_description: number of search results
+  params:
+    query: ''
+    count: ''
+  type: tool
+```
+
 ## Workflow DSL Storage
 
 Do not put generated DSL files in the repository root.
@@ -215,5 +344,6 @@ After importing DSL into Dify and re-exporting it, verify:
 - `langgenius/muxi/muxi` and `Qwen3-32B` exist when MuXi is used
 - `langgenius/amap_map_tool/amap_map` exists when Amap tools are used
 - expected tool names exist: `search_places`, `weather`, `geocode`, `directions`
+- when native MCP tools are used, expected `provider_type: mcp`, `provider_id`, `provider_name`, `tool_name`, `paramSchemas`, and `params` match the Dify-dragged node or `/workspaces/current/tools/mcp`
 - final output variable exists
 - the Dify frontend can open the draft workflow without API 502

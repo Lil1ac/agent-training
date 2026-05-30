@@ -1,6 +1,6 @@
 /** 实验台 Dify Console 语音代理（Pool App），路径 /api/lab/speech */
 import request from '@/utils/request'
-import { blobToWav } from '@/composables/useSpeech'
+import { blobToWav } from '@/utils/audio'
 
 const WAV_TYPES = ['audio/wav', 'audio/wave', 'audio/x-wav', 'audio/mp3', 'audio/mpeg']
 

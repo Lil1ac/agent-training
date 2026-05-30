@@ -52,7 +52,7 @@ import { computed, ref, onUnmounted } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Plus, MoreFilled, Delete, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { getChildNodeIdsForIteration, getEdgeIdsConnectedToNodes } from '@/composables/useWorkflowLoop'
+import { getChildNodeIdsForIteration, getEdgeIdsConnectedToNodes } from '@/components/workflow/nodes/shared/workflowLoop'
 
 const MIN_WIDTH = 280
 const MIN_HEIGHT = 160

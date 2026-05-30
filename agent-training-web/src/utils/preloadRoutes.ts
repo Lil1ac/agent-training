@@ -1,6 +1,6 @@
 const moduleLoaders = import.meta.glob([
-  '@/views/StandardTraining.vue',
-  '@/views/StudentWorkflow.vue'
+  '@/views/student/WorkflowWorkbench.vue',
+  '@/components/workflow/WorkflowEditor.vue'
 ])
 
 const onIdle = (callback: () => void) => {
@@ -27,8 +27,8 @@ const preloadByPath = (paths: string[]) => Promise.allSettled(
 export function scheduleWorkbenchPreload() {
   onIdle(() => {
     void preloadByPath([
-      '@/views/StandardTraining.vue',
-      '@/views/StudentWorkflow.vue'
+      '@/views/student/WorkflowWorkbench.vue',
+      '@/components/workflow/WorkflowEditor.vue'
     ])
   })
 }

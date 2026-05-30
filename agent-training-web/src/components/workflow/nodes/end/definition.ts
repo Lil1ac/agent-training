@@ -1,6 +1,7 @@
 import * as meta from './meta'
 import Config from './Config.vue'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
+import { normalizeDifyData } from './dsl'
 
 export const definition = defineNode(meta, {
   configComponent: Config,
@@ -17,6 +18,7 @@ export const definition = defineNode(meta, {
     })
     return data
   },
+  normalizeDifyData,
   sidebar: { category: 'start-end', draggable: true }
 })
 

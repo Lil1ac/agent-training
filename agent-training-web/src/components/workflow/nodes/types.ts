@@ -24,6 +24,10 @@ export interface NormalizeFormDataContext {
   isChatWorkflow?: boolean
 }
 
+export interface NormalizeDifyDataContext {
+  nodeId?: string
+}
+
 export interface WorkflowNodeSidebarMeta {
   category?: string
   draggable?: boolean
@@ -45,6 +49,10 @@ export interface WorkflowNodeDefinition {
   normalizeFormData: (
     data: Record<string, any>,
     context: NormalizeFormDataContext
+  ) => Record<string, any>
+  normalizeDifyData: (
+    data: Record<string, any>,
+    context: NormalizeDifyDataContext
   ) => Record<string, any>
   sidebar: WorkflowNodeSidebarMeta
 }

@@ -166,6 +166,7 @@ import { javascript } from '@codemirror/lang-javascript'
 import { python } from '@codemirror/lang-python'
 import { oneDark } from '@codemirror/theme-one-dark'
 import VariableSelector from '../../VariableSelector.vue'
+import { toDifyValueType } from '../shared/valueTypes'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -182,22 +183,6 @@ type LocalVar = {
   variable: string
   value_selector: [string, string]
   value_type?: string
-}
-
-/** 将选择器展示的类型（如 String、Array[Number]）转为 Dify value_type（如 string、array[number]） */
-function normalizeValueType(uiType: string | undefined): string {
-  if (!uiType || !String(uiType).trim()) return 'string'
-  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
-  if (t === 'number') return 'number'
-  if (t === 'boolean') return 'boolean'
-  if (t === 'object') return 'object'
-  if (t.includes('array') && t.includes('file')) return 'array[file]'
-  if (t === 'array[string]') return 'array[string]'
-  if (t === 'array[number]') return 'array[number]'
-  if (t === 'array[object]') return 'array[object]'
-  if (t === 'array[boolean]') return 'array[boolean]'
-  if (t.startsWith('array')) return 'array[string]'
-  return 'string'
 }
 
 type LocalOutput = {
@@ -283,7 +268,7 @@ const removeVariable = (index: number) => {
 const onValueSelectorChange = (index: number, val: [string, string], variableType?: string) => {
   if (variables.value[index]) {
     variables.value[index].value_selector = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
-    if (variableType !== undefined) variables.value[index].value_type = normalizeValueType(variableType)
+    if (variableType !== undefined) variables.value[index].value_type = toDifyValueType(variableType)
   }
   emitVariables()
 }

@@ -161,27 +161,19 @@ import { computed, reactive, ref } from 'vue'
 import { Delete, EditPen, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { CHAT_SYS_FILES_VAR, CHAT_SYS_QUERY_VAR, CHAT_SYSTEM_VARIABLES } from '@/utils/workflowChatUtils'
-
-type StartVariableType = 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'file' | 'file-list' | 'json_object'
-
-interface StartVariable {
-  variable: string
-  label: string
-  type: StartVariableType
-  required: boolean
-  default: any
-  hint: string
-  description: string
-  placeholder: string
-  max_length: number
-  options: string[]
-  unit: string
-  json_schema: string
-  allowed_file_types: string[]
-  allowed_file_extensions: string[]
-  allowed_file_upload_methods: string[]
-  hide: boolean
-}
+import {
+  DEFAULT_FILE_UPLOAD_METHODS,
+  defaultStartVariableValue as defaultValueForType,
+  isStartFileLike as isFileLike,
+  isStartTextLike as isTextLike,
+  normalizeFileExtensions,
+  normalizeStartOptions as normalizeOptions,
+  normalizeStartVariable as normalizeVariable,
+  normalizeStartVariableType as normalizeType,
+  toDifyStartVariable as toDifyVariable,
+  type StartVariable,
+  type StartVariableType
+} from './startVariables'
 
 const VARIABLE_TYPE_OPTIONS: Array<{ label: string; value: StartVariableType }> = [
   { label: '文本', value: 'text-input' },
@@ -195,7 +187,6 @@ const VARIABLE_TYPE_OPTIONS: Array<{ label: string; value: StartVariableType }> 
 ]
 
 const FILE_TYPE_OPTIONS = ['document', 'image', 'audio', 'video', 'custom']
-const DEFAULT_FILE_UPLOAD_METHODS = ['local_file', 'remote_url']
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -243,133 +234,6 @@ const dialogAllowedFileTypes = computed(() => dialogForm.allowed_file_types ?? [
 
 function isChatSystemVariable(variable: string): boolean {
   return variable === CHAT_SYS_QUERY_VAR || variable === CHAT_SYS_FILES_VAR
-}
-
-function isTextLike(type: string): boolean {
-  return type === 'text-input' || type === 'paragraph'
-}
-
-function isFileLike(type: string): boolean {
-  return type === 'file' || type === 'file-list'
-}
-
-function normalizeType(raw: unknown): StartVariableType {
-  const type = String(raw ?? 'text-input').toLowerCase()
-  if (type === 'file[]' || type === 'files') return 'file-list'
-  if (type === 'json' || type === 'object') return 'json_object'
-  return VARIABLE_TYPE_OPTIONS.some((item) => item.value === type)
-    ? (type as StartVariableType)
-    : 'text-input'
-}
-
-function normalizeOptions(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return []
-  const seen = new Set<string>()
-  const list: string[] = []
-  for (const item of raw) {
-    const value = typeof item === 'object' && item != null
-      ? String((item as any).label ?? (item as any).value ?? '').trim()
-      : String(item ?? '').trim()
-    if (!value || seen.has(value)) continue
-    seen.add(value)
-    list.push(value)
-  }
-  return list
-}
-
-function normalizeStringList(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return []
-  return raw.map((item) => String(item ?? '').trim()).filter(Boolean)
-}
-
-function normalizeFileExtensions(raw: unknown): string[] {
-  return normalizeStringList(raw).map((item) => item.startsWith('.') ? item : `.${item}`)
-}
-
-function normalizeVariable(raw: any): StartVariable {
-  const type = normalizeType(raw?.type)
-  const variable = String(raw?.variable ?? raw?.label ?? '').trim()
-  const label = String(raw?.label ?? variable).trim()
-  const base: StartVariable = {
-    variable,
-    label: label || variable,
-    type,
-    required: raw?.required !== false,
-    default: raw?.default ?? defaultValueForType(type),
-    hint: String(raw?.hint ?? raw?.description ?? ''),
-    description: String(raw?.description ?? raw?.hint ?? ''),
-    placeholder: String(raw?.placeholder ?? ''),
-    max_length: Number(raw?.max_length ?? (type === 'file-list' ? 5 : type === 'text-input' ? 256 : 4096)),
-    options: type === 'select' ? normalizeOptions(raw?.options) : [],
-    unit: String(raw?.unit ?? ''),
-    json_schema: String(raw?.json_schema ?? ''),
-    allowed_file_types: [],
-    allowed_file_extensions: [],
-    allowed_file_upload_methods: [],
-    hide: raw?.hide === true
-  }
-  if (isTextLike(type)) base.max_length = Number(raw?.max_length ?? (type === 'text-input' ? 256 : 4096))
-  if (isFileLike(type)) {
-    base.max_length = type === 'file-list' ? Number(raw?.max_length ?? 5) : 1
-    base.allowed_file_types = normalizeStringList(raw?.allowed_file_types)
-    if (base.allowed_file_types.length === 0) base.allowed_file_types = ['document']
-    base.allowed_file_extensions = normalizeFileExtensions(raw?.allowed_file_extensions)
-    base.allowed_file_upload_methods = normalizeStringList(raw?.allowed_file_upload_methods)
-    if (base.allowed_file_upload_methods.length === 0) base.allowed_file_upload_methods = [...DEFAULT_FILE_UPLOAD_METHODS]
-    base.default = raw?.default
-  }
-  return base
-}
-
-function toDifyVariable(raw: any): StartVariable {
-  const normalized = normalizeVariable(raw)
-  const variable = normalized.variable.trim()
-  const label = normalized.label.trim() || variable
-  const payload: StartVariable = {
-    variable,
-    label,
-    type: normalized.type,
-    required: normalized.required,
-    default: normalized.default ?? defaultValueForType(normalized.type),
-    hint: normalized.hint ?? '',
-    description: normalized.description || normalized.hint || '',
-    placeholder: normalized.placeholder ?? '',
-    max_length: normalized.max_length ?? 0,
-    options: [],
-    unit: normalized.unit ?? '',
-    json_schema: normalized.json_schema ?? '',
-    allowed_file_types: [],
-    allowed_file_extensions: [],
-    allowed_file_upload_methods: [],
-    hide: normalized.hide === true
-  }
-  if (isTextLike(normalized.type)) payload.max_length = normalized.max_length ?? (normalized.type === 'text-input' ? 256 : 4096)
-  if (normalized.type === 'select') {
-    payload.options = normalizeOptions(normalized.options)
-    if (payload.default && !payload.options.includes(String(payload.default))) payload.default = undefined
-  } else {
-    payload.options = []
-  }
-  if (normalized.type === 'number') payload.unit = normalized.unit ?? ''
-  if (normalized.type === 'checkbox') payload.default = Boolean(normalized.default)
-  if (normalized.type === 'json_object') payload.json_schema = normalized.json_schema ?? ''
-  if (isFileLike(normalized.type)) {
-    payload.max_length = normalized.type === 'file-list' ? (normalized.max_length ?? 5) : 1
-    payload.allowed_file_types = normalized.allowed_file_types?.length ? normalized.allowed_file_types : ['document']
-    payload.allowed_file_extensions = normalizeFileExtensions(normalized.allowed_file_extensions)
-    payload.allowed_file_upload_methods = normalized.allowed_file_upload_methods?.length
-      ? normalized.allowed_file_upload_methods
-      : [...DEFAULT_FILE_UPLOAD_METHODS]
-  }
-  return payload
-}
-
-function defaultValueForType(type: StartVariableType): any {
-  if (type === 'checkbox') return false
-  if (type === 'number') return undefined
-  if (type === 'select') return undefined
-  if (isFileLike(type)) return undefined
-  return ''
 }
 
 function variableTypeLabel(type: string): string {

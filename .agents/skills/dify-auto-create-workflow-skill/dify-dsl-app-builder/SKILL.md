@@ -124,4 +124,4 @@ description: 根据用户需求设计并生成 Dify 应用 DSL，创建或更新
 | [nodes-logic.md](nodes-logic.md) | `if-else`、`variable-aggregator`、`iteration` |
 | [nodes-processing.md](nodes-processing.md) | `code`、`template-transform`、`parameter-extractor` |
 | [nodes-ai.md](nodes-ai.md) | `llm`、`agent`（Function Calling / MCP SSE）、将 Dify 工具暴露为 MCP 服务（mcp_compat_dify_tools） |
-| [nodes-external.md](nodes-external.md) | `http-request`、`tool`、`knowledge-retrieval` |
+| [nodes-external.md](nodes-external.md) | `http-request`、`tool`（builtin/plugin/native MCP）、`knowledge-retrieval` |

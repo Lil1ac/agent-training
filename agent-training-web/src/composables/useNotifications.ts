@@ -1,3 +1,7 @@
+/**
+ * 全局通知中心组合逻辑：拉取执行告警、App 池健康告警并维护未读状态。
+ * 供 HeaderActions/NotificationCenter 复用，通知来源聚合在这里。
+ */
 import { ref, computed } from 'vue'
 import executionTraceApi from '@/api/executionTraceApi'
 import workflowPoolApi from '@/api/workflowPoolApi'

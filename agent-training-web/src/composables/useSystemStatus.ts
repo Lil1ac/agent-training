@@ -1,3 +1,7 @@
+/**
+ * 全局系统状态轮询组合逻辑：定时读取健康状态并在作用域销毁时停止轮询。
+ * 供设置菜单等全局入口展示后端运行状态。
+ */
 import { ref, onScopeDispose } from 'vue'
 import healthApi, { type SystemStatus } from '@/api/healthApi'
 

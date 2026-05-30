@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Lock } from '@element-plus/icons-vue'
-import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
+import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { NODE_DEFINITIONS, getDefaultDataForType } from './nodes'
 
 /** 节点分类及顺序：分类名 -> 该分类下节点 type 顺序 */

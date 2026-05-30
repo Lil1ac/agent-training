@@ -124,7 +124,7 @@ import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
 import { getCanvasSummary, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
 import { ElMessage } from 'element-plus'
-import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
+import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
 import { formatDurationSeconds } from '@/utils/executionTraceFormat'
 
@@ -149,12 +149,6 @@ const isProtectedNode = computed(() => {
   return type === 'start' || type === 'end'
 })
 
-const canDeleteByStep = computed(() => {
-  if (!props.stepPolicy) return true
-  if (props.stepPolicy.allowDeleteNode === undefined) return true
-  return Boolean(props.stepPolicy.allowDeleteNode)
-})
-
 const isBreakpoint = computed(() => (props.breakpointNodeIds || []).includes(props.id))
 
 const isLocked = computed(() => {
@@ -164,17 +158,9 @@ const isLocked = computed(() => {
   return taskStore.graphConfig?.nodes?.[props.id]?.lockPosition === true
 })
 
-/** 标准模式：本步添加的节点可删——包括本次会话刚加的（addedNodes）或本步目标节点（targetNodeId，保存后已并入原图）；非标准模式看 canDeleteByStep。 */
 const canDelete = computed(() => {
-  if (props.stepPolicy && isProtectedNode.value) return false
-  if (props.stepPolicy) {
-    const added = taskStore.addedNodes || []
-    if (added.some((n: any) => n.id === props.id)) return true
-    const policy = props.stepPolicy
-    if (policy.targetNodeId && String(policy.targetNodeId) === String(props.id) && policy.allowDeleteNode !== false) return true
-    return false
-  }
-  return canDeleteByStep.value && canDeleteNode(props.id)
+  const type = props.data?.originalType || props.data?.type
+  return canDeleteNode(props.id, { stepPolicy: props.stepPolicy, nodeType: type })
 })
 
 const hasActions = computed(() => {
@@ -184,18 +170,12 @@ const hasActions = computed(() => {
 })
 
 const onDelete = () => {
-  if (props.stepPolicy && isProtectedNode.value) {
-    ElMessage.warning('模板节点不允许删除')
-    showMenu.value = false
-    return
-  }
-  if (props.stepPolicy) {
-    removeNodes([props.id])
-    showMenu.value = false
-    return
-  }
-  if (!canDeleteByStep.value) {
-    ElMessage.warning('本步骤不允许删除节点')
+  if (!canDelete.value) {
+    if (props.stepPolicy && isProtectedNode.value) {
+      ElMessage.warning('模板节点不允许删除')
+    } else {
+      ElMessage.warning('当前节点不允许删除')
+    }
     showMenu.value = false
     return
   }

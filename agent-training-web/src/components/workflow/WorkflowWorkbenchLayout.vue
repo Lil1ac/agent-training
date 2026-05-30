@@ -288,7 +288,7 @@
 /**
  * 画布工作台布局（两模式共用）
  * - 本布局为「标准演练」与「自由实验」两模式共用的画布工作台，所有与画布相关的 UI、插槽、执行条、运行记录抽屉等均在此处统一渲染。
- * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 StandardTraining.vue 中，不在此布局内。
+ * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 WorkflowEditor 中，不在此布局内。
  * - 两模式通过传入的 workbench 上下文注入数据与回调，共用同一套画布、节点库、属性抽屉、右侧运行面板插槽等。
  */
 import { ArrowDown, ArrowRight, Close, Files, Grid, Setting } from '@element-plus/icons-vue'
@@ -299,7 +299,7 @@ import NodeSidebar from './NodeSidebar.vue'
 import TaskGuidePanel from './TaskGuidePanel.vue'
 import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
 import ConversationVariablesDrawer from './ConversationVariablesDrawer.vue'
-import type { ConversationVariableItem } from '@/composables/useConversationVariables'
+import type { ConversationVariableItem } from '@/components/workflow/composables/useConversationVariables'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 
 function isChatFromMode(mode: string | undefined): boolean {

@@ -1,3 +1,7 @@
+/**
+ * 工作流变量选择器组合逻辑：从当前画布节点、输出变量和聊天系统变量生成变量分组。
+ * 供节点配置面板选择变量使用，不负责修改节点数据。
+ */
 import { computed, ref, type Ref } from 'vue'
 import { getOutputVariables } from '../nodes'
 import { CHAT_SYSTEM_VARIABLES, isChatWorkflow } from '@/utils/workflowChatUtils'

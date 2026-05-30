@@ -1,13 +1,8 @@
 import * as meta from './meta'
 import Config from './Config.vue'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
-
-function normalizeStartVariableType(raw: unknown): string {
-  const type = String(raw ?? 'text-input').toLowerCase()
-  if (type === 'file[]' || type === 'files') return 'file-list'
-  if (type === 'json' || type === 'object') return 'json_object'
-  return type
-}
+import { normalizeStartVariableType } from './startVariables'
+import { normalizeDifyData } from './dsl'
 
 function isStartSystemVariableName(raw: unknown): boolean {
   const name = String(raw ?? '').trim().toLowerCase()
@@ -46,6 +41,7 @@ export const definition = defineNode(meta, {
     ensureArrayField(data, 'variables')
     return data
   },
+  normalizeDifyData,
   sidebar: { category: 'start-end', draggable: true }
 })
 

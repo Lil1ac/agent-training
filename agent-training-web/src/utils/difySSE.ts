@@ -1,9 +1,9 @@
-﻿/**
+/**
  * Dify 工作流 SSE 事件解析与处理。
  * 统一处理标准工作流、自由实验、聊天工作流的 event/data 结构。
  */
 
-import type { LogEntry } from '@/composables/useWorkflowRunAnimation'
+import type { LogEntry } from '@/components/experiment-analysis/composables/useExecutionLogEntries'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 export type LogType = 'info' | 'success' | 'error' | 'warning'

@@ -130,6 +130,7 @@ declare module 'vue' {
     VariableSelector: typeof import('./src/components/workflow/VariableSelector.vue')['default']
     WorkflowCanvas: typeof import('./src/components/workflow/WorkflowCanvas.vue')['default']
     WorkflowChatPanel: typeof import('./src/components/experiment-analysis/WorkflowChatPanel.vue')['default']
+    WorkflowEditor: typeof import('./src/components/workflow/WorkflowEditor.vue')['default']
     WorkflowFileUpload: typeof import('./src/components/experiment-analysis/WorkflowFileUpload.vue')['default']
     WorkflowWorkbenchLayout: typeof import('./src/components/workflow/WorkflowWorkbenchLayout.vue')['default']
   }

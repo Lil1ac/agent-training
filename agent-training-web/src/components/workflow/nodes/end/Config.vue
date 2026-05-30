@@ -39,6 +39,7 @@
 import { computed } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
+import { toDifyValueType } from '../shared/valueTypes'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -48,22 +49,6 @@ const props = defineProps<{
 }>()
 
 const formData = computed(() => props.formData ?? {})
-
-/** 将选择器展示的类型（如 String、Array[Number]）转为 Dify value_type（如 string、array[number]） */
-function normalizeValueType(uiType: string | undefined): string {
-  if (!uiType || !String(uiType).trim()) return 'string'
-  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
-  if (t === 'number') return 'number'
-  if (t === 'boolean') return 'boolean'
-  if (t === 'object') return 'object'
-  if (t.includes('array') && t.includes('file')) return 'array[file]'
-  if (t === 'array[string]') return 'array[string]'
-  if (t === 'array[number]') return 'array[number]'
-  if (t === 'array[object]') return 'array[object]'
-  if (t === 'array[boolean]') return 'array[boolean]'
-  if (t.startsWith('array')) return 'array[string]'
-  return 'string'
-}
 
 function updateOutputs() {
   props.updateField('data.outputs', props.formData?.outputs)
@@ -83,7 +68,7 @@ function addOutput() {
 
 function onOutputSourceChange(output: Record<string, any>, val: [string, string], variableType?: string) {
   output.value_selector = val
-  if (variableType !== undefined) output.value_type = normalizeValueType(variableType)
+  if (variableType !== undefined) output.value_type = toDifyValueType(variableType)
   updateOutputs()
 }
 

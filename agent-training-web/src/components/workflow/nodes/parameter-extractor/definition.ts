@@ -2,6 +2,7 @@ import * as meta from './meta'
 import Config from './Config.vue'
 import { getDefaultLlmModel, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
+import { normalizeDifyData } from './dsl'
 
 export const definition = defineNode(meta, {
   configComponent: Config,
@@ -21,6 +22,7 @@ export const definition = defineNode(meta, {
     if (!data.reasoning_mode) data.reasoning_mode = 'function_call'
     return data
   },
+  normalizeDifyData,
   sidebar: { category: 'data', draggable: true }
 })
 

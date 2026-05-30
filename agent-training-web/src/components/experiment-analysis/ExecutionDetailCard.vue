@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { isRagStep } from '@/composables/useRagStep'
+import { isRagStep } from '@/components/experiment-analysis/shared/ragStep'
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import {
   isAgentStep,

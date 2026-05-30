@@ -293,19 +293,23 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue'
+import type { Component } from 'vue'
 import {
-  CaretRight,
-  SwitchButton,
-  Search,
-  ChatDotRound,
-  Document,
   Check,
   RefreshRight
 } from '@element-plus/icons-vue'
-import type { Component } from 'vue'
 import { formatDurationSeconds } from '@/utils/executionTraceFormat'
 import type { MergedNode, ParsedStep } from '@/api/types'
-import { isRagStep } from '@/composables/useRagStep'
+import { isRagStep } from '@/components/experiment-analysis/shared/ragStep'
+import {
+  executionNodeIcon,
+  executionNodeName,
+  executionNodeTypeClass,
+  isExecutionNodeDone,
+  isExecutionNodeFailed,
+  isMinorExecutionNode,
+  outputTextSummary
+} from './executionNodeDisplay'
 import {
   isLlmStep,
   isCodeStep,
@@ -768,45 +772,15 @@ const stateClass = computed(() => {
 })
 
 function isMinor(node: MergedNode): boolean {
-  const t = (node.nodeType || node.title || '').toLowerCase()
-  return t.includes('start') || t.includes('end') || t === '开始' || t === '结束'
-}
-
-const NODE_ICON_MAP: Record<string, Component> = {
-  start: CaretRight,
-  end: SwitchButton,
-  knowledge: Search,
-  retrieval: Search,
-  llm: ChatDotRound,
-  agent: ChatDotRound,
-  loop: RefreshRight,
-  default: Document
+  return isMinorExecutionNode(node)
 }
 
 function nodeIconComponent(node: MergedNode): Component {
-  const t = (node.nodeType || node.title || '').toLowerCase()
-  if (t.includes('start') || t === '开始') return NODE_ICON_MAP.start
-  if (t.includes('end') || t === '结束') return NODE_ICON_MAP.end
-  if (t.includes('knowledge') || t.includes('retrieval')) return NODE_ICON_MAP.knowledge
-  if (t.includes('llm') || t.includes('agent')) return NODE_ICON_MAP.llm
-  if (t === 'loop' || t === '循环') return NODE_ICON_MAP.loop
-  return NODE_ICON_MAP.default
+  return executionNodeIcon(node)
 }
 
 function nodeName(node: MergedNode): string {
-  const title = node.title || node.nodeType
-  const base = !title ? '节点' : (() => {
-    const lower = (title || '').toLowerCase()
-    if (lower.includes('start') || lower === '开始') return '开始'
-    if (lower.includes('end') || lower === '结束') return '结束'
-    if (lower.includes('llm')) return 'LLM'
-    if (lower.includes('knowledge') || lower.includes('retrieval')) return '知识检索'
-    if (lower.includes('agent')) return 'Agent'
-    if (lower === 'loop' || lower === '循环') return '循环'
-    return title
-  })()
-  if (node.loop_index !== undefined) return `${base} · 第 ${node.loop_index + 1} 轮`
-  return base
+  return executionNodeName(node)
 }
 
 /** 底部执行流中知识检索节点与运行记录详情使用同一套逻辑 */
@@ -849,50 +823,15 @@ function nodeTrace(node: MergedNode): { outputs?: Record<string, unknown> } {
 }
 
 function isNodeDone(node: MergedNode): boolean {
-  return node.event === 'node_finished'
+  return isExecutionNodeDone(node)
 }
 
 function isNodeFailed(node: MergedNode): boolean {
-  const s = (node.status || '').toUpperCase()
-  return s === 'FAILED' || s === 'ERROR' || s === 'STOPPED'
-}
-
-/** 节点类型 -> 执行流左侧颜色类（与 style.css / 画布 / 卡片统一） */
-const NODE_TYPE_CLASS_MAP: Record<string, string> = {
-  start: 'exec-node--type-start',
-  end: 'exec-node--type-end',
-  llm: 'exec-node--type-llm',
-  agent: 'exec-node--type-agent',
-  'knowledge-retrieval': 'exec-node--type-knowledge-retrieval',
-  tool: 'exec-node--type-tool',
-  'template-transform': 'exec-node--type-template-transform',
-  'if-else': 'exec-node--type-if-else',
-  code: 'exec-node--type-code',
-  'http-request': 'exec-node--type-http-request',
-  'question-classifier': 'exec-node--type-question-classifier',
-  'variable-aggregator': 'exec-node--type-variable-aggregator',
-  'variable-assigner': 'exec-node--type-variable-assigner',
-  assigner: 'exec-node--type-assigner',
-  loop: 'exec-node--type-loop',
-  'loop-start': 'exec-node--type-loop-start',
-  'loop-end': 'exec-node--type-loop-end',
-  iteration: 'exec-node--type-iteration',
-  'iteration-start': 'exec-node--type-iteration-start',
-  'parameter-extractor': 'exec-node--type-parameter-extractor',
-  'document-extractor': 'exec-node--type-document-extractor',
-  'list-operator': 'exec-node--type-list-operator',
-  answer: 'exec-node--type-answer'
+  return isExecutionNodeFailed(node)
 }
 
 function nodeTypeClass(node: MergedNode): string {
-  let t = (node.nodeType || '').toLowerCase().replace(/_/g, '-')
-  if (t.includes('start') && t !== 'iteration-start' && t !== 'loop-start') return NODE_TYPE_CLASS_MAP.start
-  if (t.includes('end')) return NODE_TYPE_CLASS_MAP.end
-  if (t.includes('knowledge') || t.includes('retrieval')) return NODE_TYPE_CLASS_MAP['knowledge-retrieval']
-  const mapped = NODE_TYPE_CLASS_MAP[t]
-  if (mapped) return mapped
-  if (t.includes('llm')) return NODE_TYPE_CLASS_MAP.llm
-  return 'exec-node--type-generic'
+  return executionNodeTypeClass(node)
 }
 
 function nodeClasses(node: MergedNode) {
@@ -923,25 +862,6 @@ function connectorClassForItem(prev: StripItem) {
   }
 }
 
-
-/** 仅从 outputs 中提取“文本类”字段，合并为一段输出文本 */
-const OUTPUT_TEXT_KEYS = ['text', 'result', 'answer', 'response', 'content', 'reasoning_content']
-
-function outputTextSummary(node: MergedNode): string {
-  const outputs = node.outputs
-  if (!outputs || typeof outputs !== 'object') return ''
-  const parts: string[] = []
-  for (const key of OUTPUT_TEXT_KEYS) {
-    const v = outputs[key]
-    if (v == null) continue
-    if (typeof v === 'string' && v.trim() !== '') parts.push(v.trim())
-    else if (Array.isArray(v) && v.length > 0) {
-      const first = v[0]
-      if (typeof first === 'string' && first.trim() !== '') parts.push(first.trim())
-    }
-  }
-  return parts.length ? parts.join('\n') : ''
-}
 
 function emitNodeClick(node: MergedNode) {
   emit('node-click', node.nodeId)

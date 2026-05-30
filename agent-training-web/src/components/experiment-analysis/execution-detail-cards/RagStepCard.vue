@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getRagQuery, getRagChunks, getRagResultText } from '@/composables/useRagStep'
+import { getRagQuery, getRagChunks, getRagResultText } from '@/components/experiment-analysis/shared/ragStep'
 import { isLlmStep, getLlmContextFromStep } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'

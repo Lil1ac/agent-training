@@ -92,10 +92,11 @@
 import { ref, reactive, watch, computed, toRef, provide, nextTick } from 'vue'
 import { Document, EditPen, Select, Setting } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { useWorkflowPermission } from '@/composables/useWorkflowPermission'
+import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
 import { getConfigComponent, getNodeTypeLabel, getOutputVariables, normalizeNodeFormData } from './nodes'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
+import { applyChangedData, deepClone, getActiveWorkflowNodes, getPredecessorNodeIds, setByPath } from '@/utils/workflowGraph'
 
 const props = defineProps<{
   node: any | null
@@ -148,35 +149,8 @@ const currentVariableGroups = computed(() => {
   return promptVariableGroups.value
 })
 
-/** 根据边计算能到达 currentId 的所有前置节点 ID（反向 BFS） */
-function getPredecessorNodeIds(currentId: string, edges: any[]): Set<string> {
-  const pred = new Set<string>()
-  let frontier = new Set<string>([currentId])
-  const done = new Set<string>()
-  const edgeList = edges || []
-  while (frontier.size > 0) {
-    const next = new Set<string>()
-    frontier.forEach(id => {
-      done.add(id)
-      edgeList.forEach((e: any) => {
-        const t = String(e.target ?? '')
-        const s = String(e.source ?? '')
-        if (t === id && s && !done.has(s)) {
-          pred.add(s)
-          next.add(s)
-        }
-      })
-    })
-    frontier = next
-  }
-  return pred
-}
-
 const sourceNodes = computed(() => {
-  const original = taskStore.originalGraph?.nodes || []
-  const added = taskStore.addedNodes || []
-  const deleted = taskStore.deletedNodes || []
-  const all = [...original, ...added].filter((n: any) => !deleted.includes(n.id))
+  const all = getActiveWorkflowNodes(taskStore.originalGraph?.nodes || [], taskStore.addedNodes || [], taskStore.deletedNodes || [])
   if (!props.node) return all
   const currentId = props.node.id
   const edges = taskStore.currentEdges || taskStore.originalGraph?.edges || []
@@ -202,18 +176,15 @@ const sourceNodes = computed(() => {
   return filtered.map((n: any) => {
     const changes = taskStore.changedData[n.id] || {}
     if (Object.keys(changes).length === 0) return n
-    const data = JSON.parse(JSON.stringify(n.data))
-    applyChangedDataToData(data, changes)
+    const data = deepClone(n.data)
+    applyChangedData(data, changes)
     return { ...n, data }
   })
 })
 
 /** 迭代节点专用：迭代容器内的子节点列表，用于配置 output_selector（收集哪一节点的哪个输出） */
 const iterationChildNodes = computed(() => {
-  const original = taskStore.originalGraph?.nodes || []
-  const added = taskStore.addedNodes || []
-  const deleted = taskStore.deletedNodes || []
-  const all = [...original, ...added].filter((n: any) => !deleted.includes(n.id))
+  const all = getActiveWorkflowNodes(taskStore.originalGraph?.nodes || [], taskStore.addedNodes || [], taskStore.deletedNodes || [])
   if (!props.node) return []
   const type = (props.node?.data?.type || props.node?.data?.originalType || '').toLowerCase().replace(/_/g, '-')
   if (type !== 'iteration') return []
@@ -224,8 +195,8 @@ const iterationChildNodes = computed(() => {
   return childNodes.map((n: any) => {
     const changes = taskStore.changedData[n.id] || {}
     if (Object.keys(changes).length === 0) return n
-    const data = JSON.parse(JSON.stringify(n.data))
-    applyChangedDataToData(data, changes)
+    const data = deepClone(n.data)
+    applyChangedData(data, changes)
     return { ...n, data }
   })
 })
@@ -257,28 +228,13 @@ const llmVariableGroups = computed(() => {
   ]
 })
 
-/** 将 changedData 中记录的路径值合并到 data 对象（path 形如 data.title、data.model.name） */
-function applyChangedDataToData(data: Record<string, any>, changedData: Record<string, any>) {
-  for (const [path, value] of Object.entries(changedData)) {
-    if (!path.startsWith('data.')) continue
-    const keys = path.slice(5).split('.') // 'data.model.name' -> ['model','name']
-    let current: any = data
-    for (let i = 0; i < keys.length - 1; i++) {
-      const k = keys[i]
-      if (current[k] == null || typeof current[k] !== 'object') current[k] = {}
-      current = current[k]
-    }
-    current[keys[keys.length - 1]] = value
-  }
-}
-
 watch(
   () => props.node,
   newNode => {
     if (newNode) {
-      const raw = JSON.parse(JSON.stringify(newNode.data))
+      const raw = deepClone(newNode.data)
       const changes = taskStore.changedData[newNode.id] || {}
-      applyChangedDataToData(raw, changes)
+      applyChangedData(raw, changes)
       formData.value = reactive(raw)
 
       normalizeNodeFormData(currentType.value, formData.value, { isChatWorkflow: isChatFromMode.value })
@@ -334,17 +290,6 @@ function canEdit(path: string) {
   return Array.isArray(allowed) && allowed.includes(path)
 }
 
-function setNested(obj: Record<string, any>, path: string, value: any) {
-  const keys = path.split('.')
-  let current: any = obj
-  for (let i = 0; i < keys.length - 1; i++) {
-    const k = keys[i]
-    if (current[k] == null || typeof current[k] !== 'object') current[k] = {}
-    current = current[k]
-  }
-  current[keys[keys.length - 1]] = value
-}
-
 /** 输入时实时同步节点名称到画布（node.data.title / label），名称在节点上一直可见 */
 function syncNodeTitle(val: string) {
   if (props.readonly || !props.node) return
@@ -362,10 +307,10 @@ function updateField(path: string, value: any) {
   taskStore.recordChange(props.node.id, path, value)
   if (path.startsWith('data.')) {
     const dataPath = path.slice(5)
-    setNested(props.node.data, dataPath, value)
+    setByPath(props.node.data, dataPath, value)
     // 同步更新 formData，使子组件（如变量聚合器）的 props 立即反映最新值，选择变量后能正确刷新
     if (formData.value && typeof formData.value === 'object') {
-      setNested(formData.value, dataPath, value)
+      setByPath(formData.value, dataPath, value)
     }
     if (path === 'data.title') {
       props.node.data.label = value

@@ -1,3 +1,7 @@
+/**
+ * 全局命令面板组合逻辑：按用户身份组装可跳转命令、最近任务与搜索结果。
+ * 供布局层 CommandPalette 使用，不放具体页面内部动作。
+ */
 import { computed, ref, shallowRef, type Ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import taskApi from '@/api/taskApi'
@@ -171,7 +175,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
         bizCache.value = {
           tasks: (Array.isArray(tasks) ? tasks : []).map(task => ({
             id: `biz_task_${task.id}`,
-            title: task.name || task.title || task.id,
+            title: task.name || task.id,
             description: `任务 — ${task.difficulty || ''} ${task.publishStatus || ''}`,
             category: 'business' as const,
             icon: 'Collection',
@@ -279,7 +283,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
     if (appStore.recentVisits.length > 0) {
       for (const v of appStore.recentVisits.slice(0, 5)) {
         items.push({
-          id: `recent_${typeof v.route === 'object' && 'name' in v.route ? v.route.name : ''}`,
+          id: `recent_${typeof v.route === 'object' && 'name' in v.route ? String(v.route.name) : ''}`,
           title: v.title,
           description: '最近访问',
           category: 'page',

@@ -6,12 +6,14 @@
 
 - `types.ts` - 类型定义：`WorkflowToolDefinition`、`ToolSettingDef` 等
 - `index.ts` - 注册表：`getWorkflowToolsList()`、`getWorkflowToolById()`，新工具在此注册
-- `currentTime.ts` - 示例：获取当前时间（time/current_time）
-- 新增工具：新建 `xxx.ts` 导出定义，并在 `index.ts` 的 `registry` 中 push
+- `builtin/` - `provider_type: builtin` 的工具定义
+- `api/` - `provider_type: api` 的工具定义
+- `mcp/` - `provider_type: mcp` 的工具定义
+- 新增工具：按 Dify DSL 的 `provider_type` 放入对应目录，导出定义，并在 `index.ts` 的 `registry` 中注册
 
 ## 如何新增一个适配工具
 
-1. 在本目录新建文件，如 `myTool.ts`。
+1. 按 Dify DSL 的 `provider_type` 选择目录，例如 `mcp/myTool.ts`。
 2. 定义并导出 `WorkflowToolDefinition`：
    - `id`：唯一 id，如 `'time/current_time'`
    - `label`：节点内下拉显示名称

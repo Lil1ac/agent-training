@@ -3,22 +3,36 @@
  * 工具节点与 Agent 节点共用本列表，在本目录新增工具并在此注册即可。
  */
 import type { WorkflowToolDefinition, ToolCardConfig } from './types'
-import { currentTimeDefinition } from './currentTime'
-import { muxiImageDefinition } from './muxiImage'
+import { currentTimeDefinition } from './builtin/currentTime'
+import { muxiImageDefinition } from './api/muxiImage'
 import {
   amapMapDirectionsDefinition,
   amapMapGeocodeDefinition,
   amapMapSearchPlacesDefinition,
   amapMapWeatherDefinition
-} from './amapMap'
+} from './builtin/amapMap'
+import { bailianWebSearchDefinition } from './builtin/bailianWebSearch'
+import {
+  amapMcpDrivingDefinition,
+  amapMcpGeoDefinition,
+  amapMcpTextSearchDefinition,
+  amapMcpWeatherDefinition
+} from './mcp/amap'
+import { bailianMcpWebSearchDefinition } from './mcp/bailian'
 
 const registry: WorkflowToolDefinition[] = [
   // currentTimeDefinition,
   // muxiImageDefinition,
-  amapMapSearchPlacesDefinition,
-  amapMapGeocodeDefinition,
-  amapMapDirectionsDefinition,
-  amapMapWeatherDefinition
+  amapMcpTextSearchDefinition,
+  amapMcpGeoDefinition,
+  amapMcpDrivingDefinition,
+  amapMcpWeatherDefinition,
+  bailianMcpWebSearchDefinition,
+  // amapMapSearchPlacesDefinition,
+  // amapMapGeocodeDefinition,
+  // amapMapDirectionsDefinition,
+  // amapMapWeatherDefinition,
+  // bailianWebSearchDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'
@@ -93,7 +107,7 @@ export function getToolDisplayLabel(providerName: string, toolName: string): str
  * Agent 使用 settings[key].value = { type, value } 的嵌套结构。
  */
 export function toAgentToolItem(definition: WorkflowToolDefinition): Record<string, unknown> {
-  const settings: Record<string, { value: { type: string; value: string | [string, string] } }> = {}
+  const settings: Record<string, { value: { type: string; value: string | number | boolean | [string, string] } }> = {}
   definition.settings?.forEach((s) => {
     settings[s.key] = {
       value: {
@@ -116,8 +130,8 @@ export function toAgentToolItem(definition: WorkflowToolDefinition): Record<stri
   }
 }
 
-export { currentTimeToolId, currentTimeDefinition, TIMEZONE_OPTIONS } from './currentTime'
-export { muxiImageToolId, muxiImageDefinition } from './muxiImage'
+export { currentTimeToolId, currentTimeDefinition, TIMEZONE_OPTIONS } from './builtin/currentTime'
+export { muxiImageToolId, muxiImageDefinition } from './api/muxiImage'
 export {
   amapMapDirectionsDefinition,
   amapMapDirectionsToolId,
@@ -127,7 +141,7 @@ export {
   amapMapSearchPlacesToolId,
   amapMapWeatherDefinition,
   amapMapWeatherToolId
-} from './amapMap'
+} from './builtin/amapMap'
 export {
   baiduMapDirectionsDefinition,
   baiduMapDirectionsToolId,
@@ -135,4 +149,16 @@ export {
   baiduMapSearchPlacesToolId,
   baiduMapWeatherDefinition,
   baiduMapWeatherToolId
-} from './baiduMap'
+} from './builtin/baiduMap'
+export { bailianWebSearchDefinition, bailianWebSearchToolId } from './builtin/bailianWebSearch'
+export {
+  amapMcpDrivingDefinition,
+  amapMcpDrivingToolId,
+  amapMcpGeoDefinition,
+  amapMcpGeoToolId,
+  amapMcpTextSearchDefinition,
+  amapMcpTextSearchToolId,
+  amapMcpWeatherDefinition,
+  amapMcpWeatherToolId
+} from './mcp/amap'
+export { bailianMcpWebSearchDefinition, bailianMcpWebSearchToolId } from './mcp/bailian'

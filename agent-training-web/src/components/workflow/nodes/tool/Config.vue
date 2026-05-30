@@ -21,11 +21,11 @@
       </el-select>
     </div>
 
-    <template v-if="currentTool">
+    <template v-if="activeTool">
       <!-- 设置：根据工具定义的 settings 渲染 -->
-      <div v-if="currentTool.settings?.length" class="section">
+      <div v-if="activeTool.settings?.length" class="section">
         <h4>设置</h4>
-        <div v-for="setting in currentTool.settings" :key="setting.key" class="setting-row">
+        <div v-for="setting in activeTool.settings" :key="setting.key" class="setting-row">
           <div class="setting-label">
             <span>{{ setting.label }}</span>
             <el-tooltip v-if="setting.description" :content="setting.description" placement="top">
@@ -66,11 +66,11 @@
       </div>
 
       <!-- 工具参数（部分工具有） -->
-      <div v-if="currentTool.parameters?.length" class="section">
+      <div v-if="activeTool.parameters?.length" class="section">
         <div class="section-header">
           <h4>工具参数</h4>
         </div>
-        <div v-for="param in currentTool.parameters" :key="param.key" class="setting-row">
+        <div v-for="param in activeTool.parameters" :key="param.key" class="setting-row">
           <div class="setting-label">{{ param.label }}</div>
           <p v-if="param.description" class="setting-desc">{{ param.description }}</p>
           <template v-if="param.valueType === 'variable'">
@@ -133,7 +133,7 @@ import {
   getWorkflowToolById,
   resolveWorkflowToolId
 } from '../../tools'
-import type { DifyToolSettingValue } from '../../tools'
+import type { DifyToolSettingValue, ToolSettingDef, WorkflowToolDefinition } from '../../tools'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -148,10 +148,15 @@ const workflowToolsList = getWorkflowToolsList()
 
 const selectedToolId = ref('')
 
-/** 当前选中的工具定义 */
+/** 当前选中的本地工具定义 */
 const currentTool = computed(() =>
   selectedToolId.value ? getWorkflowToolById(selectedToolId.value) : undefined
 )
+
+/** 导入 Dify 原生 MCP DSL 时，优先用节点自带 paramSchemas 回显配置。 */
+const schemaBackedTool = computed(() => buildToolFromParamSchemas(formData.value))
+
+const activeTool = computed(() => currentTool.value ?? schemaBackedTool.value)
 
 /** 是否有旧数据（未在注册表中的工具） */
 const hasLegacyToolData = computed(() => {
@@ -176,7 +181,7 @@ watch(
     const cfg = fd.tool_configurations || {}
     const nextSettings: Record<string, string> = {}
     const nextSelectors: Record<string, [string, string]> = {}
-    const tool = getWorkflowToolById(selectedToolId.value)
+    const tool = getWorkflowToolById(selectedToolId.value) ?? buildToolFromParamSchemas(fd)
     tool?.settings?.forEach((s) => {
       const item = cfg[s.key]
       if (item && typeof item === 'object' && Array.isArray(item.value)) {
@@ -222,7 +227,7 @@ function getParamValueSelector(key: string): [string, string] {
 /** 与 Dify 一致：tool_configurations 为 { [key]: { type, value } } 扁平结构 */
 function toDifyToolConfigurations(): Record<string, DifyToolSettingValue> {
   const out: Record<string, DifyToolSettingValue> = {}
-  currentTool.value?.settings?.forEach((s) => {
+  activeTool.value?.settings?.forEach((s) => {
     if (s.valueType === 'variable') {
       const sel = settingsSelectors.value[s.key]
       if (sel && sel[0] && sel[1]) {
@@ -253,7 +258,7 @@ function emitToolConfigurations() {
 
 function toDifyToolParameters(): Record<string, { type: string; value: any }> {
   const out: Record<string, { type: string; value: any }> = {}
-  currentTool.value?.parameters?.forEach((p) => {
+  activeTool.value?.parameters?.forEach((p) => {
     if (p.valueType === 'variable') {
       const sel = paramsSelectors.value[p.key]
       if (sel && sel[0] && sel[1]) {
@@ -265,7 +270,7 @@ function toDifyToolParameters(): Record<string, { type: string; value: any }> {
         const num = Number(v ?? p.default ?? 0)
         out[p.key] = { type: 'constant', value: Number.isFinite(num) ? num : 0 }
       } else {
-        out[p.key] = { type: 'constant', value: v ?? p.default ?? '' }
+        out[p.key] = { type: p.valueType, value: v ?? p.default ?? '' }
       }
     }
   })
@@ -295,8 +300,16 @@ function onToolSelect(toolId: string) {
   props.updateField('data.provider_id', t.provider_id)
   props.updateField('data.provider_type', t.provider_type)
   props.updateField('data.provider_name', t.provider_name)
+  if (t.provider_icon !== undefined) props.updateField('data.provider_icon', t.provider_icon)
+  if (t.provider_icon_dark !== undefined) props.updateField('data.provider_icon_dark', t.provider_icon_dark)
+  props.updateField('data.plugin_id', t.plugin_id ?? '')
+  props.updateField('data.plugin_unique_identifier', t.plugin_unique_identifier ?? '')
+  if (t.is_team_authorization !== undefined) props.updateField('data.is_team_authorization', t.is_team_authorization)
   props.updateField('data.tool_name', t.tool_name)
   props.updateField('data.tool_label', t.tool_label)
+  if (t.tool_description !== undefined) props.updateField('data.tool_description', t.tool_description)
+  if (t.paramSchemas !== undefined) props.updateField('data.paramSchemas', t.paramSchemas)
+  if (t.params !== undefined) props.updateField('data.params', t.params)
   // 初始化默认配置（与 Dify 一致：扁平 { [key]: { type, value } }）
   const cfg: Record<string, DifyToolSettingValue> = {}
   t.settings?.forEach((s) => {
@@ -306,7 +319,16 @@ function onToolSelect(toolId: string) {
     }
   })
   props.updateField('data.tool_configurations', cfg)
-  props.updateField('data.tool_parameters', toDifyToolParameters())
+  const prm: Record<string, { type: string; value: any }> = {}
+  t.parameters?.forEach((p) => {
+    if (p.inputType === 'number') {
+      const num = Number(p.default ?? 0)
+      prm[p.key] = { type: 'constant', value: Number.isFinite(num) ? num : 0 }
+    } else {
+      prm[p.key] = { type: p.valueType, value: p.default ?? '' }
+    }
+  })
+  props.updateField('data.tool_parameters', prm)
   props.updateField('data.tool_node_version', '2')
   // 同步本地 state
   t.settings?.forEach((s) => {
@@ -328,6 +350,66 @@ function onToolSelect(toolId: string) {
       paramsValues.value = { ...paramsValues.value, [p.key]: def }
     }
   })
+}
+
+function pickLocalizedText(raw: any, fallback = ''): string {
+  if (typeof raw === 'string') return raw
+  if (raw && typeof raw === 'object') {
+    return String(raw.zh_Hans ?? raw.en_US ?? raw.ja_JP ?? raw.pt_BR ?? fallback)
+  }
+  return fallback
+}
+
+function settingFromParamSchema(raw: Record<string, any>): ToolSettingDef | null {
+  const key = String(raw?.name ?? raw?.variable ?? '').trim()
+  if (!key) return null
+  const label = pickLocalizedText(raw.label, key)
+  const description = pickLocalizedText(raw.human_description, raw.llm_description ?? '')
+  const type = String(raw.type ?? '').toLowerCase()
+  const form = String(raw.form ?? 'llm').toLowerCase()
+  const isNumber = type === 'number' || type === 'number-input'
+  return {
+    key,
+    label,
+    description,
+    valueType: form === 'llm' && !isNumber ? 'mixed' : 'constant',
+    inputType: isNumber ? 'number' : 'text',
+    default: raw.default != null ? String(raw.default) : '',
+    options: Array.isArray(raw.options)
+      ? raw.options.map((opt: any) => ({
+          value: String(opt.value ?? opt.label ?? opt),
+          label: String(opt.label ?? opt.value ?? opt)
+        }))
+      : [],
+    placeholder: typeof raw.placeholder === 'string' ? raw.placeholder : undefined
+  }
+}
+
+function buildToolFromParamSchemas(fd: Record<string, any>): WorkflowToolDefinition | undefined {
+  const schemas = Array.isArray(fd?.paramSchemas) ? fd.paramSchemas : []
+  if (!schemas.length) return undefined
+  const settings: ToolSettingDef[] = []
+  const parameters: ToolSettingDef[] = []
+  schemas.forEach((schema) => {
+    const item = settingFromParamSchema(schema)
+    if (!item) return
+    if (String(schema?.form ?? 'llm').toLowerCase() === 'llm') parameters.push(item)
+    else settings.push(item)
+  })
+  return {
+    id: `schema:${fd.provider_id ?? ''}:${fd.tool_name ?? ''}`,
+    label: String(fd.tool_label ?? fd.tool_name ?? 'MCP 工具'),
+    provider_id: String(fd.provider_id ?? ''),
+    provider_type: fd.provider_type ?? 'mcp',
+    provider_name: String(fd.provider_name ?? ''),
+    tool_name: String(fd.tool_name ?? ''),
+    tool_label: String(fd.tool_label ?? fd.tool_name ?? ''),
+    tool_description: fd.tool_description,
+    settings,
+    parameters,
+    paramSchemas: schemas,
+    params: fd.params
+  }
 }
 </script>
 

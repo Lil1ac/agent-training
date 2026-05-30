@@ -41,8 +41,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatRagScore } from '@/composables/useRagStep'
-import type { RagChunk } from '@/composables/useRagStep'
+import { formatRagScore } from '@/components/experiment-analysis/shared/ragStep'
+import type { RagChunk } from '@/components/experiment-analysis/shared/ragStep'
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, stripThinkFromText } from '@/utils/traceOutput'

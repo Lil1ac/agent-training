@@ -62,6 +62,11 @@ const inputFields = computed(() => {
     }
   } else {
     if (inp.value.tool_name != null) fields.push({ label: '工具', value: String(inp.value.tool_name) })
+    Object.entries(inp.value).forEach(([k, v]) => {
+      if (['provider_id', 'provider_name', 'provider_type', 'tool_name', 'tool_label'].includes(k)) return
+      if (v === undefined || v === null || v === '') return
+      fields.push({ label: k, value: formatValueFull(v) })
+    })
   }
   return fields
 })
@@ -81,7 +86,13 @@ const outputFields = computed(() => {
   } else {
     if (out.value.text !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.text) })
     else if (out.value.result !== undefined) fields.push({ label: '结果', value: formatValueFull(out.value.result) })
-    else {
+    if (Array.isArray(out.value.json) && out.value.json.length > 0) {
+      fields.push({ label: 'JSON', value: formatValueFull(out.value.json) })
+    }
+    if (Array.isArray(out.value.files) && out.value.files.length > 0) {
+      fields.push({ label: '文件', value: `${out.value.files.length} 个文件` })
+    }
+    if (fields.length === 0) {
       Object.entries(out.value).forEach(([k, v]) => {
         if (!hiddenOutputKeys.has(k)) fields.push({ label: k, value: formatValueFull(v) })
       })
