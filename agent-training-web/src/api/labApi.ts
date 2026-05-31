@@ -28,7 +28,8 @@ export interface LabRunRequest {
   files?: any[]
   conversation_id?: string
   parent_message_id?: string
-  conversation_variables?: Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>
+  environment_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
+  conversation_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
 }
 
 // 保存请求

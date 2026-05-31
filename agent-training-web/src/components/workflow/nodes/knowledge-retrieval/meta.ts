@@ -22,7 +22,7 @@ export const defaultData = () => ({
   }
 })
 
-const OUTPUT_VARS = [{ name: 'result', type: 'Array' }]
+const OUTPUT_VARS = [{ name: 'result', type: 'Array[Object]' }]
 export function outputVariables(): { name: string; type: string }[] {
   return OUTPUT_VARS
 }

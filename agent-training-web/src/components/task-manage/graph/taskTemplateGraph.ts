@@ -39,10 +39,16 @@ export function mergeGraphData(baseData: any, graphDiff: any) {
     finalData.features = {
       opening_statement: '',
       suggested_questions: [],
+      suggested_questions_after_answer: { enabled: false },
+      speech_to_text: { enabled: false },
+      text_to_speech: { enabled: false },
+      retriever_resource: { enabled: true },
       sensitive_word_avoidance: { enabled: false },
       file_upload: { enabled: false }
     }
   }
+  if (!Array.isArray(finalData.environment_variables)) finalData.environment_variables = []
+  if (!Array.isArray(finalData.conversation_variables)) finalData.conversation_variables = []
   return finalData
 }
 

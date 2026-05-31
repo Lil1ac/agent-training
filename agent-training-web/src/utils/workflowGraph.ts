@@ -1,5 +1,6 @@
+/** Deep clone via JSON round-trip. Also strips Vue reactive proxies. */
 export function deepClone<T>(value: T): T {
-  return structuredClone(value)
+  return JSON.parse(JSON.stringify(value))
 }
 
 export function stableStringify(input: any): string {

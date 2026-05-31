@@ -73,6 +73,7 @@
                 :node-id="node?.id"
                 :variable-groups="currentVariableGroups"
                 :is-chat-workflow="isChatFromMode"
+                :environment-variables="environmentVariables"
                 :conversation-variables="conversationVariables"
               />
             </div>
@@ -104,8 +105,10 @@ const props = defineProps<{
   taskId?: string
   /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
   difyAppMode?: string
+  /** 普通 workflow 与聊天工作流均可引用的 Dify environment_variables */
+  environmentVariables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
   /** 聊天工作流时的全局变量列表，变量赋值节点只能引用此处变量 */
-  conversationVariables?: Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>
+  conversationVariables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
@@ -208,12 +211,20 @@ const outputVariablesRefList = computed(() =>
 
 const difyAppModeRef = toRef(() => props.difyAppMode)
 const editingNodeRef = toRef(() => props.node)
+const environmentVariablesRef = toRef(() => props.environmentVariables)
 const conversationVariablesRef = toRef(() => props.conversationVariables)
 provide('difyAppMode', difyAppModeRef)
 provide('getOutputVariables', getOutputVariables)
 provide('editingNode', editingNodeRef)
+provide('environmentVariables', environmentVariablesRef)
 provide('conversationVariables', conversationVariablesRef)
-const { promptVariableGroups } = usePromptVariableGroups(sourceNodes, difyAppModeRef, editingNodeRef)
+const { promptVariableGroups } = usePromptVariableGroups(
+  sourceNodes,
+  difyAppModeRef,
+  editingNodeRef,
+  environmentVariablesRef,
+  conversationVariablesRef
+)
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
 const llmVariableGroups = computed(() => {

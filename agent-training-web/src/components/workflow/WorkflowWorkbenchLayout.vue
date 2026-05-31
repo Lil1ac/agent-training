@@ -43,13 +43,13 @@
                     </el-popover>
                     <slot name="toolbar" />
                     <el-badge
-                      v-if="isChatFromMode(workbench.difyAppMode) && workbench.conversationVariables"
-                      :value="globalVarsList.length"
-                      :hidden="globalVarsList.length === 0"
+                      v-if="workbench.appConfig"
+                      :value="appConfigCount"
+                      :hidden="appConfigCount === 0"
                       class="toolbar-badge"
                     >
-                      <el-button type="default" plain @click="workbench.conversationVariables.openDrawer()">
-                        变量管理
+                      <el-button type="default" plain @click="workbench.appConfig.openDrawer()">
+                        应用设置
                       </el-button>
                     </el-badge>
                   </div>
@@ -269,14 +269,21 @@
       >
         <slot name="run-history-drawer" />
       </el-drawer>
-      <!-- 共用：全局变量抽屉（聊天工作流时，两模式共用） -->
+      <!-- 共用：应用级 Dify 配置抽屉（features / environment_variables / conversation_variables） -->
       <ConversationVariablesDrawer
-        v-if="isChatFromMode(workbench.difyAppMode) && workbench.conversationVariables"
-        v-model:visible="globalVarsDrawerVisible"
-        :model-value="globalVarsList"
-        @add="workbench.conversationVariables.add()"
-        @remove="(i: number) => workbench.conversationVariables!.remove(i)"
-        @change="workbench.conversationVariables.touch()"
+        v-if="workbench.appConfig"
+        v-model:visible="appConfigDrawerVisible"
+        :is-chat-workflow="isChatFromMode(workbench.difyAppMode)"
+        :environment-variables="environmentVariablesList"
+        :conversation-variables="conversationVariablesList"
+        :features="featuresConfig"
+        @add-environment="workbench.appConfig.addEnvironment()"
+        @remove-environment="(i: number) => workbench.appConfig!.removeEnvironment(i)"
+        @environment-change="workbench.appConfig.touchEnvironment()"
+        @add-conversation="workbench.appConfig.addConversation()"
+        @remove-conversation="(i: number) => workbench.appConfig!.removeConversation(i)"
+        @conversation-change="workbench.appConfig.touchConversation()"
+        @features-change="(next: any) => workbench.appConfig!.touchFeatures(next)"
       />
     </div>
     <!-- 各模式自己的弹窗（Prompt 等） -->
@@ -299,19 +306,25 @@ import NodeSidebar from './NodeSidebar.vue'
 import TaskGuidePanel from './TaskGuidePanel.vue'
 import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
 import ConversationVariablesDrawer from './ConversationVariablesDrawer.vue'
-import type { ConversationVariableItem } from '@/components/workflow/composables/useConversationVariables'
+import type { ConversationVariableItem, EnvironmentVariableItem, WorkflowFeatures } from '@/components/workflow/composables/useConversationVariables'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 
 function isChatFromMode(mode: string | undefined): boolean {
   return isChatWorkflow(mode)
 }
 
-export interface ConversationVariablesContext {
-  list: import('vue').Ref<ConversationVariableItem[]>
+export interface AppConfigContext {
+  environmentList: import('vue').Ref<EnvironmentVariableItem[]>
+  conversationList: import('vue').Ref<ConversationVariableItem[]>
+  features: import('vue').Ref<WorkflowFeatures>
   drawerVisible: import('vue').Ref<boolean>
-  add: () => void
-  remove: (index: number) => void
-  touch: () => void
+  addEnvironment: () => void
+  removeEnvironment: (index: number) => void
+  touchEnvironment: () => void
+  addConversation: () => void
+  removeConversation: (index: number) => void
+  touchConversation: () => void
+  touchFeatures: (next?: WorkflowFeatures) => void
   openDrawer: () => void
   setDrawerVisible: (v: boolean) => void
 }
@@ -355,8 +368,8 @@ export interface WorkbenchLayoutContext {
   onGuideComplete: (step?: any, index?: number) => void
   onGuideReset?: () => void
   onRunHistoryDrawerOpen: () => void
-  /** 聊天工作流时由两模式注入，供布局渲染全局变量按钮与抽屉 */
-  conversationVariables?: ConversationVariablesContext
+  /** 应用级配置：Dify features、环境变量、会话变量 */
+  appConfig?: AppConfigContext
   /** 悬浮检查器锚点（视口坐标 px），由 Canvas 在 node-click 及 zoom/move 后写入 */
   inspectorAnchor?: { left: number; top: number; width: number; height: number } | null
   /** 设置悬浮检查器锚点 */
@@ -445,11 +458,18 @@ defineExpose({ runPanelRef, focusNodeById })
 
 const showGuideValue = computed(() => unref(props.workbench.showGuide))
 const drawerVisibleValue = computed(() => unref(props.workbench.runHistoryDrawerVisible))
-const globalVarsDrawerVisible = computed({
-  get: () => props.workbench.conversationVariables?.drawerVisible?.value ?? false,
-  set: (v: boolean) => props.workbench.conversationVariables?.setDrawerVisible?.(v)
+const appConfigDrawerVisible = computed({
+  get: () => props.workbench.appConfig?.drawerVisible?.value ?? false,
+  set: (v: boolean) => props.workbench.appConfig?.setDrawerVisible?.(v)
 })
-const globalVarsList = computed(() => props.workbench.conversationVariables?.list?.value ?? [])
+const environmentVariablesList = computed(() => props.workbench.appConfig?.environmentList?.value ?? [])
+const conversationVariablesList = computed(() => props.workbench.appConfig?.conversationList?.value ?? [])
+const featuresConfig = computed(() => props.workbench.appConfig?.features?.value ?? {})
+const appConfigCount = computed(() => {
+  const env = environmentVariablesList.value.length
+  const conv = isChatFromMode(props.workbench.difyAppMode) ? conversationVariablesList.value.length : 0
+  return env + conv
+})
 
 function setDrawerVisible(v: boolean) {
   const r = (props.workbench as { runHistoryDrawerVisible?: { value?: boolean } }).runHistoryDrawerVisible

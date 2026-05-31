@@ -24,6 +24,8 @@ public class LabRunRequest {
     private String conversationId;
     @JsonProperty("parent_message_id")
     private String parentMessageId;
+    @JsonProperty("environment_variables")
+    private List<Object> environmentVariables;
     @JsonProperty("conversation_variables")
     private List<Object> conversationVariables;
 }

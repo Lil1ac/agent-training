@@ -8,16 +8,10 @@ export const defaultData = () => ({
   title: '文档提取器',
   type: 'document-extractor',
   variable_selector: ['', ''] as [string, string],
-  is_array_file: false,
-  extract_mode: 'text',
-  preview_mode: 'auto'
+  is_array_file: false
 })
 
-/** 与 Dify 一致：文档提取器输出 text（提取的文本）及 result */
-const OUTPUT_VARS = [
-  { name: 'text', type: 'String' },
-  { name: 'result', type: 'Any' }
-]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+/** 与 Dify 一致：文档提取器输出 text；文件列表输入时为字符串数组。 */
+export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
+  return [{ name: 'text', type: data?.is_array_file ? 'Array[String]' : 'String' }]
 }

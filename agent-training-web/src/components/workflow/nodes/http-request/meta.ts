@@ -16,8 +16,10 @@ export const defaultData = () => ({
 })
 
 const OUTPUT_VARS = [
-  { name: 'body', type: 'Any' },
-  { name: 'status_code', type: 'Number' }
+  { name: 'body', type: 'String' },
+  { name: 'status_code', type: 'Number' },
+  { name: 'headers', type: 'Object' },
+  { name: 'files', type: 'Array[File]' }
 ]
 export function outputVariables(): { name: string; type: string }[] {
   return OUTPUT_VARS

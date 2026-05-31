@@ -11,11 +11,11 @@
         <pre class="edp-doc-value">{{ documentValue }}</pre>
       </div>
       <div v-if="textValue" class="edp-doc-block">
-        <span class="edp-doc-label">text</span>
+        <span class="edp-doc-label">提取文本</span>
         <pre class="edp-doc-value">{{ textValue }}</pre>
       </div>
       <div v-else-if="resultValue" class="edp-doc-block">
-        <span class="edp-doc-label">result</span>
+        <span class="edp-doc-label">提取结果</span>
         <pre class="edp-doc-value">{{ resultValue }}</pre>
       </div>
       <div v-if="!documentValue && !textValue && !resultValue" class="edp-doc-empty">(无输入输出)</div>

@@ -55,11 +55,11 @@
       <!-- 无结构化数据：简单 query / result -->
       <template v-else>
         <div v-if="queryValue" class="edp-pe-block">
-          <span class="edp-pe-label">query</span>
+          <span class="edp-pe-label">输入</span>
           <pre class="edp-pe-value-block">{{ queryValue }}</pre>
         </div>
         <div v-if="resultValue" class="edp-pe-block">
-          <span class="edp-pe-label">result</span>
+          <span class="edp-pe-label">输出</span>
           <pre class="edp-pe-value-block">{{ resultValue }}</pre>
         </div>
         <div v-if="!queryValue && !resultValue" class="edp-pe-empty">(无输入输出)</div>

@@ -22,34 +22,6 @@
         输入为文件列表（file-list）
       </el-checkbox>
     </div>
-
-    <div class="section">
-      <h4>提取模式</h4>
-      <el-select
-        :model-value="formData.extract_mode"
-        placeholder="选择模式"
-        style="width: 100%"
-        :disabled="!canEdit('data.extract_mode')"
-        @update:model-value="(v: string) => updateField('data.extract_mode', v)"
-      >
-        <el-option label="text（文本）" value="text" />
-        <el-option label="table（表格）" value="table" />
-      </el-select>
-    </div>
-
-    <div class="section">
-      <h4>预览模式</h4>
-      <el-select
-        :model-value="formData.preview_mode"
-        placeholder="选择预览"
-        style="width: 100%"
-        :disabled="!canEdit('data.preview_mode')"
-        @update:model-value="(v: string) => updateField('data.preview_mode', v)"
-      >
-        <el-option label="auto" value="auto" />
-        <el-option label="manual" value="manual" />
-      </el-select>
-    </div>
   </div>
 </template>
 

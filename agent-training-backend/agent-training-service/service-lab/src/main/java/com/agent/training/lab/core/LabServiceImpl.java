@@ -73,7 +73,7 @@ public class LabServiceImpl implements LabService {
         if (Boolean.TRUE.equals(progressService.isGraphEmpty(progress.getGraphData())) && task != null && task.getTemplateGraph() != null) {
             dto.setGraphData(task.getTemplateGraph());
         } else {
-            ensureConversationVariablesFromTask(dto, task);
+            ensureTopLevelWorkflowConfigFromTask(dto, task);
         }
         dto.setMode(mode);
         return dto;
@@ -129,9 +129,17 @@ public class LabServiceImpl implements LabService {
         if (stateGraph == null || stateGraph.isEmpty()) {
             return Flux.error(new BusinessException("empty_graph", "当前图数据为空"));
         }
+        if (request.getGraph() != null && !request.getGraph().isEmpty()) {
+            stateGraph = new LinkedHashMap<>(request.getGraph());
+        }
 
         String appMode = task.getDifyAppMode() != null && !task.getDifyAppMode().isBlank() ? task.getDifyAppMode() : "workflow";
 
+        // 兼容旧前端：如果顶层变量未放在 graph 包装内，则从运行请求补入。
+        if (request.getEnvironmentVariables() != null) {
+            stateGraph = new LinkedHashMap<>(stateGraph);
+            stateGraph.put("environment_variables", request.getEnvironmentVariables());
+        }
         // 处理 conversation_variables
         if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode) && request.getConversationVariables() != null && !request.getConversationVariables().isEmpty()) {
             stateGraph = new LinkedHashMap<>(stateGraph);
@@ -172,6 +180,17 @@ public class LabServiceImpl implements LabService {
         Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
         if (stateGraph == null || stateGraph.isEmpty()) {
             return Flux.error(new BusinessException("empty_graph", "当前图数据为空"));
+        }
+        if (request.getGraph() != null && !request.getGraph().isEmpty()) {
+            stateGraph = new LinkedHashMap<>(request.getGraph());
+        }
+        if (request.getEnvironmentVariables() != null) {
+            stateGraph = new LinkedHashMap<>(stateGraph);
+            stateGraph.put("environment_variables", request.getEnvironmentVariables());
+        }
+        if (request.getConversationVariables() != null && !request.getConversationVariables().isEmpty()) {
+            stateGraph = new LinkedHashMap<>(stateGraph);
+            stateGraph.put("conversation_variables", request.getConversationVariables());
         }
 
         DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
@@ -396,17 +415,25 @@ public class LabServiceImpl implements LabService {
     }
 
     @SuppressWarnings("unchecked")
-    private void ensureConversationVariablesFromTask(LabStateDTO dto, TaskDTO task) {
+    private void ensureTopLevelWorkflowConfigFromTask(LabStateDTO dto, TaskDTO task) {
         if (task == null || task.getTemplateGraph() == null) return;
-        Object templateVars = task.getTemplateGraph().get("conversation_variables");
-        if (!(templateVars instanceof List) || ((List<?>) templateVars).isEmpty()) return;
         Object graphData = dto.getGraphData();
         if (!(graphData instanceof Map)) return;
         Map<String, Object> graphMap = (Map<String, Object>) graphData;
-        Object existing = graphMap.get("conversation_variables");
-        if (existing instanceof List && !((List<?>) existing).isEmpty()) return;
-        graphMap.put("conversation_variables", templateVars);
+
+        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "features");
+        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "environment_variables");
+        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "conversation_variables");
         dto.setGraphData(graphMap);
+    }
+
+    private void copyTopLevelIfMissing(Map<String, Object> templateGraph, Map<String, Object> graphMap, String key) {
+        Object templateValue = templateGraph.get(key);
+        if (templateValue == null) return;
+        Object existing = graphMap.get(key);
+        if (existing instanceof List && !((List<?>) existing).isEmpty()) return;
+        if (existing instanceof Map && !((Map<?, ?>) existing).isEmpty()) return;
+        graphMap.put(key, templateValue);
     }
 
 }

@@ -7,12 +7,17 @@ export const icon: Component = List
 export const defaultData = () => ({
   title: '列表操作',
   type: 'list-operator',
-  list: [],
-  operation: 'get',
-  index: 0
+  variable: [],
+  filter_by: { enabled: false, conditions: [] },
+  extract_by: { enabled: false, serial: '1' },
+  order_by: { enabled: false, key: '', value: 'asc' },
+  limit: { enabled: false, size: 10 }
 })
 
-const OUTPUT_VARS = [{ name: 'result', type: 'Any' }]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
+  return [
+    { name: 'result', type: data?.var_type || 'Array' },
+    { name: 'first_record', type: data?.item_var_type || 'Any' },
+    { name: 'last_record', type: data?.item_var_type || 'Any' }
+  ]
 }

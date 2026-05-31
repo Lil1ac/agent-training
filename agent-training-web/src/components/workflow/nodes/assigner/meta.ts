@@ -29,7 +29,6 @@ export const defaultData = () => ({
   items: [defaultItem()]
 })
 
-const OUTPUT_VARS = [{ name: 'result', type: 'Any' }]
 export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+  return []
 }

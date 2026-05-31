@@ -15,5 +15,8 @@ export const defaultData = () => ({
 })
 
 export function outputVariables(): { name: string; type: string }[] {
-  return []
+  return [
+    { name: 'class_name', type: 'String' },
+    { name: 'usage', type: 'Object' }
+  ]
 }

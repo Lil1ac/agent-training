@@ -22,7 +22,25 @@ export const defaultData = () => ({
   }
 })
 
-const OUTPUT_VARS = [{ name: 'text', type: 'String' }]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+function schemaTypeToDisplay(raw: any): string {
+  const type = String(raw?.type ?? '').toLowerCase()
+  if (type === 'array') {
+    const itemType = String(raw?.items?.type ?? 'Unknown')
+    return `Array[${itemType.charAt(0).toUpperCase()}${itemType.slice(1)}]`
+  }
+  return type ? `${type.charAt(0).toUpperCase()}${type.slice(1)}` : 'Unknown'
+}
+
+export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
+  const schema = data?.output_schema?.properties
+  const schemaVars = schema && typeof schema === 'object'
+    ? Object.entries(schema).map(([name, value]) => ({ name, type: schemaTypeToDisplay(value) }))
+    : []
+  return [
+    ...schemaVars,
+    { name: 'text', type: 'String' },
+    { name: 'files', type: 'Array[File]' },
+    { name: 'json', type: 'Array[Object]' },
+    { name: 'usage', type: 'Object' }
+  ]
 }

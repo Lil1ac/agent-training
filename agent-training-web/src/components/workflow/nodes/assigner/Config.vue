@@ -146,7 +146,7 @@ export interface ConversationVariable {
   id?: string
   name: string
   value_type?: string
-  value?: string
+  value?: unknown
   description?: string
 }
 

@@ -9,6 +9,7 @@ import type {
   WorkflowNodeSidebarMeta,
   WorkflowOutputVariable
 } from '../types'
+import { normalizeDifyNodeData } from './difyNormalize'
 
 interface NodeMetaLike {
   type: string
@@ -47,7 +48,10 @@ export function defineNode(meta: NodeMetaLike, options: DefineNodeOptions = {}):
     canvasSummary: options.canvasSummary ?? (() => []),
     sourceHandles: options.sourceHandles ?? (() => []),
     normalizeFormData: options.normalizeFormData ?? (data => data),
-    normalizeDifyData: options.normalizeDifyData ?? (data => data),
+    normalizeDifyData: (data, context) => {
+      const normalized = options.normalizeDifyData?.(data || {}, context) ?? data
+      return normalizeDifyNodeData(meta.type, normalized || {})
+    },
     sidebar: options.sidebar ?? { draggable: true }
   }
 }

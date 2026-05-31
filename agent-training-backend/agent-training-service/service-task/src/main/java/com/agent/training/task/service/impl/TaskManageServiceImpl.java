@@ -136,6 +136,9 @@ public class TaskManageServiceImpl implements TaskManageService {
         difyGraph.put("graph", draft.getGraph());
         difyGraph.put("features", draft.getFeatures());
         difyGraph.put("hash", draft.getHash());
+        if (draft.getEnvironmentVariables() != null && !draft.getEnvironmentVariables().isEmpty()) {
+            difyGraph.put("environment_variables", draft.getEnvironmentVariables());
+        }
         if (draft.getConversationVariables() != null && !draft.getConversationVariables().isEmpty()) {
             difyGraph.put("conversation_variables", draft.getConversationVariables());
         }

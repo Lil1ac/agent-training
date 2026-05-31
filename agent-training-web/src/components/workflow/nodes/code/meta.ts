@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import { Monitor } from '@element-plus/icons-vue'
+import { toDisplayValueType } from '../shared/valueTypes'
 
 export const type = 'code'
 export const label = '代码执行'
@@ -18,7 +19,7 @@ export function outputVariables(data: Record<string, any>): { name: string; type
   if (out && typeof out === 'object' && !Array.isArray(out)) {
     return Object.entries(out).map(([name, val]: [string, any]) => ({
       name,
-      type: (val && val.type) || 'Any'
+      type: toDisplayValueType((val && val.type) || 'string')
     }))
   }
   return []

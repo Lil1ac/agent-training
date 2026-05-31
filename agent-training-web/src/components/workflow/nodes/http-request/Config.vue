@@ -160,6 +160,6 @@ function emitBody() {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #606266;
+  color: var(--config-title-color);
 }
 </style>

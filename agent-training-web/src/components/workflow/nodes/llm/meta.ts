@@ -17,7 +17,14 @@ export const defaultData = () => ({
   vision: { enabled: false }
 })
 
-const OUTPUT_VARS = [{ name: 'text', type: 'String' }]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
+export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
+  const vars = [
+    { name: 'text', type: 'String' },
+    { name: 'reasoning_content', type: 'String' },
+    { name: 'usage', type: 'Object' }
+  ]
+  if (data?.structured_output_enabled && data?.structured_output?.schema?.properties) {
+    vars.push({ name: 'structured_output', type: 'Object' })
+  }
+  return vars
 }

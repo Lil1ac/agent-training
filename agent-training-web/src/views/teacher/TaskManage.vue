@@ -963,6 +963,9 @@ const initTemplateFromAnswer = async (opts?: { silent?: boolean }) => {
     graph: graphPayloadClone,
     features: difyGraph?.features ?? normalized?.features
   }
+  if (Array.isArray(difyGraph?.environment_variables) && difyGraph.environment_variables.length > 0) {
+    nextData.environment_variables = difyGraph.environment_variables
+  }
   if (Array.isArray(difyGraph?.conversation_variables) && difyGraph.conversation_variables.length > 0) {
     nextData.conversation_variables = difyGraph.conversation_variables
   }

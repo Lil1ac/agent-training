@@ -16,14 +16,18 @@ export const defaultData = () => ({
   reasoning_mode: 'prompt'
 })
 
-const OUTPUT_VARS = [{ name: 'result', type: 'Object' }]
-
 /** Dify DSL 小写类型（如 array[string]）转为界面显示的 PascalCase（如 Array[String]） */
 export function normalizeParamType(t: string): string {
   return toDisplayValueType(t)
 }
 
-/** 与 Dify 一致：参数提取器可暴露 result，以及 parameters[].name 作为独立输出（供迭代器 selector 等使用） */
+const PARAMETER_EXTRACTOR_COMMON_OUTPUTS = [
+  { name: '__is_success', type: 'Number' },
+  { name: '__reason', type: 'String' },
+  { name: '__usage', type: 'Object' }
+]
+
+/** 与 Dify 一致：参数提取器暴露 parameters[].name 以及公共执行状态输出。 */
 export function outputVariables(nodeData?: Record<string, any>): { name: string; type: string }[] {
   const params = nodeData?.parameters
   if (Array.isArray(params) && params.length > 0) {
@@ -32,8 +36,8 @@ export function outputVariables(nodeData?: Record<string, any>): { name: string;
         name: String(p?.name ?? ''),
         type: normalizeParamType(p?.type ?? 'String')
       })).filter((v: { name: string }) => v.name),
-      { name: 'result', type: 'Object' }
+      ...PARAMETER_EXTRACTOR_COMMON_OUTPUTS
     ]
   }
-  return OUTPUT_VARS
+  return PARAMETER_EXTRACTOR_COMMON_OUTPUTS
 }

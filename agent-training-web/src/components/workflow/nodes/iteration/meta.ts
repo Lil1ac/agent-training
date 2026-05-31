@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import { Sort } from '@element-plus/icons-vue'
 import { getIterationStartNodeId } from './iterationTypes'
+import { toDisplayValueType } from '../shared/valueTypes'
 
 export const type = 'iteration'
 export const label = '迭代'
@@ -68,6 +69,5 @@ export function outputVariables(
   }
 
   const outType = (data?.output_type || 'array[string]') as string
-  const typeLabel = outType.includes('array') ? 'Array' : 'Any'
-  return [{ name: 'output', type: typeLabel }]
+  return [{ name: 'output', type: toDisplayValueType(outType, 'Array[String]') }]
 }

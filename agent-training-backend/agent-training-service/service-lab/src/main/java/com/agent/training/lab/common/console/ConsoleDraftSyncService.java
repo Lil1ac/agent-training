@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 统一 Console 草稿同步：标准模式与实验台共用。
- * 获取 Dify 当前 draft hash → 转图 → 设置 conversation_variables（chatflow 时）→ 同步。
+ * 获取 Dify 当前 draft hash → 转图 → 设置 features/environment_variables/conversation_variables → 同步。
  */
 @Slf4j
 @Service
@@ -51,7 +51,8 @@ public class ConsoleDraftSyncService {
         boolean advancedChat = WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode);
         DifyWorkflowDraft sync = new DifyWorkflowDraft();
         sync.setGraph(difyWorkflowConverter.convertToDifyDSL(graph));
-        sync.setFeatures(advancedChat ? chatSpeechFeatures() : Map.of());
+        sync.setFeatures(featuresFromGraph(graph, advancedChat));
+        sync.setEnvironmentVariables(environmentVariablesFromGraph(graph));
         sync.setConversationVariables(advancedChat ? conversationVariablesFromGraph(graph) : Collections.emptyList());
 
         String cacheKey = difyAppId + ":" + (appMode != null ? appMode : "");
@@ -80,6 +81,9 @@ public class ConsoleDraftSyncService {
             byte[] bytes = HASH_OBJECT_MAPPER.writeValueAsBytes(Map.of(
                     "graph", draft.getGraph() != null ? draft.getGraph() : Map.of(),
                     "features", draft.getFeatures() != null ? draft.getFeatures() : Map.of(),
+                    "environmentVariables", draft.getEnvironmentVariables() != null
+                            ? draft.getEnvironmentVariables()
+                            : List.of(),
                     "conversationVariables", draft.getConversationVariables() != null
                             ? draft.getConversationVariables()
                             : List.of()
@@ -91,6 +95,13 @@ public class ConsoleDraftSyncService {
         } catch (Exception e) {
             return Integer.toHexString(Arrays.hashCode(String.valueOf(draft).getBytes(StandardCharsets.UTF_8)));
         }
+    }
+
+    /** 前端已持有应用 features 时优先透传；仅历史 advanced-chat 数据缺省时补语音默认值。 */
+    private static Map<String, Object> featuresFromGraph(Map<String, Object> graph, boolean advancedChat) {
+        Map<String, Object> features = topLevelMap(graph, "features");
+        if (features != null && !features.isEmpty()) return features;
+        return advancedChat ? chatSpeechFeatures() : Map.of();
     }
 
     /** 聊天工作流：开启文字转语音与语音转文本（与 Dify App features DSL 一致） */
@@ -108,13 +119,43 @@ public class ConsoleDraftSyncService {
         return features;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Object> conversationVariablesFromGraph(Map<String, Object> graph) {
+        return topLevelList(graph, "conversation_variables");
+    }
+
+    private static List<Object> environmentVariablesFromGraph(Map<String, Object> graph) {
+        return topLevelList(graph, "environment_variables");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> topLevelList(Map<String, Object> graph, String key) {
         if (graph == null) return Collections.emptyList();
-        if (graph.get("conversation_variables") instanceof List) return (List<Object>) graph.get("conversation_variables");
+        Object direct = graph.get(key);
+        if (direct instanceof List) return (List<Object>) direct;
+        Object workflow = graph.get("workflow");
+        if (workflow instanceof Map && ((Map<?, ?>) workflow).get(key) instanceof List) {
+            return (List<Object>) ((Map<?, ?>) workflow).get(key);
+        }
         Object inner = graph.get("graph");
-        if (inner instanceof Map && ((Map<?, ?>) inner).get("conversation_variables") instanceof List)
-            return (List<Object>) ((Map<?, ?>) inner).get("conversation_variables");
+        if (inner instanceof Map && ((Map<?, ?>) inner).get(key) instanceof List) {
+            return (List<Object>) ((Map<?, ?>) inner).get(key);
+        }
         return Collections.emptyList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> topLevelMap(Map<String, Object> graph, String key) {
+        if (graph == null) return Collections.emptyMap();
+        Object direct = graph.get(key);
+        if (direct instanceof Map) return (Map<String, Object>) direct;
+        Object workflow = graph.get("workflow");
+        if (workflow instanceof Map && ((Map<?, ?>) workflow).get(key) instanceof Map) {
+            return (Map<String, Object>) ((Map<?, ?>) workflow).get(key);
+        }
+        Object inner = graph.get("graph");
+        if (inner instanceof Map && ((Map<?, ?>) inner).get(key) instanceof Map) {
+            return (Map<String, Object>) ((Map<?, ?>) inner).get(key);
+        }
+        return Collections.emptyMap();
     }
 }

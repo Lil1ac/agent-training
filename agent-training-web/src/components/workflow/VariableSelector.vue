@@ -69,7 +69,9 @@ const props = defineProps<{
 /** 由 PropertyPanel provide，用于 Start 节点仅在聊天工作流时在变量选择中展示 query、files */
 const difyAppModeRef = inject<Ref<string | undefined>>('difyAppMode')
 /** 由 PropertyPanel provide，聊天工作流时的全局变量列表，在变量选择中展示为「全局变量」分组 */
-const conversationVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: string; description?: string }>> | undefined>('conversationVariables', undefined)
+const conversationVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>> | undefined>('conversationVariables', undefined)
+/** 由 PropertyPanel provide，Dify 顶层环境变量，在变量选择中展示为「环境变量」分组 */
+const environmentVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>> | undefined>('environmentVariables', undefined)
 /** 当前正在编辑的节点，用于迭代内时让迭代节点暴露「当前迭代」item / index */
 const editingNodeRef = inject<Ref<any> | null>('editingNode', null)
 
@@ -137,29 +139,50 @@ const variableGroups = computed(() => {
     }
   })
 
-  // 2. 聊天工作流时添加「全局变量」分组
+  // 2. 普通 workflow 与聊天工作流均可引用「环境变量」
+  const envVars = environmentVariablesRef?.value
+  if (Array.isArray(envVars) && envVars.length > 0) {
+    groups.push({
+      id: 'env',
+      label: '环境变量',
+      type: 'environment',
+      options: envVars
+        .filter((v) => (v.name || '').trim())
+        .map((v) => ({
+          label: v.name,
+          value: v.name,
+          type: v.value_type || 'String'
+        }))
+    })
+  }
+
+  // 3. 聊天工作流时添加「会话变量」分组
   const convVars = conversationVariablesRef?.value
   const isChatFlow = (difyAppModeRef?.value ?? '').toString() === 'advanced-chat'
   if (isChatFlow && Array.isArray(convVars) && convVars.length > 0) {
     groups.push({
       id: 'conversation',
-      label: '全局变量',
+      label: '会话变量',
       type: 'conversation',
-      options: convVars.map((v) => ({
-        label: v.name,
-        value: v.name,
-        type: v.value_type || 'String'
-      }))
+      options: convVars
+        .filter((v) => (v.name || '').trim())
+        .map((v) => ({
+          label: v.name,
+          value: v.name,
+          type: v.value_type || 'String'
+        }))
     })
   }
 
-  // 3. 添加系统变量
-  groups.push({
-    id: 'sys',
-    label: 'SYSTEM',
-    type: 'system',
-    options: SYSTEM_VARIABLES
-  })
+  // 4. 聊天工作流展示系统变量；普通 workflow 不暴露 sys.query/sys.files
+  if (isChatFlow) {
+    groups.push({
+      id: 'sys',
+      label: 'SYSTEM',
+      type: 'system',
+      options: SYSTEM_VARIABLES
+    })
+  }
 
   return groups
 })
@@ -190,7 +213,8 @@ const selectedNodeName = computed(() => {
   const [nodeId] = props.modelValue || ['', '']
   if (!nodeId) return ''
   if (nodeId === 'sys') return 'SYSTEM'
-  if (nodeId === 'conversation') return '全局变量'
+  if (nodeId === 'env') return '环境变量'
+  if (nodeId === 'conversation') return '会话变量'
 
   const node = props.sourceNodes.find(n => n.id === nodeId)
   return node ? (node.data.title || node.data.label) : nodeId
@@ -221,7 +245,7 @@ const getIconClass = (type: string) => {
   return 'icon-default'
 }
 
-// 选择处理：modelValue 格式为 [nodeId, variableKey]；sys 的 variableKey 存为 query/files 等（不带 sys. 前缀）；conversation 为全局变量名
+// 选择处理：modelValue 格式为 [nodeId, variableKey]；sys 的 variableKey 存为 query/files 等（不带 sys. 前缀）。
 const selectVariable = (nodeId: string, varKey: string, variableType?: string) => {
   const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey
   emit('update:modelValue', [nodeId, key])

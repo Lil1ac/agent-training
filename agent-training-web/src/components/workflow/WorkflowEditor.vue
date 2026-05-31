@@ -54,6 +54,7 @@
         :node="node"
         :task-id="isExperimentMode ? effectiveTaskId : taskId"
         :dify-app-mode="difyAppMode"
+        :environment-variables="environmentVariablesList"
         :conversation-variables="conversationVariablesList"
         :step-allow-edit-node-ids="isExperimentMode ? [] : (isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds)"
         :step-editable-fields-by-node-id="isExperimentMode ? {} : (isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId)"
@@ -167,7 +168,6 @@ import { getLabelForPath } from '@/components/task-manage/config/protocol/config
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
 import { useExecutionLogEntries, type LogEntry } from '@/components/experiment-analysis/composables/useExecutionLogEntries'
 import { processDifySSEEvent } from '@/utils/difySSE'
-import { randomUUID } from '@/utils/uuid'
 import labSpeechApi from '@/api/labSpeechApi'
 import { base64ChunksToAudioBlob } from '@/utils/audio'
 import {
@@ -183,6 +183,10 @@ import { useWorkflowRunAnimation } from '@/components/workflow/composables/useWo
 import { normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowChat } from '@/components/workflow/composables/useWorkflowChat'
 import { deepClone } from '@/utils/workflowGraph'
+import {
+  normalizeWorkflowForDify,
+  normalizeConversationVariables
+} from '@/utils/workflowDifyNormalize'
 
 const props = withDefaults(defineProps<{ taskId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
 const route = useRoute()
@@ -245,12 +249,18 @@ const difyAppMode = computed(() => isExperimentMode.value ? currentTask.value?.d
 
 /** 全局变量（两模式共用 composable，布局内渲染按钮与抽屉） */
 const {
+  environmentVariablesList,
   conversationVariablesList,
+  featuresConfig,
   globalVarsDrawerVisible,
   syncConversationVariablesFromGraph,
+  addEnvironmentVariable,
+  removeEnvironmentVariable,
+  touchEnvironmentVariables,
   addConversationVariable,
   removeConversationVariable,
   touchConversationVariables,
+  touchFeatures,
   openDrawer: openGlobalVarsDrawer,
   setDrawerVisible: setGlobalVarsDrawerVisible
 } = useConversationVariables({
@@ -260,8 +270,24 @@ const {
   isChatWorkflow,
   getFallbackGraphData: () => isExperimentMode.value
     ? currentTask.value?.templateGraph
-    : viewData.value?.taskGraphData
+    : viewData.value?.taskGraphData,
+  getAppMode: () => difyAppMode.value
 })
+
+function currentTopLevelGraph(base: unknown, graphDiff: unknown) {
+  return normalizeWorkflowForDify({
+    base,
+    graph: graphDiff as Record<string, unknown>,
+    appMode: difyAppMode.value,
+    features: featuresConfig.value,
+    environmentVariables: environmentVariablesList.value,
+    conversationVariables: conversationVariablesList.value
+  })
+}
+
+function currentConversationVariablesPayload() {
+  return normalizeConversationVariables(conversationVariablesList.value, difyAppMode.value)
+}
 
 // 同屏实验台：右侧 Insight Panel 常驻，不再使用弹窗/抽屉显隐
 
@@ -670,17 +696,21 @@ const workbenchContext = computed(() => {
       onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
       taskDescription: currentTask.value?.description ?? '',
       guideAllCompleted: taskStepsValue.length === 0 ? true : taskStepsValue.every((s: any) => s.status === 'done'),
-      conversationVariables: isChatWorkflow.value
-        ? {
-            list: conversationVariablesList,
-            drawerVisible: globalVarsDrawerVisible,
-            add: addConversationVariable,
-            remove: removeConversationVariable,
-            touch: touchConversationVariables,
-            openDrawer: openGlobalVarsDrawer,
-            setDrawerVisible: setGlobalVarsDrawerVisible
-          }
-        : undefined
+      appConfig: {
+        environmentList: environmentVariablesList,
+        conversationList: conversationVariablesList,
+        features: featuresConfig,
+        drawerVisible: globalVarsDrawerVisible,
+        addEnvironment: addEnvironmentVariable,
+        removeEnvironment: removeEnvironmentVariable,
+        touchEnvironment: touchEnvironmentVariables,
+        addConversation: addConversationVariable,
+        removeConversation: removeConversationVariable,
+        touchConversation: touchConversationVariables,
+        touchFeatures,
+        openDrawer: openGlobalVarsDrawer,
+        setDrawerVisible: setGlobalVarsDrawerVisible
+      }
     } as unknown as WorkbenchLayoutContext
   }
 
@@ -722,17 +752,21 @@ const workbenchContext = computed(() => {
     onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
     taskDescription: viewData.value?.taskDescription ?? '',
     guideAllCompleted: isAllStepsCompleted.value,
-    conversationVariables: isChatWorkflow.value
-      ? {
-          list: conversationVariablesList,
-          drawerVisible: globalVarsDrawerVisible,
-          add: addConversationVariable,
-          remove: removeConversationVariable,
-          touch: touchConversationVariables,
-          openDrawer: openGlobalVarsDrawer,
-          setDrawerVisible: setGlobalVarsDrawerVisible
-        }
-      : undefined
+    appConfig: {
+      environmentList: environmentVariablesList,
+      conversationList: conversationVariablesList,
+      features: featuresConfig,
+      drawerVisible: globalVarsDrawerVisible,
+      addEnvironment: addEnvironmentVariable,
+      removeEnvironment: removeEnvironmentVariable,
+      touchEnvironment: touchEnvironmentVariables,
+      addConversation: addConversationVariable,
+      removeConversation: removeConversationVariable,
+      touchConversation: touchConversationVariables,
+      touchFeatures,
+      openDrawer: openGlobalVarsDrawer,
+      setDrawerVisible: setGlobalVarsDrawerVisible
+    }
   } as unknown as WorkbenchLayoutContext
 })
 
@@ -1045,22 +1079,10 @@ const saveGraph = async () => {
   if (!currentUserId.value) return
   try {
     saveLoading.value = true
-    const graphDiff = generateDiff()
+    let graphDiff = generateDiff()
+    if (isChatWorkflow.value) graphDiff = normalizeStartNodeIdToSys(graphDiff)
     const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
-    const baseObj = typeof base === 'string' ? (base ? JSON.parse(base) : {}) : { ...base }
-    const graphData: Record<string, unknown> = {
-      ...baseObj,
-      graph: { ...(baseObj.graph as object), ...graphDiff }
-    }
-    if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
-      graphData.conversation_variables = conversationVariablesList.value.map((v) => ({
-        id: v.id ?? randomUUID(),
-        name: v.name || '',
-        value_type: v.value_type || 'string',
-        value: v.value ?? '',
-        description: v.description ?? ''
-      }))
-    }
+    const graphData = currentTopLevelGraph(base, graphDiff)
     const state = await labApi.saveWorkflow({
       userId: currentUserId.value,
       taskId: taskId.value,
@@ -1069,6 +1091,7 @@ const saveGraph = async () => {
     if (viewData.value) viewData.value.state = state as any
     taskStore.setTaskData(processGraphData(state.graphData), undefined, [])
     taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
+    syncConversationVariablesFromGraph()
     // 保存后按新图的 Start 节点刷新实验输入，与画布一致
     const newGraphObj = processGraphData(state.graphData)
     const valueMapFromCurrent = new Map(inputList.value.map((p) => [p.key, p.value]))
@@ -1257,9 +1280,11 @@ const runStandard = async (retryAttempt = 0) => {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
+  const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
+  const runtimeGraph = currentTopLevelGraph(base, generateDiff())
 
   const controller = labApi.executeStream(
-    { userId: currentUserId.value, taskId: taskId.value, inputs },
+    { userId: currentUserId.value, taskId: taskId.value, inputs, graph: runtimeGraph },
     'standard',
     (msg: string) => {
       if (!msg) return
@@ -1361,22 +1386,17 @@ const runStandardChat = async (retryAttempt = 0) => {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
+  const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
+  const runtimeGraph = currentTopLevelGraph(base, normalizeStartNodeIdToSys(generateDiff()))
   const payload: import('@/api/labApi').LabRunRequest = {
     userId: currentUserId.value,
     taskId: taskId.value,
     inputs,
+    graph: runtimeGraph,
     query,
     conversation_id: conversationId.value ?? undefined,
     parent_message_id: parentMessageId.value ?? undefined,
-    conversation_variables: isChatWorkflow.value && conversationVariablesList.value.length > 0
-      ? conversationVariablesList.value.map((v) => ({
-          id: v.id,
-          name: v.name,
-          value_type: v.value_type ?? 'string',
-          value: v.value ?? '',
-          description: v.description ?? ''
-        }))
-      : undefined
+    conversation_variables: currentConversationVariablesPayload()
   }
   const controller = labApi.executeChatStream(
     payload as any,
@@ -1533,7 +1553,9 @@ const experimentHandleTaskSelect = async (id: string) => {
   studentWorkflow.value = null
   selectedNode.value = null
   freeModeCompletedSteps.value = []
+  environmentVariablesList.value = []
   conversationVariablesList.value = []
+  featuresConfig.value = {}
   setGlobalVarsDrawerVisible(false)
   chatMessages.value = []
   conversationId.value = null
@@ -1694,40 +1716,7 @@ const saveWorkflow = async () => {
       console.warn('解析基础数据失败，将创建新结构', e)
     }
     if (!baseData) baseData = {}
-    let finalData = { ...baseData }
-    if (finalData.workflow?.graph) {
-      finalData.workflow.graph = {
-        ...finalData.workflow.graph,
-        ...graphDiff,
-        ...(graphDiff.viewport && { viewport: graphDiff.viewport })
-      }
-    } else {
-      if (!finalData.graph) finalData.graph = {}
-      finalData.graph = {
-        ...finalData.graph,
-        ...graphDiff,
-        ...(graphDiff.viewport && { viewport: graphDiff.viewport })
-      }
-      if (!finalData.features) {
-        finalData.features = {
-          opening_statement: '',
-          suggested_questions: [],
-          sensitive_word_avoidance: { enabled: false },
-          file_upload: { enabled: false }
-        }
-      }
-    }
-    if (isChatWorkflow.value) {
-      finalData.conversation_variables = conversationVariablesList.value.length > 0
-        ? conversationVariablesList.value.map((v) => ({
-            id: v.id || randomUUID(),
-            name: v.name || '',
-            value_type: v.value_type || 'string',
-            value: v.value ?? '',
-            description: v.description ?? ''
-          }))
-        : []
-    }
+    const finalData = currentTopLevelGraph(baseData, graphDiff)
     studentWorkflow.value.graphData = finalData
     const res = await labApi.saveWorkflow({ userId: currentUserId.value, taskId: effectiveTaskId.value, graphData: studentWorkflow.value.graphData }, 'experiment') as any
     if (res) {
@@ -1736,6 +1725,7 @@ const saveWorkflow = async () => {
       taskStore.setTaskData(graphObj ? deepClone(graphObj) : { nodes: [], edges: [] }, undefined, [])
       taskStore.setStepPolicy(null)
       syncInputParams()
+      syncConversationVariablesFromGraph()
       ElMessage.success('保存成功')
     }
   } catch (error) {
@@ -1768,7 +1758,7 @@ const runWorkflow = async () => {
     inputs,
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
-    graph: generateDiff()
+    graph: currentTopLevelGraph(studentWorkflow.value.graphData, generateDiff())
   }
   try {
     await runWithPoolRetry(
@@ -1812,16 +1802,7 @@ const runChatWorkflow = async () => {
   clearActiveOnFinish()
   appendLog('开始对话...', 'info')
   const graphDiff = normalizeStartNodeIdToSys(generateDiff())
-  const graphPayload: Record<string, unknown> = { ...graphDiff }
-  if (isChatWorkflow.value && conversationVariablesList.value.length > 0) {
-    graphPayload.conversation_variables = conversationVariablesList.value.map((v) => ({
-      id: v.id || randomUUID(),
-      name: v.name || '',
-      value_type: v.value_type || 'string',
-      value: v.value ?? '',
-      description: v.description ?? ''
-    }))
-  }
+  const graphPayload = currentTopLevelGraph(studentWorkflow.value.graphData, graphDiff)
   const inputs = buildInputsFromParams(experimentInputList.value)
   if (uploadedFileId.value) {
     const fileKey = startNodeFileVariableName.value

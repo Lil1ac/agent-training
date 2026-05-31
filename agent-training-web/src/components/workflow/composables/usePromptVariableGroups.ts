@@ -44,7 +44,9 @@ function normalizedType(t: string) {
 export function usePromptVariableGroups(
   sourceNodes: Ref<any[]>,
   difyAppModeRef?: Ref<string | undefined>,
-  editingNodeRef?: Ref<any>
+  editingNodeRef?: Ref<any>,
+  environmentVariablesRef?: Ref<Array<{ name: string; value_type?: string }>>,
+  conversationVariablesRef?: Ref<Array<{ name: string; value_type?: string }>>
 ) {
   const promptVariableGroups = computed<VariableGroup[]>(() => {
     const groups: VariableGroup[] = []
@@ -79,6 +81,26 @@ export function usePromptVariableGroups(
       }
     })
     const isChat = isChatWorkflow(difyAppMode)
+    const envVars = environmentVariablesRef?.value ?? []
+    if (envVars.length > 0) {
+      groups.push({
+        id: 'env',
+        label: '环境变量',
+        options: envVars
+          .filter(v => (v.name || '').trim())
+          .map(v => ({ label: `env.${v.name}`, value: v.name, type: v.value_type || 'String' }))
+      })
+    }
+    const conversationVars = conversationVariablesRef?.value ?? []
+    if (isChat && conversationVars.length > 0) {
+      groups.push({
+        id: 'conversation',
+        label: '会话变量',
+        options: conversationVars
+          .filter(v => (v.name || '').trim())
+          .map(v => ({ label: `conversation.${v.name}`, value: v.name, type: v.value_type || 'String' }))
+      })
+    }
     const sysOptions = isChat
       ? [...CHAT_INSERT_SYS_VARS, ...PROMPT_SYSTEM_VARS]
       : PROMPT_SYSTEM_VARS
