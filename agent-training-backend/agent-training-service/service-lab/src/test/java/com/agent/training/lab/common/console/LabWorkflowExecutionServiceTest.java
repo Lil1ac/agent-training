@@ -3,7 +3,6 @@ package com.agent.training.lab.common.console;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
-import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.dify.infra.console.client.DifyWorkflowClient;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,9 +35,6 @@ class LabWorkflowExecutionServiceTest {
     private ExecutionClient executionClient;
     @Mock
     private StudentTaskProgressService progressService;
-    @Mock
-    private RunningWorkflowRegistry runningWorkflowRegistry;
-
     @Test
     void runStreamPersistsFailedTraceWhenDifyStreamErrors() {
         UUID userId = UUID.randomUUID();
@@ -49,8 +45,7 @@ class LabWorkflowExecutionServiceTest {
                 difyWorkflowClient,
                 executionClient,
                 progressService,
-                new ObjectMapper(),
-                runningWorkflowRegistry
+                new ObjectMapper()
         );
         when(difyWorkflowClient.runWorkflowDraftFlux(eq("app-1"), any(DifyWorkflowRunRequest.class), eq("workflow")))
                 .thenReturn(Flux.error(new IllegalStateException("stream failed")));
@@ -66,7 +61,8 @@ class LabWorkflowExecutionServiceTest {
                         Map.of("query", "hello"),
                         null,
                         null,
-                        "EXPERIMENT"
+                        "EXPERIMENT",
+                        null
                 ))
                 .expectErrorMessage("stream failed")
                 .verify();

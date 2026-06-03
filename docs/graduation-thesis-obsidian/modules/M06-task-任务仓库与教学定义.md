@@ -83,7 +83,7 @@ sequenceDiagram
   FE->>GW: GET task detail / manage APIs
   GW->>Task: /api/task/**
   FE->>GW: standard view / save graph
-  GW->>Lab: /api/standard-training/**
+  GW->>Lab: /api/lab/standard/**
   Lab->>Task: Feign 拉任务+协议+底图
   Lab-->>FE: StandardTrainingViewDTO
 ```

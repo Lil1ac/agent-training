@@ -25,14 +25,19 @@ public class RunningWorkflowRegistryImpl implements RunningWorkflowRegistry {
     private final ObjectMapper objectMapper;
 
     @Override
-    public void register(UUID userId, UUID taskId, String difyApiKey) {
+    public void register(RunningWorkflowRegistration registration) {
+        if (registration == null || registration.getUserId() == null) {
+            throw new IllegalArgumentException("运行登记缺少 userId");
+        }
         RunningWorkflowEntry e = new RunningWorkflowEntry();
-        e.setUserId(userId);
-        e.setTaskId(taskId);
+        e.setUserId(registration.getUserId());
+        e.setTaskId(registration.getTaskId());
         e.setStartTimeMs(System.currentTimeMillis());
         e.setDifyTaskId(null);
-        e.setDifyApiKey(difyApiKey);
-        write(userId, e);
+        e.setDifyApiKey(registration.getDifyApiKey());
+        e.setAppId(registration.getAppId());
+        e.setAppMode(registration.getAppMode());
+        write(registration.getUserId(), e);
     }
 
     @Override
@@ -58,6 +63,14 @@ public class RunningWorkflowRegistryImpl implements RunningWorkflowRegistry {
             return false;
         }
         return Boolean.TRUE.equals(stringRedisTemplate.opsForHash().hasKey(KEY, userId.toString()));
+    }
+
+    @Override
+    public RunningWorkflowEntry get(UUID userId) {
+        if (userId == null) {
+            return null;
+        }
+        return read(userId);
     }
 
     @Override

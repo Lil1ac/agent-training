@@ -21,7 +21,7 @@ export interface ExecuteStudentWorkflowRequest {
   inputs: Record<string, any>
 }
 
-/** 对话工作流（多轮）执行请求，用于 POST /api/student-workflow/execute/chat/stream。query/files 为聊天自带输入，在 Dify DSL 中即 sys.query、sys.files，仅通过顶层传入、不放入 inputs。 */
+/** 对话工作流（多轮）执行请求，用于 POST /api/lab/{mode}/run/chat/stream。query/files 为聊天自带输入，在 Dify DSL 中即 sys.query、sys.files，仅通过顶层传入、不放入 inputs。 */
 export interface ExecuteChatWorkflowRequest {
   workflowId?: string
   userId: string

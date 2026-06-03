@@ -178,7 +178,7 @@ import {
   waitForPoolSlot,
   useWorkflowRunPreflight
 } from '@/components/workflow/composables/useWorkflowRun'
-import { useWorkflowStream } from '@/components/workflow/composables/useWorkflowStream'
+import { parseWorkflowStreamData, useWorkflowStream } from '@/components/workflow/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/components/workflow/composables/useWorkflowRunAnimation'
 import { normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowChat } from '@/components/workflow/composables/useWorkflowChat'
@@ -428,15 +428,6 @@ function handleSSEEvent(eventData: any) {
       if (status === 'failed') lastRunError.value = error || '执行失败'
     }
   })
-}
-
-const safeHandleEvent = (jsonStr: string) => {
-  try {
-    const eventData = JSON.parse(jsonStr)
-    handleSSEEvent(eventData)
-  } catch (e) {
-    console.warn('JSON 解析错误', e)
-  }
 }
 
 /** ========== 实验模式专用变量 ========== */
@@ -1288,17 +1279,7 @@ const runStandard = async (retryAttempt = 0) => {
     'standard',
     (msg: string) => {
       if (!msg) return
-      const parts = msg.split('}{')
-      if (parts.length > 1) {
-        for (let i = 0; i < parts.length; i++) {
-          let part = parts[i]
-          if (i > 0) part = '{' + part
-          if (i < parts.length - 1) part = part + '}'
-          safeHandleEvent(part)
-        }
-      } else {
-        safeHandleEvent(msg)
-      }
+      void parseWorkflowStreamData(msg, handleSSEEvent)
     },
     (err: any) => {
       if (isWorkflowRunningError(err)) {
@@ -1403,17 +1384,7 @@ const runStandardChat = async (retryAttempt = 0) => {
     'standard',
     (msg: string) => {
       if (!msg) return
-      const parts = msg.split('}{')
-      if (parts.length > 1) {
-        for (let i = 0; i < parts.length; i++) {
-          let part = parts[i]
-          if (i > 0) part = '{' + part
-          if (i < parts.length - 1) part = part + '}'
-          safeHandleEvent(part)
-        }
-      } else {
-        safeHandleEvent(msg)
-      }
+      void parseWorkflowStreamData(msg, handleSSEEvent)
     },
     (err: any) => {
       if (isWorkflowRunningError(err)) {

@@ -6,14 +6,12 @@
 
 | API 前缀 | Controller（包路径简写） | 网关 route id（备忘） |
 | :--- | :--- | :--- |
-| `/api/standard-training/**` | `lab.standard.controller.StandardTrainingController` | `training-standard`（SSE 相关响应头） |
-| `/api/student-workflow/**` | `lab.workflow.controller.StudentWorkflowController` | `training-workflow` |
-| `/api/free-mode/**` | `lab.freemode.controller.FreeModeWorkflowController` | `free-mode` |
+| `/api/lab/{mode}/**` | `lab.core.controller.LabController` | `lab-core` / `lab-general`（SSE 相关响应头） |
 | `/api/lab/speech/**` | `lab.speech.controller.LabSpeechController` | `lab-speech` |
 | `/api/lab/pool/**` | `lab.pool.controller.WorkflowAppPoolQueueController` | `lab-general`（与下项同属 `/api/lab/**`） |
 | `/api/lab/admin/pool/**` | `lab.pool.controller.WorkflowAppPoolController` | `lab-general` |
 
-> 别名：`/api/workflow/**` 重写为 `/api/student-workflow/**`（`training-workflow-alias`）。
+> 旧的 `/api/student-workflow/**`、`/api/standard-training/**`、`/api/workflow/**` 网关兼容路由已移除，统一走 `/api/lab/{mode}/**`。
 
 ## 2. 学生端前端路由 ↔ 主要调用的 API 形态
 
@@ -22,8 +20,8 @@
 | 前端路径 | 路由 name | 典型后端领域 |
 | :--- | :--- | :--- |
 | `/learning/training/:taskId/mode` | `learning-training-mode` | 模式选择（可能拉任务详情，属 task API） |
-| `/learning/training/:taskId/standard` | `learning-training-standard` | `standard-training`、`student-workflow`（底图/保存视项目而定） |
-| `/learning/training/:taskId/experiment` | `learning-training-experiment` | `student-workflow`、`free-mode`、执行与池相关 |
+| `/learning/training/:taskId/standard` | `learning-training-standard` | `/api/lab/standard/**`、执行与池相关 |
+| `/learning/training/:taskId/experiment` | `learning-training-experiment` | `/api/lab/experiment/**`、执行与池相关 |
 | `/learning/execution-trace` | `learning-execution-trace` | `/api/execution-trace/**`、`/api/executions/**` |
 | `/learning/my-statistics` | `learning-my-statistics` | `/api/execution-trace/**`（统计类接口） |
 

@@ -121,18 +121,18 @@ sequenceDiagram
 
     Note over FE, Dify: 执行阶段 (Execution Phase)
     alt EXPERIMENT 自由实验模式
-        FE->>CTL: POST /student-workflow/execute/stream 或经 Lab 统一入口
-        CTL->>SVC: 从 App 池分配 App → Get Graph Data
+        FE->>CTL: POST /api/lab/experiment/run/stream
+        CTL->>SVC: 获取运行租约 → Get Graph Data
         SVC->>Dify: Sync Draft → Run Draft (SSE)
-        SVC->>SVC: 释放 App 回池
+        SVC->>SVC: 释放运行租约
         Dify-->>SVC: Stream
     else STANDARD 标准演练模式
-        FE->>CTL: POST /standard-training/run/stream
+        FE->>CTL: POST /api/lab/standard/run/stream
         CTL->>SVC: runStream(userId, taskId, inputs)
-        SVC->>SVC: 从 App 池分配 App
+        SVC->>SVC: 获取运行租约
         SVC->>DB: Load student_workflow (standard) & Step Protocol
         SVC->>Dify: Sync Draft (state graph_data) + Run Draft (SSE)
-        SVC->>SVC: 释放 App 回池
+        SVC->>SVC: 释放运行租约
         Dify-->>SVC: Stream
     end
     SVC->>DB: Save Execution Trace (executionMode)
@@ -142,17 +142,16 @@ sequenceDiagram
 ## 6. 关键代码实现
 
 ### 6.1 EXPERIMENT 执行链路（service-lab）
-废弃了 `mergeWorkflow`，采用全量透传保存。EXPERIMENT 执行时：从 App 池分配 `difyAppId`（`WorkflowAppPoolService.allocate`）→ 同步学生工作流为 Draft（Sync-Before-Run）→ 执行 → 释放回池（`release`）。核心逻辑在 `LabWorkflowServiceImpl`、`LabWorkflowExecutionService` 与 FreeMode 相关类中。
+废弃了 `mergeWorkflow`，采用全量透传保存。EXPERIMENT 执行时：通过 `WorkflowRunLeaseService` 获取运行租约（运行锁 + App 池槽位 + 运行登记）→ 同步学生工作流为 Draft（Sync-Before-Run）→ 执行 → 幂等释放租约。核心逻辑在 `LabWorkflowServiceImpl` 与 `LabWorkflowExecutionService` 中。
 
 ```java
-// 执行逻辑概要：difyAppId 来自 App 池分配
-// 1. 从池分配
-String difyAppId = workflowAppPoolService.allocate(userId, appMode);
+// 执行逻辑概要：difyAppId 来自运行租约
+WorkflowRunLease lease = workflowRunLeaseService.acquire(userId, taskId, appMode, difyApiKey);
 // 2. 同步草稿并执行（Sync-Before-Run）
-consoleDraftSyncService.syncDraft(difyAppId, graph, appMode);
-DifyWorkflowRunResponse response = difyWorkflowClient.runWorkflow(difyAppId, request);
+consoleDraftSyncService.syncDraft(lease.getAppId(), graph, lease.getAppMode());
+DifyWorkflowRunResponse response = difyWorkflowClient.runWorkflow(lease.getAppId(), request);
 // 3. 释放回池（在 doFinally 中）
-workflowAppPoolService.release(difyAppId);
+lease.release();
 ```
 
 ### 6.2 StandardTrainingService（STANDARD）
@@ -178,7 +177,7 @@ STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：�
 为避免同一学生重复点击导致并发运行冲突、SSE 接口 500 噪声与资源争用，本阶段补齐了“后端判定 + 前端预检”的联合治理链路：
 
 *   **后端互斥锁（权威）**：通过 Redis 运行锁（`WorkflowRunLockManager`）与运行登记（`RunningWorkflowRegistry`）保证同一学生同一时刻仅允许一个工作流运行。
-*   **预检接口新增**：STANDARD 新增运行前预检接口 `GET /api/standard-training/run/preflight?userId=...`，返回 `running` 状态，作为是否允许发起 SSE 的后端权威依据。
+*   **预检接口新增**：STANDARD 运行前预检接口 `GET /api/lab/standard/run/preflight?userId=...`，返回 `running` 状态，作为是否允许发起 SSE 的后端权威依据。
 *   **前端调用策略调整**：`run/stream` 等发起前先调用预检；若已在运行，则直接提示“该学生已有正在运行的实验，请稍后重试”，不再继续发起 SSE 请求。
 *   **效果**：显著降低重复触发下的冲突请求与错误噪声，提升学生端运行体验与 App 池资源稳定性；同时保留后端二次拦截作为竞态兜底。
 

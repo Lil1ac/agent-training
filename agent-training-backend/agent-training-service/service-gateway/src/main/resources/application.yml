@@ -37,22 +37,11 @@ spring:
         - id: admin-lab-service
           uri: lb://agent-service-lab
           predicates:
-            - Path=/agent/api/admin/student-workflows/**, /agent/api/admin/workflow-app-pool/**
+            - Path=/agent/api/admin/student-workflows/**
         - id: admin-execution-service
           uri: lb://agent-service-execution
           predicates:
             - Path=/agent/api/admin/execution-traces/**, /agent/api/admin/execution-snapshots/**
-        - id: training-workflow
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/student-workflow/**
-        - id: training-standard
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/standard-training/**
-          filters:
-            - AddResponseHeader=X-Accel-Buffering, no
-            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
         - id: lab-speech
           uri: lb://agent-service-lab
           predicates:
@@ -67,12 +56,6 @@ spring:
             - AddResponseHeader=X-Accel-Buffering, no
             - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
             - StripPrefix=1
-        - id: training-workflow-alias
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/workflow/**
-          filters:
-            - RewritePath=/agent/api/workflow(?<segment>/.*), /api/student-workflow${segment}
         - id: app-management
           uri: lb://agent-service-dify-admin
           predicates:

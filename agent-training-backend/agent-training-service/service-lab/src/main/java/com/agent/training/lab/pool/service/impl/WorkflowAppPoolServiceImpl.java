@@ -2,8 +2,7 @@ package com.agent.training.lab.pool.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.exception.PoolErrorCodes;
-import com.agent.training.lab.common.WorkflowRunLockManager;
-import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
+import com.agent.training.lab.common.runtime.WorkflowRunStateCleaner;
 import com.agent.training.lab.pool.config.WorkflowAppPoolProperties;
 import com.agent.training.lab.pool.dto.PoolSlotDTO;
 import com.agent.training.lab.pool.dto.PoolStats;
@@ -71,8 +70,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
     private final AppPoolWaitQueueService appPoolWaitQueueService;
     private final AppPoolQueueNotifyService appPoolQueueNotifyService;
     private final ApplicationEventPublisher applicationEventPublisher;
-    private final RunningWorkflowRegistry runningWorkflowRegistry;
-    private final WorkflowRunLockManager workflowRunLockManager;
+    private final WorkflowRunStateCleaner workflowRunStateCleaner;
     private final DifyAppClient difyAppClient;
 
     // 缓存各 mode 的指标值，供 gauge 使用，由定时任务刷新
@@ -502,8 +500,7 @@ public class WorkflowAppPoolServiceImpl implements WorkflowAppPoolService {
             if (userId == null) {
                 continue;
             }
-            runningWorkflowRegistry.unregister(userId);
-            workflowRunLockManager.forceClearRunLockForUser(userId);
+            workflowRunStateCleaner.clearForUser(userId, "pool_reconcile");
         }
     }
 

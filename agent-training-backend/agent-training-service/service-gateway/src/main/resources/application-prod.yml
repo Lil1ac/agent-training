@@ -60,15 +60,6 @@ spring:
           lower-case-service-id: true
       # 自定义路由（如需覆盖默认路由）
       routes:
-        # SSE 流式响应路由优化 - 禁用压缩和缓冲
-        - id: training-standard
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/standard-training/**
-          filters:
-            - AddResponseHeader=X-Accel-Buffering, no
-            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
-            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         # 通用 API 路由缓存优化
         - id: task-service
           uri: lb://agent-service-task
@@ -91,19 +82,13 @@ spring:
         - id: admin-lab-service
           uri: lb://agent-service-lab
           predicates:
-            - Path=/agent/api/admin/student-workflows/**, /agent/api/admin/workflow-app-pool/**
+            - Path=/agent/api/admin/student-workflows/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: admin-execution-service
           uri: lb://agent-service-execution
           predicates:
             - Path=/agent/api/admin/execution-traces/**, /agent/api/admin/execution-snapshots/**
-          filters:
-            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
-        - id: training-workflow
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/student-workflow/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: lab-speech
@@ -117,13 +102,8 @@ spring:
           predicates:
             - Path=/agent/api/lab/**
           filters:
-            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
-        - id: training-workflow-alias
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/agent/api/workflow/**
-          filters:
-            - RewritePath=/agent/api/workflow(?<segment>/.*), /api/student-workflow${segment}
+            - AddResponseHeader=X-Accel-Buffering, no
+            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: app-management
           uri: lb://agent-service-dify-admin

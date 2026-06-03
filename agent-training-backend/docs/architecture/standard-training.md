@@ -68,7 +68,7 @@ Step Protocol 属于“任务定义”，不属于学生状态。
 
 ## 4. 后端服务拆分
 
-- 标准演练逻辑位于 **service-lab** 模块内（`StandardTrainingServiceImpl` 等），无独立微服务 `service-standard-training`。
+- 标准演练逻辑位于 **service-lab** 模块内（`LabController` / `LabWorkflowServiceImpl` 等），无独立微服务 `service-standard-training`。
 - 职责：
   - 维护 `student_workflow`（mode='standard'）
   - 读取 Task 的 `standard_step_protocol`
@@ -77,16 +77,16 @@ Step Protocol 属于“任务定义”，不属于学生状态。
 
 ## 5. API 约定（STANDARD）
 
-统一前缀：`/api/standard-training`（经网关 `service-gateway` 转发；SSE 路由可配置 `X-Accel-Buffering: no` 等响应头，见网关 `application.yml` 中 `training-standard` 路由）。
+统一前缀：`/api/lab/standard`（经网关 `service-gateway` 的 `/agent/api/lab/**` 路由转发；SSE 响应头在 lab 路由统一配置）。
 
-实现类：`StandardTrainingController` → `StandardTrainingService` / `StandardTrainingServiceImpl`。
+实现类：`LabController` → `LabService` / `LabWorkflowService`。
 
 ### 5.1 只读与聚合
 
 | 方法 | 路径 | 说明 |
 | :--- | :--- | :--- |
 | GET | `/view?userId=&taskId=` | 页面首屏：任务信息、Step Protocol、当前进度状态、底图与发布态 parameters 等（具体字段以 `StandardTrainingViewDTO` 为准） |
-| GET | `/run/preflight?userId=` | **运行前预检**：根据 Redis 运行锁与运行中登记判断是否已有进行中的实验；`run/stream` 前应先调用，见下文 §7 |
+| GET | `/run/preflight?userId=` | **运行前预检**：根据运行租约层持有的 Redis 运行锁与运行中登记判断是否已有进行中的实验；`run/stream` 前应先调用，见下文 §7 |
 | GET | `/app-info?taskId=` | Dify 应用展示信息（name、description、custom_disclaimer 等），供标准演练页展示 |
 
 ### 5.2 状态与步骤（教学状态机）

@@ -24,9 +24,6 @@
 | route id | 匹配路径 | 目标服务名 | 备注 |
 |----------|----------|------------|------|
 | task-service | `/api/task/**` | `agent-service-task` | 任务与任务管理 |
-| training-workflow | `/api/student-workflow/**` | `agent-service-lab` | 学生工作流（**旧路由**，已合并） |
-| free-mode | `/api/free-mode/**` | `agent-service-lab` | 自由实验（**旧路由**，已合并） |
-| training-standard | `/api/standard-training/**` | `agent-service-lab` | 标准演练（**旧路由**，已合并） |
 | lab-general | `/api/lab/{mode}/**` | `agent-service-lab` | **统一路由**（mode=standard/experiment） |
 | lab-speech | `/api/lab/speech/**` | `agent-service-lab` | 语音 |
 | app-management | `/api/app/**` | `agent-service-dify-admin` | Dify 应用管理 |
@@ -35,15 +32,15 @@
 | user-service | `/api/users/**` | `agent-service-user` | 用户 |
 | audit-service | `/api/audit/**` | `agent-service-user` | 审计 |
 
-> **注**：原 `standard-training`、`student-workflow`、`free-mode` 已统一合并为 `LabController` 的 `/api/lab/{mode}/**` 路由
+> **注**：原 `standard-training`、`student-workflow`、`free-mode`、`workflow` 兼容路由已移除，统一合并为 `LabController` 的 `/api/lab/{mode}/**` 路由。
 
 `discovery.locator.enabled: true` 时还可按约定额外暴露服务，但本系统 **以显式 routes 为主**，便于审计与论文制表。
 
 ---
 
-## 三、标准演练路由的 SSE 友好头
+## 三、Lab 路由的 SSE 友好头
 
-`training-standard` 上配置了：
+`lab-general` / `lab-core` 上配置了：
 
 - `X-Accel-Buffering: no`：提示 **Nginx** 等反向代理不要缓冲响应体，对 **SSE** 至关重要。
 - `Cache-Control: no-cache, no-store, no-transform`：禁止中间层缓存事件流。
@@ -52,9 +49,9 @@
 
 ---
 
-## 四、路径重写：`/api/workflow` → `student-workflow`
+## 四、旧路径清理
 
-历史或前端别名路径 `/api/workflow/...` 通过 **RewritePath** 转为 `/api/student-workflow...`，避免双套 Controller，属于 **兼容层设计**。
+历史别名 `/api/workflow/**` 与旧接口 `/api/student-workflow/**`、`/api/standard-training/**` 不再保留网关兼容层；前端与文档统一使用 `/api/lab/{mode}/**`。
 
 ---
 
@@ -143,13 +140,6 @@ spring:
   cloud:
     gateway:
       routes:
-        - id: training-standard
-          uri: lb://agent-service-lab
-          predicates:
-            - Path=/api/standard-training/**
-          filters:
-            - AddResponseHeader=X-Accel-Buffering, no
-            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
         - id: lab-speech
           uri: lb://agent-service-lab
           predicates:
@@ -158,13 +148,16 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/api/lab/**
+          filters:
+            - AddResponseHeader=X-Accel-Buffering, no
+            - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
 ```
 
 ---
 
-## 十三、`RewritePath` 与正则捕获组
+## 十三、旧 RewritePath 移除
 
-`training-workflow-alias` 将 `/api/workflow/xxx` 转为 `/api/student-workflow/xxx`，兼容历史前端或第三方脚本。**论文可强调**：「网关承担 **API 演进中的兼容层**，避免后端双份 Controller。」
+`training-workflow-alias` 已移除。旧 `/api/workflow/xxx`、`/api/student-workflow/xxx`、`/api/standard-training/xxx` 不再由网关重写，避免文档和运行时继续保留浅兼容层。
 
 ---
 

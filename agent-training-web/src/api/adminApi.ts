@@ -2,7 +2,6 @@ import request from '@/utils/request'
 import type { UserDTO } from '@/api/userApi'
 import type { Task } from '@/api/types'
 import type { AuditLogItem } from '@/api/auditApi'
-import type { PoolAuditRecord } from '@/api/workflowPoolApi'
 
 export interface PageResult<T> {
   items: T[]
@@ -23,18 +22,6 @@ export interface StudentWorkflowRecord {
   protocolVersion?: string
   lastRunId?: string
   status?: string
-  createdAt?: string
-  updatedAt?: string
-}
-
-export interface WorkflowAppPoolRecord {
-  id?: string
-  appId?: string
-  name?: string
-  appMode?: string
-  status?: string
-  lockedAt?: string
-  lockedByUserId?: string
   createdAt?: string
   updatedAt?: string
 }
@@ -93,15 +80,6 @@ const adminApi = {
     update: (id: string, data: Partial<StudentWorkflowRecord>) => request.patch<any, StudentWorkflowRecord>(`/admin/student-workflows/${id}`, data),
     delete: (id: string) => request.delete<void>(`/admin/student-workflows/${id}`),
     batchDelete: (ids: string[]) => request.post<any, void>('/admin/student-workflows/batch-delete', ids)
-  },
-  workflowAppPool: {
-    list: (params: any) => request.get<any, PageResult<WorkflowAppPoolRecord>>('/admin/workflow-app-pool', { params }),
-    get: (id: string) => request.get<any, WorkflowAppPoolRecord>(`/admin/workflow-app-pool/${id}`),
-    create: (data: Partial<WorkflowAppPoolRecord>) => request.post<any, WorkflowAppPoolRecord>('/admin/workflow-app-pool', data),
-    update: (id: string, data: Partial<WorkflowAppPoolRecord>) => request.patch<any, WorkflowAppPoolRecord>(`/admin/workflow-app-pool/${id}`, data),
-    delete: (id: string) => request.delete<void>(`/admin/workflow-app-pool/${id}`),
-    batchDelete: (ids: string[]) => request.post<any, void>('/admin/workflow-app-pool/batch-delete', ids),
-    audits: (limit = 50) => request.get<any, PoolAuditRecord[]>(`/admin/workflow-app-pool/audits?limit=${limit}`)
   },
   executionTraces: {
     list: (params: any) => request.get<any, PageResult<ExecutionTraceRecord>>('/admin/execution-traces', { params }),

@@ -322,20 +322,20 @@ sequenceDiagram
 
     Note over FE,Dify: 正常执行路径
 
-    FE->>GW: POST /student-workflow/run/stream
+    FE->>GW: POST /api/lab/{mode}/run/stream
     GW->>Lab: route
-    Lab->>Redis: tryAcquire(userId)  ★互斥锁
+    Lab->>Redis: WorkflowRunLeaseService.acquire(userId)  ★互斥锁
     alt 锁获取失败
         Lab-->>FE: 409 Conflict (已在运行)
     end
     Lab->>PG: allocateOneReturning()  ★原子分配
     PG-->>Lab: appId
-    Lab->>Redis: register(userId, taskId)  ★运行登记
+    Lab->>Redis: register(userId, taskId, appId, appMode)  ★运行登记
     Lab->>Dify: syncDraft(appId, graph)
     Lab->>Dify: runWorkflowSSE(appId)
     Dify-->>Lab: SSE 事件流
     Lab-->>FE: SSE Stream
-    Note over Lab: 执行完成（doFinally）
+    Note over Lab: 执行完成（doFinally / lease.release）
     Lab->>PG: releaseOwned(appId, userId)  ★归属校验释放
     PG-->>Lab: OK
     Lab->>Redis: unregister(userId)

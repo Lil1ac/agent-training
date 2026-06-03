@@ -14,4 +14,6 @@ public class RunningWorkflowEntry {
     private long startTimeMs;
     private String difyTaskId;
     private String difyApiKey;
+    private String appId;
+    private String appMode;
 }

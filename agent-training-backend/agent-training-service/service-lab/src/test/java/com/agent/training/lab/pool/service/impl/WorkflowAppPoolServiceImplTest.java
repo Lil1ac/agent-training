@@ -1,7 +1,6 @@
 package com.agent.training.lab.pool.service.impl;
 
-import com.agent.training.lab.common.WorkflowRunLockManager;
-import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
+import com.agent.training.lab.common.runtime.WorkflowRunStateCleaner;
 import com.agent.training.lab.pool.config.WorkflowAppPoolProperties;
 import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.pool.mapper.WorkflowAppPoolAuditMapper;
@@ -36,8 +35,7 @@ class WorkflowAppPoolServiceImplTest {
                 waitQueueService,
                 notifyService,
                 mock(ApplicationEventPublisher.class),
-                mock(RunningWorkflowRegistry.class),
-                mock(WorkflowRunLockManager.class),
+                mock(WorkflowRunStateCleaner.class),
                 mock(DifyAppClient.class)
         );
         UUID userId = UUID.randomUUID();

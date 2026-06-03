@@ -7,7 +7,7 @@ import { sseRequest } from '@/utils/request'
 import labApi from '@/api/labApi'
 
 /** 解析 SSE data 字符串为 JSON 对象（处理多段拼 JSON 情况）。返回 Promise 让调用方让出事件循环。 */
-function parseSseData(data: string, onEvent: (eventData: any) => void): Promise<void> {
+export function parseWorkflowStreamData(data: string, onEvent: (eventData: any) => void): Promise<void> {
   try {
     const parts = data.split('}{')
     if (parts.length > 1) {
@@ -71,7 +71,7 @@ export function useWorkflowStream() {
         url,
         { body: JSON.stringify(body), signal: options?.signal },
         (data: string) => {
-          return parseSseData(data, onEvent)
+          return parseWorkflowStreamData(data, onEvent)
         },
         (err: any) => {
           if (err?.name === 'AbortError' || err?.message?.includes('abort')) {
@@ -118,7 +118,7 @@ export function useWorkflowStream() {
         labRequest,
         mode,
         (dataStr: string) => {
-          return parseSseData(dataStr, onEvent)
+          return parseWorkflowStreamData(dataStr, onEvent)
         },
         (err: any) => {
           if (err?.name === 'AbortError' || err?.message?.includes('abort')) {

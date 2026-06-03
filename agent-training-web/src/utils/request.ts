@@ -316,23 +316,78 @@ export const sseRequest = (
   return controller
 }
 
+export class FetchEventSource {
+  private controller: AbortController
+  public onopen: (() => void) | null = null
+  public onerror: ((e: Event) => void) | null = null
+  private listeners: Map<string, Array<(e: MessageEvent) => void>> = new Map()
+
+  constructor(url: string) {
+    this.controller = new AbortController()
+    const customToken = localStorage.getItem('custom_auth_token')
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream'
+    }
+    if (customToken) headers.Authorization = `Bearer ${customToken}`
+
+    fetch(url, {
+      headers,
+      signal: this.controller.signal,
+      credentials: 'include'
+    }).then(async (response) => {
+      if (!response.ok) {
+        this.onerror?.(new Event('error'))
+        return
+      }
+      this.onopen?.()
+      if (!response.body) throw new Error('ReadableStream not supported in this browser.')
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder('utf-8')
+      let buffer = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const blocks = buffer.split(/\r?\n\r?\n/)
+        buffer = blocks.pop() || ''
+        for (const block of blocks) {
+          this.dispatchEventBlock(block)
+        }
+      }
+      if (buffer.trim()) this.dispatchEventBlock(buffer)
+    }).catch(() => {
+      if (!this.controller.signal.aborted) this.onerror?.(new Event('error'))
+    })
+  }
+
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    if (!this.listeners.has(type)) this.listeners.set(type, [])
+    this.listeners.get(type)!.push(fn)
+  }
+
+  close() {
+    this.controller.abort()
+  }
+
+  private dispatchEventBlock(block: string) {
+    const parsed = parseSseBlock(block)
+    if (!parsed) return
+    const event = new MessageEvent(parsed.eventName, { data: parsed.data })
+    this.listeners.get('message')?.forEach(fn => fn(event))
+    if (parsed.eventName !== 'message') this.listeners.get(parsed.eventName)?.forEach(fn => fn(event))
+  }
+}
+
 function handleSseBlock(
   block: string,
   onMessage?: (msg: string) => void,
   onError?: (err: any) => void,
   controller?: AbortController
 ) {
-  let eventName = 'message'
-  const dataLines: string[] = []
-  for (const rawLine of block.split(/\r?\n/)) {
-    const trimmedLine = rawLine.trim()
-    if (!trimmedLine) continue
-    if (trimmedLine.startsWith('event:')) eventName = trimmedLine.slice(6).trim() || 'message'
-    else if (trimmedLine.startsWith('data:')) dataLines.push(trimmedLine.slice(5).trim())
-    else if (trimmedLine.startsWith('{')) dataLines.push(trimmedLine)
-  }
-  const data = dataLines.join('\n')
-  if (!data) return
+  const parsed = parseSseBlock(block)
+  if (!parsed) return
+  const { eventName, data } = parsed
   if (eventName === 'error') {
     const err: any = new Error('SSE error')
     try {
@@ -348,6 +403,21 @@ function handleSseBlock(
     return
   }
   onMessage?.(data)
+}
+
+function parseSseBlock(block: string): { eventName: string; data: string } | null {
+  let eventName = 'message'
+  const dataLines: string[] = []
+  for (const rawLine of block.split(/\r?\n/)) {
+    const trimmedLine = rawLine.trim()
+    if (!trimmedLine) continue
+    if (trimmedLine.startsWith('event:')) eventName = trimmedLine.slice(6).trim() || 'message'
+    else if (trimmedLine.startsWith('data:')) dataLines.push(trimmedLine.slice(5).trim())
+    else if (trimmedLine.startsWith('{')) dataLines.push(trimmedLine)
+  }
+  const data = dataLines.join('\n')
+  if (!data) return null
+  return { eventName, data }
 }
 
 // ============================================================

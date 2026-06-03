@@ -6,13 +6,11 @@ import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.RunOptions;
 import com.agent.training.lab.common.RunStreamOptions;
-import com.agent.training.lab.common.WorkflowRunLockManager;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
+import com.agent.training.lab.common.runtime.WorkflowRunLeaseService;
 import com.agent.training.lab.common.step.StandardStepValidator;
-import com.agent.training.lab.common.timeout.RunningWorkflowRegistry;
 import com.agent.training.lab.core.validation.TaskConfigValidator;
-import com.agent.training.lab.pool.service.WorkflowAppPoolService;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
@@ -32,7 +30,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,11 +50,7 @@ class LabWorkflowServiceImplTest {
     @Mock
     private ExecutionClient executionClient;
     @Mock
-    private WorkflowRunLockManager workflowRunLockManager;
-    @Mock
-    private WorkflowAppPoolService workflowAppPoolService;
-    @Mock
-    private RunningWorkflowRegistry runningWorkflowRegistry;
+    private WorkflowRunLeaseService workflowRunLeaseService;
 
     private LabWorkflowServiceImpl service;
     private UUID userId;
@@ -73,10 +66,8 @@ class LabWorkflowServiceImplTest {
                 taskConfigValidator,
                 labWorkflowExecutionService,
                 executionClient,
-                workflowRunLockManager,
-                workflowAppPoolService,
+                workflowRunLeaseService,
                 objectMapper,
-                runningWorkflowRegistry,
                 new StudentTaskProgressConverter(objectMapper)
         );
         userId = UUID.randomUUID();
@@ -85,10 +76,7 @@ class LabWorkflowServiceImplTest {
         task.setId(taskId);
         task.setDifyAppMode("workflow");
         lenient().when(taskClient.getTaskById(taskId)).thenReturn(task);
-        lenient().when(workflowRunLockManager.lockKeyForUser(userId.toString())).thenReturn("lock:" + userId);
-        lenient().when(workflowRunLockManager.tryAcquire("lock:" + userId))
-                .thenReturn(mock(WorkflowRunLockManager.LockHandle.class));
-        lenient().when(workflowAppPoolService.allocate(eq(userId), eq("workflow")))
+        lenient().when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow"), eq("")))
                 .thenThrow(new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "queued"));
     }
 
@@ -126,7 +114,8 @@ class LabWorkflowServiceImplTest {
 
     @Test
     void runStreamRejectsWhenRegistryAlreadyHasRunningWorkflow() {
-        when(runningWorkflowRegistry.isRunning(userId)).thenReturn(true);
+        when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow"), eq("")))
+                .thenThrow(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
 
         StepVerifier.create(service.runStream(
                         userId,
@@ -142,6 +131,6 @@ class LabWorkflowServiceImplTest {
                 })
                 .verify();
 
-        verify(workflowAppPoolService, never()).allocate(any(), any());
+        verify(taskConfigValidator, never()).validate(any(), any());
     }
 }

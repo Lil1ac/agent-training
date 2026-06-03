@@ -155,7 +155,7 @@ const getPredecessorNodeIds = (nodeId: string): string[] => {
 
 - **标准演练**、部分实验运行通过 **fetch + ReadableStream** 或 **EventSource** 消费 Dify 事件。
 - **`difySSE.ts`**：解析事件、错误、停止信号；与 **`/run/stop`** 及 `difyTaskId` 配合。
-- **网关** 对 `standard-training` 已加 **防缓冲头**（[[M04-gateway-服务网关]]）；Nginx 生产环境需同样配置。
+- **网关** 对 `/api/lab/**` 已加 **防缓冲头**（[[M04-gateway-服务网关]]）；Nginx 生产环境需同样配置。
 
 ---
 
