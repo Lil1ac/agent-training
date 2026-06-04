@@ -2,7 +2,7 @@
   <el-dialog
     v-model="visible"
     title="模型参数"
-    width="540px"
+    width="min(540px, 92vw)"
     destroy-on-close
     append-to-body
     :z-index="10000"
@@ -197,7 +197,7 @@ function onClose() {
 }
 .slider-block :deep(.el-slider) {
   flex: 1;
-  min-width: 280px;
+  min-width: 0;
 }
 .slider-block :deep(.el-slider__runway) {
   height: 5px;
@@ -223,5 +223,25 @@ function onClose() {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .model-params-dialog :deep(.el-dialog__body) {
+    padding-left: var(--config-gap-md);
+    padding-right: var(--config-gap-md);
+  }
+
+  .params-form :deep(.el-form-item) {
+    display: block;
+  }
+
+  .params-form :deep(.el-form-item__label) {
+    width: auto !important;
+    padding-bottom: var(--config-gap-xs);
+  }
+
+  .params-input {
+    max-width: none;
+  }
 }
 </style>

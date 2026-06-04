@@ -13,6 +13,8 @@ export interface DatasetItem {
   embedding_model_provider?: string
   created_at?: number
   updated_at?: number
+  visibility?: 'PRIVATE' | 'TEACHER_SHARED'
+  sourceTaskId?: string
 }
 
 export interface DocumentItem {
@@ -55,6 +57,61 @@ export interface SegmentListResponse {
   has_more?: boolean
 }
 
+export interface CreateStudentDatasetPayload {
+  name: string
+  description?: string
+  sourceTaskId?: string
+}
+
+export interface StudentDatasetRecord {
+  id?: string
+  userId?: string
+  datasetId: string
+  datasetName: string
+  description?: string
+  sourceTaskId?: string
+  visibility: 'PRIVATE' | 'TEACHER_SHARED'
+}
+
+export interface StudentDatasetDocumentRecord {
+  id?: string
+  userId?: string
+  datasetId: string
+  documentId?: string
+  batch?: string
+  fileName: string
+  indexingStatus?: string
+}
+
+export interface StudentDocumentUploadOptions {
+  indexingTechnique?: 'high_quality' | 'economy'
+  docForm?: 'text_model' | 'hierarchical_model' | 'qa_model'
+  docLanguage?: 'Chinese' | 'English'
+  processRuleMode?: 'automatic' | 'custom' | 'hierarchical'
+  removeExtraSpaces?: boolean
+  removeUrlsEmails?: boolean
+  removeStopwords?: boolean
+  separator?: string
+  maxTokens?: number
+  chunkOverlap?: number
+  parentMode?: 'full-doc' | 'paragraph'
+  subchunkSeparator?: string
+  subchunkMaxTokens?: number
+  subchunkOverlap?: number
+}
+
+export interface IndexingStatusItem {
+  id?: string
+  indexing_status?: string
+  completed_segments?: number
+  total_segments?: number
+  error?: string
+}
+
+export interface IndexingStatusResponse {
+  data?: IndexingStatusItem[]
+}
+
 /** 知识库接口使用后端统一配置的 API Key，与任务无关 */
 const knowledgeApi = {
   listDatasets: (params?: { keyword?: string; page?: number; limit?: number }) => {
@@ -63,13 +120,67 @@ const knowledgeApi = {
     })
   },
 
+  listStudentDatasets: (params: { userId: string; taskId?: string }) => {
+    return request.get<any, DatasetItem[]>('/knowledge/student/datasets', {
+      params
+    })
+  },
+
+  createStudentDataset: (userId: string, payload: CreateStudentDatasetPayload) => {
+    return request.post<any, StudentDatasetRecord>('/knowledge/student/datasets', payload, {
+      params: { userId }
+    })
+  },
+
+  uploadStudentDocument: (
+    userId: string,
+    datasetId: string,
+    file: File,
+    options?: StudentDocumentUploadOptions
+  ) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (options) form.append('options', JSON.stringify(options))
+    return request.post<any, StudentDatasetDocumentRecord>(
+      `/knowledge/student/datasets/${datasetId}/documents/upload`,
+      form,
+      { params: { userId } }
+    )
+  },
+
+  listStudentUploadRecords: (userId: string, datasetId: string) => {
+    return request.get<any, StudentDatasetDocumentRecord[]>(
+      `/knowledge/student/datasets/${datasetId}/documents/uploads`,
+      { params: { userId } }
+    )
+  },
+
+  deleteStudentDataset: (userId: string, datasetId: string) => {
+    return request.delete<any, void>(`/knowledge/student/datasets/${datasetId}`, {
+      params: { userId }
+    })
+  },
+
+  deleteStudentDocument: (userId: string, datasetId: string, documentId: string) => {
+    return request.delete<any, void>(`/knowledge/student/datasets/${datasetId}/documents/${documentId}`, {
+      params: { userId }
+    })
+  },
+
+  getStudentDocumentIndexingStatus: (userId: string, datasetId: string, batch: string) => {
+    return request.get<any, IndexingStatusResponse>(
+      `/knowledge/student/datasets/${datasetId}/documents/${batch}/indexing-status`,
+      { params: { userId } }
+    )
+  },
+
   getDataset: (datasetId: string) => {
     return request.get<any, DatasetItem>(`/knowledge/datasets/${datasetId}`)
   },
 
   listDocuments: (
     datasetId: string,
-    params?: { keyword?: string; page?: number; limit?: number }
+    params?: { keyword?: string; page?: number; limit?: number; userId?: string }
   ) => {
     return request.get<any, DocumentListResponse>(
       `/knowledge/datasets/${datasetId}/documents`,
@@ -80,7 +191,7 @@ const knowledgeApi = {
   listSegments: (
     datasetId: string,
     documentId: string,
-    params?: { page?: number; limit?: number }
+    params?: { page?: number; limit?: number; userId?: string }
   ) => {
     return request.get<any, SegmentListResponse>(
       `/knowledge/datasets/${datasetId}/documents/${documentId}/segments`,

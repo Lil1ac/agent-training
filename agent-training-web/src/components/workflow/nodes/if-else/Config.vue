@@ -64,7 +64,7 @@
                 v-model="cond.comparison_operator"
                 :disabled="!canEdit('data.cases')"
                 placeholder="运算符"
-                style="flex: 1; min-width: 120px"
+                class="field-control"
                 @change="emitCases"
               >
                 <el-option label="等于 (is)" value="is" />
@@ -336,6 +336,12 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
   display: flex;
   align-items: center;
   gap: var(--config-gap-sm);
+  min-width: 0;
+}
+.field-inline > :last-child,
+.field-control {
+  flex: 1;
+  min-width: 0;
 }
 .field-label {
   flex-shrink: 0;

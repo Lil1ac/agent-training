@@ -54,7 +54,7 @@
     <el-dialog
       v-model="dialogVisible"
       :title="editingIndex === -1 ? '添加输入变量' : '编辑输入变量'"
-      width="560px"
+      width="min(560px, 92vw)"
       append-to-body
       destroy-on-close
     >
@@ -534,6 +534,8 @@ function removeVariable(index: number) {
 }
 
 .sys-var-readonly__ref {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 11px;
   padding: 2px 6px;
   background: var(--config-panel-bg);
@@ -568,6 +570,7 @@ function removeVariable(index: number) {
 .dialog-flags {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--config-gap-lg);
 }
 </style>

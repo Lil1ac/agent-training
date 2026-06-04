@@ -267,6 +267,10 @@ watch(visible, (val) => {
 
 <style scoped>
 .variable-input-wrapper {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   padding: 0 11px;
@@ -291,6 +295,8 @@ watch(visible, (val) => {
 }
 
 .selected-value {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -315,6 +321,10 @@ watch(visible, (val) => {
 }
 
 .placeholder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--el-text-color-placeholder);
 }
 
@@ -330,6 +340,7 @@ watch(visible, (val) => {
 }
 
 .arrow-icon {
+  flex-shrink: 0;
   font-size: 12px;
   color: var(--el-text-color-placeholder);
   margin-left: 6px;

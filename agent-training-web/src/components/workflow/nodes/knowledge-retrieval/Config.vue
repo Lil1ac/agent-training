@@ -1,22 +1,43 @@
 <template>
   <div class="kr-node-config">
-    <div class="section">
-      <div class="section-header">
-        <h4>知识库</h4>
-        <span class="section-header-actions">
-          <el-button link type="primary" size="small" :disabled="selectedDatasetIds.length === 0" @click="openContentDialog">
-            查看知识库内容
+    <div v-if="showDatasetSection" class="section">
+      <div class="dataset-head">
+        <div class="dataset-head__text">
+          <h4>Dataset / 资料集</h4>
+          <p>选择当前知识检索节点要使用的资料来源</p>
+        </div>
+        <el-tooltip content="刷新 Dataset 列表" placement="top">
+          <el-button
+            circle
+            size="small"
+            :icon="Refresh"
+            :loading="datasetsLoading"
+            @click="fetchDatasets"
+          />
+        </el-tooltip>
+      </div>
+      <div class="dataset-actions">
+          <el-button type="primary" plain size="small" :icon="Plus" :disabled="!currentUserId" @click="openCreateDatasetDialog">
+            新建
           </el-button>
-          <el-button link type="primary" size="small" :loading="datasetsLoading" @click="fetchDatasets">
-            刷新
+          <el-button plain size="small" :icon="Upload" :disabled="!currentUserId || datasetOptions.length === 0" @click="openUploadDialog">
+            上传
           </el-button>
-        </span>
+          <el-button plain size="small" :icon="View" :disabled="selectedDatasetIds.length === 0" @click="openContentDialog">
+            查看内容
+          </el-button>
+          <el-button plain size="small" type="danger" :icon="Delete" :disabled="!canDeleteSelectedDataset" @click="confirmDeleteSelectedDataset">
+            删除
+          </el-button>
       </div>
       <el-select
         v-model="selectedDatasetIds"
         multiple
         filterable
-        placeholder="选择知识库"
+        collapse-tags
+        collapse-tags-tooltip
+        :max-collapse-tags="1"
+        placeholder="选择 Dataset / 资料集"
         :disabled="!canEdit('data.dataset_ids')"
         :loading="datasetsLoading"
         style="width: 100%"
@@ -31,15 +52,50 @@
         >
           <div class="dataset-option">
             <span class="dataset-option__name">{{ ds.name }}</span>
-            <span class="dataset-option__meta">{{ ds.document_count ?? 0 }} 文档</span>
+            <span class="dataset-option__meta">
+              {{ ds.visibility === 'TEACHER_SHARED' ? '教师共享' : '我的 Dataset' }}
+              <template v-if="ds.document_count != null"> · {{ ds.document_count }} 文档</template>
+            </span>
           </div>
         </el-option>
       </el-select>
-      <div class="form-tip">知识库列表由系统统一 API 拉取，点击「刷新」获取</div>
+      <div class="form-tip">
+        {{ currentUserId ? '学生端仅展示我的 Dataset 与教师共享 Dataset' : '未检测到学生身份，使用系统全局 Dataset 列表' }}
+      </div>
+      <div v-if="currentUserId && selectedDatasetIds.length > 0" v-loading="uploadsLoading" class="upload-status-list">
+        <div v-if="recentUploads.length === 0 && !uploadsLoading" class="upload-status-empty">
+          当前已选 Dataset 暂无上传记录
+        </div>
+        <div v-for="item in recentUploads" :key="item.batch || item.fileName" class="upload-status-item">
+          <span class="upload-status-item__name">{{ item.fileName }}</span>
+          <el-tag size="small" effect="plain" :type="uploadStatusTagType(item.indexingStatus)">
+            {{ uploadStatusLabel(item.indexingStatus) }}
+          </el-tag>
+          <el-button
+            v-if="item.batch"
+            link
+            type="primary"
+            size="small"
+            :loading="indexingStatusLoading[item.batch]"
+            @click="refreshUploadStatus(item)"
+          >
+            刷新状态
+          </el-button>
+          <el-button
+            v-if="item.documentId"
+            link
+            type="danger"
+            size="small"
+            @click="confirmDeleteDocument(item)"
+          >
+            删除
+          </el-button>
+        </div>
+      </div>
     </div>
 
     <!-- 查询文本：选择作为检索 query 的变量（通常选 Start 节点的输入变量） -->
-    <div class="section">
+    <div v-if="showSettingsSection" class="section">
       <h4>查询文本</h4>
       <div class="form-tip section-tip">选择用于知识库检索的查询变量，一般选择「用户输入」节点中的文本变量</div>
       <VariableSelector
@@ -51,9 +107,10 @@
 
     <!-- 查看知识库内容弹窗：append-to-body 避免被属性配置浮动抽屉裁切 -->
     <el-dialog
+      v-if="showDatasetSection"
       v-model="contentDialogVisible"
       title="查看知识库内容"
-      width="560px"
+      width="min(560px, 92vw)"
       class="content-dialog"
       append-to-body
       destroy-on-close
@@ -157,7 +214,151 @@
       </template>
     </el-dialog>
 
-    <div class="section">
+    <el-dialog
+      v-if="showDatasetSection"
+      v-model="createDatasetDialogVisible"
+      title="新建 Dataset / 资料集"
+      width="min(460px, 92vw)"
+      append-to-body
+      destroy-on-close
+    >
+      <el-form label-position="top" class="dataset-dialog-form">
+        <el-form-item label="名称">
+          <el-input v-model="createDatasetForm.name" placeholder="例如：我的课程笔记" maxlength="80" show-word-limit />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="createDatasetForm.description" type="textarea" :rows="3" placeholder="可选，说明这个 Dataset 存放哪些资料" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createDatasetDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="createDatasetLoading" @click="submitCreateDataset">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-if="showDatasetSection"
+      v-model="uploadDialogVisible"
+      title="上传文档到 Dataset"
+      width="min(680px, 92vw)"
+      append-to-body
+      destroy-on-close
+      @closed="resetUploadDialog"
+    >
+      <el-form label-position="top" class="dataset-dialog-form">
+        <el-form-item label="目标 Dataset">
+          <el-select v-model="uploadDatasetId" filterable placeholder="选择要上传到的 Dataset" style="width: 100%">
+            <el-option v-for="ds in datasetOptions" :key="ds.id" :label="ds.name" :value="ds.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="文档文件">
+          <el-upload
+            :auto-upload="false"
+            :limit="1"
+            :on-change="onUploadFileChange"
+            :on-remove="onUploadFileRemove"
+            :accept="SUPPORTED_UPLOAD_ACCEPT"
+          >
+            <el-button>选择文件</el-button>
+            <template #tip>
+              <div class="form-tip">支持 pdf、docx、txt、md，单文件不超过 10MB</div>
+            </template>
+          </el-upload>
+        </el-form-item>
+        <div class="upload-advanced">
+          <div class="upload-advanced__head">
+            <div>
+              <div class="upload-advanced__title">高级配置</div>
+              <div class="form-tip">可选；关闭时使用高质量索引与自动分段</div>
+            </div>
+            <el-switch v-model="uploadAdvancedEnabled" />
+          </div>
+          <div v-if="uploadAdvancedEnabled" class="upload-advanced__body">
+            <div class="upload-config-grid">
+              <el-form-item label="索引方式">
+                <el-select v-model="uploadOptions.indexingTechnique">
+                  <el-option label="高质量" value="high_quality" />
+                  <el-option label="经济" value="economy" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="文档形态">
+                <el-select v-model="uploadOptions.docForm" @change="onUploadDocFormChange">
+                  <el-option label="普通文本" value="text_model" />
+                  <el-option label="父子分段" value="hierarchical_model" />
+                  <el-option label="问答对" value="qa_model" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="文档语言">
+                <el-select v-model="uploadOptions.docLanguage">
+                  <el-option label="中文" value="Chinese" />
+                  <el-option label="英文" value="English" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="处理规则">
+                <el-select v-model="uploadOptions.processRuleMode" @change="onUploadProcessRuleModeChange">
+                  <el-option label="自动分段" value="automatic" />
+                  <el-option label="自定义分段" value="custom" />
+                  <el-option label="父子分段" value="hierarchical" />
+                </el-select>
+              </el-form-item>
+            </div>
+
+            <template v-if="uploadOptions.processRuleMode !== 'automatic'">
+              <div class="upload-config-subtitle">文本预处理</div>
+              <div class="upload-switches">
+                <el-checkbox v-model="uploadOptions.removeExtraSpaces">合并多余空格</el-checkbox>
+                <el-checkbox v-model="uploadOptions.removeUrlsEmails">移除 URL 和邮箱</el-checkbox>
+                <el-checkbox v-model="uploadOptions.removeStopwords">移除停用词</el-checkbox>
+              </div>
+              <div class="upload-config-subtitle">
+                {{ uploadOptions.processRuleMode === 'hierarchical' ? '父分段规则' : '分段规则' }}
+              </div>
+              <div class="upload-config-grid upload-config-grid--three">
+                <el-form-item label="分隔符">
+                  <el-input v-model="uploadOptions.separator" placeholder="\n" />
+                </el-form-item>
+                <el-form-item label="最大长度">
+                  <el-input-number v-model="uploadOptions.maxTokens" :min="1" :max="4000" controls-position="right" />
+                </el-form-item>
+                <el-form-item label="重叠长度">
+                  <el-input-number v-model="uploadOptions.chunkOverlap" :min="0" :max="3999" controls-position="right" />
+                </el-form-item>
+              </div>
+            </template>
+
+            <template v-if="uploadOptions.processRuleMode === 'hierarchical'">
+              <div class="upload-config-grid">
+                <el-form-item label="父分段模式">
+                  <el-select v-model="uploadOptions.parentMode">
+                    <el-option label="按段落" value="paragraph" />
+                    <el-option label="全文" value="full-doc" />
+                  </el-select>
+                </el-form-item>
+              </div>
+              <div class="upload-config-subtitle">子分段规则</div>
+              <div class="upload-config-grid upload-config-grid--three">
+                <el-form-item label="分隔符">
+                  <el-input v-model="uploadOptions.subchunkSeparator" placeholder="\n" />
+                </el-form-item>
+                <el-form-item label="最大长度">
+                  <el-input-number v-model="uploadOptions.subchunkMaxTokens" :min="1" :max="4000" controls-position="right" />
+                </el-form-item>
+                <el-form-item label="重叠长度">
+                  <el-input-number v-model="uploadOptions.subchunkOverlap" :min="0" :max="3999" controls-position="right" />
+                </el-form-item>
+              </div>
+            </template>
+            <div class="form-tip">现有 Dataset 的文档形态应保持一致；不兼容的配置会被 Dify 拒绝。</div>
+          </div>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="uploadDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="uploadLoading" @click="submitUploadDocument">上传并绑定</el-button>
+      </template>
+    </el-dialog>
+
+    <div v-if="showSettingsSection" class="section">
       <h4>检索模式</h4>
       <el-radio-group
         v-model="retrievalMode"
@@ -170,9 +371,9 @@
     </div>
 
     <!-- 多路检索参数（Dify DSL: multiple_retrieval_config） -->
-    <div v-if="retrievalMode === 'multiple'" class="section">
+    <div v-if="showSettingsSection && retrievalMode === 'multiple'" class="section">
       <h4>多路检索参数</h4>
-      <el-form label-position="left" label-width="140px" class="retrieval-params">
+      <el-form label-position="top" class="retrieval-params">
         <el-form-item label="Top K">
           <el-input-number
             v-model="multiTopK"
@@ -205,9 +406,9 @@
     </div>
 
     <!-- 单路检索参数（兼容旧 DSL） -->
-    <div v-else class="section">
+    <div v-else-if="showSettingsSection" class="section">
       <h4>单路检索参数</h4>
-      <el-form label-position="left" label-width="140px" class="retrieval-params">
+      <el-form label-position="top" class="retrieval-params">
         <el-form-item label="Top K">
           <el-input-number
             v-model="singleTopK"
@@ -245,8 +446,12 @@ import { ref, computed, watch, onMounted } from 'vue'
 import knowledgeApi, {
   type DatasetItem,
   type DocumentItem,
-  type SegmentItem
+  type SegmentItem,
+  type StudentDatasetDocumentRecord,
+  type StudentDocumentUploadOptions
 } from '@/api/knowledgeApi'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Delete, Plus, Refresh, Upload, View } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import { RERANK_MODEL_META } from '@/config/defaultModel'
@@ -257,9 +462,14 @@ const props = defineProps<{
   canEdit: (path: string) => boolean
   taskId?: string
   sourceNodes?: any[]
+  /** all: 兼容旧面板；dataset/settings: 供属性面板拆分标签页显示 */
+  configSection?: 'all' | 'dataset' | 'settings'
 }>()
 
 const sourceNodes = computed(() => props.sourceNodes ?? [])
+const configSection = computed(() => props.configSection ?? 'all')
+const showDatasetSection = computed(() => configSection.value === 'all' || configSection.value === 'dataset')
+const showSettingsSection = computed(() => configSection.value === 'all' || configSection.value === 'settings')
 
 /** 查询变量 selector：知识检索用该变量值作为 query，格式 [nodeId, variableKey]，系统节点为 [sys, query] 而非 [sys, sys.query] */
 const queryVariableSelector = computed<[string, string]>(() => {
@@ -278,6 +488,7 @@ function onQueryVariableSelectorChange(value: [string, string]) {
 
 const datasetsLoading = ref(false)
 const datasetOptions = ref<DatasetItem[]>([])
+const SUPPORTED_UPLOAD_ACCEPT = '.pdf,.docx,.txt,.md'
 
 const selectedDatasetIds = ref<string[]>([])
 const retrievalMode = ref<string>('multiple')
@@ -302,6 +513,59 @@ const segmentTotal = ref(0)
 const segmentPage = ref(1)
 const segmentLimit = 10
 const expandedSegmentIds = ref<Set<string>>(new Set())
+const createDatasetDialogVisible = ref(false)
+const createDatasetLoading = ref(false)
+const createDatasetForm = ref({ name: '', description: '' })
+const uploadDialogVisible = ref(false)
+const uploadDatasetId = ref('')
+const uploadFile = ref<File | null>(null)
+const uploadLoading = ref(false)
+const uploadAdvancedEnabled = ref(false)
+const createDefaultUploadOptions = (): StudentDocumentUploadOptions => ({
+  indexingTechnique: 'high_quality',
+  docForm: 'text_model',
+  docLanguage: 'Chinese',
+  processRuleMode: 'automatic',
+  removeExtraSpaces: true,
+  removeUrlsEmails: false,
+  removeStopwords: false,
+  separator: '\\n',
+  maxTokens: 500,
+  chunkOverlap: 50,
+  parentMode: 'paragraph',
+  subchunkSeparator: '\\n',
+  subchunkMaxTokens: 200,
+  subchunkOverlap: 20
+})
+const uploadOptions = ref<StudentDocumentUploadOptions>(createDefaultUploadOptions())
+const recentUploads = ref<StudentDatasetDocumentRecord[]>([])
+const uploadsLoading = ref(false)
+const indexingStatusLoading = ref<Record<string, boolean>>({})
+
+const currentUserId = computed(() => {
+  try {
+    const raw = localStorage.getItem('custom_user')
+    const user = raw ? JSON.parse(raw) : null
+    return String(user?.id || user?.userId || '')
+  } catch {
+    return ''
+  }
+})
+
+const selectedDataset = computed(() => {
+  if (selectedDatasetIds.value.length !== 1) return null
+  return datasetOptions.value.find((item) => item.id === selectedDatasetIds.value[0]) ?? null
+})
+const canDeleteSelectedDataset = computed(() =>
+  !!currentUserId.value && !!selectedDataset.value && selectedDataset.value.visibility !== 'TEACHER_SHARED'
+)
+
+watch(
+  () => [currentUserId.value, selectedDatasetIds.value.join(',')],
+  () => {
+    if (showDatasetSection.value) loadUploadRecords()
+  }
+)
 
 const formData = computed(() => props.formData ?? {})
 
@@ -326,7 +590,9 @@ watch(formData, (fd) => {
 async function fetchDatasets() {
   datasetsLoading.value = true
   try {
-    const list = await knowledgeApi.listDatasets()
+    const list = currentUserId.value
+      ? await knowledgeApi.listStudentDatasets({ userId: currentUserId.value, taskId: props.taskId })
+      : await knowledgeApi.listDatasets()
     datasetOptions.value = Array.isArray(list) ? list : []
   } catch (e) {
     console.warn('获取知识库列表失败', e)
@@ -337,11 +603,240 @@ async function fetchDatasets() {
 }
 
 onMounted(() => {
-  fetchDatasets()
+  if (showDatasetSection.value) fetchDatasets()
 })
 
 function onDatasetIdsChange(val: string[]) {
   props.updateField('data.dataset_ids', val)
+  loadUploadRecords(val)
+}
+
+function openCreateDatasetDialog() {
+  createDatasetForm.value = { name: '', description: '' }
+  createDatasetDialogVisible.value = true
+}
+
+async function submitCreateDataset() {
+  const name = createDatasetForm.value.name.trim()
+  if (!currentUserId.value) {
+    ElMessage.warning('请先登录后再创建 Dataset')
+    return
+  }
+  if (!name) {
+    ElMessage.warning('请填写 Dataset 名称')
+    return
+  }
+  createDatasetLoading.value = true
+  try {
+    await knowledgeApi.createStudentDataset(currentUserId.value, {
+      name,
+      description: createDatasetForm.value.description.trim(),
+      sourceTaskId: props.taskId
+    })
+    createDatasetDialogVisible.value = false
+    await fetchDatasets()
+    ElMessage.success('Dataset 已创建')
+  } catch (e: any) {
+    ElMessage.error(e?.message || '创建 Dataset 失败')
+  } finally {
+    createDatasetLoading.value = false
+  }
+}
+
+function openUploadDialog() {
+  uploadDatasetId.value = selectedDatasetIds.value[0] || datasetOptions.value[0]?.id || ''
+  uploadFile.value = null
+  uploadDialogVisible.value = true
+}
+
+function resetUploadDialog() {
+  uploadFile.value = null
+  uploadDatasetId.value = ''
+  uploadAdvancedEnabled.value = false
+  uploadOptions.value = createDefaultUploadOptions()
+}
+
+function onUploadProcessRuleModeChange(mode: StudentDocumentUploadOptions['processRuleMode']) {
+  if (mode === 'hierarchical') {
+    uploadOptions.value.docForm = 'hierarchical_model'
+  } else if (uploadOptions.value.docForm === 'hierarchical_model') {
+    uploadOptions.value.docForm = 'text_model'
+  }
+}
+
+function onUploadDocFormChange(docForm: StudentDocumentUploadOptions['docForm']) {
+  if (docForm === 'hierarchical_model') {
+    uploadOptions.value.processRuleMode = 'hierarchical'
+  } else if (uploadOptions.value.processRuleMode === 'hierarchical') {
+    uploadOptions.value.processRuleMode = 'automatic'
+  }
+}
+
+function onUploadFileChange(file: any) {
+  const raw = file?.raw as File | undefined
+  if (!raw) return
+  if (!isSupportedUploadFile(raw)) {
+    ElMessage.warning('仅支持 pdf、docx、txt、md，且不超过 10MB')
+    uploadFile.value = null
+    return
+  }
+  uploadFile.value = raw
+}
+
+function onUploadFileRemove() {
+  uploadFile.value = null
+}
+
+function isSupportedUploadFile(file: File) {
+  const ext = file.name.split('.').pop()?.toLowerCase() || ''
+  return ['pdf', 'docx', 'txt', 'md'].includes(ext) && file.size <= 10 * 1024 * 1024
+}
+
+async function submitUploadDocument() {
+  if (!currentUserId.value) {
+    ElMessage.warning('请先登录后再上传文档')
+    return
+  }
+  if (!uploadDatasetId.value) {
+    ElMessage.warning('请选择目标 Dataset')
+    return
+  }
+  if (!uploadFile.value) {
+    ElMessage.warning('请选择要上传的文档')
+    return
+  }
+  if (uploadAdvancedEnabled.value && !validateUploadAdvancedOptions()) return
+  uploadLoading.value = true
+  try {
+    const record = await knowledgeApi.uploadStudentDocument(
+      currentUserId.value,
+      uploadDatasetId.value,
+      uploadFile.value,
+      uploadAdvancedEnabled.value ? uploadOptions.value : undefined
+    )
+    if (!selectedDatasetIds.value.includes(uploadDatasetId.value)) {
+      const next = [...selectedDatasetIds.value, uploadDatasetId.value]
+      selectedDatasetIds.value = next
+      props.updateField('data.dataset_ids', next)
+    }
+    uploadDialogVisible.value = false
+    ElMessage.success('文档已上传，索引完成后即可稳定检索')
+    await loadUploadRecords(selectedDatasetIds.value)
+    if (record.batch) await refreshUploadStatus(record)
+  } catch (e: any) {
+    ElMessage.error(e?.message || '上传文档失败')
+  } finally {
+    uploadLoading.value = false
+  }
+}
+
+function validateUploadAdvancedOptions() {
+  if (uploadOptions.value.processRuleMode === 'automatic') return true
+  const maxTokens = uploadOptions.value.maxTokens ?? 0
+  const overlap = uploadOptions.value.chunkOverlap ?? 0
+  if (overlap >= maxTokens) {
+    ElMessage.warning('分段重叠长度必须小于最大长度')
+    return false
+  }
+  if (uploadOptions.value.processRuleMode === 'hierarchical') {
+    const childMaxTokens = uploadOptions.value.subchunkMaxTokens ?? 0
+    const childOverlap = uploadOptions.value.subchunkOverlap ?? 0
+    if (childOverlap >= childMaxTokens) {
+      ElMessage.warning('子分段重叠长度必须小于最大长度')
+      return false
+    }
+  }
+  return true
+}
+
+async function confirmDeleteSelectedDataset() {
+  const ds = selectedDataset.value
+  if (!currentUserId.value || !ds) return
+  try {
+    await ElMessageBox.confirm(
+      `删除后会移除 Dataset「${ds.name}」及其中的文档，当前知识检索节点也会自动解绑。确定删除吗？`,
+      '删除 Dataset / 资料集',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    await knowledgeApi.deleteStudentDataset(currentUserId.value, ds.id)
+    const next = selectedDatasetIds.value.filter((id) => id !== ds.id)
+    selectedDatasetIds.value = next
+    props.updateField('data.dataset_ids', next)
+    recentUploads.value = []
+    await fetchDatasets()
+    ElMessage.success('Dataset 已删除')
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.message || '删除 Dataset 失败')
+  }
+}
+
+async function confirmDeleteDocument(item: StudentDatasetDocumentRecord) {
+  if (!currentUserId.value || !item.documentId) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除文档「${item.fileName}」吗？删除后该文档不会再参与检索。`,
+      '删除文档',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    await knowledgeApi.deleteStudentDocument(currentUserId.value, item.datasetId, item.documentId)
+    await loadUploadRecords()
+    if (previewDatasetId.value === item.datasetId) {
+      await loadDocuments()
+    }
+    ElMessage.success('文档已删除')
+  } catch (e: any) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e?.message || '删除文档失败')
+  }
+}
+
+async function loadUploadRecords(datasetIds = selectedDatasetIds.value) {
+  if (!currentUserId.value || datasetIds.length === 0) {
+    recentUploads.value = []
+    return
+  }
+  uploadsLoading.value = true
+  try {
+    const lists = await Promise.all(
+      datasetIds.map((datasetId) => knowledgeApi.listStudentUploadRecords(currentUserId.value, datasetId))
+    )
+    recentUploads.value = lists.flat().filter(Boolean)
+  } catch (e) {
+    console.warn('获取上传记录失败', e)
+    recentUploads.value = []
+  } finally {
+    uploadsLoading.value = false
+  }
+}
+
+async function refreshUploadStatus(item: StudentDatasetDocumentRecord) {
+  if (!currentUserId.value || !item.batch) return
+  indexingStatusLoading.value[item.batch] = true
+  try {
+    const res = await knowledgeApi.getStudentDocumentIndexingStatus(currentUserId.value, item.datasetId, item.batch)
+    const status = res?.data?.[0]?.indexing_status
+    if (status) item.indexingStatus = status
+  } catch (e: any) {
+    ElMessage.error(e?.message || '刷新索引状态失败')
+  } finally {
+    indexingStatusLoading.value[item.batch] = false
+  }
+}
+
+function uploadStatusLabel(status?: string) {
+  if (status === 'completed') return '已完成'
+  if (status === 'error' || status === 'failed') return '失败'
+  if (status === 'indexing' || status === 'parsing' || status === 'splitting') return '索引中'
+  if (status === 'waiting') return '等待中'
+  return status || '未知'
+}
+
+function uploadStatusTagType(status?: string) {
+  if (status === 'completed') return 'success'
+  if (status === 'error' || status === 'failed') return 'danger'
+  if (status === 'waiting') return 'info'
+  return 'warning'
 }
 
 function onRetrievalModeChange(val: string) {
@@ -445,6 +940,7 @@ async function loadDocuments() {
   documentsLoading.value = true
   try {
     const res = await knowledgeApi.listDocuments(previewDatasetId.value, {
+      userId: currentUserId.value || undefined,
       page: documentPage.value,
       limit: documentLimit
     })
@@ -478,7 +974,7 @@ async function loadSegments() {
     const res = await knowledgeApi.listSegments(
       previewDatasetId.value,
       selectedDocumentId.value,
-      { page: segmentPage.value, limit: segmentLimit }
+      { userId: currentUserId.value || undefined, page: segmentPage.value, limit: segmentLimit }
     )
     segmentList.value = res?.data ?? []
     segmentTotal.value = res?.total ?? 0
@@ -526,16 +1022,34 @@ function toggleSegmentExpand(segId: string) {
   margin-bottom: 0;
 }
 
-.section-header {
+.dataset-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: var(--config-gap-md);
 }
 
-.section-header-actions {
-  display: flex;
-  align-items: center;
+.dataset-head__text {
+  min-width: 0;
+}
+
+.dataset-head__text p {
+  margin: 4px 0 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  line-height: 1.5;
+}
+
+.dataset-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--config-gap-sm);
+}
+
+.dataset-actions :deep(.el-button) {
+  width: 100%;
+  margin-left: 0;
+  justify-content: center;
 }
 
 .section h4 {
@@ -580,6 +1094,10 @@ function toggleSegmentExpand(segId: string) {
 }
 
 .dataset-option__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
 }
 
@@ -588,6 +1106,104 @@ function toggleSegmentExpand(segId: string) {
   color: var(--el-text-color-secondary);
   flex-shrink: 0;
   margin-left: 8px;
+}
+
+.upload-status-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--config-gap-xs);
+  padding: var(--config-gap-sm);
+  border: 1px solid var(--config-panel-border);
+  border-radius: var(--node-card-radius);
+  background: var(--config-panel-bg);
+}
+
+.upload-status-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
+  min-width: 0;
+}
+
+.upload-status-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--config-label-size);
+  color: var(--config-label-color);
+}
+
+.upload-status-empty {
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  line-height: 1.5;
+}
+
+.dataset-dialog-form :deep(.el-form-item) {
+  margin-bottom: var(--config-gap-md);
+}
+
+.upload-advanced {
+  border-top: 1px solid var(--config-panel-border);
+  padding-top: var(--config-gap-md);
+}
+
+.upload-advanced__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--config-gap-md);
+}
+
+.upload-advanced__title,
+.upload-config-subtitle {
+  font-size: var(--config-label-size);
+  font-weight: 600;
+  color: var(--config-title-color);
+}
+
+.upload-advanced__body {
+  margin-top: var(--config-gap-md);
+}
+
+.upload-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--config-gap-md);
+}
+
+.upload-config-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.upload-config-grid :deep(.el-select),
+.upload-config-grid :deep(.el-input-number) {
+  width: 100%;
+}
+
+.upload-config-subtitle {
+  margin: var(--config-gap-xs) 0 var(--config-gap-sm);
+}
+
+.upload-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--config-gap-xs) var(--config-gap-md);
+  margin-bottom: var(--config-gap-md);
+}
+
+.upload-switches :deep(.el-checkbox) {
+  margin-right: 0;
+}
+
+@media (max-width: 640px) {
+  .upload-config-grid,
+  .upload-config-grid--three {
+    grid-template-columns: 1fr;
+  }
 }
 
 .content-dialog .dialog-tip {

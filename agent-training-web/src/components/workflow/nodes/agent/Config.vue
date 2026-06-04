@@ -37,7 +37,7 @@
             v-model="agentToolSelectValue"
             placeholder="选择要添加的工具"
             size="small"
-            style="width: 160px"
+            class="agent-tool-select"
             :disabled="!canEdit('data.agent_parameters.tools')"
             clearable
             @change="(v: string) => v && addAgentToolByType(v)"
@@ -456,11 +456,19 @@ function insertVarIntoCurrentTarget(target: 'agent_instruction' | 'agent_query',
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: var(--config-gap-md);
 }
 .section-hint {
+  flex: 1 1 140px;
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
+}
+.agent-tool-select {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
 }
 .agent-tools-section {
   border: 1px solid var(--config-section-border);

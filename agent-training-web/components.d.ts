@@ -70,6 +70,7 @@ declare module 'vue' {
     ElTag: typeof import('element-plus/es')['ElTag']
     ElText: typeof import('element-plus/es')['ElText']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    ElUpload: typeof import('element-plus/es')['ElUpload']
     EndStepCard: typeof import('./src/components/experiment-analysis/execution-detail-cards/EndStepCard.vue')['default']
     ExecutionDetailCard: typeof import('./src/components/experiment-analysis/ExecutionDetailCard.vue')['default']
     ExecutionDetailPanel: typeof import('./src/components/experiment-analysis/ExecutionDetailPanel.vue')['default']

@@ -347,20 +347,21 @@ function onInsertVariable(nodeId: string, varKey: string) {
   border-radius: 6px;
 }
 .parameter-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(105px, 0.75fr) auto;
   align-items: center;
   gap: 8px;
 }
 .param-name {
-  width: 140px;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
 }
 .param-type {
-  width: 110px;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
 }
 .param-remove {
-  margin-left: auto;
+  justify-self: end;
 }
 .param-desc {
   width: 100%;

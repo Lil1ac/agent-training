@@ -84,7 +84,7 @@
           :model-value="formData.logical_operator"
           placeholder="and/or"
           size="small"
-          style="width: 100px"
+          class="logical-operator"
           :disabled="!canEdit('data.logical_operator')"
           @update:model-value="updateField('data.logical_operator', $event)"
         >
@@ -300,18 +300,37 @@ function emitBreakConditions() {
 }
 .variable-row,
 .condition-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
+  padding: var(--config-gap-sm);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
+  background: var(--config-section-bg);
 }
-.var-label { width: 90px; }
-.var-type { width: 110px; }
-.value-type { width: 80px; }
-.var-value { flex: 1; min-width: 80px; }
-.cond-var { width: 100px; }
-.cond-op { width: 120px; }
-.cond-value { flex: 1; min-width: 60px; }
+.variable-row :deep(.el-button),
+.condition-row :deep(.el-button) {
+  justify-self: end;
+}
+.var-label,
+.var-type,
+.value-type,
+.var-value,
+.cond-var,
+.cond-op,
+.cond-value {
+  width: 100%;
+  min-width: 0;
+}
+.var-value,
+.cond-value {
+  grid-column: 1 / -1;
+}
+.logical-operator {
+  width: 120px;
+  max-width: 100%;
+}
 .form-tip {
   font-size: 12px;
   color: var(--el-text-color-secondary);

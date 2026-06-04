@@ -2,6 +2,7 @@ package com.dify.infra.app.knowledge.document.dto;
 
 import com.dify.infra.app.knowledge.dataset.dto.RetrievalModel;
 import com.dify.infra.app.knowledge.dataset.dto.SummaryIndexSetting;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
@@ -12,6 +13,7 @@ import lombok.Data;
  * </p>
  */
 @Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class CreateDocumentByFileRequest {
 
     @JsonProperty("name")
@@ -19,6 +21,12 @@ public class CreateDocumentByFileRequest {
 
     @JsonProperty("indexing_technique")
     private String indexingTechnique;
+
+    @JsonProperty("doc_form")
+    private String docForm; // text_model, hierarchical_model, qa_model
+
+    @JsonProperty("doc_language")
+    private String docLanguage;
 
     @JsonProperty("process_rule")
     private ProcessRule processRule;

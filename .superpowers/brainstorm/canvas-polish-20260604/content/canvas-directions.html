@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>画布美化方向</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      color: #172033;
+      background: #f4f6f8;
+    }
+    h1 { margin: 0; font-size: 24px; letter-spacing: 0; }
+    .subtitle { margin: 8px 0 22px; color: #667085; font-size: 14px; }
+    .options {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      max-width: 1540px;
+      margin: 0 auto;
+    }
+    .option {
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid #d8dee8;
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+      transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+    .option:hover {
+      transform: translateY(-2px);
+      border-color: #8ca2bd;
+      box-shadow: 0 10px 24px rgba(31, 42, 55, .12);
+    }
+    .option.selected {
+      border-color: #0f766e;
+      box-shadow: 0 0 0 2px rgba(15, 118, 110, .18), 0 12px 28px rgba(31, 42, 55, .14);
+    }
+    .choice-head {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 16px 16px 14px;
+      border-bottom: 1px solid #e8ecf1;
+    }
+    .letter {
+      display: grid;
+      flex: 0 0 28px;
+      width: 28px;
+      height: 28px;
+      place-items: center;
+      border-radius: 6px;
+      color: #fff;
+      background: #344054;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .choice-head h2 { margin: 0; font-size: 16px; letter-spacing: 0; }
+    .choice-head p { margin: 4px 0 0; color: #667085; font-size: 12px; line-height: 1.5; }
+    .recommend {
+      margin-left: auto;
+      padding: 3px 7px;
+      border: 1px solid #99d6cb;
+      border-radius: 5px;
+      color: #0f766e;
+      background: #edfdf9;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .canvas {
+      position: relative;
+      height: 430px;
+      overflow: hidden;
+      background-color: #f7f9fb;
+      background-image:
+        linear-gradient(#e8edf3 1px, transparent 1px),
+        linear-gradient(90deg, #e8edf3 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .commandbar {
+      position: absolute;
+      z-index: 6;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      padding: 5px;
+      border: 1px solid #dce2e9;
+      border-radius: 7px;
+      background: rgba(255,255,255,.96);
+      box-shadow: 0 4px 14px rgba(31,42,55,.08);
+      font-size: 10px;
+      color: #475467;
+    }
+    .cmd {
+      padding: 5px 7px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .cmd.primary { color: #fff; background: #0f766e; }
+    .cmd.icon { width: 25px; text-align: center; padding: 5px 0; }
+    .divider { width: 1px; height: 15px; background: #dce2e9; }
+    .edge {
+      position: absolute;
+      z-index: 1;
+      height: 2px;
+      transform-origin: left center;
+      background: #aab5c3;
+    }
+    .edge::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      top: -3px;
+      width: 0;
+      height: 0;
+      border-top: 4px solid transparent;
+      border-bottom: 4px solid transparent;
+      border-left: 7px solid currentColor;
+      color: inherit;
+    }
+    .node {
+      position: absolute;
+      z-index: 3;
+      width: 142px;
+      overflow: hidden;
+      border: 1px solid #d6dde6;
+      border-radius: 7px;
+      background: #fff;
+      box-shadow: 0 3px 10px rgba(31,42,55,.08);
+    }
+    .node-head {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 9px;
+      border-bottom: 1px solid #edf0f4;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .node-icon {
+      display: grid;
+      width: 20px;
+      height: 20px;
+      place-items: center;
+      border-radius: 5px;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .node-body { padding: 9px; }
+    .type { color: #98a2b3; font-size: 8px; font-weight: 700; text-transform: uppercase; }
+    .summary { margin-top: 5px; color: #475467; font-size: 9px; line-height: 1.45; }
+    .pill { display: inline-block; margin-top: 6px; padding: 2px 5px; border-radius: 4px; font-size: 8px; font-weight: 700; }
+    .port { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #667085; }
+    .port.in { left: -6px; } .port.out { right: -6px; }
+    .start { left: 24px; top: 108px; }
+    .rag { left: 198px; top: 108px; }
+    .llm { left: 198px; top: 260px; }
+    .answer { left: 372px; top: 184px; }
+    .e1 { left: 164px; top: 150px; width: 35px; }
+    .e2 { left: 270px; top: 214px; width: 55px; transform: rotate(90deg); }
+    .e3 { left: 340px; top: 150px; width: 62px; transform: rotate(32deg); }
+    .e4 { left: 340px; top: 302px; width: 62px; transform: rotate(-32deg); }
+    .legend {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      display: flex;
+      gap: 8px;
+      padding: 6px 8px;
+      border: 1px solid #dce2e9;
+      border-radius: 6px;
+      background: rgba(255,255,255,.94);
+      color: #667085;
+      font-size: 9px;
+    }
+    .dot { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; }
+    .benefits {
+      margin: 0;
+      padding: 14px 18px 16px 34px;
+      color: #475467;
+      font-size: 12px;
+      line-height: 1.65;
+    }
+    .a .node { border-left: 3px solid var(--accent); }
+    .a .node-head { background: #fff; color: #344054; }
+    .a .start { --accent:#2563eb; } .a .rag { --accent:#059669; } .a .llm { --accent:#7c3aed; } .a .answer { --accent:#0f766e; }
+    .a .node-icon { background: var(--accent); }
+    .a .edge.active { background:#0f766e; color:#0f766e; height:3px; }
+    .a .pill { color:#08705f; background:#e8f8f4; }
+    .a .node.selected { border-color:#0f766e; box-shadow:0 0 0 2px rgba(15,118,110,.15), 0 5px 14px rgba(31,42,55,.1); }
+
+    .b .canvas { background-color:#f7f9fb; }
+    .b .node { opacity:.52; }
+    .b .node.on-step { opacity:1; border-color:#0284c7; box-shadow:0 0 0 3px rgba(2,132,199,.14), 0 5px 14px rgba(31,42,55,.1); }
+    .b .node.done { opacity:.78; }
+    .b .node-head { background:#fff; }
+    .b .node-icon { background:#475467; }
+    .b .on-step .node-icon { background:#0284c7; }
+    .b .done .node-icon { background:#16a34a; }
+    .b .edge { background:#c7ced8; color:#c7ced8; }
+    .b .edge.done { background:#16a34a; color:#16a34a; height:3px; }
+    .b .edge.current { background:#0284c7; color:#0284c7; height:3px; }
+    .b .pill { color:#0369a1; background:#e0f2fe; }
+    .step-panel {
+      position:absolute; z-index:5; left:12px; bottom:12px; width:166px; padding:9px;
+      border:1px solid #cfe3ee; border-radius:7px; background:#fff; box-shadow:0 5px 16px rgba(31,42,55,.09);
+    }
+    .step-panel strong { font-size:10px; color:#0369a1; }
+    .step-panel p { margin:4px 0 0; font-size:9px; line-height:1.45; color:#667085; }
+
+    .c .canvas { background-color:#f5f8fc; }
+    .c .node { border-color:#cbd5e1; box-shadow:0 6px 18px rgba(31,42,55,.12); }
+    .c .node-head { color:#fff; border-bottom:0; }
+    .c .start .node-head { background:#2563eb; } .c .rag .node-head { background:#059669; }
+    .c .llm .node-head { background:#7c3aed; } .c .answer .node-head { background:#0f766e; }
+    .c .node-icon { background:rgba(255,255,255,.2); }
+    .c .edge { height:3px; background:#64748b; color:#64748b; }
+    .c .edge.active { background:#2563eb; color:#2563eb; box-shadow:0 0 8px rgba(37,99,235,.45); }
+    .c .port { width:13px; height:13px; background:#2563eb; box-shadow:0 0 8px rgba(37,99,235,.45); }
+    .c .pill { color:#fff; background:#2563eb; }
+    @media (max-width: 1120px) { .options { grid-template-columns: 1fr; } .canvas { height: 390px; } }
+  </style>
+</head>
+<body>
+  <h1>画布视觉方向选择</h1>
+  <p class="subtitle">点击一个方向。三种方案都保留现有功能，只调整视觉层级和操作密度。</p>
+  <div class="options">
+    <article class="option a" data-choice="a" onclick="toggleSelect(this)">
+      <div class="choice-head">
+        <div class="letter">A</div>
+        <div><h2>克制的专业画布</h2><p>减少渐变和发光，突出节点结构、选中路径和操作效率。</p></div>
+        <span class="recommend">推荐</span>
+      </div>
+      <div class="canvas">
+        <div class="commandbar"><span class="cmd primary">＋ 节点</span><span class="cmd icon">↶</span><span class="cmd icon">↷</span><i class="divider"></i><span class="cmd">保存</span><span class="cmd icon">⋯</span></div>
+        <i class="edge e1 active"></i><i class="edge e2"></i><i class="edge e3 active"></i><i class="edge e4"></i>
+        <div class="node start"><i class="port out"></i><div class="node-head"><span class="node-icon">S</span>用户输入</div><div class="node-body"><div class="type">START</div><div class="summary">query · files</div></div></div>
+        <div class="node rag selected"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">K</span>课程笔记检索</div><div class="node-body"><div class="type">KNOWLEDGE</div><div class="summary">已绑定 1 个资料集</div><span class="pill">已配置</span></div></div>
+        <div class="node llm"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">L</span>生成回答</div><div class="node-body"><div class="type">LLM</div><div class="summary">qwen-max · 0.7</div></div></div>
+        <div class="node answer"><i class="port in"></i><div class="node-head"><span class="node-icon">A</span>直接回复</div><div class="node-body"><div class="type">ANSWER</div><div class="summary">引用模型输出</div></div></div>
+        <div class="legend"><span><i class="dot" style="background:#0f766e"></i>选中路径</span><span><i class="dot" style="background:#98a2b3"></i>普通连线</span></div>
+      </div>
+      <ul class="benefits"><li>节点更安静，长流程更容易扫读</li><li>工具栏集中，减少画布遮挡</li><li>选中路径成为最强视觉信号</li></ul>
+    </article>
+
+    <article class="option b" data-choice="b" onclick="toggleSelect(this)">
+      <div class="choice-head">
+        <div class="letter">B</div>
+        <div><h2>教学引导优先</h2><p>当前步骤最醒目，已完成路径清晰，其他节点主动弱化。</p></div>
+      </div>
+      <div class="canvas">
+        <div class="commandbar"><span class="cmd primary">完成本步</span><span class="cmd">校验</span><span class="cmd">保存</span></div>
+        <i class="edge e1 done"></i><i class="edge e2 current"></i><i class="edge e3"></i><i class="edge e4"></i>
+        <div class="node start done"><i class="port out"></i><div class="node-head"><span class="node-icon">✓</span>用户输入</div><div class="node-body"><div class="type">已完成</div><div class="summary">输入变量已设置</div></div></div>
+        <div class="node rag on-step"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">2</span>课程笔记检索</div><div class="node-body"><div class="type">当前步骤</div><div class="summary">请选择资料集并完成检索配置</div><span class="pill">待完成</span></div></div>
+        <div class="node llm"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">L</span>生成回答</div><div class="node-body"><div class="type">后续步骤</div><div class="summary">等待前置步骤</div></div></div>
+        <div class="node answer"><i class="port in"></i><div class="node-head"><span class="node-icon">A</span>直接回复</div><div class="node-body"><div class="type">后续步骤</div><div class="summary">等待前置步骤</div></div></div>
+        <div class="step-panel"><strong>步骤 2 / 4 · 知识检索</strong><p>选择课程笔记资料集，完成一次检索测试。</p></div>
+      </div>
+      <ul class="benefits"><li>学生明确知道此刻该操作哪里</li><li>适合标准演练和课堂讲解</li><li>自由实验模式需要切回普通视图</li></ul>
+    </article>
+
+    <article class="option c" data-choice="c" onclick="toggleSelect(this)">
+      <div class="choice-head">
+        <div class="letter">C</div>
+        <div><h2>数据流表现优先</h2><p>强化节点类型色、端口与运行连线，流程更具动态感。</p></div>
+      </div>
+      <div class="canvas">
+        <div class="commandbar"><span class="cmd primary">▶ 运行</span><span class="cmd">节点库</span><span class="cmd icon">⌖</span></div>
+        <i class="edge e1 active"></i><i class="edge e2 active"></i><i class="edge e3"></i><i class="edge e4 active"></i>
+        <div class="node start"><i class="port out"></i><div class="node-head"><span class="node-icon">S</span>用户输入</div><div class="node-body"><div class="type">START</div><div class="summary">query · files</div></div></div>
+        <div class="node rag"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">K</span>课程笔记检索</div><div class="node-body"><div class="type">KNOWLEDGE</div><div class="summary">检索到 4 个片段</div><span class="pill">运行中</span></div></div>
+        <div class="node llm"><i class="port in"></i><i class="port out"></i><div class="node-head"><span class="node-icon">L</span>生成回答</div><div class="node-body"><div class="type">LLM</div><div class="summary">等待上下文输入</div></div></div>
+        <div class="node answer"><i class="port in"></i><div class="node-head"><span class="node-icon">A</span>直接回复</div><div class="node-body"><div class="type">ANSWER</div><div class="summary">等待模型输出</div></div></div>
+        <div class="legend"><span><i class="dot" style="background:#2563eb"></i>数据流</span><span><i class="dot" style="background:#64748b"></i>未运行</span></div>
+      </div>
+      <ul class="benefits"><li>演示时动态感最强</li><li>节点类型和端口辨识明显</li><li>长流程容易再次变得颜色拥挤</li></ul>
+    </article>
+  </div>
+</body>
+</html>

@@ -1,0 +1,359 @@
+app:
+  description: 多轮笑话生成器：每次讲完笑话后询问用户反馈，并根据喜欢/不喜欢调整下一轮风格。
+  icon: 😄
+  icon_background: '#FFF7E6'
+  mode: advanced-chat
+  name: 笑话反馈生成器
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: package
+  value:
+    plugin_unique_identifier: langgenius/muxi:0.0.1@2aba420ba3ff24517457a2b799e67ab343918a9b8a86f5796d3154a5461058fa
+    version: null
+kind: app
+version: 0.5.0
+workflow:
+  conversation_variables:
+  - description: 当前笑话风格，随用户反馈调整。
+    id: joke_style
+    name: joke_style
+    selector:
+    - conversation
+    - joke_style
+    value: 轻松校园
+    value_type: string
+  - description: 用户最近一次反馈。
+    id: last_feedback
+    name: last_feedback
+    selector:
+    - conversation
+    - last_feedback
+    value: neutral
+    value_type: string
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: 你好，我会根据你的反馈调整笑话风格。你可以说“讲一个校园笑话”或“换个不那么冷的”。
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions:
+    - 讲一个校园笑话
+    - 来一个程序员笑话
+    - 换成轻松一点的风格
+    suggested_questions_after_answer:
+      enabled: true
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: llm
+      id: start-source-feedback_classifier_llm-target
+      source: start
+      sourceHandle: source
+      target: feedback_classifier_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: feedback_classifier_llm-source-style_planner_llm-target
+      source: feedback_classifier_llm
+      sourceHandle: source
+      target: style_planner_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: style_planner_llm-source-joke_writer_llm-target
+      source: style_planner_llm
+      sourceHandle: source
+      target: joke_writer_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: joke_writer_llm-source-safety_review_llm-target
+      source: joke_writer_llm
+      sourceHandle: source
+      target: safety_review_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: safety_review_llm-source-answer-target
+      source: safety_review_llm
+      sourceHandle: source
+      target: answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: advanced-chat 入口，用户消息由系统变量传入后续 LLM。
+        title: 1 用户消息
+        type: start
+        variables: []
+      height: 54
+      id: start
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 判断用户是在要新笑话，还是在反馈上一轮笑话。
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 8
+        model:
+          completion_params:
+            max_tokens: 1024
+            temperature: 0.2
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是反馈分类器。只输出结构化中文短文本，不要讲笑话。
+        - role: user
+          text: |-
+            根据当前用户消息和对话历史，判断用户反馈类型：
+            - like：喜欢上一轮笑话
+            - dislike：不喜欢上一轮笑话
+            - style_request：明确要求某种风格
+            - new_request：要求讲新笑话
+
+            同时提取用户想要的主题或风格。
+            输出格式：
+            反馈类型：
+            目标主题：
+            风格线索：
+        retry_config:
+          enabled: false
+        title: 2 反馈分类
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: feedback_classifier_llm
+      position:
+        x: 384
+        y: 282
+      positionAbsolute:
+        x: 384
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 根据反馈规划下一轮笑话风格。
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 8
+        model:
+          completion_params:
+            max_tokens: 1024
+            temperature: 0.4
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是笑话风格规划器。你的任务是根据用户反馈调整风格，而不是直接输出笑话。
+        - role: user
+          text: |-
+            当前反馈分析：
+            {{#feedback_classifier_llm.text#}}
+
+            请规划下一轮笑话：
+            1. 选择风格：冷笑话 / 校园 / 职场 / 程序员 / 夸张反转 / 温和吐槽。
+            2. 如果用户不喜欢上一轮，要明确改变风格。
+            3. 如果用户喜欢上一轮，要保留风格但更换主题。
+            4. 输出“下一轮风格”和“生成约束”。
+        retry_config:
+          enabled: false
+        title: 3 风格调整
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: style_planner_llm
+      position:
+        x: 688
+        y: 282
+      positionAbsolute:
+        x: 688
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 生成笑话，并在末尾询问用户是否喜欢。
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 8
+        model:
+          completion_params:
+            max_tokens: 1536
+            temperature: 0.8
+            top_p: 0.8
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是友好的笑话生成器。避免冒犯、低俗、歧视和人身攻击。
+        - role: user
+          text: |-
+            风格规划：
+            {{#style_planner_llm.text#}}
+
+            请生成 1 个中文笑话。
+            要求：
+            - 不超过 120 字。
+            - 有明确包袱或反转。
+            - 不攻击任何群体。
+            - 结尾必须询问用户是否喜欢，并邀请用户反馈风格。
+        retry_config:
+          enabled: false
+        title: 4 生成笑话
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: joke_writer_llm
+      position:
+        x: 992
+        y: 282
+      positionAbsolute:
+        x: 992
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 检查笑话是否安全、是否询问反馈。
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 8
+        model:
+          completion_params:
+            max_tokens: 1536
+            temperature: 0.2
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是内容安全与体验质检员。你只输出最终给用户看的笑话回复。
+        - role: user
+          text: |-
+            请检查并优化下面的笑话：
+            {{#joke_writer_llm.text#}}
+
+            规则：
+            - 删除冒犯、低俗或歧视内容。
+            - 保持简短。
+            - 必须在最后询问“你喜欢这个风格吗？”或同义问题。
+        retry_config:
+          enabled: false
+        title: 5 安全与反馈质检
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: safety_review_llm
+      position:
+        x: 1296
+        y: 282
+      positionAbsolute:
+        x: 1296
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        answer: '{{#safety_review_llm.text#}}'
+        desc: 输出笑话并询问反馈。
+        title: 6 回复用户
+        type: answer
+        variables: []
+      height: 90
+      id: answer
+      position:
+        x: 1600
+        y: 282
+      positionAbsolute:
+        x: 1600
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.7

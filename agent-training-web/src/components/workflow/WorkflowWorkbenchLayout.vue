@@ -481,8 +481,8 @@ function setShowGuide(v: boolean) {
   if (s && typeof s === 'object' && 'value' in s) (s as { value: boolean }).value = v
 }
 
-/** 气泡宽度收窄，减少对画布的遮挡；右侧留出空间时画布会避让 */
-const INSPECTOR_WIDTH = 320
+/** 为节点表单保留足够宽度；窄视口下会在定位时自动收缩 */
+const INSPECTOR_WIDTH = 360
 const INSPECTOR_GAP = 4
 /** 面板最大高度（与 CSS max-height 一致），用于计算不超出视口 */
 const INSPECTOR_MAX_HEIGHT_PX = 600
@@ -540,22 +540,22 @@ const floatingInspectorStyle = computed(() => {
 
   const winW = window.innerWidth
   const winH = window.innerHeight
+  const panelWidth = Math.min(INSPECTOR_WIDTH, Math.max(0, winW - VIEWPORT_PADDING * 2))
   const panelMaxH = Math.min(INSPECTOR_MAX_HEIGHT_PX, winH * 0.7)
+  const minLeft = VIEWPORT_PADDING
+  const maxLeft = Math.max(minLeft, winW - panelWidth - VIEWPORT_PADDING)
 
   let left: number
   let top: number
 
   // 拖拽后使用拖拽位置
   if (dragOffset.value.left !== 0 || dragOffset.value.top !== 0) {
-    left = dragOffset.value.left
-    top = dragOffset.value.top
+    left = Math.max(minLeft, Math.min(dragOffset.value.left, maxLeft))
+    top = Math.max(VIEWPORT_PADDING, Math.min(dragOffset.value.top, winH - VIEWPORT_BOTTOM_PADDING))
   } else {
-    const minLeft = VIEWPORT_PADDING
-    const maxLeft = winW - INSPECTOR_WIDTH - VIEWPORT_PADDING
-
     const rightOfNode = anchor.left + anchor.width + INSPECTOR_GAP
-    const leftOfNode = anchor.left - INSPECTOR_WIDTH - INSPECTOR_GAP
-    if (rightOfNode + INSPECTOR_WIDTH <= winW - VIEWPORT_PADDING) {
+    const leftOfNode = anchor.left - panelWidth - INSPECTOR_GAP
+    if (rightOfNode + panelWidth <= winW - VIEWPORT_PADDING) {
       left = Math.max(minLeft, rightOfNode)
     } else if (leftOfNode >= minLeft) {
       left = leftOfNode
@@ -573,7 +573,7 @@ const floatingInspectorStyle = computed(() => {
     position: 'fixed' as const,
     left: `${left}px`,
     top: `${top}px`,
-    width: `${INSPECTOR_WIDTH}px`,
+    width: `${panelWidth}px`,
     maxHeight: 'min(600px, 70vh)',
     zIndex: 1050
   }

@@ -79,33 +79,36 @@ function onInsertVariable(nodeId: string, varKey: string) {
 
 <style scoped>
 .answer-config {
-  margin-top: 10px;
+  margin-top: var(--config-gap-md);
 }
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 0 0 10px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
 }
 .section {
-  margin-top: 12px;
+  margin-top: var(--config-gap-md);
 }
 .section-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
+  margin-bottom: var(--config-gap-sm);
 }
 .section-header-row h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .section h4 {
-  margin: 0 0 8px 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: #606266;
+  margin: 0 0 var(--config-gap-sm) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .btn-insert-var {
   padding: 2px 6px;

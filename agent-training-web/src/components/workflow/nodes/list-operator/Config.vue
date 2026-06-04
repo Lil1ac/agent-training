@@ -180,26 +180,27 @@ function updateLimitEnabled(enabled: boolean) {
 
 <style scoped>
 .list-operator-config {
-  margin-top: 8px;
+  margin-top: var(--config-gap-sm);
 }
 .form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 0 0 10px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin: 0 0 var(--config-gap-sm) 0;
+  line-height: 1.5;
 }
 .section {
-  margin-bottom: 16px;
+  margin-bottom: var(--config-gap-lg);
 }
 .section h4 {
-  margin: 0 0 8px 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  margin: 0 0 var(--config-gap-sm) 0;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
+  color: var(--config-title-color);
 }
 .sub-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
+  gap: var(--config-gap-sm);
+  margin-top: var(--config-gap-sm);
 }
 </style>

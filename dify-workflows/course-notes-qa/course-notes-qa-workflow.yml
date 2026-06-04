@@ -1,0 +1,401 @@
+app:
+  description: 基于课程笔记的问答机器人：检索课程资料，生成带依据的回答，并对三个测试问题进行稳定性验证。
+  icon: 📘
+  icon_background: '#E6F4FF'
+  mode: workflow
+  name: 课程笔记问答机器人
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: package
+  value:
+    plugin_unique_identifier: langgenius/muxi:0.0.1@2aba420ba3ff24517457a2b799e67ab343918a9b8a86f5796d3154a5461058fa
+    version: null
+kind: app
+version: 0.5.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions:
+    - Agent 的工具调用是什么？
+    - RAG 和普通问答有什么区别？
+    - 为什么工作流运行前要同步 Dify 草稿？
+    suggested_questions_after_answer:
+      enabled: true
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: llm
+      id: start-source-query_rewrite_llm-target
+      source: start
+      sourceHandle: source
+      target: query_rewrite_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: knowledge-retrieval
+      id: query_rewrite_llm-source-course_retriever-target
+      source: query_rewrite_llm
+      sourceHandle: source
+      target: course_retriever
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: knowledge-retrieval
+        targetType: template-transform
+      id: course_retriever-source-rag_context_template-target
+      source: course_retriever
+      sourceHandle: source
+      target: rag_context_template
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: template-transform
+        targetType: llm
+      id: rag_context_template-source-answer_llm-target
+      source: rag_context_template
+      sourceHandle: source
+      target: answer_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: llm
+      id: answer_llm-source-grounding_check_llm-target
+      source: answer_llm
+      sourceHandle: source
+      target: grounding_check_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: end
+      id: grounding_check_llm-source-end-target
+      source: grounding_check_llm
+      sourceHandle: source
+      target: end
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: 输入课程问题；教师导入后需要在知识检索节点绑定课程笔记知识库。
+        title: 1 输入课程问题
+        type: start
+        variables:
+        - default: ''
+          hint: 例如：RAG 和普通问答有什么区别？
+          label: 问题
+          max_length: 1000
+          options: []
+          required: true
+          type: paragraph
+          variable: question
+        - default: ''
+          hint: 例如 Agent 基础、Dify 工作流、工具调用
+          label: 课程主题
+          max_length: 256
+          options: []
+          required: false
+          type: text-input
+          variable: course_topic
+      height: 126
+      id: start
+      position:
+        x: 80
+        y: 282
+      positionAbsolute:
+        x: 80
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 将学生的自然语言问题改写为适合知识库检索的查询。
+        memory:
+          enabled: false
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            max_tokens: 1024
+            temperature: 0.2
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是课程检索查询改写助手。你的输出必须短、明确，适合检索课程笔记。
+        - role: user
+          text: |-
+            课程主题：{{#start.course_topic#}}
+            学生问题：{{#start.question#}}
+
+            请输出 1 条检索查询，包含核心术语和同义表达，不要回答问题。
+        retry_config:
+          enabled: false
+        title: 2 问题改写
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: query_rewrite_llm
+      position:
+        x: 384
+        y: 282
+      positionAbsolute:
+        x: 384
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        dataset_ids: []
+        desc: 导入到 Dify 后，在这里绑定“课程笔记”知识库；空 dataset_ids 仅作为任务模板占位。
+        multiple_retrieval_config:
+          reranking_enable: false
+          reranking_mode: weighted_score
+          score_threshold: null
+          top_k: 4
+          weights:
+            keyword_setting:
+              keyword_weight: 0.3
+            vector_setting:
+              embedding_model_name: ''
+              embedding_provider_name: ''
+              vector_weight: 0.7
+            weight_type: customized
+        query_variable_selector:
+        - query_rewrite_llm
+        - text
+        retrieval_mode: multiple
+        title: 3 检索课程笔记
+        type: knowledge-retrieval
+      height: 110
+      id: course_retriever
+      position:
+        x: 688
+        y: 282
+      positionAbsolute:
+        x: 688
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 汇总用户问题、改写查询和课程资料。
+        template: |-
+          原始问题：
+          {{ question }}
+
+          检索查询：
+          {{ rewritten_query }}
+
+          课程笔记检索结果：
+          {{ retrieved_chunks }}
+
+          回答要求：
+          - 只能依据课程笔记检索结果回答。
+          - 如果资料不足，要明确说“课程笔记中没有足够依据”。
+          - 必须给出依据要点，不要编造章节或页码。
+        title: 4 RAG 上下文汇总
+        type: template-transform
+        variables:
+        - value_selector:
+          - start
+          - question
+          value_type: string
+          variable: question
+        - value_selector:
+          - query_rewrite_llm
+          - text
+          value_type: string
+          variable: rewritten_query
+        - value_selector:
+          - course_retriever
+          - result
+          value_type: array[object]
+          variable: retrieved_chunks
+      height: 110
+      id: rag_context_template
+      position:
+        x: 992
+        y: 282
+      positionAbsolute:
+        x: 992
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 基于课程笔记生成回答。
+        memory:
+          enabled: false
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            max_tokens: 2048
+            temperature: 0.3
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是课程助教问答机器人。你必须基于课程笔记回答，资料不足时要明确说明。
+        - role: user
+          text: |-
+            {{#rag_context_template.output#}}
+
+            请按以下格式回答：
+            1. 简明答案
+            2. 课程依据
+            3. 相关概念
+            4. 学习建议
+        retry_config:
+          enabled: false
+        title: 5 生成课程回答
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: answer_llm
+      position:
+        x: 1296
+        y: 282
+      positionAbsolute:
+        x: 1296
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 检查回答是否有依据，避免幻觉。
+        memory:
+          enabled: false
+          window:
+            enabled: false
+            size: 50
+        model:
+          completion_params:
+            max_tokens: 2048
+            temperature: 0.2
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是 RAG 回答质检员。请检查回答是否严格依据检索内容，必要时收紧措辞。
+        - role: user
+          text: |-
+            原始问题：
+            {{#start.question#}}
+
+            检索上下文：
+            {{#rag_context_template.output#}}
+
+            初稿回答：
+            {{#answer_llm.text#}}
+
+            请输出最终答案。如果初稿存在无依据内容，请删除或改成“资料不足”。
+        retry_config:
+          enabled: false
+        title: 6 依据一致性检查
+        type: llm
+        vision:
+          enabled: false
+      height: 110
+      id: grounding_check_llm
+      position:
+        x: 1600
+        y: 282
+      positionAbsolute:
+        x: 1600
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 输出课程问答结果。
+        outputs:
+        - value_selector:
+          - grounding_check_llm
+          - text
+          value_type: string
+          variable: answer
+        title: 7 输出答案
+        type: end
+      height: 90
+      id: end
+      position:
+        x: 1904
+        y: 282
+      positionAbsolute:
+        x: 1904
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.7

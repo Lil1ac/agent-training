@@ -92,7 +92,7 @@
             v-model="msg.role"
             size="small"
             placeholder="角色"
-            style="width: 120px"
+            class="prompt-role-select"
             :disabled="!canAddPromptMessage"
             clearable
             @change="updatePromptTemplate"
@@ -523,12 +523,20 @@ function onContextSourceChange(key: string | null) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--config-gap-sm);
   margin-bottom: var(--config-gap-sm);
+}
+.prompt-role-select {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+  max-width: 160px;
 }
 .prompt-message-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--config-gap-xs);
 }
 .insert-var-trigger {

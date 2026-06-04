@@ -57,7 +57,8 @@ public class DifyAppDocumentManager extends DifyAppApiSupport {
             return Mono.error(new IllegalArgumentException("createDocumentByFile data 序列化失败", e));
         }
         MultipartBodyBuilder bodyBuilder = new MultipartBodyBuilder();
-        bodyBuilder.part("data", dataJson, MediaType.APPLICATION_JSON);
+        // Dify 知识库 API 要求 data 是 multipart/form-data 中的 JSON 字符串字段，而不是 application/json 子 part。
+        bodyBuilder.part("data", dataJson);
         bodyBuilder.part("file", fileResource);
 
         return webClient.post()

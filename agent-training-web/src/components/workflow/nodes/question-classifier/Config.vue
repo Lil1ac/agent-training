@@ -190,7 +190,7 @@ function emitInstruction() {
 .question-classifier-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 .section {
   margin-bottom: 0;
@@ -222,34 +222,38 @@ function emitInstruction() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
+  margin-bottom: var(--config-gap-sm);
 }
 .section-header h4 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--config-title-size);
 }
 .form-tip {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 4px;
-  margin-bottom: 8px;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  margin-top: var(--config-gap-xs);
+  margin-bottom: var(--config-gap-sm);
 }
 .empty-tip {
-  font-size: 12px;
-  color: #94a3b8;
-  padding: 8px 0;
+  font-size: var(--config-tip-size);
+  color: var(--config-tip-color);
+  padding: var(--config-gap-sm) 0;
 }
 .classes-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .class-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--config-gap-sm);
+  min-width: 0;
 }
 .class-name-input {
   flex: 1;
+  min-width: 0;
 }
 </style>

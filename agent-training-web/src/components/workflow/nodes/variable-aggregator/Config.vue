@@ -11,7 +11,7 @@
             :model-value="formData.output_type"
             size="small"
             placeholder="类型"
-            style="width: 140px"
+            class="output-type-select"
             :disabled="!canEdit('data.output_type')"
             @update:model-value="(v: string) => updateField('data.output_type', v)"
           >
@@ -85,7 +85,7 @@
                 :model-value="grp.output_type"
                 size="small"
                 placeholder="类型"
-                style="width: 140px"
+                class="output-type-select"
                 :disabled="!canEdit('data.advanced_settings')"
                 @update:model-value="(v: string) => setGroupOutputType(gIdx, v)"
               >
@@ -352,6 +352,7 @@ function removeGroupVariable(gIdx: number, vIdx: number) {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .variable-index {
   font-size: 12px;
@@ -371,12 +372,24 @@ function removeGroupVariable(gIdx: number, vIdx: number) {
 .group-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
 }
 .group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 600;
+}
+.output-type-select {
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 0;
+}
+.group-header :deep(.el-button) {
+  margin-left: auto;
 }
 .add-group-btn {
   margin-top: 4px;

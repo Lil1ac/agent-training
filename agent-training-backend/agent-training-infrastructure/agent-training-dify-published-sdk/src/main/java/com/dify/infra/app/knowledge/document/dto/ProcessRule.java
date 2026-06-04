@@ -52,6 +52,8 @@ public class ProcessRule {
         private String separator;
         @JsonProperty("max_tokens")
         private Integer maxTokens;
+        @JsonProperty("chunk_overlap")
+        private Integer chunkOverlap;
     }
 
     @Data

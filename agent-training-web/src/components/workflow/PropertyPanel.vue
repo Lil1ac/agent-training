@@ -1,21 +1,18 @@
 <template>
   <div class="property-panel property-panel--floating" v-if="node">
-    <!-- 顶部身份区：节点类型 + 模式 tag，实训提示 -->
+    <!-- 顶部身份区：节点类型 + 实训提示 -->
     <div class="panel-identity" :style="identityTypeStyle">
       <div class="panel-identity-row">
         <span class="panel-identity__type-badge">{{ nodeTypeLabel }}</span>
-        <el-tag v-if="difyAppMode" size="small" :type="isChatFromMode ? 'primary' : 'success'" effect="plain">
-          {{ isChatFromMode ? '聊天' : '工作流' }}
-        </el-tag>
       </div>
       <p v-if="showIdentityHint" class="panel-identity__hint">配置该节点在流程中的行为与参数</p>
     </div>
 
     <div ref="panelContentRef" class="panel-content">
-      <el-tabs v-model="activeTab" class="config-tabs" type="border-card">
+      <el-tabs v-model="activeTab" class="config-tabs" :class="{ 'config-tabs--dataset': showDatasetTab }" type="border-card">
         <el-tab-pane name="basic" class="config-tab-pane">
           <template #label>
-            <span class="tab-label"><el-icon><Setting /></el-icon> 基础</span>
+            <span class="tab-label"><el-icon><Setting /></el-icon>基础</span>
           </template>
           <el-form label-position="top" class="config-form">
             <el-form-item label="节点名称" class="config-form-item">
@@ -56,9 +53,9 @@
             </el-collapse>
           </el-form>
         </el-tab-pane>
-        <el-tab-pane name="logic" class="config-tab-pane">
+        <el-tab-pane v-if="showDatasetTab" name="dataset" class="config-tab-pane">
           <template #label>
-            <span class="tab-label"><el-icon><EditPen /></el-icon> 逻辑 / Prompt</span>
+            <span class="tab-label"><el-icon><Document /></el-icon>资料集</span>
           </template>
           <el-form v-if="configComponent" label-position="top" class="config-form">
             <div class="panel-section-body">
@@ -75,6 +72,31 @@
                 :is-chat-workflow="isChatFromMode"
                 :environment-variables="environmentVariables"
                 :conversation-variables="conversationVariables"
+                config-section="dataset"
+              />
+            </div>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane name="logic" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><EditPen /></el-icon> {{ showDatasetTab ? '逻辑' : '逻辑 / Prompt' }}</span>
+          </template>
+          <el-form v-if="configComponent" label-position="top" class="config-form">
+            <div class="panel-section-body">
+              <component
+                :is="configComponent"
+                :form-data="formDataForConfig"
+                :update-field="updateField"
+                :can-edit="canEdit"
+                :source-nodes="sourceNodes"
+                :iteration-child-nodes="iterationChildNodes"
+                :task-id="taskId"
+                :node-id="node?.id"
+                :variable-groups="currentVariableGroups"
+                :is-chat-workflow="isChatFromMode"
+                :environment-variables="environmentVariables"
+                :conversation-variables="conversationVariables"
+                :config-section="showDatasetTab ? 'settings' : 'all'"
               />
             </div>
           </el-form>
@@ -131,6 +153,7 @@ const formDataForConfig = computed(() => formData.value)
 
 const currentType = computed(() => (formData.value.type || formData.value.originalType || '').toLowerCase().replace(/_/g, '-'))
 const isLLMNode = computed(() => currentType.value === 'llm')
+const showDatasetTab = computed(() => currentType.value === 'knowledge-retrieval')
 
 /** 节点类型展示文案（身份区标签） */
 const nodeTypeLabel = computed(() => {
@@ -259,6 +282,13 @@ watch(
   },
   { immediate: true }
 )
+
+// 切换到非知识检索节点时，避免属性面板停留在不可见的 Dataset 标签页。
+watch(currentType, (type) => {
+  if (activeTab.value === 'dataset' && type !== 'knowledge-retrieval') {
+    activeTab.value = 'basic'
+  }
+})
 
 const changes = computed(() => {
   if (!props.node) return {}
@@ -404,6 +434,34 @@ function updateField(path: string, value: any) {
 .config-tabs :deep(.el-tabs__content) { overflow: visible; padding: 0; }
 .config-tabs :deep(.el-tabs__panel) { padding: 0; }
 .tab-label { display: inline-flex; align-items: center; }
+.config-tabs--dataset :deep(.el-tabs__nav-wrap) {
+  padding: 0;
+}
+.config-tabs--dataset :deep(.el-tabs__nav-prev),
+.config-tabs--dataset :deep(.el-tabs__nav-next) {
+  display: none;
+}
+.config-tabs--dataset :deep(.el-tabs__nav-scroll) {
+  overflow: hidden;
+}
+.config-tabs--dataset :deep(.el-tabs__nav) {
+  width: 100%;
+  display: flex;
+  transform: none !important;
+}
+.config-tabs--dataset :deep(.el-tabs__item) {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding: 0 8px;
+}
+.config-tabs--dataset :deep(.tab-label) {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .config-tab-empty {
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
@@ -446,6 +504,66 @@ function updateField(path: string, value: any) {
 
 .panel-section-body {
   margin-left: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* 节点配置共享尺寸约束，避免第三方表单控件撑破悬浮面板。 */
+.panel-section-body :deep(*) {
+  box-sizing: border-box;
+}
+
+.panel-section-body :deep(> *),
+.panel-section-body :deep(.el-form),
+.panel-section-body :deep(.el-form-item),
+.panel-section-body :deep(.el-form-item__content) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.panel-section-body :deep(.el-form-item__content) {
+  width: 100%;
+}
+
+.panel-section-body :deep(.el-input),
+.panel-section-body :deep(.el-select),
+.panel-section-body :deep(.el-input-number),
+.panel-section-body :deep(.el-textarea) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.panel-section-body :deep(.el-radio-group),
+.panel-section-body :deep(.el-checkbox-group) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--config-gap-xs) var(--config-gap-md);
+}
+
+.panel-section-body :deep(.el-radio),
+.panel-section-body :deep(.el-checkbox) {
+  margin-right: 0;
+}
+
+.panel-section-body :deep(.el-slider) {
+  min-width: 0;
+}
+
+.panel-section-body :deep(pre),
+.panel-section-body :deep(code) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.panel-section-body :deep(.section-header),
+.panel-section-body :deep(.section-head),
+.panel-section-body :deep(.section-header-row),
+.panel-section-body :deep(.parallel-nums-row),
+.panel-section-body :deep(.selector-with-type) {
+  min-width: 0;
+  gap: var(--config-gap-sm);
+  flex-wrap: wrap;
 }
 
 .panel-section--footer {

@@ -149,17 +149,17 @@ function emitBody() {
 .http-request-node-config {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--config-gap-lg);
 }
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--config-gap-sm);
 }
 .section h4 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--config-title-size);
+  font-weight: var(--config-title-weight);
   color: var(--config-title-color);
 }
 </style>

@@ -2,6 +2,7 @@ package com.agent.training.common.handler;
 
 import org.apache.ibatis.type.BaseTypeHandler;
 import org.apache.ibatis.type.JdbcType;
+import org.apache.ibatis.type.MappedJdbcTypes;
 import org.apache.ibatis.type.MappedTypes;
 
 import java.sql.CallableStatement;
@@ -14,6 +15,7 @@ import java.util.UUID;
  * 自定义 UUID TypeHandler，用于解决 PostgreSQL UUID 类型映射问题
  */
 @MappedTypes(UUID.class)
+@MappedJdbcTypes(value = JdbcType.OTHER, includeNullJdbcType = true)
 public class MyUUIDTypeHandler extends BaseTypeHandler<UUID> {
 
     @Override

@@ -128,7 +128,7 @@
               v-model="item.type"
               :disabled="!canEdit('data.outputs')"
               placeholder="类型"
-              style="flex: 1; min-width: 140px"
+              class="field-control"
               @change="emitOutputs"
             >
               <el-option label="string" value="string" />
@@ -358,6 +358,13 @@ function removeOutput(index: number) {
   display: flex;
   align-items: center;
   gap: var(--config-gap-sm);
+  min-width: 0;
+}
+
+.field-inline > :last-child,
+.field-control {
+  flex: 1;
+  min-width: 0;
 }
 
 .field-label {

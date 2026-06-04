@@ -1,4 +1,10 @@
 # 生产环境：通过环境变量覆盖 Nacos 共享配置中的开发默认值
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
 dify:
   api:
     base-url: ${DIFY_API_BASE_URL}

@@ -213,6 +213,12 @@ const onValueSelectorChange = (index: number, val: [string, string], variableTyp
   display: flex;
   align-items: center;
   gap: var(--config-gap-sm);
+  min-width: 0;
+}
+
+.field-inline > :last-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .field-label {

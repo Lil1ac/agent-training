@@ -106,7 +106,7 @@
                 :model-value="item.input_type ?? 'constant'"
                 placeholder="输入类型"
                 size="small"
-                style="width: 100px; flex-shrink: 0"
+                class="input-type-select"
                 :disabled="!canEdit('data.items')"
                 @update:model-value="(v: string) => setItemField(idx, 'input_type', v)"
               >
@@ -396,8 +396,12 @@ function setItemValueFromGlobalVar(idx: number, varName: string) {
 .item-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
+}
+.item-row > :not(.item-label) {
+  min-width: 0;
 }
 .item-row:last-child {
   margin-bottom: 0;
@@ -407,6 +411,11 @@ function setItemValueFromGlobalVar(idx: number, varName: string) {
   width: 56px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+.input-type-select {
+  flex: 0 1 110px;
+  width: 110px;
+  min-width: 0;
 }
 .var-type-tag {
   font-size: 11px;

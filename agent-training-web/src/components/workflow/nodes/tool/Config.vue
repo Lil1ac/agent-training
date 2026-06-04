@@ -426,6 +426,8 @@ function buildToolFromParamSchemas(fd: Record<string, any>): WorkflowToolDefinit
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: var(--config-gap-sm);
 }
 .section h4 {

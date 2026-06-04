@@ -105,7 +105,11 @@ function removeOutput(index: number) {
 .variable-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--config-gap-sm);
+}
+.variable-row > * {
+  min-width: 0;
 }
 .mt-1 {
   margin-top: var(--config-gap-sm);

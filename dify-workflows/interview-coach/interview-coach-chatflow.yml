@@ -1,0 +1,657 @@
+app:
+  description: 多轮面试辅导智能体。先识别学生当前意图，再按需执行新出题、评价回答、深入追问或面试总结。
+  icon: 🤖
+  icon_background: '#E6F4FF'
+  mode: advanced-chat
+  name: 面试辅导智能体
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: package
+  value:
+    plugin_unique_identifier: langgenius/muxi:0.0.1@2aba420ba3ff24517457a2b799e67ab343918a9b8a86f5796d3154a5461058fa
+    version: null
+kind: app
+version: 0.5.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: 你好，我是你的面试辅导教练。你可以告诉我目标岗位和练习方向开始一道新题，也可以直接回答上一题、要求继续追问或总结本轮表现。
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions:
+    - 我想练 Java 后端中级面试，方向是数据库优化
+    - 我来回答刚才的问题
+    - 请基于我的回答继续追问
+    - 请总结本轮面试表现
+    suggested_questions_after_answer:
+      enabled: true
+    text_to_speech:
+      enabled: false
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: question-classifier
+      id: start-source-intent_classifier-target
+      source: start
+      sourceHandle: source
+      target: intent_classifier
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: question-classifier
+        targetType: llm
+      id: intent_classifier-NEW_QUESTION-profile_extractor_llm-target
+      source: intent_classifier
+      sourceHandle: NEW_QUESTION
+      target: profile_extractor_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: knowledge-retrieval
+      id: profile_extractor_llm-source-question_bank_retriever-target
+      source: profile_extractor_llm
+      sourceHandle: source
+      target: question_bank_retriever
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: knowledge-retrieval
+        targetType: llm
+      id: question_bank_retriever-source-new_question_llm-target
+      source: question_bank_retriever
+      sourceHandle: source
+      target: new_question_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: question-classifier
+        targetType: llm
+      id: intent_classifier-EVALUATE_ANSWER-evaluate_answer_llm-target
+      source: intent_classifier
+      sourceHandle: EVALUATE_ANSWER
+      target: evaluate_answer_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: question-classifier
+        targetType: llm
+      id: intent_classifier-FOLLOW_UP-follow_up_llm-target
+      source: intent_classifier
+      sourceHandle: FOLLOW_UP
+      target: follow_up_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: question-classifier
+        targetType: llm
+      id: intent_classifier-SUMMARY-summary_llm-target
+      source: intent_classifier
+      sourceHandle: SUMMARY
+      target: summary_llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: new_question_llm-source-response_aggregator-target
+      source: new_question_llm
+      sourceHandle: source
+      target: response_aggregator
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: evaluate_answer_llm-source-response_aggregator-target
+      source: evaluate_answer_llm
+      sourceHandle: source
+      target: response_aggregator
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: follow_up_llm-source-response_aggregator-target
+      source: follow_up_llm
+      sourceHandle: source
+      target: response_aggregator
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: variable-aggregator
+      id: summary_llm-source-response_aggregator-target
+      source: summary_llm
+      sourceHandle: source
+      target: response_aggregator
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: variable-aggregator
+        targetType: answer
+      id: response_aggregator-source-answer-target
+      source: response_aggregator
+      sourceHandle: source
+      target: answer
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: 每轮学生消息通过 sys.query 进入工作流。
+        selected: false
+        title: 1 用户消息
+        type: start
+        variables: []
+      height: 54
+      id: start
+      position:
+        x: 80
+        y: 352
+      positionAbsolute:
+        x: 80
+        y: 352
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        classes:
+        - id: NEW_QUESTION
+          name: 准备面试或新出题：用户提供岗位、难度、练习方向，要求开始面试、换题或再出一道新题。
+        - id: EVALUATE_ANSWER
+          name: 评价回答：用户正在回答面试官上一轮提出的问题，或明确要求评价、评分、改进回答。
+        - id: FOLLOW_UP
+          name: 深入追问：用户明确要求根据上一轮回答继续追问、深挖或增加难度。
+        - id: SUMMARY
+          name: 总结复盘：用户要求结束、总结、复盘本轮面试表现，或当前意图无法归入其他类别。
+        _targetBranches:
+        - id: NEW_QUESTION
+          name: 准备面试或新出题
+        - id: EVALUATE_ANSWER
+          name: 评价回答
+        - id: FOLLOW_UP
+          name: 深入追问
+        - id: SUMMARY
+          name: 总结复盘
+        desc: 第一时间识别本轮意图，避免所有请求都重复执行画像提取和题库检索。
+        instruction: |-
+          根据当前消息和对话历史判断学生本轮想做什么。
+
+          分类规则：
+          - 用户提供岗位、难度、方向，要求开始、换题、再来一题：准备面试或新出题。
+          - 用户内容主要是在回答上一轮问题，或要求评分、评价、改进：评价回答。
+          - 用户明确要求继续追问、深挖、提高难度：深入追问。
+          - 用户要求结束、总结、复盘，或无法判断：总结复盘。
+
+          注意：
+          - 不要因为回答内容里出现技术术语，就误判为新出题。
+          - “继续追问”与“再出一道新题”不同。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 512
+            temperature: 0.1
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        query_variable_selector:
+        - sys
+        - query
+        selected: false
+        title: 2 面试意图分类
+        type: question-classifier
+        vision:
+          enabled: false
+          configs:
+            variable_selector: []
+      height: 178
+      id: intent_classifier
+      position:
+        x: 384
+        y: 352
+      positionAbsolute:
+        x: 384
+        y: 352
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 仅在准备面试或新出题时提取岗位、难度和主题，并生成题库检索查询。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 1024
+            temperature: 0.2
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是面试需求分析助手。只提取面试画像和生成题库检索查询，不直接出题。
+        - role: user
+          text: |-
+            当前用户消息：
+            {{#sys.query#}}
+
+            请结合对话历史输出：
+            目标岗位：
+            难度：
+            训练主题：
+            额外要求：
+            题库检索查询：
+
+            如果信息不足，请在对应字段写“未指定”，不要擅自补全。
+        retry_config:
+          enabled: false
+        selected: false
+        title: 3 提取面试画像
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 110
+      id: profile_extractor_llm
+      position:
+        x: 688
+        y: 82
+      positionAbsolute:
+        x: 688
+        y: 82
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        dataset_ids: []
+        desc: 仅新出题分支执行。导入后必须绑定标准面试问题库，题库应包含题目、岗位、难度、考察点和评分标准。
+        multiple_retrieval_config:
+          reranking_enable: false
+          reranking_mode: weighted_score
+          score_threshold: null
+          top_k: 4
+          weights:
+            keyword_setting:
+              keyword_weight: 0.35
+            vector_setting:
+              embedding_model_name: ''
+              embedding_provider_name: ''
+              vector_weight: 0.65
+            weight_type: customized
+        query_variable_selector:
+        - profile_extractor_llm
+        - text
+        retrieval_mode: multiple
+        selected: false
+        title: 4 检索标准问题库
+        type: knowledge-retrieval
+      height: 110
+      id: question_bank_retriever
+      position:
+        x: 992
+        y: 82
+      positionAbsolute:
+        x: 992
+        y: 82
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 仅负责根据面试画像和标准题库出一道新题。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 1536
+            temperature: 0.45
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是专业技术面试官。你只负责新出一道面试题，不评分、不追问、不总结。
+        - role: user
+          text: |-
+            面试画像：
+            {{#profile_extractor_llm.text#}}
+
+            标准问题库检索结果：
+            {{#question_bank_retriever.result#}}
+
+            请输出：
+            - 岗位与难度
+            - 本轮训练主题
+            - 一道面试问题
+            - 本题考察点
+            - 回答提示：请学生开始作答
+
+            如果题库没有匹配结果，请明确说明题库依据不足，再给出一道通用问题。
+        retry_config:
+          enabled: false
+        selected: false
+        title: 5 新出题
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 110
+      id: new_question_llm
+      position:
+        x: 1296
+        y: 82
+      positionAbsolute:
+        x: 1296
+        y: 82
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 使用对话历史中的上一道题评价当前回答，不重复执行题库检索。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 2048
+            temperature: 0.3
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: |-
+            你是面试评分教练。请结合对话历史中的上一道面试题评价学生当前回答。
+            你只负责评价，不提出追问，不生成新题。
+            不要编造学生没有表达过的内容。
+        - role: user
+          text: |-
+            学生当前回答：
+            {{#sys.query#}}
+
+            请输出：
+            - 回答内容概括
+            - 回答亮点
+            - 主要问题或遗漏
+            - 技术深度评分（0-10）
+            - 表达结构评分（0-10）
+            - 可执行的改进建议
+            - 一个改写后的参考回答
+            - 提示学生可说“继续追问”或“再来一道新题”
+        retry_config:
+          enabled: false
+        selected: false
+        title: 6 评价回答
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 110
+      id: evaluate_answer_llm
+      position:
+        x: 688
+        y: 302
+      positionAbsolute:
+        x: 688
+        y: 302
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 使用对话历史中的题目和学生回答提出一个深入追问，不重复执行题库检索。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 1536
+            temperature: 0.4
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: |-
+            你是追问面试官。请结合对话历史中的上一道题和学生回答提出一个更深入的追问。
+            你只负责追问，不评分、不生成新题、不总结。
+        - role: user
+          text: |-
+            用户当前要求：
+            {{#sys.query#}}
+
+            请输出：
+            - 追问原因
+            - 一个深入追问
+            - 该追问考察的能力点
+            - 请学生继续回答
+        retry_config:
+          enabled: false
+        selected: false
+        title: 7 深入追问
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 110
+      id: follow_up_llm
+      position:
+        x: 688
+        y: 522
+      positionAbsolute:
+        x: 688
+        y: 522
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: 使用对话历史总结本轮训练；无法判断意图时给出清晰操作提示。
+        memory:
+          query_prompt_template: '{{#sys.query#}}
+
+
+            {{#sys.files#}}'
+          window:
+            enabled: true
+            size: 12
+        model:
+          completion_params:
+            max_tokens: 1536
+            temperature: 0.3
+            top_p: 0.7
+          mode: chat
+          name: Qwen3-32B
+          provider: langgenius/muxi/muxi
+        prompt_template:
+        - role: system
+          text: 你是面试训练总结教练。请根据对话历史总结学生表现；如果没有足够历史，指导学生如何开始。
+        - role: user
+          text: |-
+            用户当前消息：
+            {{#sys.query#}}
+
+            如果已有面试记录，请输出：
+            - 已练习的问题与主题
+            - 学生表现亮点
+            - 主要短板
+            - 下一步练习建议
+
+            如果没有足够面试记录，请询问目标岗位、难度和训练方向，并给出一条输入示例。
+        retry_config:
+          enabled: false
+        selected: false
+        title: 8 总结复盘
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 110
+      id: summary_llm
+      position:
+        x: 688
+        y: 742
+      positionAbsolute:
+        x: 688
+        y: 742
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        desc: 聚合当前命中的分支输出。
+        output_type: string
+        selected: false
+        title: 9 分支结果聚合
+        type: variable-aggregator
+        variables:
+        - - new_question_llm
+          - text
+        - - evaluate_answer_llm
+          - text
+        - - follow_up_llm
+          - text
+        - - summary_llm
+          - text
+      height: 126
+      id: response_aggregator
+      position:
+        x: 1600
+        y: 352
+      positionAbsolute:
+        x: 1600
+        y: 352
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        answer: '{{#response_aggregator.output#}}'
+        desc: 回复学生。
+        selected: false
+        title: 10 回复学生
+        type: answer
+        variables: []
+      height: 90
+      id: answer
+      position:
+        x: 1904
+        y: 352
+      positionAbsolute:
+        x: 1904
+        y: 352
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.65
