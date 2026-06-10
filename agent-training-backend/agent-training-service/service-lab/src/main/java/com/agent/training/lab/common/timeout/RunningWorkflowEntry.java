@@ -13,7 +13,6 @@ public class RunningWorkflowEntry {
     private UUID taskId;
     private long startTimeMs;
     private String difyTaskId;
-    private String difyApiKey;
     private String appId;
     private String appMode;
 }

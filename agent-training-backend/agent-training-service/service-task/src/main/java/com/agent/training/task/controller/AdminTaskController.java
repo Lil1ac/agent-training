@@ -22,8 +22,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AdminTaskController {
 
-    private static final String MASKED_SECRET = "******";
-
     private final TaskService taskService;
     private final TaskManageService taskManageService;
     private final TaskConverter taskConverter;
@@ -61,9 +59,6 @@ public class AdminTaskController {
         if (existing == null) {
             throw new BusinessException("not_found", "任务不存在");
         }
-        if (dto.getDifyApiKey() != null && MASKED_SECRET.equals(dto.getDifyApiKey().trim())) {
-            dto.setDifyApiKey(existing.getDifyApiKey());
-        }
         return toSafeVO(taskManageService.updateTask(id, dto));
     }
 
@@ -85,10 +80,6 @@ public class AdminTaskController {
     }
 
     private TaskVO toSafeVO(TaskRepository entity) {
-        TaskVO vo = taskConverter.toVO(entity);
-        if (vo != null && vo.getDifyApiKey() != null && !vo.getDifyApiKey().isBlank()) {
-            vo.setDifyApiKey(MASKED_SECRET);
-        }
-        return vo;
+        return taskConverter.toVO(entity);
     }
 }

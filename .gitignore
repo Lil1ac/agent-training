@@ -101,6 +101,9 @@ dify-plugin.exe
 # --- Obsidian ---
 .obsidian/
 
+# --- Superpowers IDE ---
+.superpowers/
+
 # --- Claude / Agent local settings ---
 .claude/
 .agents/

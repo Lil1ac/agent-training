@@ -48,7 +48,7 @@
       <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover（LLM/template 已用徽章/预览） -->
       <template v-else-if="nodeCardSummaryLines.length && normalizedType !== 'llm' && normalizedType !== 'template-transform'">
         <div class="node-desc node-card-summary">
-          <div class="branch-line">{{ nodeCardSummaryLines[0] }}</div>
+          <div class="branch-line" :title="nodeCardSummaryLines[0]">{{ nodeCardSummaryLines[0] }}</div>
           <el-popover v-if="nodeCardSummaryLines.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
             <template #reference>
               <span class="summary-detail-trigger" title="查看详情">…</span>
@@ -639,7 +639,7 @@ const executionPopoverMeta = computed(() => {
 /* 标签层：绝对定位覆盖节点，pointer-events:none 不拦截交互 */
 .if-else-handle-labels {
   position: absolute;
-  top: 0;
+  top: 46px;
   right: 10px;
   bottom: 0;
   pointer-events: none;
@@ -657,6 +657,9 @@ const executionPopoverMeta = computed(() => {
   border-radius: 4px;
   white-space: nowrap;
   line-height: 1.6;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .summary-detail-trigger {
   margin-left: 4px;
@@ -681,6 +684,13 @@ const executionPopoverMeta = computed(() => {
 .branch-line:first-child {
   font-weight: 600;
   color: var(--text-color-secondary);}
+
+/* 节点卡片摘要第一行：超出截断（分类名过长时不溢出） */
+.node-card-summary > .branch-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .assigner-loop-summary {
   margin-top: 4px;

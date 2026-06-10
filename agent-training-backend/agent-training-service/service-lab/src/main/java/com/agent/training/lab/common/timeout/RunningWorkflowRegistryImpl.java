@@ -34,7 +34,6 @@ public class RunningWorkflowRegistryImpl implements RunningWorkflowRegistry {
         e.setTaskId(registration.getTaskId());
         e.setStartTimeMs(System.currentTimeMillis());
         e.setDifyTaskId(null);
-        e.setDifyApiKey(registration.getDifyApiKey());
         e.setAppId(registration.getAppId());
         e.setAppMode(registration.getAppMode());
         write(registration.getUserId(), e);

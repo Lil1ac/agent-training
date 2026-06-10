@@ -42,16 +42,14 @@
                       </div>
                     </el-popover>
                     <slot name="toolbar" />
-                    <el-badge
+                    <el-button
                       v-if="workbench.appConfig"
-                      :value="appConfigCount"
-                      :hidden="appConfigCount === 0"
-                      class="toolbar-badge"
+                      type="default"
+                      plain
+                      @click="workbench.appConfig.openDrawer()"
                     >
-                      <el-button type="default" plain @click="workbench.appConfig.openDrawer()">
-                        应用设置
-                      </el-button>
-                    </el-badge>
+                      应用设置
+                    </el-button>
                   </div>
                   <div class="canvas-wrapper">
                     <WorkflowCanvas
@@ -405,6 +403,14 @@ watch(
   { immediate: true }
 )
 
+watch(
+  () => props.workbench.effectiveLogEntries?.length ?? 0,
+  (length, previousLength) => {
+    // 运行开始后自动切到结果页，让 SSE 节点状态和输出在右侧即时可见。
+    if (length > 0 && previousLength === 0) rightPanelTab.value = 'run-result'
+  }
+)
+
 const taskDescriptionHtml = computed(() => {
   const raw = props.workbench.taskDescription
   if (!raw || typeof raw !== 'string' || !raw.trim()) return ''
@@ -465,11 +471,7 @@ const appConfigDrawerVisible = computed({
 const environmentVariablesList = computed(() => props.workbench.appConfig?.environmentList?.value ?? [])
 const conversationVariablesList = computed(() => props.workbench.appConfig?.conversationList?.value ?? [])
 const featuresConfig = computed(() => props.workbench.appConfig?.features?.value ?? {})
-const appConfigCount = computed(() => {
-  const env = environmentVariablesList.value.length
-  const conv = isChatFromMode(props.workbench.difyAppMode) ? conversationVariablesList.value.length : 0
-  return env + conv
-})
+
 
 function setDrawerVisible(v: boolean) {
   const r = (props.workbench as { runHistoryDrawerVisible?: { value?: boolean } }).runHistoryDrawerVisible
@@ -928,9 +930,6 @@ const floatingInspectorStyle = computed(() => {
   overflow: hidden;
 }
 
-.toolbar-badge :deep(.el-badge__content) {
-  font-size: 10px;
-}
 .floating-actions {
   position: absolute;
   left: 12px;

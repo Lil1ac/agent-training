@@ -40,7 +40,6 @@ public class TaskConverter {
         dto.setName(entity.getName());
         dto.setDescription(entity.getDescription());
         dto.setDifyAppId(entity.getDifyAppId());
-        dto.setDifyApiKey(entity.getDifyApiKey());
         dto.setTaskType(entity.getTaskType());
         dto.setDifficulty(entity.getDifficulty());
         dto.setTags(tagsFromString(entity.getTags()));
@@ -80,7 +79,6 @@ public class TaskConverter {
         entity.setName(dto.getName());
         entity.setDescription(dto.getDescription());
         entity.setDifyAppId(dto.getDifyAppId());
-        entity.setDifyApiKey(dto.getDifyApiKey());
         entity.setTaskType(dto.getTaskType());
         entity.setDifficulty(dto.getDifficulty());
         entity.setTags(tagsToString(dto.getTags()));
@@ -111,7 +109,7 @@ public class TaskConverter {
         return entity;
     }
 
-    /** 转换为面向前端的 VO，含 difyApiKey、templateGraph、difyGraph 供编辑与画布展示。 */
+    /** 转换为面向前端的 VO，含 templateGraph、difyGraph 供编辑与画布展示。 */
     public TaskVO toVO(TaskRepository entity) {
         if (entity == null) return null;
         TaskVO vo = new TaskVO();
@@ -119,7 +117,6 @@ public class TaskConverter {
         vo.setName(entity.getName());
         vo.setDescription(entity.getDescription());
         vo.setDifyAppId(entity.getDifyAppId());
-        vo.setDifyApiKey(entity.getDifyApiKey());
         vo.setTaskType(entity.getTaskType());
         vo.setDifficulty(entity.getDifficulty());
         vo.setTags(tagsFromString(entity.getTags()));

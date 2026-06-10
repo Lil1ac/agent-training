@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 任务视图对象，面向前端展示。含 difyApiKey（编辑回显）、templateGraph、difyGraph（画布与答案预览）。
+ * 任务视图对象，面向前端展示。含 templateGraph、difyGraph（画布与答案预览）。
  */
 @Data
 public class TaskVO implements Serializable {
@@ -18,7 +18,6 @@ public class TaskVO implements Serializable {
     private String name;
     private String description;
     private String difyAppId;
-    private String difyApiKey;
     private String taskType;
     private Object standardStepProtocol;
     private String difficulty;

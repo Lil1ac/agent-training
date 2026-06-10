@@ -705,7 +705,7 @@ watch(
         : (n.class || '').replace('node-focus', '').trim()
     }))
     nextTick(() => {
-      fitView({ nodes: [nodeId], duration: 500, padding: 0.85 })
+      fitView({ nodes: [nodeId], duration: 500, padding: 0.85, maxZoom: 1.2 })
     })
   }
 )
@@ -714,7 +714,7 @@ watch(
 function focusNodeById(nodeId: string) {
   const node = nodes.value.find((n: any) => n.id === nodeId)
   if (!node) return
-  fitView({ nodes: [nodeId], duration: 400, padding: 0.8 })
+  fitView({ nodes: [nodeId], duration: 400, padding: 0.8, maxZoom: 1.2 })
   nextTick(() => {
     emit('node-select', node)
     const rect = computeNodeScreenRect(node)

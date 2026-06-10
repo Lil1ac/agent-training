@@ -21,9 +21,6 @@ public class TaskRepository extends BaseEntity {
     
     @TableField("dify_app_id")
     private String difyAppId;
-    
-    @TableField("dify_api_key")
-    private String difyApiKey;
 
     /**
      * 任务底图 (JSON String)

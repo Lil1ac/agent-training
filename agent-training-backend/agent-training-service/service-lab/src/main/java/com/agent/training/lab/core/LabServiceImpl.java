@@ -17,9 +17,8 @@ import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
-import com.dify.infra.app.common.files.client.DifyAppFilesClient;
-import com.dify.infra.app.workflow.run.client.DifyAppWorkflowClient;
-import com.dify.infra.app.workflow.run.dto.StopTaskRequest;
+
+
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -45,8 +44,6 @@ public class LabServiceImpl implements LabService {
     private final TaskClient taskClient;
     private final TaskConfigValidator taskConfigValidator;
     private final StandardStepValidator stepValidator;
-    private final DifyAppWorkflowClient difyAppWorkflowClient;
-    private final DifyAppFilesClient difyAppFilesClient;
     private final ObjectMapper objectMapper;
     private final StudentTaskProgressConverter progressConverter;
 
@@ -151,7 +148,7 @@ public class LabServiceImpl implements LabService {
                 ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>();
 
         DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
-        consoleRequest.setInputs(effectiveInputs);
+        consoleRequest.setInputs(filterEmptyInputs(effectiveInputs));
         consoleRequest.setResponseMode("streaming");
         consoleRequest.setUser(userId.toString());
 
@@ -196,7 +193,7 @@ public class LabServiceImpl implements LabService {
         DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
         consoleRequest.setQuery(request.getQuery() != null ? request.getQuery() : "");
         consoleRequest.setFiles(request.getFiles() != null ? request.getFiles() : Collections.emptyList());
-        consoleRequest.setInputs(chatInputsWithoutQueryAndFiles(request.getInputs()));
+        consoleRequest.setInputs(filterEmptyInputs(chatInputsWithoutQueryAndFiles(request.getInputs())));
         consoleRequest.setConversationId(request.getConversationId());
         consoleRequest.setParentMessageId(request.getParentMessageId());
         consoleRequest.setResponseMode("streaming");
@@ -209,7 +206,7 @@ public class LabServiceImpl implements LabService {
     @Override
     public LabStateDTO runBlocking(UUID userId, UUID taskId, LabRunRequest request, String mode) {
         DifyWorkflowRunRequest req = new DifyWorkflowRunRequest();
-        req.setInputs(request.getInputs() != null ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>());
+        req.setInputs(filterEmptyInputs(request.getInputs() != null ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>()));
         req.setResponseMode("blocking");
         req.setUser(userId.toString());
 
@@ -285,13 +282,7 @@ public class LabServiceImpl implements LabService {
         if (userId == null || taskId == null || difyTaskId == null || difyTaskId.isBlank()) {
             throw new BusinessException("bad_request", "userId、taskId、difyTaskId 不能为空");
         }
-        TaskDTO task = getTaskOrThrow(taskId);
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
-            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
-        }
-        StopTaskRequest stopReq = new StopTaskRequest();
-        stopReq.setUser(userId.toString());
-        difyAppWorkflowClient.stopWorkflowTaskBlocking(task.getDifyApiKey(), difyTaskId, stopReq);
+        // 执行全部走 Console Draft Run，由 SSE 取消 + 租约释放处理停止
     }
 
     @Override
@@ -299,12 +290,8 @@ public class LabServiceImpl implements LabService {
         if (taskId == null || userId == null || fileResource == null) {
             throw new BusinessException("bad_request", "taskId、userId、file 不能为空且文件需有效");
         }
-        TaskDTO task = getTaskOrThrow(taskId);
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().isBlank()) {
-            throw new BusinessException("dify_api_key_missing", "任务未配置发布态 Dify API Key");
-        }
-        var response = difyAppFilesClient.uploadFileBlocking(task.getDifyApiKey(), fileResource, userId.toString());
-        return response != null ? response.getId() : null;
+        // 执行全部走 Console Draft Run，文件上传暂不需 Published API
+        return null;
     }
 
     @Override
@@ -434,6 +421,22 @@ public class LabServiceImpl implements LabService {
         if (existing instanceof List && !((List<?>) existing).isEmpty()) return;
         if (existing instanceof Map && !((Map<?, ?>) existing).isEmpty()) return;
         graphMap.put(key, templateValue);
+    }
+
+    /**
+     * 过滤 inputs 中的空值：移除 null 和空字符串。
+     * Dify 的 select/required 校验要求传了字段就必须合法，空字符串不在选项列表中会报 invalid_param。
+     */
+    private Map<String, Object> filterEmptyInputs(Map<String, Object> inputs) {
+        if (inputs == null || inputs.isEmpty()) return inputs;
+        inputs = new LinkedHashMap<>(inputs);
+        inputs.entrySet().removeIf(entry -> {
+            Object value = entry.getValue();
+            if (value == null) return true;
+            if (value instanceof String str && str.isBlank()) return true;
+            return false;
+        });
+        return inputs;
     }
 
 }

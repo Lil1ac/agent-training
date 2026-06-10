@@ -7,8 +7,8 @@ export const definition = defineNode(meta, {
   configComponent: Config,
   canvasSummary(data) {
     const classes = data.classes
-    if (!Array.isArray(classes)) return []
-    return classes.map((c: { name?: string }) => (c.name || '').trim() || '—')
+    if (!Array.isArray(classes) || classes.length === 0) return []
+    return [`${classes.length} 个分类`]
   },
   sourceHandles(data) {
     const classes = data.classes

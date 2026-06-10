@@ -10,7 +10,7 @@ import com.agent.training.dify.client.DifyAdminClient;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.dify.infra.app.common.appinfo.client.DifyAppInfoClient;
+
 import com.dify.infra.console.client.DifyWorkflowClient;
 import com.dify.infra.console.model.DifyApp;
 import com.dify.infra.console.model.DifyWorkflowDraft;
@@ -34,7 +34,6 @@ public class TaskManageServiceImpl implements TaskManageService {
     private final TaskConverter taskConverter;
     private final DifyAdminClient difyAdminClient;
     private final DifyWorkflowClient difyWorkflowClient;
-    private final DifyAppInfoClient difyAppInfoClient;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -105,12 +104,7 @@ public class TaskManageServiceImpl implements TaskManageService {
 
     @Override
     public TaskRepository updateTask(UUID id, TaskDTO taskDTO) {
-        TaskRepository existing = taskService.getTaskById(id);
         TaskRepository entity = taskConverter.toEntity(taskDTO);
-        // 前端 TaskVO 不包含 difyApiKey，编辑时传回空；避免用空覆盖已存储的 key
-        if ((taskDTO.getDifyApiKey() == null || taskDTO.getDifyApiKey().trim().isEmpty()) && existing != null && existing.getDifyApiKey() != null) {
-            entity.setDifyApiKey(existing.getDifyApiKey());
-        }
         return taskService.updateTask(id, entity);
     }
 
@@ -160,18 +154,8 @@ public class TaskManageServiceImpl implements TaskManageService {
         if (task == null) {
             throw new BusinessException("not_found", "任务不存在");
         }
-        if (task.getDifyApiKey() == null || task.getDifyApiKey().trim().isEmpty()) {
-            throw new BusinessException("bad_request", "请先配置 dify_api_key（发布态 App API Key）");
-        }
         if (!graphDataHasGraph(task.getTemplateGraph())) {
             throw new BusinessException("bad_request", "请先配置 templateGraph（模板 DSL），且必须包含 graph");
-        }
-
-        try {
-            difyAppInfoClient.getParametersBlocking(task.getDifyApiKey().trim());
-        } catch (Exception e) {
-            log.error("校验 dify_api_key 失败", e);
-            throw new BusinessException("bad_request", "dify_api_key 校验失败，请确认 Key 正确且可访问: " + e.getMessage());
         }
 
         task.setPublishStatus("PUBLISHED");

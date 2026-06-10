@@ -35,11 +35,6 @@ public class TaskDTO implements Serializable {
     private String difyAppId;
 
     /**
-     * Dify应用API Key
-     */
-    private String difyApiKey;
-
-    /**
      * 任务类型
      */
     private String taskType;

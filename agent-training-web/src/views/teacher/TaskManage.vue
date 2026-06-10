@@ -137,7 +137,7 @@
                       <div class="basic-info-main">
                         <div class="basic-info-head">
                           <h3 class="basic-info__title">基础信息</h3>
-                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）及 Dify 发布态 API Key。展示顺序请在教师工作台「已发布任务」中拖拽调整。</p>
+                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）。展示顺序请在教师工作台「已发布任务」中拖拽调整。</p>
                         </div>
                         <el-form :model="form" label-position="top" class="basic-info-form">
                           <div class="basic-info-row basic-info-row--pair">
@@ -204,20 +204,13 @@
                               </el-select>
                             </el-form-item>
                           </div>
-                          <div class="basic-info-row basic-info-row--full">
-                            <el-form-item label="Dify 发布态 App API Key" class="basic-info-field">
-                              <el-input v-model="form.difyApiKey" type="password" show-password
-                                placeholder="请在 Dify 应用设置 → API 访问 中获取发布态 Key" />
-                            </el-form-item>
-                          </div>
+
                         </el-form>
                       </div>
                       <aside class="basic-info-aside">
                         <div class="basic-info-tips">
                           <div class="basic-info-tips__title">配置说明</div>
                           <ul class="basic-info-tips__list">
-                            <li>发布态 API Key 在 Dify 控制台对应应用的「API 访问」中获取。</li>
-                            <li>Key 仅保存在本任务内，用于答案拉取。</li>
                             <li>难度为「简单 / 中等 / 困难」；任务标签可多选（循环、对话、工具调用等），首页按 tag 分组。展示顺序在教师工作台「已发布任务」中拖拽调整。</li>
                           </ul>
                         </div>
@@ -510,7 +503,6 @@ function buildComparable() {
     tags: form.tags,
     sortOrder: form.sortOrder,
     taskType: form.taskType,
-    difyApiKey: form.difyApiKey,
     standardStepProtocol: form.standardStepProtocol || null,
     templateGraph: task.value?.templateGraph || null,
     testCaseGroups: JSON.stringify(form.testCaseGroups || [])
@@ -564,7 +556,6 @@ const form = reactive({
   tags: [] as string[],
   sortOrder: 0,
   taskType: '流程编排',
-  difyApiKey: '',
   standardStepProtocol: null as any,
   testCases: [] as { question: string; hint?: string }[],
   /** 多组建议测试：每组一组输入 + 一个预期输出 */
@@ -753,10 +744,6 @@ const hydrateFormFromTask = () => {
   form.tags = Array.isArray(task.value.tags) ? [...task.value.tags] : []
   form.sortOrder = typeof task.value.sortOrder === 'number' ? task.value.sortOrder : 0
   form.taskType = task.value.taskType || '流程编排'
-  // 后端已返回 difyApiKey，直接回显；若未返回则保留当前输入避免被清空
-  if (task.value.difyApiKey !== undefined && task.value.difyApiKey !== null) {
-    form.difyApiKey = task.value.difyApiKey || ''
-  }
   form.standardStepProtocol = task.value.standardStepProtocol || null
   const raw = (task.value as any).testCases
   form.testCaseGroups = Array.isArray(raw)
@@ -1000,7 +987,6 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
     const payload: any = {
       id: task.value.id,
       difyAppId: task.value.difyAppId,
-      difyApiKey: form.difyApiKey,
       name: form.name,
       description: form.description,
       difficulty: form.difficulty,

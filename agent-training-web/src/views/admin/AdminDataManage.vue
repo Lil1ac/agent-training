@@ -160,7 +160,7 @@ const configs: Record<string, ResourceConfig> = {
       { key: 'name', label: '任务名称' },
       { key: 'description', label: '描述' },
       { key: 'difyAppId', label: 'Dify App ID' },
-      { key: 'difyApiKey', label: 'Dify API Key' },
+
       { key: 'taskType', label: '任务类型' },
       { key: 'difficulty', label: '难度' },
       { key: 'publishStatus', label: '发布状态', options: ['DRAFT', 'PUBLISHED'] },

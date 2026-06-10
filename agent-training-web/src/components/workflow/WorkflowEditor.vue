@@ -143,11 +143,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
-import labApi from '@/api/labApi'
+import labApi, { type LabRunRequest } from '@/api/labApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { ExecutionTrace } from '@/api/types'
-import type { StandardTrainingView, StandardStep, StepValidationResult, StepValidationError, StudentWorkflow, ExecuteStudentWorkflowRequest, ExecuteChatWorkflowRequest, StandardStepProtocol, Task } from '@/api/types'
+import type { StandardTrainingView, StandardStep, StepValidationResult, StepValidationError, StudentWorkflow, StandardStepProtocol, Task } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { generateDiff, processGraphData, validateDifyDSLGraph } from '@/utils/workflowSerializer'
@@ -178,7 +178,7 @@ import {
   waitForPoolSlot,
   useWorkflowRunPreflight
 } from '@/components/workflow/composables/useWorkflowRun'
-import { parseWorkflowStreamData, useWorkflowStream } from '@/components/workflow/composables/useWorkflowStream'
+import { parseWorkflowStreamData } from '@/components/workflow/composables/useWorkflowStream'
 import { useWorkflowRunAnimation } from '@/components/workflow/composables/useWorkflowRunAnimation'
 import { normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowChat } from '@/components/workflow/composables/useWorkflowChat'
@@ -453,9 +453,6 @@ const rightPanelStopHandler = chatStopGeneration
 const rightPanelPlayAudioHandler = handleChatPlayAudio
 const rightPanelStopAudioHandler = handleChatStopAudio
 
-/** useWorkflowStream */
-const { runStream } = useWorkflowStream()
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
@@ -512,6 +509,42 @@ async function runWithPoolRetry(action: () => Promise<void>, contextText: string
       await sleep(waitMs)
     }
   }
+}
+
+/** 实验模式也直接走 labApi，与标准模式保持同一条 SSE 解析链路。 */
+function runLabWorkflowStream(payload: LabRunRequest, mode: 'standard' | 'experiment', signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const controller = labApi.executeStream(
+      payload,
+      mode,
+      (msg: string) => {
+        if (!msg) return
+        return parseWorkflowStreamData(msg, handleSSEEvent)
+      },
+      reject,
+      resolve,
+      signal
+    )
+    runAbortController.value = controller ?? null
+  })
+}
+
+/** 聊天工作流必须调用聊天流接口，否则 Dify 聊天事件不会按 chat 协议返回。 */
+function runLabChatStream(payload: LabRunRequest, mode: 'standard' | 'experiment', signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const controller = labApi.executeChatStream(
+      payload,
+      mode,
+      (msg: string) => {
+        if (!msg) return
+        return parseWorkflowStreamData(msg, handleSSEEvent)
+      },
+      reject,
+      resolve,
+      signal
+    )
+    runAbortController.value = controller ?? null
+  })
 }
 
 
@@ -1277,10 +1310,10 @@ const runStandard = async (retryAttempt = 0) => {
   const controller = labApi.executeStream(
     { userId: currentUserId.value, taskId: taskId.value, inputs, graph: runtimeGraph },
     'standard',
-    (msg: string) => {
-      if (!msg) return
-      void parseWorkflowStreamData(msg, handleSSEEvent)
-    },
+      (msg: string) => {
+        if (!msg) return
+        return parseWorkflowStreamData(msg, handleSSEEvent)
+      },
     (err: any) => {
       if (isWorkflowRunningError(err)) {
         ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
@@ -1382,10 +1415,10 @@ const runStandardChat = async (retryAttempt = 0) => {
   const controller = labApi.executeChatStream(
     payload as any,
     'standard',
-    (msg: string) => {
-      if (!msg) return
-      void parseWorkflowStreamData(msg, handleSSEEvent)
-    },
+      (msg: string) => {
+        if (!msg) return
+        return parseWorkflowStreamData(msg, handleSSEEvent)
+      },
     (err: any) => {
       if (isWorkflowRunningError(err)) {
         ElMessage.warning('该学生已有正在运行的实验，请稍后重试')
@@ -1709,11 +1742,17 @@ const saveWorkflow = async () => {
 
 /** 实验模式：普通工作流执行 */
 const runWorkflow = async () => {
+  if (experimentRunLoading.value) return
   if (!studentWorkflow.value?.id || !studentWorkflow.value?.graphData) {
     ElMessage.warning(studentWorkflow.value?.id ? '请先保存配置' : '工作流未初始化')
     return
   }
   if (!(await assertPreflightNotRunning('experiment'))) return
+  experimentRunLoading.value = true
+  currentDifyTaskId.value = null
+  runAbortController.value = null
+  detailTraceRef.value = null
+  selectedTraceForDetailRef.value = null
   clearLogEntries()
   lastRunResultText.value = ''
   lastRunError.value = ''
@@ -1724,8 +1763,7 @@ const runWorkflow = async () => {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
-  const req: ExecuteStudentWorkflowRequest = {
-    workflowId: studentWorkflow.value.id,
+  const req: LabRunRequest = {
     inputs,
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
@@ -1733,13 +1771,17 @@ const runWorkflow = async () => {
   }
   try {
     await runWithPoolRetry(
-      () => runStream('', req, (eventData) => handleSSEEvent(eventData), { mode: 'experiment' }),
+      () => runLabWorkflowStream(req, 'experiment'),
       '工作流'
     )
     appendLog('执行完成', 'success')
   } catch (error: any) {
     ElMessage.error(getRunFailureMessage(error, '工作流执行'))
     appendLog(`执行失败: ${error?.message || '未知错误'}`, 'error')
+  } finally {
+    experimentRunLoading.value = false
+    currentDifyTaskId.value = null
+    runAbortController.value = null
   }
 }
 
@@ -1779,8 +1821,7 @@ const runChatWorkflow = async () => {
     const fileKey = startNodeFileVariableName.value
     inputs[fileKey] = [{ type: 'document', transfer_method: 'local_file', upload_file_id: uploadedFileId.value }]
   }
-  const req: ExecuteChatWorkflowRequest = {
-    workflowId: studentWorkflow.value.id,
+  const req: LabRunRequest = {
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
     graph: graphPayload,
@@ -1788,15 +1829,13 @@ const runChatWorkflow = async () => {
     inputs,
     files: [],
     conversation_id: conversationId.value ?? undefined,
-    parent_message_id: parentMessageId.value ?? undefined
+    parent_message_id: parentMessageId.value ?? undefined,
+    conversation_variables: currentConversationVariablesPayload()
   }
   chatAbortController.value = new AbortController()
   try {
     await runWithPoolRetry(
-      () => runStream('', req, (eventData) => handleSSEEvent(eventData), {
-        signal: chatAbortController.value?.signal,
-        mode: 'experiment'
-      }),
+      () => runLabChatStream(req, 'experiment', chatAbortController.value?.signal),
       '对话'
     )
     await nextTick()
@@ -1819,6 +1858,8 @@ const runChatWorkflow = async () => {
     }
   } finally {
     experimentRunLoading.value = false
+    currentDifyTaskId.value = null
+    runAbortController.value = null
     chatAbortController.value = null
   }
 }

@@ -48,7 +48,7 @@ public class TaskController implements TaskClient {
     }
 
     /**
-     * 根据ID获取任务。内部服务（知识库列表、执行等）需按 id 查任务取 difyApiKey，故不要求已发布。
+     * 根据ID获取任务。内部服务（知识库列表、执行等）需按 id 查任务，故不要求已发布。
      */
     @Override
     @Operation(summary = "根据ID获取任务")

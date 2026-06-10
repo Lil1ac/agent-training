@@ -139,11 +139,11 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: tool
-        targetType: template-transform
-      id: weather_tool-source-context_template-target
+        targetType: code
+      id: weather_tool-source-format_mcp_results-target
       source: weather_tool
       sourceHandle: source
-      target: context_template
+      target: format_mcp_results
       targetHandle: target
       type: custom
       zIndex: 0
@@ -151,11 +151,11 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: tool
-        targetType: template-transform
-      id: attractions_tool-source-context_template-target
+        targetType: code
+      id: attractions_tool-source-format_mcp_results-target
       source: attractions_tool
       sourceHandle: source
-      target: context_template
+      target: format_mcp_results
       targetHandle: target
       type: custom
       zIndex: 0
@@ -163,11 +163,11 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: tool
-        targetType: template-transform
-      id: food_tool-source-context_template-target
+        targetType: code
+      id: food_tool-source-format_mcp_results-target
       source: food_tool
       sourceHandle: source
-      target: context_template
+      target: format_mcp_results
       targetHandle: target
       type: custom
       zIndex: 0
@@ -175,11 +175,11 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: tool
-        targetType: template-transform
-      id: hotel_tool-source-context_template-target
+        targetType: code
+      id: hotel_tool-source-format_mcp_results-target
       source: hotel_tool
       sourceHandle: source
-      target: context_template
+      target: format_mcp_results
       targetHandle: target
       type: custom
       zIndex: 0
@@ -223,9 +223,21 @@ workflow:
         isInIteration: false
         isInLoop: false
         sourceType: tool
-        targetType: template-transform
-      id: web_search_tool-source-context_template-target
+        targetType: code
+      id: web_search_tool-source-format_mcp_results-target
       source: web_search_tool
+      sourceHandle: source
+      target: format_mcp_results
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: template-transform
+      id: format_mcp_results-source-context_template-target
+      source: format_mcp_results
       sourceHandle: source
       target: context_template
       targetHandle: target
@@ -896,6 +908,163 @@ workflow:
       type: custom
       width: 242
     - data:
+        code: |
+          import json
+
+
+          def as_list(value):
+              return value if isinstance(value, list) else []
+
+
+          def text(value):
+              if value is None or isinstance(value, (dict, list)):
+                  return ''
+              return str(value).strip()
+
+
+          def first_list(item, keys):
+              if not isinstance(item, dict):
+                  return []
+              for key in keys:
+                  value = item.get(key)
+                  if isinstance(value, list):
+                      return value
+              return []
+
+
+          def format_weather(data):
+              lines = []
+              for item in as_list(data):
+                  if not isinstance(item, dict):
+                      continue
+                  city = text(item.get('city'))
+                  forecasts = first_list(item, ('forecasts', 'casts'))
+                  for forecast in forecasts:
+                      if not isinstance(forecast, dict):
+                          continue
+                      casts = first_list(forecast, ('casts',))
+                      records = casts or [forecast]
+                      forecast_city = text(forecast.get('city')) or city
+                      for record in records:
+                          if not isinstance(record, dict):
+                              continue
+                          date = text(record.get('date')) or '日期未知'
+                          day = text(record.get('dayweather')) or '未知'
+                          night = text(record.get('nightweather')) or '未知'
+                          daytemp = text(record.get('daytemp')) or '未知'
+                          nighttemp = text(record.get('nighttemp')) or '未知'
+                          daywind = text(record.get('daywind'))
+                          daypower = text(record.get('daypower'))
+                          wind = f'{daywind}风 {daypower}级'.strip() if daywind or daypower else '风力未知'
+                          prefix = f'{forecast_city} ' if forecast_city else ''
+                          lines.append(f'- {prefix}{date}：白天{day} {daytemp}℃，夜间{night} {nighttemp}℃，{wind}')
+                          if len(lines) >= 5:
+                              return '\n'.join(lines)
+              return '\n'.join(lines) or '未获取到有效天气数据'
+
+
+          def collect_pois(data):
+              pois = []
+              for item in as_list(data):
+                  if not isinstance(item, dict):
+                      continue
+                  nested = first_list(item, ('pois', 'places', 'results', 'data'))
+                  if nested:
+                      pois.extend(x for x in nested if isinstance(x, dict))
+                  elif item.get('name'):
+                      pois.append(item)
+              return pois
+
+
+          def format_pois(data):
+              lines = []
+              for poi in collect_pois(data)[:6]:
+                  name = text(poi.get('name')) or '名称未知'
+                  address = text(poi.get('address')) or text(poi.get('formatted_address'))
+                  poi_type = text(poi.get('type'))
+                  business_area = text(poi.get('business_area'))
+                  details = [x for x in (poi_type, address, business_area) if x]
+                  lines.append(f"- {name}" + (f"：{'；'.join(details)}" if details else ''))
+              return '\n'.join(lines) or '未获取到有效地点数据'
+
+
+          def format_web_search(data):
+              # 联网搜索 MCP 结构可能变化，限制长度后保留结构化结果。
+              value = as_list(data)
+              if not value:
+                  return '未获取到近期资讯'
+              return json.dumps(value[:3], ensure_ascii=False, separators=(',', ':'))[:5000]
+
+
+          def main(weather_json=None, attractions_json=None, food_json=None, hotels_json=None, web_search_json=None) -> dict:
+              return {
+                  'weather_summary': format_weather(weather_json),
+                  'attractions_summary': format_pois(attractions_json),
+                  'food_summary': format_pois(food_json),
+                  'hotels_summary': format_pois(hotels_json),
+                  'web_search_summary': format_web_search(web_search_json),
+              }
+        code_language: python3
+        desc: 按高德 MCP 返回结构提取天气和 POI 核心字段，减少传给大模型的冗余 JSON。
+        outputs:
+          attractions_summary:
+            children: null
+            type: string
+          food_summary:
+            children: null
+            type: string
+          hotels_summary:
+            children: null
+            type: string
+          weather_summary:
+            children: null
+            type: string
+          web_search_summary:
+            children: null
+            type: string
+        selected: false
+        title: 5 整理 MCP 结果
+        type: code
+        variables:
+        - value_selector:
+          - weather_tool
+          - json
+          value_type: array[object]
+          variable: weather_json
+        - value_selector:
+          - attractions_tool
+          - json
+          value_type: array[object]
+          variable: attractions_json
+        - value_selector:
+          - food_tool
+          - json
+          value_type: array[object]
+          variable: food_json
+        - value_selector:
+          - hotel_tool
+          - json
+          value_type: array[object]
+          variable: hotels_json
+        - value_selector:
+          - web_search_tool
+          - json
+          value_type: array[object]
+          variable: web_search_json
+      height: 126
+      id: format_mcp_results
+      position:
+        x: 1600
+        y: 282
+      positionAbsolute:
+        x: 1600
+        y: 282
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
         desc: 汇总旅行需求、天气、景点、餐饮、住宿和近期资讯，供行程生成使用。
         selected: false
         template: '# 用户需求
@@ -922,26 +1091,27 @@ workflow:
 
           # 天气参考
 
-          {{ weather_text }}
+          {{ weather_summary }}
 
 
           # 景点参考
 
-          {{ attractions_text }}
+          {{ attractions_summary }}
 
 
           # 餐饮参考
 
-          {{ food_text }}
+          {{ food_summary }}
 
 
           # 住宿参考
 
-          {{ hotels_text }}
+          {{ hotels_summary }}
+
           # 近期资讯参考
 
-          {{ web_search_text }}'
-        title: 5 旅行参考信息汇总
+          {{ web_search_summary }}'
+        title: 6 旅行参考信息汇总
         type: template-transform
         variables:
         - value_selector:
@@ -977,25 +1147,30 @@ workflow:
           - transport_mode
           variable: transport_mode
         - value_selector:
-          - weather_tool
-          - text
-          variable: weather_text
+          - format_mcp_results
+          - weather_summary
+          value_type: string
+          variable: weather_summary
         - value_selector:
-          - attractions_tool
-          - text
-          variable: attractions_text
+          - format_mcp_results
+          - attractions_summary
+          value_type: string
+          variable: attractions_summary
         - value_selector:
-          - food_tool
-          - text
-          variable: food_text
+          - format_mcp_results
+          - food_summary
+          value_type: string
+          variable: food_summary
         - value_selector:
-          - hotel_tool
-          - text
-          variable: hotels_text
+          - format_mcp_results
+          - hotels_summary
+          value_type: string
+          variable: hotels_summary
         - value_selector:
-          - web_search_tool
-          - text
-          variable: web_search_text
+          - format_mcp_results
+          - web_search_summary
+          value_type: string
+          variable: web_search_summary
       height: 126
       id: context_template
       position:
@@ -1061,7 +1236,7 @@ workflow:
         selected: false
         structured_output:
           enabled: false
-        title: 6 行程生成 LLM
+        title: 7 行程生成 LLM
         type: llm
         vision:
           configs:
@@ -1089,7 +1264,7 @@ workflow:
           value_type: string
           variable: travel_plan
         selected: false
-        title: 7 输出旅游方案
+        title: 8 输出旅游方案
         type: end
       height: 90
       id: end_node

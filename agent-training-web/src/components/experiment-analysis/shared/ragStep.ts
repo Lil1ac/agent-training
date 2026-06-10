@@ -18,14 +18,8 @@ export interface RagChunk {
 }
 
 export function isRagStep(step: RagStepLike): boolean {
-  const type = ((step.node_type ?? step.nodeType) ?? '').toLowerCase()
-  const title = (step.title ?? '').toLowerCase()
-  return (
-    type.includes('knowledge') ||
-    type.includes('retrieval') ||
-    title.includes('知识') ||
-    title.includes('检索')
-  )
+  const type = ((step.node_type ?? step.nodeType) ?? '').toLowerCase().replace(/_/g, '-')
+  return type === 'knowledge-retrieval'
 }
 
 export function getRagQuery(step: RagStepLike): string {

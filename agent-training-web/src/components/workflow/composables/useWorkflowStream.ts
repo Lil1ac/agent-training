@@ -6,20 +6,10 @@ import { ref } from 'vue'
 import { sseRequest } from '@/utils/request'
 import labApi from '@/api/labApi'
 
-/** 解析 SSE data 字符串为 JSON 对象（处理多段拼 JSON 情况）。返回 Promise 让调用方让出事件循环。 */
+/** 解析 SSE data 字符串为 JSON 对象，返回 Promise 让调用方让出事件循环。 */
 export function parseWorkflowStreamData(data: string, onEvent: (eventData: any) => void): Promise<void> {
   try {
-    const parts = data.split('}{')
-    if (parts.length > 1) {
-      for (let i = 0; i < parts.length; i++) {
-        let part = parts[i]
-        if (i > 0) part = '{' + part
-        if (i < parts.length - 1) part = part + '}'
-        onEvent(JSON.parse(part))
-      }
-    } else {
-      onEvent(JSON.parse(data))
-    }
+    onEvent(JSON.parse(data))
   } catch {
     // 单条解析失败忽略
   }

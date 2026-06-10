@@ -106,6 +106,37 @@
             :disabled="!canEdit('data.tool_parameters')"
             @change="emitToolParameters"
           />
+          <template v-else-if="param.valueType === 'mixed'">
+            <div class="textarea-with-insert">
+              <VariableChipInput
+                :ref="(el: any) => { if (el) paramChipRefs[param.key] = el }"
+                :model-value="String(paramsValues[param.key] ?? '')"
+                :variable-groups="variableGroups"
+                :placeholder="param.placeholder ?? param.default ?? '输入文本或插入 {{#节点.变量#}}'"
+                :disabled="!canEdit('data.tool_parameters')"
+                :rows="2"
+                @update:model-value="(v: string) => { paramsValues[param.key] = v; emitToolParameters() }"
+              />
+              <el-popover
+                :visible="!!insertVarPopoverForParam[param.key]"
+                placement="bottom-start"
+                :width="300"
+                trigger="manual"
+                popper-class="prompt-variable-popover"
+              >
+                <template #reference>
+                  <el-button link type="primary" size="small" class="btn-insert-var btn-insert-var--icon-only" :disabled="!canEdit('data.tool_parameters')" title="插入变量" @click="openInsertVarForParam(param.key)">
+                    <el-icon><Operation /></el-icon>
+                  </el-button>
+                </template>
+                <InsertVariablePopover
+                  :variable-groups="variableGroups"
+                  @select="(nodeId: string, varKey: string) => insertVarIntoParam(param.key, nodeId, varKey)"
+                  @close="closeInsertVarForParam(param.key)"
+                />
+              </el-popover>
+            </div>
+          </template>
           <el-input
             v-else
             v-model="paramsValues[param.key]"
@@ -125,15 +156,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
-import { QuestionFilled } from '@element-plus/icons-vue'
+import { ref, watch, computed, reactive, nextTick } from 'vue'
+import { QuestionFilled, Operation } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
+import VariableChipInput from '../shared/VariableChipInput.vue'
+import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import {
   getWorkflowToolsList,
   getWorkflowToolById,
   resolveWorkflowToolId
 } from '../../tools'
 import type { DifyToolSettingValue, ToolSettingDef, WorkflowToolDefinition } from '../../tools'
+import { usePromptVariableGroups } from '../../composables/usePromptVariableGroups'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -171,6 +205,30 @@ const settingsSelectors = ref<Record<string, [string, string]>>({})
 /** 参数项（同上） */
 const paramsValues = ref<Record<string, string | number>>({})
 const paramsSelectors = ref<Record<string, [string, string]>>({})
+
+// ── 混合参数变量插入支持 ──
+const sourceNodesRef = computed(() => props.sourceNodes ?? [])
+const { promptVariableGroups: variableGroups } = usePromptVariableGroups(sourceNodesRef)
+const paramChipRefs = ref<Record<string, InstanceType<typeof VariableChipInput> | null>>({})
+const insertVarPopoverForParam = reactive<Record<string, boolean>>({})
+
+function openInsertVarForParam(key: string) {
+  insertVarPopoverForParam[key] = true
+}
+function closeInsertVarForParam(key: string) {
+  delete insertVarPopoverForParam[key]
+}
+function insertVarIntoParam(key: string, nodeId: string, varKey: string) {
+  const chip = paramChipRefs.value[key]
+  if (chip) {
+    chip.insertAtCursor(`{{#${nodeId}.${varKey}#}}`)
+  } else {
+    const cur = String(paramsValues.value[key] ?? '')
+    paramsValues.value[key] = cur + `{{#${nodeId}.${varKey}#}}`
+    emitToolParameters()
+  }
+  nextTick(() => closeInsertVarForParam(key))
+}
 
 watch(
   formData,
@@ -468,5 +526,22 @@ function buildToolFromParamSchemas(fd: Record<string, any>): WorkflowToolDefinit
 .tool-node-config :deep(.el-form-item__label) {
   font-size: var(--config-label-size);
   color: var(--config-label-color);
+}
+.textarea-with-insert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--config-gap-xs);
+  width: 100%;
+  min-width: 0;
+}
+.textarea-with-insert .btn-insert-var {
+  align-self: flex-start;
+}
+.btn-insert-var--icon-only {
+  padding: var(--config-gap-xs);
+  min-width: auto;
+}
+.btn-insert-var--icon-only .el-icon {
+  margin-right: 0;
 }
 </style>

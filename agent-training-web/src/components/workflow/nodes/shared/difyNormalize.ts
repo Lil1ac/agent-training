@@ -120,7 +120,7 @@ const cleanCodeOutputs = (raw: unknown) => {
           type: toDifyValueType(value?.type ?? value, 'string'),
           children: value?.children && typeof value.children === 'object' ? value.children : null
         }
-      ])
+      ] as const)
       .filter(([name]) => Boolean(name))
   )
 }
@@ -135,8 +135,8 @@ const cleanToolInputs = (raw: unknown) => {
   const inputs = objectOr(raw, {})
   return Object.fromEntries(
     Object.entries(inputs)
-      .map(([key, value]) => [key, cleanToolInput(value)])
-      .filter(([key, value]: [string, any]) => key && value.value != null)
+      .map(([key, value]) => [key, cleanToolInput(value)] as const)
+      .filter(([key, value]) => key && value.value != null)
   )
 }
 

@@ -4,7 +4,6 @@ CREATE TABLE IF NOT EXISTS task_repository (
     name VARCHAR(255),
     description TEXT,
     dify_app_id VARCHAR(255),
-    dify_api_key VARCHAR(255),
     template_graph JSONB DEFAULT '{}'::jsonb,
     task_type VARCHAR(50),
     standard_step_protocol JSONB DEFAULT '{}'::jsonb,

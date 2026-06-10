@@ -100,8 +100,7 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
                             !"difyGraph".equals(property) &&
                             !"templateGraph".equals(property) &&
                             !"testCases".equals(property) &&
-                            !"standardStepProtocol".equals(property) &&
-                            !"difyApiKey".equals(property);
+                            !"standardStepProtocol".equals(property);
                 })
                 .eq(TaskRepository::getPublishStatus, "PUBLISHED")
                 .orderByAsc(TaskRepository::getSortOrder)

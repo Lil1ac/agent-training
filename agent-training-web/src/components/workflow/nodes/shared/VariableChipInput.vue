@@ -248,17 +248,17 @@ function onInput() {
 function findChipBeforeCursor(sel: Selection): HTMLElement | null {
   const node = sel.anchorNode
   if (!node) return null
+  // 光标在父级 div 上（如 setStartAfter 产生的选区）
   if (node === editRef.value) {
     const idx = sel.anchorOffset
     if (idx <= 0) return null
     const prev = node.childNodes[idx - 1] as HTMLElement
     return prev?.classList?.contains('var-chip') ? prev : null
   }
-  const prev = node.previousSibling as HTMLElement
-  if (prev?.classList?.contains('var-chip')) return prev
-  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === 0 && node.previousSibling) {
-    const p = node.previousSibling as HTMLElement
-    return p.classList?.contains('var-chip') ? p : null
+  // 光标在文本节点内：仅当位于文本最开头（offset=0）时，前面的 chip 才算"紧邻"
+  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === 0) {
+    const prev = node.previousSibling as HTMLElement | null
+    if (prev?.classList?.contains('var-chip')) return prev
   }
   return null
 }
@@ -266,17 +266,17 @@ function findChipBeforeCursor(sel: Selection): HTMLElement | null {
 function findChipAfterCursor(sel: Selection): HTMLElement | null {
   const node = sel.anchorNode
   if (!node) return null
+  // 光标在父级 div 上
   if (node === editRef.value) {
     const idx = sel.anchorOffset
     if (idx >= node.childNodes.length) return null
     const next = node.childNodes[idx] as HTMLElement
     return next?.classList?.contains('var-chip') ? next : null
   }
-  const next = node.nextSibling as HTMLElement
-  if (next?.classList?.contains('var-chip')) return next
-  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === (node.textContent?.length ?? 0) && node.nextSibling) {
-    const n = node.nextSibling as HTMLElement
-    return n.classList?.contains('var-chip') ? n : null
+  // 光标在文本节点内：仅当位于文本最末尾时，后面的 chip 才算"紧邻"
+  if (node.nodeType === Node.TEXT_NODE && sel.anchorOffset === (node.textContent?.length ?? 0)) {
+    const next = node.nextSibling as HTMLElement | null
+    if (next?.classList?.contains('var-chip')) return next
   }
   return null
 }
@@ -293,14 +293,21 @@ function onKeydown(e: KeyboardEvent) {
 
     if (hasSelection && el.contains(range.commonAncestorContainer)) {
       e.preventDefault()
-      const chip = getSelectedChip()
-      if (chip) {
-        chip.remove()
-      } else {
-        range.deleteContents()
-      }
+      // 保存光标序列化偏移，DOM 操作后恢复，避免删除后光标跳回开头
+      const savedOffsets = getSelectionCharOffsets(el)
+      // 先移除选区内的所有芯片（contentEditable=false 元素 deleteContents 行为不一致）
+      el.querySelectorAll('.var-chip').forEach((c) => {
+        if (sel.containsNode(c, true)) (c as HTMLElement).remove()
+      })
+      range.deleteContents()
       onInput()
-      nextTick(() => el.focus())
+      nextTick(() => {
+        buildContent()
+        if (savedOffsets) {
+          setCaretToCharacterOffset(el, savedOffsets.start)
+        }
+        el.focus()
+      })
       return
     }
 
@@ -308,17 +315,32 @@ function onKeydown(e: KeyboardEvent) {
       const chip = findChipBeforeCursor(sel)
       if (chip) {
         e.preventDefault()
+        const savedOffsets = getSelectionCharOffsets(el)
+        const varLen = (chip.dataset.var || '').length
         chip.remove()
         onInput()
-        nextTick(() => el.focus())
+        nextTick(() => {
+          buildContent()
+          if (savedOffsets) {
+            setCaretToCharacterOffset(el, Math.max(0, savedOffsets.start - varLen))
+          }
+          el.focus()
+        })
       }
     } else if (sel.isCollapsed && e.key === 'Delete') {
       const chip = findChipAfterCursor(sel)
       if (chip) {
         e.preventDefault()
+        const savedOffsets = getSelectionCharOffsets(el)
         chip.remove()
         onInput()
-        nextTick(() => el.focus())
+        nextTick(() => {
+          buildContent()
+          if (savedOffsets) {
+            setCaretToCharacterOffset(el, savedOffsets.start)
+          }
+          el.focus()
+        })
       }
     }
   }

@@ -233,8 +233,8 @@ export interface DifySSEHandlers {
 export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: DifySSEHandlers): void {
   const { pushEntry, appendLog } = handlers
 
-  const event = eventData.event
   const data: Record<string, any> = eventData.data ?? eventData
+  const event = eventData.event
 
   const cid = data?.conversation_id ?? eventData?.conversation_id
   const mid = data?.message_id ?? eventData?.message_id

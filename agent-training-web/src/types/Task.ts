@@ -39,7 +39,6 @@ export interface Task {
   // 新增字段
   templateGraph?: any
   difyAppId?: string
-  difyApiKey?: string
   /** 预期输出或参考答案说明 */
   expectedOutput?: string
   publishStatus?: string

@@ -1,6 +1,7 @@
 import * as meta from './meta'
 import Config from './Config.vue'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
+import { DEFAULT_RERANK_MODEL } from '@/config/defaultModel'
 
 export const definition = defineNode(meta, {
   configComponent: Config,
@@ -20,7 +21,7 @@ export const definition = defineNode(meta, {
       data.multiple_retrieval_config = {
         top_k: 4,
         reranking_mode: 'reranking_model',
-        reranking_model: { provider: 'langgenius/muxi/muxi', model: 'Qwen3-Reranker-8B' },
+        reranking_model: { ...DEFAULT_RERANK_MODEL },
         reranking_enable: true
       }
     }

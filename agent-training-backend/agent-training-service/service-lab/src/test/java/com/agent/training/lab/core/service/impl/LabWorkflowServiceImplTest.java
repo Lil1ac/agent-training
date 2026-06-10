@@ -76,7 +76,7 @@ class LabWorkflowServiceImplTest {
         task.setId(taskId);
         task.setDifyAppMode("workflow");
         lenient().when(taskClient.getTaskById(taskId)).thenReturn(task);
-        lenient().when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow"), eq("")))
+        lenient().when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow")))
                 .thenThrow(new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "queued"));
     }
 
@@ -114,7 +114,7 @@ class LabWorkflowServiceImplTest {
 
     @Test
     void runStreamRejectsWhenRegistryAlreadyHasRunningWorkflow() {
-        when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow"), eq("")))
+        when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow")))
                 .thenThrow(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
 
         StepVerifier.create(service.runStream(

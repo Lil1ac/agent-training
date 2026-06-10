@@ -28,7 +28,7 @@ public class WorkflowRunLeaseService {
     private final WorkflowAppPoolService workflowAppPoolService;
     private final RunningWorkflowRegistry runningWorkflowRegistry;
 
-    public WorkflowRunLease acquire(UUID userId, UUID taskId, String appMode, String difyApiKey) {
+    public WorkflowRunLease acquire(UUID userId, UUID taskId, String appMode) {
         if (runningWorkflowRegistry.isRunning(userId)) {
             throw new BusinessException(RUNNING_ERROR_CODE, RUNNING_MESSAGE);
         }
@@ -47,7 +47,6 @@ public class WorkflowRunLeaseService {
             runningWorkflowRegistry.register(RunningWorkflowRegistration.builder()
                     .userId(userId)
                     .taskId(taskId)
-                    .difyApiKey(difyApiKey)
                     .appId(appId)
                     .appMode(appMode)
                     .build());

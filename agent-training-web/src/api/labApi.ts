@@ -1,5 +1,5 @@
 import request, { sseRequest } from '@/utils/request'
-import type { StandardTrainingView, StudentStandardState, StepValidationResult, StudentWorkflow, ExecuteStudentWorkflowRequest, ExecuteChatWorkflowRequest } from './types'
+import type { StandardTrainingView, StepValidationResult, StudentWorkflow } from './types'
 
 // Lab 状态 DTO（与后端 LabStateDTO 对应）
 export interface LabState {

@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import { Search } from '@element-plus/icons-vue'
+import { DEFAULT_RERANK_MODEL } from '@/config/defaultModel'
 
 export const type = 'knowledge-retrieval'
 export const label = '知识检索'
@@ -14,10 +15,7 @@ export const defaultData = () => ({
   multiple_retrieval_config: {
     top_k: 4,
     reranking_mode: 'reranking_model',
-    reranking_model: {
-      provider: 'langgenius/muxi/muxi',
-      model: 'Qwen3-Reranker-8B'
-    },
+    reranking_model: { ...DEFAULT_RERANK_MODEL },
     reranking_enable: true
   }
 })

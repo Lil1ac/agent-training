@@ -63,7 +63,7 @@
                 </el-button>
               </div>
               <p v-if="duplicatedEnvironmentNames.has(env.name)" class="field-warning">变量名重复，保存时只会保留第一个。</p>
-              <div class="variable-card__row">
+              <form class="variable-card__row" @submit.prevent>
                 <el-input
                   v-model="env.value"
                   :type="env.value_type === 'secret' ? 'password' : 'text'"
@@ -73,7 +73,7 @@
                   class="variable-card__value"
                   @update:model-value="notifyEnvironmentChange"
                 />
-              </div>
+              </form>
               <div class="variable-card__row">
                 <el-input
                   v-model="env.description"

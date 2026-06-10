@@ -13,7 +13,6 @@ import java.util.UUID;
 public class RunningWorkflowRegistration {
     private UUID userId;
     private UUID taskId;
-    private String difyApiKey;
     private String appId;
     private String appMode;
 }

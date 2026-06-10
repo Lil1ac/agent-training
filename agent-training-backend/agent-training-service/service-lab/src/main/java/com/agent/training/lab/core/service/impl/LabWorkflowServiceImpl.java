@@ -211,8 +211,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         String appMode = appMode(task);
         WorkflowRunLease lease;
         try {
-            String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
-            lease = workflowRunLeaseService.acquire(userId, taskId, appMode, difyApiKey);
+            lease = workflowRunLeaseService.acquire(userId, taskId, appMode);
         } catch (BusinessException e) {
             return Flux.error(e);
         } catch (Exception e) {
@@ -257,8 +256,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         String appMode = appMode(task);
         WorkflowRunLease lease = null;
         try {
-            String difyApiKey = task.getDifyApiKey() != null ? task.getDifyApiKey() : "";
-            lease = workflowRunLeaseService.acquire(userId, taskId, appMode, difyApiKey);
+            lease = workflowRunLeaseService.acquire(userId, taskId, appMode);
             taskConfigValidator.validate(task, graph);
             StudentTaskProgress progress = progressService.getOrCreate(userId, taskId, task, mode);
             try {

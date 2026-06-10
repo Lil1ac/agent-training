@@ -45,7 +45,7 @@ class WorkflowRunLeaseServiceTest {
         when(lockManager.tryAcquire("lock:" + userId)).thenReturn(lockHandle);
         when(poolService.allocate(userId, "workflow")).thenReturn("app-1");
 
-        WorkflowRunLease lease = service.acquire(userId, taskId, "workflow", "api-key");
+        WorkflowRunLease lease = service.acquire(userId, taskId, "workflow");
 
         assertThat(lease.getAppId()).isEqualTo("app-1");
         assertThat(lease.getAppMode()).isEqualTo("workflow");
@@ -55,7 +55,6 @@ class WorkflowRunLeaseServiceTest {
         RunningWorkflowRegistration registration = registrationCaptor.getValue();
         assertThat(registration.getUserId()).isEqualTo(userId);
         assertThat(registration.getTaskId()).isEqualTo(taskId);
-        assertThat(registration.getDifyApiKey()).isEqualTo("api-key");
         assertThat(registration.getAppId()).isEqualTo("app-1");
         assertThat(registration.getAppMode()).isEqualTo("workflow");
 
@@ -79,7 +78,7 @@ class WorkflowRunLeaseServiceTest {
         when(poolService.allocate(userId, "workflow"))
                 .thenThrow(new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "queued"));
 
-        assertThatThrownBy(() -> service.acquire(userId, taskId, "workflow", "api-key"))
+        assertThatThrownBy(() -> service.acquire(userId, taskId, "workflow"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(PoolErrorCodes.APP_POOL_QUEUED);
@@ -100,7 +99,7 @@ class WorkflowRunLeaseServiceTest {
         when(lockManager.lockKeyForUser(userId.toString())).thenReturn("lock:" + userId);
         when(lockManager.tryAcquire("lock:" + userId)).thenReturn(lockHandle);
 
-        assertThatThrownBy(() -> service.acquire(userId, taskId, "workflow", "api-key"))
+        assertThatThrownBy(() -> service.acquire(userId, taskId, "workflow"))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo("workflow_running");

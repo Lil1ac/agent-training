@@ -20,9 +20,12 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import jakarta.annotation.PostConstruct;
@@ -132,6 +135,19 @@ public class DifyWorkflowManager {
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .retrieve()
+                .onStatus(status -> status.isError(), response ->
+                        response.bodyToMono(String.class)
+                                .defaultIfEmpty("(empty body)")
+                                .flatMap(body -> {
+                                    log.error("Dify 工作流执行失败 - App ID: {}, Status: {}, Body: {}",
+                                            appId, response.statusCode().value(), body);
+                                    return Mono.error(WebClientResponseException.create(
+                                            response.statusCode().value(),
+                                            response.statusCode().toString(),
+                                            response.headers().asHttpHeaders(),
+                                            body.getBytes(StandardCharsets.UTF_8),
+                                            StandardCharsets.UTF_8));
+                                }))
                 .bodyToFlux(new ParameterizedTypeReference<ServerSentEvent<String>>() {});
     }
     

@@ -82,16 +82,9 @@ export function isAgentStep(step: { node_type?: string }): boolean {
   return normalizedNodeType(step) === 'agent'
 }
 
-export function isLlmStep(step: { node_type?: string; title?: string }): boolean {
+export function isLlmStep(step: { node_type?: string }): boolean {
   if (isAgentStep(step)) return false
-  const type = (step.node_type || '').toLowerCase()
-  const title = (step.title || '').toLowerCase()
-  return (
-    type.includes('llm') ||
-    title.includes('llm') ||
-    title.includes('大模型') ||
-    title.includes('推理')
-  )
+  return normalizedNodeType(step) === 'llm'
 }
 
 export function isCodeStep(step: { node_type?: string }): boolean {

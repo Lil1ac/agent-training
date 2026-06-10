@@ -45,8 +45,8 @@ export function usePromptVariableGroups(
   sourceNodes: Ref<any[]>,
   difyAppModeRef?: Ref<string | undefined>,
   editingNodeRef?: Ref<any>,
-  environmentVariablesRef?: Ref<Array<{ name: string; value_type?: string }>>,
-  conversationVariablesRef?: Ref<Array<{ name: string; value_type?: string }>>
+  environmentVariablesRef?: Ref<Array<{ name: string; value_type?: string }> | undefined>,
+  conversationVariablesRef?: Ref<Array<{ name: string; value_type?: string }> | undefined>
 ) {
   const promptVariableGroups = computed<VariableGroup[]>(() => {
     const groups: VariableGroup[] = []
