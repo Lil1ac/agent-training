@@ -83,6 +83,7 @@
             <el-option label="未开始" value="NOT_STARTED" />
             <el-option label="进行中" value="IN_PROGRESS" />
             <el-option label="已提交" value="SUBMITTED" />
+            <el-option label="有提交记录" value="HAS_SUBMISSION" />
           </el-select>
         </div>
         <div class="stp__filter-actions">
@@ -215,15 +216,26 @@
                       <span v-else class="stp__exec-none">—</span>
                     </td>
                     <td class="stp__task-action-cell">
-                      <el-button
-                        text
-                        type="primary"
-                        size="small"
-                        :disabled="row.runCount === 0"
-                        @click="goToExecutionManage(row.userId, row.taskId)"
-                      >
-                        执行记录
-                      </el-button>
+                      <div class="stp__task-actions">
+                        <template v-for="submission in row.submissions" :key="submission.submittedRunId">
+                          <el-button link type="primary" size="small" @click="openSubmission(row, submission)">
+                            查看提交<span v-if="row.submissions.length > 1">（{{ modeLabel(submission.mode) }}）</span>
+                          </el-button>
+                          <el-tag v-if="submission.evaluationStatus" size="small" effect="plain"
+                            :type="evaluationTagType(submission.evaluationStatus)">
+                            {{ evaluationStatusLabels[submission.evaluationStatus] }}
+                          </el-tag>
+                        </template>
+                        <el-button
+                          link
+                          type="primary"
+                          size="small"
+                          :disabled="row.runCount === 0"
+                          @click="goToExecutionManage(row.userId, row.taskId)"
+                        >
+                          执行记录
+                        </el-button>
+                      </div>
                     </td>
                   </tr>
                 </tbody>
@@ -233,6 +245,15 @@
         </div>
       </div>
     </section>
+    <SubmissionDetailDrawer
+      v-if="selectedSubmission"
+      v-model="submissionDrawerOpen"
+      v-model:submitted-run-id="selectedSubmission.runId"
+      :task-name="selectedSubmission.taskName"
+      :student-name="selectedSubmission.studentName"
+      @evaluation-change="updateSubmissionEvaluationStatus"
+      @closed="selectedSubmission = null"
+    />
   </div>
 </template>
 
@@ -245,8 +266,10 @@ import taskManageApi from '@/api/taskManageApi'
 import userApi from '@/api/userApi'
 import { formatDateTime, traceStatusLabel } from '@/utils/executionTraceFormat'
 import type { Task } from '@/api/types'
-import type { TeacherProgressItem } from '@/api/labApi'
+import type { EvaluationStatus, TeacherProgressItem, TeacherSubmission } from '@/api/labApi'
+import { evaluationStatusLabels, evaluationTagType } from '@/components/workflow/composables/useEvaluationResult'
 import type { StudentTaskSummaryItem } from '@/api/executionTraceApi'
+import SubmissionDetailDrawer from './SubmissionDetailDrawer.vue'
 
 type ProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED'
 
@@ -262,13 +285,22 @@ const PROGRESS_TAG_TYPE: Record<ProgressStatus, 'info' | 'warning' | 'success'> 
   SUBMITTED: 'success'
 }
 
+const PROGRESS_PRIORITY: Record<ProgressStatus, number> = {
+  NOT_STARTED: 0,
+  IN_PROGRESS: 1,
+  SUBMITTED: 2
+}
+
 const router = useRouter()
 const loading = ref(false)
 const selectedUserId = ref<string | null>(null)
 const taskList = ref<Task[]>([])
 const userList = ref<{ id: string; username: string; email?: string }[]>([])
 const progressList = ref<TeacherProgressItem[]>([])
+const submissionList = ref<TeacherSubmission[]>([])
 const summaryList = ref<StudentTaskSummaryItem[]>([])
+const submissionDrawerOpen = ref(false)
+const selectedSubmission = ref<{ runId: string; taskName: string; studentName: string } | null>(null)
 
 const filters = reactive({
   taskId: '' as string,
@@ -282,6 +314,7 @@ interface MergedRow {
   userId: string
   taskId: string
   progressStatus: string
+  submissions: TeacherSubmission[]
   runCount: number
   succeededCount: number
   failedCount: number
@@ -318,11 +351,24 @@ const userNameMap = computed(() => {
 })
 
 const mergedRows = computed<MergedRow[]>(() => {
-  // 构建已有数据的查找 Map
-  const progressByKey = new Map<string, TeacherProgressItem>()
-  progressList.value.forEach(p => {
-    progressByKey.set(`${p.userId}:${p.taskId}`, p)
-  })
+  // 每位学生的每项任务只显示一行，汇总两种模式的当前进度。
+  const progressByKey = new Map<string, ProgressStatus>()
+  for (const progress of progressList.value) {
+    const key = `${progress.userId}:${progress.taskId}`
+    const status = progress.status?.toUpperCase() as ProgressStatus
+    const previous = progressByKey.get(key) ?? 'NOT_STARTED'
+    if ((PROGRESS_PRIORITY[status] ?? 0) > PROGRESS_PRIORITY[previous]) {
+      progressByKey.set(key, status)
+    }
+  }
+  // 交卷独立于当前进度，重置后仍按学生、任务和模式提供原记录入口。
+  const submissionsByKey = new Map<string, TeacherSubmission[]>()
+  for (const submission of submissionList.value) {
+    const key = `${submission.userId}:${submission.taskId}`
+    const items = submissionsByKey.get(key) ?? []
+    items.push(submission)
+    submissionsByKey.set(key, items)
+  }
   const summaryByKey = new Map<string, StudentTaskSummaryItem>()
   summaryList.value.forEach(s => {
     summaryByKey.set(`${s.userId}:${s.taskId}`, s)
@@ -333,12 +379,12 @@ const mergedRows = computed<MergedRow[]>(() => {
   for (const user of userList.value) {
     for (const task of taskList.value) {
       const key = `${user.id}:${task.id}`
-      const progress = progressByKey.get(key)
       const summary = summaryByKey.get(key)
       rows.push({
         userId: user.id,
         taskId: task.id,
-        progressStatus: progress?.status ?? 'NOT_STARTED',
+        progressStatus: progressByKey.get(key) ?? 'NOT_STARTED',
+        submissions: submissionsByKey.get(key) ?? [],
         runCount: summary?.runCount ?? 0,
         succeededCount: summary?.succeededCount ?? 0,
         failedCount: summary?.failedCount ?? 0,
@@ -365,7 +411,9 @@ const filteredRows = computed(() => {
       return name.includes(kw) || email.includes(kw) || r.userId.toLowerCase().includes(kw)
     })
   }
-  if (filters.progressStatus) {
+  if (filters.progressStatus === 'HAS_SUBMISSION') {
+    list = list.filter(r => r.submissions.length > 0)
+  } else if (filters.progressStatus) {
     list = list.filter(r => r.progressStatus === filters.progressStatus)
   }
   return list
@@ -496,17 +544,23 @@ async function loadTasks() {
 
 async function loadUsers() {
   try {
-    const all: { id: string; username: string; email?: string }[] = []
+    const students: { id: string; username: string; email?: string }[] = []
+    let fetched = 0
     let page = 1
-    const size = 500
+    const size = 100
     while (true) {
       const res = await userApi.listVisibleUsers({ page, size })
       const list = res?.items ?? []
-      all.push(...list)
-      if (list.length < size || all.length >= (res?.total ?? 0)) break
+      fetched += list.length
+      // 教师和管理员可试用学生端，但不计入学生名册。保留旧版账号的角色值。
+      students.push(...list.filter((user) => {
+        const role = user.role?.toLowerCase()
+        return role !== 'teacher' && role !== 'admin'
+      }))
+      if (list.length === 0 || fetched >= (res?.total ?? 0)) break
       page++
     }
-    userList.value = all
+    userList.value = students
   } catch (e) {
     console.error('加载用户列表失败', e)
   }
@@ -536,10 +590,23 @@ async function loadSummary() {
   }
 }
 
+let submissionListRequestSequence = 0
+
+async function loadSubmissions() {
+  const requestSequence = ++submissionListRequestSequence
+  try {
+    const records = await labApi.getTeacherSubmissions({ taskId: filters.taskId || undefined })
+    if (requestSequence === submissionListRequestSequence) submissionList.value = records ?? []
+  } catch (e) {
+    if (requestSequence === submissionListRequestSequence) submissionList.value = []
+    console.error('加载提交记录失败', e)
+  }
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    await Promise.all([loadTasks(), loadUsers(), loadProgress(), loadSummary()])
+    await Promise.all([loadTasks(), loadUsers(), loadProgress(), loadSummary(), loadSubmissions()])
   } finally {
     loading.value = false
   }
@@ -561,6 +628,24 @@ function goToExecutionManage(userId: string, taskId: string) {
     name: 'workspace-execution-manage',
     query: { userId, taskId }
   })
+}
+
+function modeLabel(mode: TeacherSubmission['mode']) {
+  return mode === 'standard' ? '标准演练' : '自由实验'
+}
+
+function openSubmission(row: MergedRow, submission: TeacherSubmission) {
+  selectedSubmission.value = {
+    runId: submission.submittedRunId,
+    taskName: taskNameMap.value.get(row.taskId) || row.taskId,
+    studentName: userNameMap.value.get(row.userId)?.name || row.userId
+  }
+  submissionDrawerOpen.value = true
+}
+
+function updateSubmissionEvaluationStatus(id: string, status: EvaluationStatus) {
+  const submission = submissionList.value.find(item => item.submittedRunId === id)
+  if (submission) submission.evaluationStatus = status === 'DISABLED' ? null : status
 }
 
 onMounted(() => {
@@ -1014,7 +1099,7 @@ watch(groupedByStudent, (groups) => {
 .stp__th--status { width: 100px; }
 .stp__th--exec { min-width: 180px; }
 .stp__th--time { min-width: 160px; }
-.stp__th--action { width: 90px; text-align: right; }
+.stp__th--action { min-width: 130px; text-align: right; }
 
 .stp__task-name-cell {
   max-width: 200px;
@@ -1099,6 +1184,17 @@ watch(groupedByStudent, (groups) => {
 
 .stp__task-action-cell {
   text-align: right;
+}
+
+.stp__task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 12px;
+}
+
+.stp__task-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 /* ----- 响应式 ----- */

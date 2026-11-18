@@ -455,7 +455,6 @@ const {
   shortGuide
 } = useStepActions(
   localProtocol,
-  emitIfChanged,
   defaultPolicy,
   createIdFn,
   { showStepDetailView, graphTab, pickMode }

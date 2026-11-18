@@ -19,6 +19,8 @@
       </div>
     </section>
 
+    <WorkflowRunMetricsPanel />
+
     <section class="entry-panel">
       <div class="panel-head">
         <div>
@@ -50,6 +52,7 @@
 
 <script setup lang="ts">
 import { markRaw } from 'vue'
+import WorkflowRunMetricsPanel from '@/components/admin/WorkflowRunMetricsPanel.vue'
 import {
   ArrowRight,
   Collection,
@@ -68,7 +71,6 @@ const items = [
   { name: 'admin-student-workflows', title: '学生工作流', desc: '学生图数据与学习进度', icon: markRaw(Files), accentClass: 'accent-teal' },
   { name: 'admin-execution-traces', title: '执行轨迹', desc: '运行记录、反馈与标签', icon: markRaw(DataLine), accentClass: 'accent-orange' },
   { name: 'admin-execution-snapshots', title: '执行快照', desc: '节点快照只读查询', icon: markRaw(Document), accentClass: 'accent-purple' },
-  { name: 'admin-workflow-app-pool', title: 'App 池管理', desc: '池槽位状态与运维操作', icon: markRaw(Monitor), accentClass: 'accent-cyan' },
   { name: 'admin-audit', title: '审计日志', desc: '操作审计只读查询', icon: markRaw(Histogram), accentClass: 'accent-slate' }
 ]
 </script>

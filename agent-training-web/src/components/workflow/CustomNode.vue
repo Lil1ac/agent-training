@@ -41,7 +41,7 @@
         <span>{{ llmModelLabel }}</span>
       </div>
       <!-- 模板/Prompt 节点：一行预览（点击节点打开配置） -->
-      <div v-else-if="normalizedType === 'template-transform' && promptPreviewText" class="node-prompt-preview" :title="'点击节点编辑'">
+      <div v-else-if="normalizedType === 'template-transform' && promptPreviewText" class="node-prompt-preview" :title="props.readOnly ? '点击查看节点配置' : '点击节点编辑'">
         <el-icon class="node-prompt-preview-icon"><Document /></el-icon>
         <span>{{ promptPreviewText }}</span>
       </div>
@@ -133,6 +133,7 @@ const props = withDefaults(
     id: string
     data: any
     selected: boolean
+    readOnly?: boolean
     stepPolicy?: any
     breakpointNodeIds?: string[]
   }>(),
@@ -159,6 +160,7 @@ const isLocked = computed(() => {
 })
 
 const canDelete = computed(() => {
+  if (props.readOnly) return false
   const type = props.data?.originalType || props.data?.type
   return canDeleteNode(props.id, { stepPolicy: props.stepPolicy, nodeType: type })
 })

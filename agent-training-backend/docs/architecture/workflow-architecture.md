@@ -1,226 +1,54 @@
-# 工作流保存与执行架构 (Workflow Save & Execution Architecture)
+# 工作流保存与执行
 
-**版本**: 2.2.0
-**更新日期**: 2026-02-11
-**状态**: 已实施
+## 教学状态与图数据
 
-> **毕设写作（DSL 同步叙事、Sync-Before-Run 提纲）**：见仓库 [`docs/graduation-thesis-obsidian/工作流DSL与Dify同步.md`](../../../docs/graduation-thesis-obsidian/工作流DSL与Dify同步.md)。**本文以下为工程实现权威**，与论文向笔记分工，避免在两处重复扩写同一节。
+`service-task` 提供任务模板、工作流类型及标准演练的步骤协议。Lab 按 `user_id`、`task_id` 和 `mode` 保存学生进度，图存入 PostgreSQL `student_workflow.graph_data`（JSONB）。标准演练还记录当前步骤、已完成步骤及协议版本，运行时检查步骤是否已完成。
 
-## 1. 背景与目标
-在旧架构中，后端采用 `mergeWorkflow` 逻辑试图合并前端提交的增量数据与后端存储的模板，且 VO/DTO/PO 概念混淆，导致了：
-1.  **复杂性高**: 需要维护复杂的 JSON 合并逻辑。
-2.  **数据丢失**: Dify DSL 的深层结构（如 `model`, `prompt_template`, `features`）容易在合并中丢失或损坏。
-3.  **分层混乱**: Controller 层包含大量业务逻辑，Service 层返回 VO，导致接口复用性差。
+协议版本由规范化内容的 SHA-256 前 128 位计算，存入现有 32 字符字段。即使教师保留原 `version` 标签或步骤数量不变，规则变化也会使旧进度失效。旧进度仍可读取，标准演练需明确重置后才能继续保存、完成步骤、运行和提交；首页及编辑器显示“步骤已更新”。重置清除草稿和步骤进度、加载当前模板，不删除历史执行轨迹。完成判定同时检查步骤索引和每个步骤 ID，单纯越界的索引不能代表已完成。
 
-**目标**:
-*   解耦“保存”与“同步”。
-*   实现严格的 **Controller -> Service -> Repository** 分层。
-*   规范 **DTO (Data Transfer Object)** 与 **PO (Persistent Object)** 的使用。
-*   实现“执行前即时同步”以确保运行逻辑的最新性。
+`LabController` 提供 `/api/lab/{mode}/**`。网关对外接收 `/agent/api/lab/{mode}/**`，去掉 `/agent` 后路由到 Lab。网关和 Lab 都验证访问令牌；运行、停止、文件上传和预检使用的 `X-User-Id` 必须与令牌一致。保存、重置、步骤推进及查询由 `RequestIdentity` 校验本人或教师审阅权限，学生不能通过请求中的 `userId` 替换身份。
 
-## 2. 核心架构变更
+## Dify 引擎直调
 
-### 2.1 保存策略：全量透传 (Pass-through)
-后端不再尝试解析或合并前端提交的工作流 JSON。
-*   **原则**: 前端（Vue3 + Vue Flow）作为单一真实数据源 (Single Source of Truth)。
-*   **操作**: 前端负责构建完整的符合 Dify DSL 规范的 JSON 对象（包含 `graph` 和 `features`），后端接收后直接存入 PostgreSQL 的 `graph_data` 字段（类型为 `jsonb`）。
-*   **优势**: 只要前端数据结构正确，后端存储永远是无损的。
+1. `LabServiceImpl` 负责运行入口和幂等重放；`LabWorkflowServiceImpl.prepareAndAdmit` 统一读取任务、优先选择请求图并回退到已保存图，准备 inputs、query、files 和会话参数。流式、聊天流式和阻塞入口共用这条流程。空字符串和 null 输入被过滤，0/false 保留；聊天系统字段不混入自定义 inputs。变量覆盖中 null 表示沿用，空数组表示清空；阻塞运行同样保留文件和会话参数。
+2. `WorkflowResourceAuthorization` 先提取有效图中引用的知识库 ID，向 Dify 管理服务批量校验本人或教师共享权限；校验失败不创建运行单、不调用引擎。随后 `WorkflowRunAdmissionService` 在进度行锁内校验图与标准演练步骤，保存有效图并创建运行单。提交事务后分发，工作流和聊天工作流共用运行编排。跨服务资源校验在行锁事务外完成。
+3. `GraphSnapshotRunClient` 深拷贝图并转换成 Dify DSL，附上本次运行 ID、教学任务和学生标识，向 Dify 的 `/internal/agent-training/v1/engine/runs/stream` 发起内网请求。
+4. Dify 扩展校验请求，基于目标工作区创建请求上下文中的 App 与 Workflow，由原生生成器和 GraphEngine 调度节点。会话、父消息及本地上传文件在运行作用域内校验。
+5. `LabWorkflowExecutionService` 转发 SSE 并聚合运行和节点事件。阻塞入口消费同一上游流，读取 `workflow_finished` 作为结果。
 
-### 2.2 执行策略：执行前即时同步 (Sync-Before-Run)
-仅在用户点击“运行”时，才触发与 Dify 的同步。
-*   **流程**:
-    1.  **Run Request**: 用户发起运行请求。
-    2.  **Fetch Hash**: 后端调用 Dify API 获取当前 App 的最新 Draft Hash。
-    3.  **Inject Hash**: 将获取的 Hash 注入到本地存储的工作流 JSON 中（`hash` 字段）。
-    4.  **Sync**: 调用 Dify `update-draft` 接口，强制将本地 JSON 推送给 Dify，覆盖 Dify 侧的草稿。
-    5.  **Execute**: 同步成功后，调用 Dify `run` 接口执行工作流。
+前端普通/聊天、标准/实验四种组合共用 `executeWorkflowRun` 管理加载状态、运行 ID、SSE 与结束清理，步骤门禁和聊天消息入列仍由各入口负责。SSE 数据解析集中在 `utils/difySSE.ts`；主动停止仍等待后端确认，断开浏览器连接不直接显示“已停止”。
 
-### 2.3 双模式执行语义（教学系统专用）
-系统围绕 Task 提供两种执行模式，**均为动态工作流**（学生编辑的图即运行时的图），共享同一套工作流模型与 TaskConfig（GraphConfig + allowedNodes），并共用 **App 池**。
+Dify 导出的 `integer` / `float` 环境变量和会话变量统一适配为编辑器的 `number`，保留 0、小数和原变量 ID，保存及运行不降级成字符串。聊天失败在回复区显示具体原因；重置进度或模板时同时清除当前会话引用，避免新模板沿用旧会话变量。历史执行轨迹仍可在运行记录查看。
 
-*   **App 池（应用池）**：Dify 应用不再按学生固定绑定；运行时从 `workflow_app_pool` 按需分配（按工作流 / 聊天工作流等 `app_mode`），用毕释放，供自由实验与标准演练共用。
-*   **自由实验模式 (EXPERIMENT)**:
-    *   **动态工作流 + App 池**：从池中分配 App → 将数据库中的学生工作流同步为该 App 的 Draft → 立即运行 Draft → 执行完毕释放回池。
-    *   **运行互斥**：同一学生同一时间只允许运行一次（后端 Redis 锁 + 前端按钮禁用）。
-*   **标准演练模式 (STANDARD)**:
-    *   **动态工作流 + App 池**：同样从池中分配 App，将学生当前 `student_workflow.graph_data`（mode='standard'）同步为 Draft 后执行，用毕释放；即 STANDARD 也运行学生编辑的图，并非仅”发布态固定 App”。
-    *   **教学状态机**：STANDARD 进度存放在 `student_workflow`（含 `graph_data`、步骤进度、协议版本等），用于步骤校验与审计。
-    *   **执行审计关联**：STANDARD 运行写入 `execution_trace`（execution_mode='standard'），EXPERIMENT 使用 `workflow_id` 关联。
-    *   **步骤强约束**：前端基于 Step Protocol 控制可编辑能力；后端在 `step/complete` 与 `run` 时二次校验。发布态 API（API Key）用于独立联调、第三方集成等，与教学主路径（Console 草稿 + App 池）分离。
+| 责任 | 实现位置 |
+| --- | --- |
+| 教学任务、步骤、图持久化和进度 | `service-task`、`service-lab` |
+| 图转换、运行参数、事件转发和审计聚合 | `GraphSnapshotRunClient`、`LabWorkflowExecutionService` |
+| 运行作用域、用户互斥、节点执行和原生运行历史 | [Dify 扩展运行时](../../../dify-snapshot-runtime/README.md) |
+| 教学执行轨迹、节点快照、统计查询 | `service-execution` |
 
-## 3. 分层架构规范 (Layered Architecture Standard)
+## 并发、超时与停止
 
-本次重构严格遵循 **Domain-Driven Design (DDD)** 的分层思想，明确了各层对象的职责。
+- 预检读取运行时状态，查询失败时 Lab 返回未运行。实际准入仍由执行入口裁决。
+- 直调运行时按 Dify 工作区和学生使用 Redis `SET NX EX`。释放前对比本次持有的令牌。每个 Dify API 进程还有四个本地槽位，满载时返回 `runtime_busy`，同学生已有运行时可返回 `workflow_running`。
+- Java 快照客户端默认总时限为 180 秒。浏览器离开时，Lab 持久化停止意图并保留同一上游观察器，继续收集终态；引擎链路本身断开或超时则保留 UNKNOWN，并尝试停止。
+- 主动停止使用 `run_receipt` 中的平台运行 ID。Dify 在启动原生队列前绑定控制 ID，按学生和教学任务校验后接受命令。停止意图、命令接受、真实终态分别记录，前端保持 SSE 等待确认。
+- Dify 私有容量接口按进程返回活动数和峰值。HTTP 连接额度与执行槽位分别配置。故障验证及容量对照见[停止确认与容量基线](workflow-stop-capacity.md)。
 
-### 3.1 对象定义
-| 对象类型 | 缩写 | 存放位置 | 职责 | 示例 |
-| :--- | :--- | :--- | :--- | :--- |
-| **Persistent Object** | **PO (Entity)** | `service-lab/.../entity`（工作流、进度、池等） | 数据库表的一对一映射，**严禁**流出 Service 层。 | `StudentWorkflow`、`WorkflowAppPool` |
-| **Data Transfer Object** | **DTO** | `agent-training-api` | 服务间调用的标准契约，可用于 Controller 的入参和出参。 | `StudentWorkflowDTO` |
-| **View Object** | **VO** | (可选) `service-lab/.../vo` | 仅用于特定 UI 展示需求，本架构中尽量直接复用 DTO。 | `StudentWorkflowVO` |
+## 审计写入
 
-### 3.2 数据流向
-*   **Request**: `Controller` 接收 DTO -> 转换为 Entity -> 调用 `Service`。
-*   **Response**: `Service` 处理业务 -> 转换为 DTO -> 返回给 `Controller` -> 返回给前端。
+Lab 先在 PostgreSQL 受理本次运行，再调用 Dify。收到确定的引擎终态后，Lab 在 `lab_workflow_run` 一次写入状态、终态事件和待投递的审计载荷。启动前的业务拒绝保留在运行单中。引擎终态不可确认时，运行单标记为 `UNKNOWN`。
 
-### 3.3 MapStruct 集成
-所有对象转换必须通过 `MapStruct` 自动完成，禁止手动 `set` 或使用反射 `BeanUtils`。
+`WorkflowRunAuditPublisher` 通过携带短期服务令牌的内部 Feign 契约，将审计载荷投递到执行服务，投递失败可重试。`ExecutionServiceImpl.saveTrace` 在同一事务中保存 `execution_trace` 和批量节点快照 `execution_snapshot`。Lab 在确认审计投递时依据图版本和运行序号推进最近运行指针。学生不能调用内部审计写入接口，公开轨迹和快照查询继承轨迹拥有者的访问权限。
 
-*   **Service 层 Entity**: 使用 `@AutoMapper(target = DTO.class)` 声明映射关系。
-*   **API 层 DTO**: 使用 `@AutoMapper(target = Entity.class)` (如果是双向) 或在 Mapper 接口中定义。
+运行幂等、状态查询、补偿及验证见[工作流运行单与审计补偿](workflow-run-reliability.md)。
 
-## 4. 模块职责 (Module Responsibilities)
+## 配置
 
-### 4.1 Controller (`StudentWorkflowController`)
-*   **契约守护者**: 严格实现 `IStudentWorkflowService` 接口。
-*   **无业务逻辑**: 只负责参数校验、对象转换 (DTO <-> Entity) 和服务调用。
-*   **代码示例**:
-    ```java
-    @Override
-    public StudentWorkflowDTO saveStudentWorkflow(StudentWorkflowDTO workflowDTO) {
-        // DTO -> Entity
-        StudentWorkflow entity = converter.convert(workflowDTO, StudentWorkflow.class);
-        // Call Service
-        return studentWorkflowService.saveStudentWorkflow(entity);
-    }
-    ```
+按 [Dify 运行时配置](../../../dify-snapshot-runtime/README.md) 启动 API 扩展，并向 Lab 注入运行时地址与服务密钥。
 
-### 4.2 Service (`StudentWorkflowService`)
-*   **业务核心**: 处理保存、同步、执行、审计等逻辑。
-*   **DTO 提供者**: 方法返回值必须是 DTO，**绝不返回 Entity**。
-*   **代码示例**:
-    ```java
-    @Override
-    public StudentWorkflowDTO saveStudentWorkflow(StudentWorkflow workflow) {
-        // 业务逻辑...
-        saveOrUpdate(workflow);
-        // Entity -> DTO
-        return converter.convert(workflow, StudentWorkflowDTO.class);
-    }
-    ```
+接口和联调顺序见[标准演练](standard-training.md)及[实训功能自测](../../../docs/guides/实训功能前端入口与测试说明.md)。
 
-## 5. 数据流图
+## 任务发布版本
 
-```mermaid
-sequenceDiagram
-    participant FE as Frontend (Vue Flow)
-    participant CTL as Controller
-    participant SVC as Service
-    participant DB as PostgreSQL
-    participant Dify as Dify API
-
-    Note over FE, DB: 保存阶段 (Save Phase)
-    FE->>CTL: POST /workflows (StudentWorkflowDTO)
-    CTL->>CTL: Convert DTO -> Entity
-    CTL->>SVC: saveStudentWorkflow(Entity)
-    SVC->>DB: UPDATE workflows
-    DB-->>SVC: OK
-    SVC->>SVC: Convert Entity -> DTO
-    SVC-->>CTL: StudentWorkflowDTO
-    CTL-->>FE: StudentWorkflowDTO
-
-    Note over FE, Dify: 执行阶段 (Execution Phase)
-    alt EXPERIMENT 自由实验模式
-        FE->>CTL: POST /api/lab/experiment/run/stream
-        CTL->>SVC: 获取运行租约 → Get Graph Data
-        SVC->>Dify: Sync Draft → Run Draft (SSE)
-        SVC->>SVC: 释放运行租约
-        Dify-->>SVC: Stream
-    else STANDARD 标准演练模式
-        FE->>CTL: POST /api/lab/standard/run/stream
-        CTL->>SVC: runStream(userId, taskId, inputs)
-        SVC->>SVC: 获取运行租约
-        SVC->>DB: Load student_workflow (standard) & Step Protocol
-        SVC->>Dify: Sync Draft (state graph_data) + Run Draft (SSE)
-        SVC->>SVC: 释放运行租约
-        Dify-->>SVC: Stream
-    end
-    SVC->>DB: Save Execution Trace (executionMode)
-    CTL-->>FE: Stream / Response
-```
-
-## 6. 关键代码实现
-
-### 6.1 EXPERIMENT 执行链路（service-lab）
-废弃了 `mergeWorkflow`，采用全量透传保存。EXPERIMENT 执行时：通过 `WorkflowRunLeaseService` 获取运行租约（运行锁 + App 池槽位 + 运行登记）→ 同步学生工作流为 Draft（Sync-Before-Run）→ 执行 → 幂等释放租约。核心逻辑在 `LabWorkflowServiceImpl` 与 `LabWorkflowExecutionService` 中。
-
-```java
-// 执行逻辑概要：difyAppId 来自运行租约
-WorkflowRunLease lease = workflowRunLeaseService.acquire(userId, taskId, appMode, difyApiKey);
-// 2. 同步草稿并执行（Sync-Before-Run）
-consoleDraftSyncService.syncDraft(lease.getAppId(), graph, lease.getAppMode());
-DifyWorkflowRunResponse response = difyWorkflowClient.runWorkflow(lease.getAppId(), request);
-// 3. 释放回池（在 doFinally 中）
-lease.release();
-```
-
-### 6.2 StandardTrainingService（STANDARD）
-STANDARD 模式由 `service-lab` 内的 `StandardTrainingServiceImpl` 负责：维护 `student_workflow`（mode='standard'）、下发 Step Protocol、校验并推进步骤；运行链路为从 App 池分配 → 同步学生 `graph_data` 为 Draft → Console Draft 执行 → 释放回池并写入审计。发布态 API 用于独立联调等场景，非课堂主路径。
-
-## 8. 近期补充
-
-本阶段在既有 App 池架构基础上，完成了“可运维、可审计、可观测、可并发治理”的增强，重点如下。
-
-### 8.1 App 池运维能力补齐（教师端与管理侧）
-*   **管理接口完善**：补齐 App 池运维 API，支持新增槽位、删除槽位、强制释放占用、队列统计查询等能力，支持教学现场快速干预与故障恢复。
-*   **前端监控页落地**：新增教师端 `PoolMonitor` 页面（概览卡片 + 槽位表 + 操作按钮），并接入路由与侧边栏入口，形成可视化运维闭环。
-*   **统一 API 契约**：在 `workflowPoolApi` 中沉淀池管理接口，前后端字段语义统一，降低联调与运维沟通成本。
-
-### 8.2 审计与指标体系增强
-
-*   **审计表新增**：新增 App 池运维审计表，关键操作（分配、释放、强制释放、槽位变更等）均落审计日志，满足教学管理与毕业设计可追溯要求。
-*   **指标扩展**：补充 `queue/stale/force_release` 等核心指标，并统一监控 tags 规范，提升多维检索与看板可读性。
-*   **观测告警完善**：已接入 Prometheus / Grafana，看板覆盖占用率、耗尽风险与恢复效率，并配置对应告警规则。
-
-### 8.3 单学生单并发运行治理（后端权威判断）
-
-为避免同一学生重复点击导致并发运行冲突、SSE 接口 500 噪声与资源争用，本阶段补齐了“后端判定 + 前端预检”的联合治理链路：
-
-*   **后端互斥锁（权威）**：通过 Redis 运行锁（`WorkflowRunLockManager`）与运行登记（`RunningWorkflowRegistry`）保证同一学生同一时刻仅允许一个工作流运行。
-*   **预检接口新增**：STANDARD 运行前预检接口 `GET /api/lab/standard/run/preflight?userId=...`，返回 `running` 状态，作为是否允许发起 SSE 的后端权威依据。
-*   **前端调用策略调整**：`run/stream` 等发起前先调用预检；若已在运行，则直接提示“该学生已有正在运行的实验，请稍后重试”，不再继续发起 SSE 请求。
-*   **效果**：显著降低重复触发下的冲突请求与错误噪声，提升学生端运行体验与 App 池资源稳定性；同时保留后端二次拦截作为竞态兜底。
-
-### 8.4 工程验证结论
-
-*   后端 `service-lab` 模块完成编译通过（`mvn -DskipTests compile` / `clean compile`）。
-*   App 池管理、审计、监控与并发互斥链路已完成联调与回归验证，可支撑教学高峰场景下的稳定运行。
-
-### 8.5 DB / Redis 三源补偿与池审计事件
-
-*   **三源对齐**：PostgreSQL `workflow_app_pool`（槽位 busy/idle）、Redis `RunningWorkflowRegistry`（运行中登记）、Redis `WorkflowRunLockManager`（用户级互斥）在进程崩溃或僵死占用时可能短暂不一致。在**僵死槽位回收**（定时、手动、分配前抢收）及**强制释放**成功后，对受影响 `locked_by_user_id` 执行运行登记注销并删除运行锁键，使预检与互斥状态与池状态一致。
-*   **观察者式池审计**：池侧运维写审计由 `PoolAuditEvent` + `PoolAuditEventListener` 完成，与 `WorkflowAppPoolServiceImpl` 业务方法解耦，便于后续扩展异步或跨模块订阅。
-
-### 8.6 App 池耗尽排队与 SSE 错误闭环
-
-当 `workflow_app_pool` 中指定 `app_mode` 没有空闲槽位时，系统不再只返回“暂无可用执行环境”，而是进入可恢复的排队流程：
-
-1. `WorkflowAppPoolServiceImpl.allocate(userId, appMode)` 在重试和僵死槽位回收后仍无法获得 App 时，调用 `AppPoolWaitQueueService.enqueue(...)`，将 `userId + appMode + expireAtMs` 写入 Redis List，并抛出 `BusinessException(PoolErrorCodes.APP_POOL_QUEUED, ...)`。
-2. `LabWorkflowServiceImpl` 对 `APP_POOL_QUEUED` 保持语义码透传，避免把它改写成 `APP_POOL_UNAVAILABLE`，使前端能够区分“已排队等待通知”和“普通不可用”。
-3. App 槽位在正常释放、手动强制释放或僵死回收后，`notifyQueuedUsers(appMode, slots)` 从 Redis 等待队列中 `leftPop` 有效用户，并通过 `/api/lab/pool/queue/subscribe` 对应的 SSE 连接发送 `slot_available` 事件。
-4. 为避免释放发生在前端订阅之前导致通知丢失，`AppPoolQueueNotifyService` 对无连接用户记录一次 pending 通知；用户随后订阅时立即补发 `slot_available`。
-5. 前端收到 `app_pool_queued` 后调用 `waitForPoolSlot(userId)` 订阅队列通知；收到 `slot_available` 后重新发起当前运行请求，再次走“分配 App → 同步草稿 → 执行 → 释放”的主路径。
-
-SSE 运行接口还需要特殊处理业务异常。由于前端运行请求通常带有 `Accept: text/event-stream`，如果直接让 `BusinessException` 落入普通 `GlobalExceptionHandler`，Spring 可能尝试返回 JSON 并触发 `HttpMediaTypeNotAcceptableException`。因此 `LabController.sseResponse(...)` 会将 `BusinessException` 转为 SSE `event:error`，其中 `data` 保留 `code` 与 `message`；前端 `sseRequest` 再将该错误事件还原为 rejected error，继续进入排队/重试分支。
-
-> 说明：`draft_workflow_not_exist` 日志通常表示 Dify 中该 App 的 Draft 尚未初始化。当前同步服务会记录 warn 并尝试无 hash 同步；只要后续 `syncWorkflowDraft` 返回 success，该日志不是 App 池耗尽的根因。App 池耗尽的可编程信号以 `app_pool_queued` / `app_pool_unavailable` 为准。
-
-## 9. 前端规范 (NodeSidebar)
-前端 `NodeSidebar.vue` 定义的 `defaultData` 必须严格符合 Dify 节点结构，以保证直接保存的数据是合法的。
-
-示例 (LLM Node):
-```javascript
-{
-  type: 'llm',
-  title: 'LLM',
-  model: {
-    provider: 'langgenius/muxi/muxi',
-    name: 'Qwen3-32B',
-    mode: 'chat',
-    completion_params: { temperature: 0.7 }
-  },
-  prompt_template: [
-    { role: 'system', text: '' }
-  ]
-}
-```
+Task 的发布快照隔离教师草稿与学生可见教学内容。Lab 在创建/重置进度时绑定发布版本，在运行受理时冻结版本编号并传入 Execution 审计。协议摘要包含发布版本，因此模板变更也要求旧进度明确重置。详见[任务发布与版本绑定](task-publication.md)，包含迁移与兼容策略。

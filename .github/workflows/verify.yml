@@ -1,0 +1,128 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+    inputs:
+      classroom_release:
+        description: '用本次构建的六个 JAR 和独立 Dify 验证会议纪要课堂'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.classroom_release && 40 || 15 }}
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: agent_training_ci
+          POSTGRES_PASSWORD: agent_training_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d agent_training_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: agent-training-backend/**/pom.xml
+      - name: Prepare database with service permissions
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: agent_training_ci
+          PGDATABASE: agent_training_roles_ci
+        run: |
+          # 权限回归使用独立库，避免影响其他测试创建和删除临时 schema。
+          createdb "$PGDATABASE"
+          for schema in agent-training-backend/agent-training-service/service-*/src/main/resources/schema.sql; do
+            psql -X -v ON_ERROR_STOP=1 --quiet --file "$schema"
+          done
+          python3 scripts/database/service_roles.py apply --host "$PGHOST" --database "$PGDATABASE" --admin-user "$PGUSER"
+          for role in agent_user agent_task agent_execution agent_lab agent_dify_admin; do
+            password=$(openssl rand -hex 24)
+            echo "::add-mask::$password"
+            printf "ALTER ROLE %s LOGIN PASSWORD '%s';\n" "$role" "$password" | psql -X -v ON_ERROR_STOP=1 --quiet
+            echo "ROLE_ISOLATION_TEST_${role^^}_PASSWORD=$password" >> "$GITHUB_ENV"
+          done
+          python3 scripts/database/service_roles.py check --host "$PGHOST" --database "$PGDATABASE" --admin-user "$PGUSER"
+      - name: Test and package backend services
+        env:
+          # 仅使用本次 CI 创建的数据库，启用默认跳过的 PostgreSQL 回归。
+          LAB_RUN_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
+          LAB_RUN_TEST_DB_PASSWORD: agent_training_ci
+          MODEL_REGISTRY_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
+          MODEL_REGISTRY_TEST_DB_PASSWORD: agent_training_ci
+          KNOWLEDGE_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
+          KNOWLEDGE_TEST_DB_USER: postgres
+          KNOWLEDGE_TEST_DB_PASSWORD: agent_training_ci
+          ROLE_ISOLATION_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_roles_ci
+        run: mvn -B -ntp -fae -f agent-training-backend/pom.xml verify
+      - name: Verify Gateway and User release JARs over HTTP
+        run: python3 -B scripts/runtime/verify_release_smoke.py
+      - name: Build Gateway image from verified JAR
+        run: docker build -t agent-training/gateway:ci agent-training-backend/agent-training-service/service-gateway
+      - uses: actions/setup-python@v6
+        if: ${{ inputs.classroom_release }}
+        with:
+          python-version: '3.12'
+      - name: Verify published task and grading with isolated Dify
+        if: ${{ inputs.classroom_release }}
+        run: |
+          python -m pip install httpx==0.28.1 PyYAML==6.0.3
+          for image in langgenius/dify-api:1.11.2 langgenius/dify-sandbox:0.2.12 redis:7 nginx:latest; do
+            docker pull "$image"
+          done
+          python -B -X utf8 scripts/runtime/verify_classroom_release.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agent-training-web
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: agent-training-web/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --replace-registry-host=always --registry https://registry.npmjs.org --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run test:graph
+      - run: npm run test:runtime
+      - run: npm run build
+
+  runtime-stream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Werkzeug==3.1.7 httpx==0.28.1 PyYAML==6.0.3
+      - run: python -B -m unittest discover -s dify-snapshot-runtime -p test_engine_run_stream.py -v
+      - run: python -B -m unittest discover -s scripts/runtime -p 'test_*.py' -v
+      - run: python -B -m unittest discover -s scripts/eval -p test_summarize_knowledge_qa.py -v

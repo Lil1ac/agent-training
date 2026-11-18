@@ -1,4 +1,8 @@
 # 通用配置（不随环境变化）
+management:
+  health:
+    rabbit:
+      enabled: ${WORKFLOW_AUDIT_RABBIT_HEALTH_ENABLED:false}
 server:
   port: 8084
   tomcat:
@@ -10,6 +14,16 @@ server:
     connection-timeout: 120000
 
 spring:
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    connection-timeout: 2s
+    template:
+      mandatory: true
+  task:
+    scheduling:
+      pool:
+        size: 4
   # 本地直接 mvn spring-boot:run 时默认用 dev（含数据库/Redis/Dify）；生产请设置 SPRING_PROFILES_ACTIVE=prod
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
@@ -18,21 +32,28 @@ spring:
       max-file-size: 25MB
       max-request-size: 30MB
 
-# 工作流 App 池：租约超时与僵死回收（业务参数）
 workflow:
   run:
-    timeout-minutes: 30
-    timeout-enabled: true
-    timeout-check-interval-ms: 120000
-  pool:
-    max-lease-duration: 1m
-    reclaim-interval: 1m
-    reclaim-on-allocate: true
-    allocate-max-retries: 0
-    allocate-retry-delay: 2s
-    allocate-timeout: 30s
-    queue-enabled: true
-    queue-timeout: 60s
+    audit-transport: ${WORKFLOW_AUDIT_TRANSPORT:feign}
+    model-quota:
+      enabled: ${WORKFLOW_MODEL_QUOTA_ENABLED:false}
+      provider: ${WORKFLOW_MODEL_QUOTA_PROVIDER:}
+      model: ${WORKFLOW_MODEL_QUOTA_MODEL:}
+      window-seconds: ${WORKFLOW_MODEL_QUOTA_WINDOW_SECONDS:60}
+      max-requests: ${WORKFLOW_MODEL_QUOTA_MAX_REQUESTS:0}
+      max-tokens: ${WORKFLOW_MODEL_QUOTA_MAX_TOKENS:0}
+      estimated-tokens: ${WORKFLOW_MODEL_QUOTA_ESTIMATED_TOKENS:0}
+    queue:
+      enabled: ${WORKFLOW_RUN_QUEUE_ENABLED:false}
+      max-waiting: ${WORKFLOW_RUN_QUEUE_MAX_WAITING:32}
+      max-active: ${WORKFLOW_RUN_QUEUE_MAX_ACTIVE:4}
+      max-wait-seconds: ${WORKFLOW_RUN_QUEUE_MAX_WAIT_SECONDS:60}
+      claim-seconds: 5
+      poll-ms: 200
+  runtime:
+    dify-snapshot-url: ${DIFY_SNAPSHOT_RUNTIME_URL:http://127.0.0.1:5001}
+    dify-snapshot-token: ${DIFY_SNAPSHOT_RUNTIME_TOKEN:}
+    timeout-seconds: ${DIFY_ENGINE_TIMEOUT_SECONDS:180}
 
 mybatis-plus:
   configuration:

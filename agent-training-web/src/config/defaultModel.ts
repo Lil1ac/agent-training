@@ -1,35 +1,13 @@
-/**
- * 模型配置统一入口。
- * 当前前端只展示百炼 / 通义模型；muxi 历史模型保留在 ./models/muxiModels.ts，不参与下拉。
- */
-import {
-  BAILIAN_DEFAULT_LLM_MODEL_NAME,
-  BAILIAN_DEFAULT_RERANK_MODEL_NAME,
-  BAILIAN_LLM_PROVIDER,
-  BAILIAN_MODEL_META,
-  BAILIAN_RERANK_MODEL_META
-} from './models/bailianModels'
+import { useModelCatalog } from '@/composables/useModelCatalog'
+import { BAILIAN_LLM_PROVIDER, BAILIAN_MODEL_META } from './models/bailianModels'
 
-// ─── 默认模型与可选列表 ─────────────────────────────────────────────────────
+export function getModelPersonality(provider?: string, model?: string): string {
+  return provider === BAILIAN_LLM_PROVIDER && model ? BAILIAN_MODEL_META[model]?.personality ?? '' : ''
+}
 
-/** 默认 LLM 模型名称（与 Dify 百炼通义插件模型 id 一致） */
-export const DEFAULT_LLM_MODEL_NAME = BAILIAN_DEFAULT_LLM_MODEL_NAME
-
-/** 当前启用的模型下拉列表：只使用百炼模型 */
-export const MODEL_META = BAILIAN_MODEL_META
-
-/** 当前启用的重排模型下拉列表：只使用百炼模型 */
-export const RERANK_MODEL_META = BAILIAN_RERANK_MODEL_META
-
-// ─── 默认提供商与参数 ─────────────────────────────────────────────────────
-
-/** 默认模型提供商（Dify provider 路径） */
-export const DEFAULT_LLM_PROVIDER = BAILIAN_LLM_PROVIDER
-
-/** 默认知识检索重排模型，使用百炼通义插件 */
-export const DEFAULT_RERANK_MODEL = {
-  provider: DEFAULT_LLM_PROVIDER,
-  model: BAILIAN_DEFAULT_RERANK_MODEL_NAME
+export function getDefaultRerankModel() {
+  const selected = useModelCatalog('rerank').catalog?.defaultModel
+  return { provider: selected?.provider ?? '', model: selected?.model ?? '' }
 }
 
 const DEFAULT_TEMPERATURE = 0.7
@@ -59,22 +37,24 @@ export const DEFAULT_COMPLETION_PARAMS: CompletionParamsDSL = {
 
 /** LLM 节点默认 model 对象 */
 export function getDefaultLlmModel() {
+  const selected = useModelCatalog('llm').catalog?.defaultModel
   return {
-    name: DEFAULT_LLM_MODEL_NAME,
-    provider: DEFAULT_LLM_PROVIDER,
-    mode: 'chat' as const,
+    name: selected?.model ?? '',
+    provider: selected?.provider ?? '',
+    mode: selected?.mode || 'chat',
     completion_params: { ...DEFAULT_COMPLETION_PARAMS }
   }
 }
 
 /** Agent 节点默认 model 值 */
 export function getDefaultAgentModelValue() {
+  const selected = getDefaultLlmModel()
   return {
-    provider: DEFAULT_LLM_PROVIDER,
-    model: DEFAULT_LLM_MODEL_NAME,
+    provider: selected.provider,
+    model: selected.name,
     model_type: 'llm',
-    mode: 'chat',
-    completion_params: { ...DEFAULT_COMPLETION_PARAMS },
+    mode: selected.mode,
+    completion_params: selected.completion_params,
     type: 'model-selector'
   }
 }

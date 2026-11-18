@@ -33,10 +33,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
+import { loadModelCatalog } from '@/composables/useModelCatalog'
 import { Lock } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
-import { NODE_DEFINITIONS, getDefaultDataForType } from './nodes'
+import { NODE_DEFINITIONS } from './nodes'
 
 /** 节点分类及顺序：分类名 -> 该分类下节点 type 顺序 */
 const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = [
@@ -66,6 +67,11 @@ const props = withDefaults(defineProps<{
 
 const { canAddNode } = useWorkflowPermission()
 
+onMounted(() => {
+  void loadModelCatalog('llm')
+  void loadModelCatalog('rerank')
+})
+
 const inLoopContext = computed(() => {
   const n = props.selectedNode
   if (!n) return false
@@ -82,7 +88,6 @@ const typeToNode = computed(() => {
         type: definition.type,
         label: definition.label,
         icon: definition.icon,
-        defaultData: definition.defaultData(),
         sidebar: definition.sidebar
       })
     }
@@ -123,8 +128,7 @@ function onDragStart(event: DragEvent, node: any) {
     const payload = {
       type: node.type,
       label: node.label,
-      icon: node.icon,
-      defaultData: getDefaultDataForType(node.type)
+      icon: node.icon
     }
     event.dataTransfer.setData('application/vueflow', JSON.stringify(payload))
     event.dataTransfer.effectAllowed = 'move'

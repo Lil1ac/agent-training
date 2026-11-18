@@ -82,7 +82,8 @@ const adminItems = [
   { name: 'admin-student-workflows', label: '学生工作流', icon: markRaw(Files) },
   { name: 'admin-execution-traces', label: '执行轨迹', icon: markRaw(DataLine) },
   { name: 'admin-execution-snapshots', label: '执行快照', icon: markRaw(Document) },
-  { name: 'admin-workflow-app-pool', label: 'App 池', icon: markRaw(Monitor) },
+  { name: 'admin-workflow-models', label: '模型配置', icon: markRaw(Setting) },
+  { name: 'admin-knowledge-archive', label: '知识库归档', icon: markRaw(Collection) },
   { name: 'admin-audit', label: '审计日志', icon: markRaw(Document) }
 ]
 </script>

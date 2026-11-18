@@ -2,7 +2,7 @@
  * 从执行记录的 outputs 中取正文、移除 think、提取思考链，
  * 供 StandardTraining / ExecutionTrace 等页面复用。
  */
-export interface TraceLike {
+interface TraceLike {
   outputs?: unknown
 }
 
@@ -166,7 +166,7 @@ export function getDisplayableResultText(raw: string): string {
   const t = stripThinkFromText(raw || '').trim()
   if (!t) return ''
   // 先尝试拆分“推理 + 尾部 JSON”：最终回答只展示 JSON 部分。
-  const { reasoning, structuredOutput } = splitReasoningAndStructuredOutput(t)
+  const { structuredOutput } = splitReasoningAndStructuredOutput(t)
   if (structuredOutput) {
     try {
       const parsed = JSON.parse(structuredOutput)

@@ -14,7 +14,6 @@ export const definition = defineNode(meta, {
   },
   normalizeFormData(data) {
     if (!data.model) data.model = getDefaultLlmModel()
-    if (!data.model.name) data.model.name = data.model.name || getDefaultLlmModel().name
     if (!data.model.completion_params) data.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
     ensureArrayField(data, 'query')
     ensureArrayField(data, 'parameters')

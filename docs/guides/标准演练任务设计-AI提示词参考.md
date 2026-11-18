@@ -1,6 +1,6 @@
 # 标准演练任务设计 — AI 顾问提示词（参考）
 
-> **说明**：原误放在 `agent-training-backend/docs/TASK字段设计.md`（文件名易误解为数据库字段说明）。本文**不是**任务表结构文档；任务与 Step Protocol 的工程说明见 [`graduation-thesis-obsidian/modules/M06-task-任务仓库与教学定义.md`](../graduation-thesis-obsidian/modules/M06-task-任务仓库与教学定义.md) 与 `agent-training-backend/docs/architecture/standard-training.md`。
+步骤协议的字段与实现见[标准演练](../../agent-training-backend/docs/architecture/standard-training.md)。
 
 以下是一段可直接复制给大模型的 **系统/任务说明**，让 AI 只输出「怎么设计工作流、模板和步骤校验」，而**不**生成 `name`、`description` 等逐字段填充。
 

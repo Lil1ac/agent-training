@@ -1,307 +1,153 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+
 import java.net.HttpURLConnection
-import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.net.URLEncoder
-import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
+
+def students = props.get('classroom.students')
+def samples = props.get('classroom.samples')
+int thread = ctx.getThreadNum()
+def student = students.get(thread)
+def sample = [thread: thread, outcome: 'setup_failed', model_rate_limited: false, llm_succeeded: false]
+samples.put(thread, sample)
+
+// 准备不完整时不发出部分批次，避免把少于 30 人的结果用于对照。
+int expected = ctx.getThreadGroup().getNumThreads()
+if (students.size() != expected || students.values().collect { it.userId }.toSet().size() != expected) {
+    SampleResult.setSuccessful(false)
+    SampleResult.setResponseCode('SETUP_FAILED')
+    SampleResult.setResponseMessage('学生准备未齐或账号重复')
+    return
+}
 
 def slurper = new JsonSlurper()
-System.setProperty('http.keepAlive', 'false')
-
-def readCfg = { String key, String defaultValue = '' ->
-    def value = vars.get(key)
-    if (value == null || value.toString().trim().isEmpty()) {
-        return defaultValue
+def queueOutcomes = [run_queue_timeout: 'queue_timeout', run_queue_full: 'queue_full',
+                     runtime_busy: 'runtime_busy', workflow_running: 'already_running']
+def rateLimit = ~/(?i)\b429\b|too[ _-]*many[ _-]*requests|rate[ _-]*limit|throttl|请求频率|限流/
+def classifyError = { Map envelope, Map data, String event ->
+    Map error = envelope.error instanceof Map ? envelope.error : [:]
+    String code = (envelope.code ?: data.code ?: error.code ?: '') as String
+    if (code ==~ /[A-Za-z0-9_-]{1,80}/) {
+        sample.error_code = code
     }
-    return value.toString()
+    // HTTP 层的 429 单独记录。模型限流只根据引擎事件中的错误字段判断。
+    if (event in ['node_retry', 'node_finished', 'workflow_finished', 'error'] && !queueOutcomes.containsKey(code)) {
+        def messages = [data.error, data.error_type, data.message, error.message, envelope.message, code]
+        sample.model_rate_limited |= messages.any { value -> value instanceof CharSequence && (value =~ rateLimit).find() }
+    }
+    queueOutcomes.get(code)
 }
 
-def incProp = { String key, long delta = 1L ->
-    synchronized (props) {
-        long current = (props.get(key) ?: '0') as long
-        long next = current + delta
-        props.put(key, Long.toString(next))
-        next
-    }
+def requestId = UUID.randomUUID().toString()
+def body = [userId: student.userId, taskId: student.taskId, requestId: requestId, inputs: student.inputs]
+if (student.query) {
+    body.query = student.query
 }
-
-def addProp = { String key, long delta ->
-    synchronized (props) {
-        long current = (props.get(key) ?: '0') as long
-        props.put(key, Long.toString(current + delta))
-    }
-}
-
-def maxProp = { String key, long candidate ->
-    synchronized (props) {
-        long current = (props.get(key) ?: '0') as long
-        if (candidate > current) {
-            props.put(key, Long.toString(candidate))
-        }
-    }
-}
-
-def parseJsonText = { String raw, Object fallback ->
-    if (raw == null || raw.trim().isEmpty()) {
-        return fallback
-    }
-    return slurper.parseText(raw)
-}
-
-def request = { String method, String path, String bearerToken = null, String xUserId = null, Object body = null ->
-    def protocol = readCfg('protocol', 'http')
-    def host = readCfg('host', 'localhost')
-    def port = readCfg('port', '8080')
-    def apiPrefix = readCfg('api_prefix', '/api')
-    HttpURLConnection conn = (HttpURLConnection) new URL("${protocol}://${host}:${port}${apiPrefix}${path}").openConnection()
-    conn.setRequestMethod(method)
-    conn.setConnectTimeout(60000)
-    conn.setReadTimeout(60000)
-    conn.setRequestProperty('Accept', 'application/json')
-    conn.setRequestProperty('Connection', 'close')
-    if (bearerToken != null && !bearerToken.isBlank()) {
-        conn.setRequestProperty('Authorization', "Bearer ${bearerToken}")
-    }
-    if (xUserId != null && !xUserId.isBlank()) {
-        conn.setRequestProperty('X-User-Id', xUserId)
-    }
-    if (body != null) {
-        conn.setDoOutput(true)
-        conn.setRequestProperty('Content-Type', 'application/json')
-        def payload = body instanceof String ? body : JsonOutput.toJson(body)
-        conn.outputStream.withWriter(StandardCharsets.UTF_8.name()) { it << payload }
-    }
-    int code = conn.responseCode
-    def stream = (code >= 200 && code < 400) ? conn.inputStream : conn.errorStream
-    String text = stream != null ? stream.getText(StandardCharsets.UTF_8.name()) : ''
-    [code: code, text: text]
-}
-
-def observerQueueSize = {
-    def adminToken = props.get('classroom.adminToken')
-    def adminUserId = props.get('classroom.adminUserId')
-    if (adminToken == null || adminToken.toString().isBlank()) {
-        return -1L
-    }
-    def appMode = readCfg('observer_app_mode', 'workflow')
-    def resp = request('GET', "/lab/admin/pool/queue-stats?appMode=${URLEncoder.encode(appMode, StandardCharsets.UTF_8.name())}", adminToken.toString(), adminUserId?.toString(), null)
-    if (resp.code != 200 || resp.text == null || resp.text.isBlank()) {
-        return -1L
-    }
-    def root = slurper.parseText(resp.text)
-    def data = root?.data ?: root
-    if (data instanceof List && !data.isEmpty()) {
-        def queueSize = data[0]?.queueSize
-        return queueSize == null ? -1L : queueSize as long
-    }
-    return -1L
-}
-
-def diag = [
-        phase          : 'init',
-        threadNum      : null,
-        username       : null,
-        userId         : null,
-        taskId         : null,
-        mode           : null,
-        firstPacketSeen: false,
-        firstPacketMs  : -1L,
-        lastEvent      : null,
-        lastStatus     : null,
-        httpCode       : null
-]
-
-def requestWithConnectionResetRetry = { String method, String path, String bearerToken = null, String xUserId = null, Object body = null ->
-    try {
-        return request(method, path, bearerToken, xUserId, body)
-    } catch (SocketException ex) {
-        if (ex.message == null || !ex.message.toLowerCase().contains('connection reset')) {
-            throw ex
-        }
-        diag.phase = "${diag.phase}_retry_after_connection_reset"
-        Thread.sleep(200L)
-        return request(method, path, bearerToken, xUserId, body)
-    }
-}
-
-def failSample = { int code, String message, String body = '', boolean countAsRunFailed = true ->
-    if (countAsRunFailed) {
-        incProp('classroom.streamFailed', 1L)
-    }
-    SampleResult.setSuccessful(false)
-    SampleResult.setResponseCode(String.valueOf(code))
-    SampleResult.setResponseMessage(message)
-    SampleResult.setResponseData(JsonOutput.toJson([
-            error     : message,
-            diagnostic: diag,
-            rawBody   : body
-    ]), StandardCharsets.UTF_8.name())
-}
-
-// Use thread number as index — deterministic across Setup and Execute phases
-def threadNum = ctx.getThreadNum()
-diag.threadNum = threadNum
-
-props.put('classroom.targetConcurrency', String.valueOf(ctx.getThreadGroup().getNumThreads()))
-
+sample.request_id = requestId
+sample.outcome = 'transport_error'
+// 保留客户端收到的正文，等整批执行结束再落盘，避免磁盘写入影响本轮计时。
+def responseBody = new StringBuilder()
+HttpURLConnection connection = null
 try {
-    diag.phase = 'load_setup_context'
-    // Read credentials from SetUp phase (stored by thread number)
-    def token = props.get("classroom.token.${threadNum}")
-    def userId = props.get("classroom.userId.${threadNum}")
-    def taskId = props.get("classroom.taskId.${threadNum}")
-    def username = props.get("classroom.username.${threadNum}") ?: "thread-${threadNum}"
-    diag.username = username
-    diag.userId = userId
-    diag.taskId = taskId
-    if (token == null || token.isBlank() || userId == null || userId.isBlank()) {
-        failSample(500, "SetUp token 缺失：thread=${threadNum}，请确认 TG-SetUp Classroom 已先执行")
+    def base = "${vars.get('protocol')}://${vars.get('host')}:${vars.get('port')}${vars.get('api_prefix')}"
+    connection = (HttpURLConnection) new URI("${base}/lab/${student.mode}/execute/stream").toURL().openConnection()
+    connection.setRequestMethod('POST')
+    connection.setConnectTimeout(15000)
+    connection.setReadTimeout(240000)
+    connection.setDoOutput(true)
+    connection.setRequestProperty('Content-Type', 'application/json')
+    connection.setRequestProperty('Accept', 'text/event-stream')
+    connection.setRequestProperty('Authorization', "Bearer ${student.token}")
+    byte[] bytes = JsonOutput.toJson(body).getBytes(StandardCharsets.UTF_8)
+    connection.setFixedLengthStreamingMode(bytes.length)
+
+    // 使用单调时钟记录各事件抵达客户端的时间。同步计时器在本采样器之前放行。
+    long started = System.nanoTime()
+    sample.sent_ms = TimeUnit.NANOSECONDS.toMillis(started)
+    def elapsed = { TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) }
+    connection.outputStream.withCloseable { it.write(bytes) }
+    int status = connection.responseCode
+    sample.http_status = status
+    if (status != 200) {
+        String text = connection.errorStream?.withCloseable { it.getText(StandardCharsets.UTF_8.name()) } ?: ''
+        responseBody.append(text)
+        def error = text.startsWith('{') ? slurper.parseText(text) : [:]
+        sample.outcome = classifyError(error, [:], null) ?: (status == 429 ? 'http_429' : 'http_error')
+        sample.terminal_ms = elapsed()
         return
     }
 
-    def mode = readCfg('mode', props.get("classroom.mode.${threadNum}") ?: 'experiment')
-    diag.mode = mode
-    if (vars.get('task_id') != null && !vars.get('task_id').trim().isEmpty()) {
-        taskId = vars.get('task_id')
-        diag.taskId = taskId
-    }
-    def graphData = parseJsonText(vars.get('graph_data_json'),
-        parseJsonText(props.get("classroom.graphData.${threadNum}"), [:]))
-    def inputs = parseJsonText(vars.get('inputs_json'),
-        parseJsonText(props.get("classroom.inputs.${threadNum}"), [:]))
-    def query = vars.get('query')
-    if (query == null || query.trim().isEmpty()) {
-        query = props.get("classroom.query.${threadNum}")
-    }
-
-    diag.phase = 'preflight'
-    def preflightResp = requestWithConnectionResetRetry('GET', "/lab/${mode}/run/preflight?userId=${URLEncoder.encode(userId, StandardCharsets.UTF_8.name())}", token, userId, null)
-    diag.httpCode = preflightResp.code
-    if (preflightResp.code != 200) {
-        failSample(preflightResp.code, "预检失败 code=${preflightResp.code}", preflightResp.text)
-        return
-    }
-
-    def preflightRoot = slurper.parseText(preflightResp.text)
-    def preflightData = preflightRoot?.data ?: preflightRoot
-    boolean running = Boolean.TRUE.equals(preflightData?.running)
-    if (running) {
-        incProp('classroom.preflightBlocked', 1L)
-        SampleResult.setSuccessful(true)
-        SampleResult.setResponseCode('200')
-        SampleResult.setResponseMessage('Preflight blocked by running workflow')
-        SampleResult.setResponseData(JsonOutput.toJson([result: 'preflight_blocked', userId: userId]), StandardCharsets.UTF_8.name())
-        return
-    }
-
-    diag.phase = 'execute_open_connection'
-    HttpURLConnection conn = (HttpURLConnection) new URL("${readCfg('protocol', 'http')}://${readCfg('host', 'localhost')}:${readCfg('port', '8080')}${readCfg('api_prefix', '/api')}/lab/${mode}/execute/stream").openConnection()
-    conn.setRequestMethod('POST')
-    conn.setConnectTimeout(15000)
-    conn.setReadTimeout(0)
-    conn.setDoOutput(true)
-    conn.setRequestProperty('Content-Type', 'application/json')
-    conn.setRequestProperty('Accept', 'text/event-stream')
-    conn.setRequestProperty('Connection', 'close')
-    conn.setRequestProperty('Authorization', "Bearer ${token}")
-    conn.setRequestProperty('X-User-Id', userId)
-
-    def executeBody = [userId: userId, taskId: taskId, inputs: inputs]
-    if (query != null && !query.trim().isEmpty()) {
-        executeBody.query = query
-    }
-
-    def startNs = System.nanoTime()
-    diag.phase = 'execute_send_body'
-    conn.outputStream.withWriter(StandardCharsets.UTF_8.name()) { it << JsonOutput.toJson(executeBody) }
-    diag.phase = 'execute_wait_response_code'
-    int code = conn.responseCode
-    diag.httpCode = code
-    if (code != 200) {
-        String errText = conn.errorStream != null ? conn.errorStream.getText(StandardCharsets.UTF_8.name()) : ''
-        incProp('classroom.runtimeRejected', 1L)
-        long queueSize = observerQueueSize()
-        if (queueSize > 0) {
-            incProp('classroom.queueObserved', 1L)
+    def handleFrame = { String name, String payload ->
+        def frame = slurper.parseText(payload)
+        String event = frame.event ?: name
+        Map data = frame.data instanceof Map ? frame.data : [:]
+        long received = elapsed()
+        switch (event) {
+            case 'run_receipt':
+                if (data.runId && sample.receipt_ms == null) {
+                    sample.run_id = data.runId
+                    sample.receipt_ms = received
+                    SampleResult.setLatency(received)
+                }
+                break
+            case 'workflow_started':
+                if (sample.workflow_started_ms == null) {
+                    sample.workflow_started_ms = received
+                }
+                break
+            case 'node_retry':
+            case 'node_finished':
+                classifyError(frame, data, event)
+                sample.llm_succeeded |= data.node_type == 'llm' && data.status == 'succeeded'
+                break
+            case 'workflow_finished':
+                classifyError(frame, data, event)
+                sample.terminal_ms = received
+                sample.engine_ms = data.elapsed_time instanceof Number ? Math.round(data.elapsed_time * 1000d) : null
+                sample.total_tokens = data.total_tokens
+                sample.outcome = data.status == 'succeeded' ? 'succeeded' : (data.status == 'stopped' ? 'stopped' : 'run_failed')
+                break
+            case 'error':
+                sample.terminal_ms = received
+                sample.outcome = classifyError(frame, data, event) ?: 'run_failed'
+                break
         }
-        failSample(code, "运行请求被拒绝 code=${code}", errText, false)
-        return
+        sample.terminal_ms != null
     }
 
-    boolean firstPacketSeen = false
-    boolean runFailed = false
-    long firstPacketMs = -1L
-
-    diag.phase = 'execute_read_stream'
-    conn.inputStream.withReader(StandardCharsets.UTF_8.name()) { reader ->
+    sample.outcome = 'missing_terminal'
+    connection.inputStream.withReader(StandardCharsets.UTF_8.name()) { reader ->
+        String eventName = null
+        def dataLines = []
         String line
-        while ((line = reader.readLine()) != null) {
-            if (!line.startsWith('data:')) {
-                continue
-            }
-            String payload = line.substring(5).trim()
-            if (payload.isEmpty()) {
-                continue
-            }
-            if (!firstPacketSeen) {
-                firstPacketSeen = true
-                firstPacketMs = ((System.nanoTime() - startNs) / 1_000_000L)
-                incProp('classroom.streamStarted', 1L)
-                addProp('classroom.firstPacketSumMs', firstPacketMs)
-                maxProp('classroom.firstPacketMaxMs', firstPacketMs)
-                SampleResult.setLatency(firstPacketMs)
-                diag.firstPacketSeen = true
-                diag.firstPacketMs = firstPacketMs
-            }
-            try {
-                def eventRoot = slurper.parseText(payload)
-                def eventName = eventRoot?.event?.toString()
-                def eventData = eventRoot?.data
-                diag.lastEvent = eventName
-                if ('error'.equalsIgnoreCase(eventName)) {
-                    runFailed = true
-                }
-                def status = eventData instanceof Map ? eventData.status?.toString() : null
-                diag.lastStatus = status
-                if (status != null && 'failed'.equalsIgnoreCase(status)) {
-                    runFailed = true
-                }
-            } catch (Exception ignore) {
+        boolean finished = false
+        while (!finished && (line = reader.readLine()) != null) {
+            responseBody.append(line).append('\n')
+            if (line.isEmpty()) {
+                finished = !dataLines.isEmpty() && handleFrame(eventName, dataLines.join('\n'))
+                eventName = null
+                dataLines.clear()
+            } else if (line.startsWith('event:')) {
+                eventName = line.substring(6).trim()
+            } else if (line.startsWith('data:')) {
+                dataLines.add(line.substring(5).stripLeading())
             }
         }
     }
-
-    long completeMs = ((System.nanoTime() - startNs) / 1_000_000L)
-    addProp('classroom.completeSumMs', completeMs)
-    incProp('classroom.completeCount', 1L)
-    maxProp('classroom.completeMaxMs', completeMs)
-    diag.phase = 'stream_finished'
-
-    if (firstPacketSeen && !runFailed) {
-        incProp('classroom.streamCompleted', 1L)
-    } else {
-        incProp('classroom.streamFailed', 1L)
-    }
-
-    SampleResult.setSuccessful(!runFailed)
-    SampleResult.setResponseCode('200')
-    SampleResult.setResponseMessage(runFailed ? 'Stream finished with failure event' : 'Stream completed')
-    SampleResult.setResponseData(JsonOutput.toJson([
-            userId        : userId,
-            taskId        : taskId,
-            firstPacketMs : firstPacketMs,
-            completeMs    : completeMs,
-            runFailed     : runFailed,
-            diagnostic    : diag
-    ]), StandardCharsets.UTF_8.name())
-} catch (SocketTimeoutException ex) {
-    diag.phase = "${diag.phase}_socket_timeout"
-    failSample(500, '前置链路超时（15s）', ex.toString())
-    log.warn("6.5 课堂并发运行链路测试出现前置链路超时：${ex.message}")
+} catch (SocketTimeoutException ignored) {
+    sample.outcome = 'socket_timeout'
 } catch (Exception ex) {
-    diag.phase = "${diag.phase}_exception"
-    failSample(500, ex.getMessage(), ex.toString())
-    log.error('6.5 课堂并发运行链路测试执行失败', ex)
+    sample.outcome = 'transport_error'
+    log.warn('执行线程 {} 读取失败：{}', thread, ex.class.simpleName)
+} finally {
+    connection?.disconnect()
+    if (sample.http_status != null) {
+        props.get('classroom.responses').put(thread, responseBody.toString())
+    }
+    SampleResult.setSuccessful(sample.outcome == 'succeeded')
+    SampleResult.setResponseCode(sample.http_status?.toString() ?: 'NO_RESPONSE')
+    SampleResult.setResponseMessage(sample.outcome)
+    SampleResult.setResponseData(JsonOutput.toJson(sample), StandardCharsets.UTF_8.name())
 }

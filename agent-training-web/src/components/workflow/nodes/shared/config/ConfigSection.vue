@@ -29,14 +29,21 @@ defineProps<{
   border-radius: var(--config-section-radius);
   padding: var(--config-gap-lg);
   margin-bottom: var(--config-gap-md);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .config-section__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--config-gap-md);
   margin-bottom: var(--config-gap-md);
+}
+
+.config-section__title-wrap {
+  min-width: 0;
 }
 
 .config-section__title {
@@ -56,5 +63,8 @@ defineProps<{
 .config-section__actions {
   flex-shrink: 0;
 }
-</style>
 
+.config-section__body {
+  min-width: 0;
+}
+</style>

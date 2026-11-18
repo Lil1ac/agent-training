@@ -1,13 +1,12 @@
 /**
- * 标准演练 Trace 历史组合逻辑：分页加载执行记录、详情、反馈与对比数据。
+ * 标准演练 Trace 历史组合逻辑：分页加载执行记录、详情与反馈数据。
  * 面向标准演练审计视图，不处理自由实验实时执行流。
  */
-import { ref, computed, toValue, type Ref, type MaybeRefOrGetter } from 'vue'
+import { ref, computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import executionTraceApi from '@/api/executionTraceApi'
-import { parseTraceToLogEntries } from '@/utils/executionTraceParse'
+import { getNodeExecutionByNodeIdFromParsedLogs, parseTraceToLogEntries } from '@/utils/executionTraceParse'
+import type { LogEntryStep } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
-
-export type LogEntryStep = { type: 'step'; step: Record<string, unknown> }
 
 export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>, currentUserId: Ref<string>) {
   const traceList = ref<ExecutionTrace[]>([])
@@ -17,24 +16,10 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
   const tracePageSize = ref(10)
   const selectedTraceForDetail = ref<ExecutionTrace | null>(null)
   const detailTrace = ref<ExecutionTrace | null>(null)
-  const runDetailData = ref<any>(null)
-  const runDetailLoading = ref(false)
 
-  const nodeExecutionByNodeIdFromTrace = computed<Record<string, any>>(() => {
-    const raw = detailTrace.value?.parsedLogs
-    if (!raw) return {}
-    try {
-      const obj = typeof raw === 'string' ? JSON.parse(raw) : raw
-      const steps = (obj?.steps as Array<{ event?: string; node_id?: string; [k: string]: unknown }>) ?? []
-      const map: Record<string, any> = {}
-      for (const s of steps) {
-        if (s?.event === 'node_finished' && s.node_id) map[String(s.node_id)] = s
-      }
-      return map
-    } catch {
-      return {}
-    }
-  })
+  const nodeExecutionByNodeIdFromTrace = computed(() =>
+    getNodeExecutionByNodeIdFromParsedLogs(detailTrace.value?.parsedLogs)
+  )
 
   const logEntriesFromTrace = computed<LogEntryStep[]>(() =>
     parseTraceToLogEntries(detailTrace.value?.parsedLogs)
@@ -68,39 +53,19 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
 
   const clearDetailTrace = () => {
     detailTrace.value = null
-    runDetailData.value = null
     selectedTraceForDetail.value = null
   }
 
   const openRunDetail = (trace: ExecutionTrace) => {
     selectedTraceForDetail.value = trace
-    runDetailData.value = null
     detailTrace.value = null
-    runDetailLoading.value = true
     executionTraceApi.getExecutionTraceById(trace.id)
       .then((fullTrace) => {
         detailTrace.value = fullTrace ?? null
-        runDetailData.value = null
       })
       .catch(() => {
         detailTrace.value = null
-        runDetailData.value = null
       })
-      .finally(() => {
-        runDetailLoading.value = false
-      })
-  }
-
-  /** 用 trace 的 inputs 回填输入列表（需传入 inputList ref） */
-  const fillInputsFromTrace = (trace: ExecutionTrace, inputListRef: Ref<{ key: string; value: any }[]>) => {
-    const inp = trace.inputs
-    if (!inp || typeof inp !== 'object') return
-    const map = new Map(
-      Object.entries(inp).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : String(v ?? '')])
-    )
-    inputListRef.value.forEach((p) => {
-      if (map.has(p.key)) p.value = map.get(p.key)!
-    })
   }
 
   return {
@@ -111,14 +76,11 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
     tracePageSize,
     selectedTraceForDetail,
     detailTrace,
-    runDetailData,
-    runDetailLoading,
     nodeExecutionByNodeIdFromTrace,
     logEntriesFromTrace,
     loadTraceList,
     onTracePageChange,
     openRunDetail,
-    clearDetailTrace,
-    fillInputsFromTrace
+    clearDetailTrace
   }
 }

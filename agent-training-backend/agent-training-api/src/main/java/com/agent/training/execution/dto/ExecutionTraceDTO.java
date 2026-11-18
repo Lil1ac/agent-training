@@ -9,6 +9,8 @@ public class ExecutionTraceDTO {
     private UUID id;
     private UUID userId;
     private UUID taskId;
+    /** 本次进度/运行使用的不可变任务发布版本；历史未知版本为 null。 */
+    private UUID taskVersionId;
     private UUID workflowId;
     private String runId;
     /**
@@ -22,9 +24,6 @@ public class ExecutionTraceDTO {
     private Object parsedLogs;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
-    /** Bad Case 标记：logic_hallucination / retrieval_fail / format_error / timeout / other */
-    private String badCaseTag;
-    private UUID comparisonGroupId;
     /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id */
     private String conversationId;
 }

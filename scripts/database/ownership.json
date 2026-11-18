@@ -1,0 +1,34 @@
+{
+  "agent_user": [
+    "users",
+    "audit_log"
+  ],
+  "agent_task": [
+    "task_repository",
+    "task_publication"
+  ],
+  "agent_lab": [
+    "student_workflow",
+    "lab_workflow_run",
+    "lab_workflow_submission",
+    "lab_workflow_evaluation",
+    "lab_run_queue_control",
+    "lab_run_queue_event"
+  ],
+  "agent_execution": [
+    "execution_trace",
+    "execution_snapshot"
+  ],
+  "agent_dify_admin": [
+    "student_dataset",
+    "student_dataset_document",
+    "knowledge_document_archive",
+    "knowledge_sync_job",
+    "knowledge_dataset_configuration",
+    "knowledge_document_content",
+    "workflow_model_default",
+    "platform_model_provider",
+    "platform_model_credential",
+    "platform_workflow_model"
+  ]
+}

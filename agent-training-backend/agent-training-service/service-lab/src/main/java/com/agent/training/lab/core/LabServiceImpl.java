@@ -1,25 +1,29 @@
 package com.agent.training.lab.core;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.lab.common.RunOptions;
-import com.agent.training.lab.common.RunStreamOptions;
+import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
+import com.agent.training.lab.common.runtime.GraphSnapshotRunClient;
+import com.agent.training.lab.common.runtime.WorkflowRun;
+import com.agent.training.lab.common.runtime.WorkflowRunKey;
+import com.agent.training.lab.common.runtime.WorkflowRunStore;
+import com.agent.training.lab.common.runtime.WorkflowRunStopService;
 import com.agent.training.lab.core.service.LabWorkflowService;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.dto.LabStateDTO;
-import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.core.dto.*;
+import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationStore;
+import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Kind;
 import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
 
 
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,9 +50,11 @@ public class LabServiceImpl implements LabService {
     private final StandardStepValidator stepValidator;
     private final ObjectMapper objectMapper;
     private final StudentTaskProgressConverter progressConverter;
-
-    /** 聊天工作流内置变量名 */
-    private static final Set<String> CHAT_SYS_INPUT_KEYS = Set.of("query", "files");
+    private final GraphSnapshotRunClient snapshotRunClient;
+    private final WorkflowRunStore runStore;
+    private final LabWorkflowExecutionService executionService;
+    private final WorkflowRunStopService stopService;
+    private final MeetingNotesEvaluationStore evaluations;
 
     // ========== 视图与状态 ==========
 
@@ -93,14 +99,15 @@ public class LabServiceImpl implements LabService {
             catch (Exception e) { throw new BusinessException("bad_graph_data", "graphData 解析失败: " + e.getMessage()); }
         }
 
-        StudentTaskProgress progress = labWorkflowService.getProgress(userId, taskId, mode);
+        StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) {
-            progress = labWorkflowService.getOrCreateProgress(userId, taskId, task, mode);
+            labWorkflowService.getOrCreateProgress(userId, taskId, task, mode);
+            progress = progressService.getForUpdate(userId, taskId, mode);
         }
+        progress.requireTaskVersion(task);
+        if ("standard".equals(mode)) stepValidator.requireCurrentProtocol(progress, task);
         String graphJson = graphData instanceof String s ? s : writeAsStringOrNull(graphData);
         labWorkflowService.saveGraph(progress, graphJson);
-        progress.setGraphData(graphJson);
-        progressService.updateProgress(progress);
         return progressConverter.toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
     }
 
@@ -111,57 +118,12 @@ public class LabServiceImpl implements LabService {
         if (userId == null || taskId == null) {
             return Flux.error(new IllegalArgumentException("userId/taskId 不能为空"));
         }
-        TaskDTO task = getTaskOrThrow(taskId);
-        StudentTaskProgress progress = progressService.get(userId, taskId, mode);
-        if (progress == null) {
-            return Flux.error(new BusinessException("state_not_found", "未找到进度记录"));
+        WorkflowRunKey key = WorkflowRunKey.from(request, "workflow-stream", objectMapper);
+        WorkflowRun existingRun = findRunForReplay(userId, taskId, mode, request, key);
+        if (existingRun != null) {
+            return executionService.replayStream(existingRun);
         }
-
-        // standard 模式需要校验步骤
-        if ("standard".equals(mode) && !stepValidator.canRun(progress, task)) {
-            return Flux.error(new BusinessException("not_completed", "标准演练需要先完成所有步骤"));
-        }
-
-        Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
-        if (stateGraph == null || stateGraph.isEmpty()) {
-            return Flux.error(new BusinessException("empty_graph", "当前图数据为空"));
-        }
-        if (request.getGraph() != null && !request.getGraph().isEmpty()) {
-            stateGraph = new LinkedHashMap<>(request.getGraph());
-        }
-
-        String appMode = task.getDifyAppMode() != null && !task.getDifyAppMode().isBlank() ? task.getDifyAppMode() : "workflow";
-
-        // 兼容旧前端：如果顶层变量未放在 graph 包装内，则从运行请求补入。
-        if (request.getEnvironmentVariables() != null) {
-            stateGraph = new LinkedHashMap<>(stateGraph);
-            stateGraph.put("environment_variables", request.getEnvironmentVariables());
-        }
-        // 处理 conversation_variables
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode) && request.getConversationVariables() != null && !request.getConversationVariables().isEmpty()) {
-            stateGraph = new LinkedHashMap<>(stateGraph);
-            stateGraph.put("conversation_variables", request.getConversationVariables());
-        }
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> effectiveInputs = request.getInputs() != null
-                ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>();
-
-        DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
-        consoleRequest.setInputs(filterEmptyInputs(effectiveInputs));
-        consoleRequest.setResponseMode("streaming");
-        consoleRequest.setUser(userId.toString());
-
-        if (WorkflowAppPool.APP_MODE_ADVANCED_CHAT.equals(appMode)) {
-            if (request.getQuery() != null) consoleRequest.setQuery(request.getQuery());
-            if (request.getConversationId() != null && !request.getConversationId().isBlank())
-                consoleRequest.setConversationId(request.getConversationId());
-            if (request.getParentMessageId() != null && !request.getParentMessageId().isBlank())
-                consoleRequest.setParentMessageId(request.getParentMessageId());
-        }
-
-        RunStreamOptions options = "standard".equals(mode) ? RunStreamOptions.standard(progress.getId()) : RunStreamOptions.workflow(false);
-        return labWorkflowService.runStream(userId, taskId, stateGraph, consoleRequest, options, mode);
+        return labWorkflowService.runStream(userId, taskId, request, mode, key);
     }
 
     @Override
@@ -169,58 +131,55 @@ public class LabServiceImpl implements LabService {
         if (userId == null || taskId == null) {
             return Flux.error(new IllegalArgumentException("userId/taskId 不能为空"));
         }
-        StudentTaskProgress progress = progressService.get(userId, taskId, mode);
-        if (progress == null) {
-            return Flux.error(new BusinessException("state_not_found", "未找到进度记录"));
+        WorkflowRunKey key = WorkflowRunKey.from(request, "chat-stream", objectMapper);
+        WorkflowRun existingRun = findRunForReplay(userId, taskId, mode, request, key);
+        if (existingRun != null) {
+            return executionService.replayStream(existingRun);
         }
-
-        Map<String, Object> stateGraph = readAsMap(progress.getGraphData());
-        if (stateGraph == null || stateGraph.isEmpty()) {
-            return Flux.error(new BusinessException("empty_graph", "当前图数据为空"));
-        }
-        if (request.getGraph() != null && !request.getGraph().isEmpty()) {
-            stateGraph = new LinkedHashMap<>(request.getGraph());
-        }
-        if (request.getEnvironmentVariables() != null) {
-            stateGraph = new LinkedHashMap<>(stateGraph);
-            stateGraph.put("environment_variables", request.getEnvironmentVariables());
-        }
-        if (request.getConversationVariables() != null && !request.getConversationVariables().isEmpty()) {
-            stateGraph = new LinkedHashMap<>(stateGraph);
-            stateGraph.put("conversation_variables", request.getConversationVariables());
-        }
-
-        DifyWorkflowRunRequest consoleRequest = new DifyWorkflowRunRequest();
-        consoleRequest.setQuery(request.getQuery() != null ? request.getQuery() : "");
-        consoleRequest.setFiles(request.getFiles() != null ? request.getFiles() : Collections.emptyList());
-        consoleRequest.setInputs(filterEmptyInputs(chatInputsWithoutQueryAndFiles(request.getInputs())));
-        consoleRequest.setConversationId(request.getConversationId());
-        consoleRequest.setParentMessageId(request.getParentMessageId());
-        consoleRequest.setResponseMode("streaming");
-        consoleRequest.setUser(userId.toString());
-
-        RunStreamOptions options = RunStreamOptions.workflow(false);
-        return labWorkflowService.runChatStream(userId, taskId, stateGraph, consoleRequest, options, mode);
+        return labWorkflowService.runStream(userId, taskId, request, mode, key);
     }
 
     @Override
     public LabStateDTO runBlocking(UUID userId, UUID taskId, LabRunRequest request, String mode) {
-        DifyWorkflowRunRequest req = new DifyWorkflowRunRequest();
-        req.setInputs(filterEmptyInputs(request.getInputs() != null ? objectMapper.convertValue(request.getInputs(), Map.class) : new LinkedHashMap<>()));
-        req.setResponseMode("blocking");
-        req.setUser(userId.toString());
+        if (userId == null || taskId == null) {
+            throw new BusinessException("bad_request", "userId/taskId 不能为空");
+        }
+        WorkflowRunKey key = WorkflowRunKey.from(request, "blocking", objectMapper);
+        WorkflowRun existingRun = findRunForReplay(userId, taskId, mode, request, key);
+        if (existingRun != null) {
+            return blockingState(userId, taskId, mode, executionService.replayBlocking(existingRun));
+        }
+        return blockingState(userId, taskId, mode, labWorkflowService.runBlocking(userId, taskId, request, mode, key));
+    }
 
-        Map<String, Object> graph = request.getGraph() != null ? request.getGraph() : new HashMap<>();
-
-        RunOptions options = RunOptions.workflow(false);
-        var res = labWorkflowService.runBlocking(userId, taskId, graph, req, options, mode);
-        if (res == null) throw new BusinessException("execution_failed", "Dify 返回了空结果");
+    private LabStateDTO blockingState(UUID userId, UUID taskId, String mode, WorkflowRun.BlockingResult result) {
+        var res = result.response();
         String status = res.getStatus() != null ? res.getStatus().toUpperCase() : "FAILED";
         if ("FAILED".equals(status)) {
             throw new BusinessException("execution_failed", res.getError() != null ? res.getError() : "工作流执行失败");
         }
         StudentTaskProgress progress = labWorkflowService.getProgress(userId, taskId, mode);
-        return progressConverter.toLabStateDTO(progress);
+        LabStateDTO state = progressConverter.toLabStateDTO(progress);
+        if (state == null) {
+            state = new LabStateDTO();
+        }
+        state.setRunId(result.runId());
+        state.setAuditDelivered(getRunReceipt(userId, result.runId(), mode).auditDelivered());
+        return state;
+    }
+
+    private WorkflowRun findRunForReplay(UUID userId, UUID taskId, String mode, LabRunRequest request,
+                                         WorkflowRunKey key) {
+        return request.getRequestId() == null ? null : runStore.findExisting(userId, taskId, mode, key);
+    }
+
+    @Override
+    public WorkflowRun.Receipt getRunReceipt(UUID userId, UUID runId, String mode) {
+        WorkflowRun run = runStore.find(runId, userId, mode);
+        if (run == null) {
+            throw new BusinessException("run_not_found", "未找到运行单");
+        }
+        return run.receipt();
     }
 
     // ========== 标准模式特有 ==========
@@ -245,26 +204,44 @@ public class LabServiceImpl implements LabService {
 
     @Override
     @Transactional
-    public void submitTask(UUID userId, UUID taskId, String mode) {
+    public void submitTask(UUID userId, UUID taskId, String mode, Map<String, Object> graph) {
         if (userId == null || taskId == null) throw new BusinessException("bad_request", "userId/taskId 不能为空");
-        StudentTaskProgress progress = labWorkflowService.getProgress(userId, taskId, mode);
+        TaskDTO task = getTaskOrThrow(taskId);
+        StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) throw new BusinessException("progress_not_found", "未找到该任务的进度记录");
+        progress.requireTaskVersion(task);
+        stepValidator.requireCurrentProtocol(progress, task);
         String status = progress.getStatus();
         if (TaskProgressStatus.SUBMITTED.equals(status)) {
-            throw new BusinessException("already_submitted", "该任务已提交");
+            return;
         }
         if (!TaskProgressStatus.IN_PROGRESS.equals(status)) {
             throw new BusinessException("invalid_status", "请先开始任务后再提交");
         }
-        TaskDTO task = getTaskOrThrow(taskId);
         if (!stepValidator.canRun(progress, task)) {
             throw new BusinessException("steps_not_completed", "请先完成所有步骤引导后再提交");
         }
-        if (progress.getLastRunId() == null || progress.getLastRunId().isBlank()) {
-            throw new BusinessException("no_run_yet", "请至少执行一次工作流后再提交");
+        if (graph != null && !runStore.matchesSavedGraph(progress.getId(), writeAsStringOrNull(graph))) {
+            throw new BusinessException("submission_graph_changed", "当前图已修改，请用当前图成功运行后再提交");
         }
-        progressService.updateStatus(progress.getId(), TaskProgressStatus.SUBMITTED);
-        log.info("用户 {} 已提交任务 {}", userId, taskId);
+        WorkflowRun run = runStore.latestForGraph(progress);
+        if (run == null || run.status() != WorkflowRun.Status.SUCCEEDED) {
+            throw new BusinessException("submission_requires_success", "当前图版本的最近一次运行须成功后才能提交");
+        }
+        progressService.markSubmitted(progress, run.id());
+        runStore.recordSubmission(run.id());
+        if ("standard".equals(mode)) {
+            // 交卷与题型一起登记，后台只使用交卷绑定的已发布版本。
+            if (Boolean.TRUE.equals(task.getGenericGradingEnabled())) {
+                evaluations.enqueue(run.id(), Kind.GENERIC);
+            } else if (Boolean.TRUE.equals(task.getKnowledgeQaGradingEnabled())) {
+                evaluations.enqueue(run.id(), Kind.KNOWLEDGE_QA);
+            } else if (Boolean.TRUE.equals(task.getMeetingNotesGradingEnabled())) {
+                evaluations.enqueue(run.id());
+            }
+        }
+        log.info("已提交实训 userId={}, taskId={}, runId={}, graphRevision={}",
+                userId, taskId, run.id(), run.graphRevision());
     }
 
     @Override
@@ -278,11 +255,8 @@ public class LabServiceImpl implements LabService {
     // ========== 工具 ==========
 
     @Override
-    public void stopRun(UUID userId, UUID taskId, String difyTaskId) {
-        if (userId == null || taskId == null || difyTaskId == null || difyTaskId.isBlank()) {
-            throw new BusinessException("bad_request", "userId、taskId、difyTaskId 不能为空");
-        }
-        // 执行全部走 Console Draft Run，由 SSE 取消 + 租约释放处理停止
+    public WorkflowRun.Receipt stopRun(UUID userId, UUID runId, String mode) {
+        return stopService.request(userId, runId, mode);
     }
 
     @Override
@@ -290,8 +264,10 @@ public class LabServiceImpl implements LabService {
         if (taskId == null || userId == null || fileResource == null) {
             throw new BusinessException("bad_request", "taskId、userId、file 不能为空且文件需有效");
         }
-        // 执行全部走 Console Draft Run，文件上传暂不需 Published API
-        return null;
+        TaskDTO task = getTaskOrThrow(taskId);
+        String appMode = task.getDifyAppMode();
+        return snapshotRunClient.upload(userId, taskId,
+                appMode == null || appMode.isBlank() ? GraphSnapshotRunClient.APP_MODE_WORKFLOW : appMode, fileResource);
     }
 
     @Override
@@ -319,8 +295,8 @@ public class LabServiceImpl implements LabService {
     // ========== 实验模式特有 ==========
 
     @Override
-    public List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId) {
-        return labWorkflowService.listProgress(userId, taskId, "standard").stream()
+    public List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId, String mode) {
+        return labWorkflowService.listProgress(userId, taskId, mode).stream()
                 .map(progressConverter::toStudentWorkflowDTO)
                 .toList();
     }
@@ -379,29 +355,6 @@ public class LabServiceImpl implements LabService {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> readAsMap(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyMap();
-        try {
-            return objectMapper.readValue(json, Map.class);
-        } catch (Exception e) {
-            throw new BusinessException("json_read_failed", "graphData 解析失败: " + e.getMessage());
-        }
-    }
-
-    private Map<String, Object> chatInputsWithoutQueryAndFiles(Object inputs) {
-        Map<String, Object> map;
-        if (inputs == null) {
-            map = new HashMap<>();
-        } else if (inputs instanceof Map) {
-            map = new HashMap<>((Map<String, Object>) inputs);
-        } else {
-            map = objectMapper.convertValue(inputs, java.util.Map.class);
-        }
-        CHAT_SYS_INPUT_KEYS.forEach(map::remove);
-        return map;
-    }
-
-    @SuppressWarnings("unchecked")
     private void ensureTopLevelWorkflowConfigFromTask(LabStateDTO dto, TaskDTO task) {
         if (task == null || task.getTemplateGraph() == null) return;
         Object graphData = dto.getGraphData();
@@ -421,22 +374,6 @@ public class LabServiceImpl implements LabService {
         if (existing instanceof List && !((List<?>) existing).isEmpty()) return;
         if (existing instanceof Map && !((Map<?, ?>) existing).isEmpty()) return;
         graphMap.put(key, templateValue);
-    }
-
-    /**
-     * 过滤 inputs 中的空值：移除 null 和空字符串。
-     * Dify 的 select/required 校验要求传了字段就必须合法，空字符串不在选项列表中会报 invalid_param。
-     */
-    private Map<String, Object> filterEmptyInputs(Map<String, Object> inputs) {
-        if (inputs == null || inputs.isEmpty()) return inputs;
-        inputs = new LinkedHashMap<>(inputs);
-        inputs.entrySet().removeIf(entry -> {
-            Object value = entry.getValue();
-            if (value == null) return true;
-            if (value instanceof String str && str.isBlank()) return true;
-            return false;
-        });
-        return inputs;
     }
 
 }

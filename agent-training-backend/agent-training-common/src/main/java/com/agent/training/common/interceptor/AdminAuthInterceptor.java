@@ -1,6 +1,8 @@
 package com.agent.training.common.interceptor;
 
 import com.agent.training.common.annotation.RequireAdmin;
+import com.agent.training.common.annotation.RequireTeacher;
+import com.agent.training.common.auth.RequestIdentity;
 import com.agent.training.common.constant.RoleConstants;
 import com.agent.training.common.exception.BusinessException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,8 +11,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 管理员权限拦截器
- * 检查请求用户是否为管理员
+ * 管理入口的角色检查，只使用身份拦截器已验证的访问令牌角色。
  */
 public class AdminAuthInterceptor implements HandlerInterceptor {
 
@@ -31,23 +32,22 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         boolean requireAdmin = handlerMethod.getMethodAnnotation(RequireAdmin.class) != null
                 || handlerMethod.getBeanType().getAnnotation(RequireAdmin.class) != null;
 
-        if (!requireAdmin) {
+        boolean requireTeacher = handlerMethod.getMethodAnnotation(RequireTeacher.class) != null
+                || handlerMethod.getBeanType().getAnnotation(RequireTeacher.class) != null;
+        if (!requireAdmin && !requireTeacher) {
             return true;
         }
 
-        // 需要管理员权限，检查用户角色
-        String userRole = request.getHeader(HEADER_USER_ROLE);
+        // 不信任客户端提交的角色头，也不将内部服务身份提升为管理员。
+        String userRole = request.getAttribute(RequestIdentity.ATTRIBUTE) instanceof RequestIdentity identity
+                ? identity.role() : null;
 
-        // 如果没有角色头，尝试从 X-User-Id 推断（兼容旧逻辑）
-        // 实际生产环境应该通过网关统一鉴权
         if (userRole == null || userRole.isBlank()) {
-            // 暂时放行，由网关层处理
-            // 或者抛出异常要求提供角色信息
-            throw new BusinessException("403", "需要管理员权限，缺少角色信息");
+            throw new BusinessException(403, "缺少已验证的用户角色");
         }
 
-        if (!RoleConstants.isAdmin(userRole)) {
-            throw new BusinessException("403", "需要管理员权限");
+        if (requireAdmin ? !RoleConstants.isAdmin(userRole) : !RoleConstants.isTeacher(userRole)) {
+            throw new BusinessException(403, requireAdmin ? "需要管理员权限" : "需要教师权限");
         }
 
         return true;

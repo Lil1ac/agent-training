@@ -127,18 +127,17 @@ function filterChatSystemVariables(variables: any[], isChatWorkflow: boolean): a
 }
 
 export function useWorkbenchStartNodeInputs() {
-  const startNodeHasFileVariable = computed(() => {
+  const startNodeFileVariable = computed(() => {
     const start = getStartNodeFromStore()
-    if (!start?.data?.variables) return false
-    return start.data.variables.some((v: any) => isFileVariableType((v?.type ?? '').toString().toLowerCase()))
+    const fileVar = start?.data?.variables?.find((v: any) =>
+      isFileVariableType((v?.type ?? '').toString().toLowerCase()))
+    if (!fileVar) return null
+    return {
+      name: (fileVar.variable ?? fileVar.label ?? 'file').trim() || 'file',
+      multiple: String(fileVar.type).toLowerCase() !== 'file'
+    }
   })
-
-  const startNodeFileVariableName = computed(() => {
-    const start = getStartNodeFromStore()
-    if (!start?.data?.variables) return 'file'
-    const fileVar = start.data.variables.find((v: any) => isFileVariableType((v?.type ?? '').toString().toLowerCase()))
-    return (fileVar?.variable ?? fileVar?.label ?? 'file').trim() || 'file'
-  })
+  const startNodeHasFileVariable = computed(() => startNodeFileVariable.value !== null)
 
   function syncInputListFromStartNodeVariables(
     graphObj: { nodes?: any[] } | null,
@@ -188,7 +187,7 @@ export function useWorkbenchStartNodeInputs() {
 
   return {
     startNodeHasFileVariable,
-    startNodeFileVariableName,
+    startNodeFileVariable,
     syncInputListFromStartNodeVariables,
     buildInputParamsFromStartNode,
     buildInputListFromStartNode

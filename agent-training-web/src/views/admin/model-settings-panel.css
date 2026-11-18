@@ -1,0 +1,62 @@
+.model-panel {
+  min-width: 0;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.model-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 10px 10px 0 0;
+  background: var(--panel-bg);
+}
+
+.model-panel__heading {
+  position: relative;
+  min-width: 0;
+  padding-left: 12px;
+}
+
+.model-panel__heading::before {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--el-color-primary);
+  content: '';
+}
+
+.model-panel__heading h2 {
+  margin: 0;
+  color: var(--text-color);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.model-panel__heading p {
+  margin: 4px 0 0;
+  color: var(--text-color-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.model-panel__body {
+  padding: 16px 20px 20px;
+}
+
+@media (max-width: 720px) {
+  .model-panel__header,
+  .model-panel__body {
+    padding: 14px;
+  }
+}

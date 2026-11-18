@@ -1,36 +1,35 @@
 package com.agent.training.lab.core.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.common.exception.PoolErrorCodes;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
-import com.agent.training.lab.common.RunOptions;
-import com.agent.training.lab.common.RunStreamOptions;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
-import com.agent.training.lab.common.runtime.WorkflowRunLease;
-import com.agent.training.lab.common.runtime.WorkflowRunLeaseService;
+import com.agent.training.lab.common.runtime.GraphSnapshotRunClient;
+import com.agent.training.lab.common.runtime.WorkflowRun;
+import com.agent.training.lab.common.runtime.WorkflowRunAdmissionService;
+import com.agent.training.lab.common.runtime.WorkflowRunKey;
 import com.agent.training.lab.core.service.LabWorkflowService;
+import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.common.step.StandardStepValidator;
-import com.agent.training.lab.pool.entity.WorkflowAppPool;
 import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
 import com.agent.training.lab.core.dto.StandardStepProtocolDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
 import com.agent.training.lab.core.dto.StepValidationResultDTO;
-import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.dify.infra.console.response.DifyWorkflowRunResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -41,7 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Lab 工作流统一入口实现：委托进度、步骤校验、执行层，按 RunOptions 分支。
+ * Lab 工作流统一入口，负责进度、步骤校验和执行编排。
  */
 @Slf4j
 @Service
@@ -51,10 +50,10 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     private final StudentTaskProgressService progressService;
     private final StandardStepValidator stepValidator;
     private final TaskClient taskClient;
-    private final TaskConfigValidator taskConfigValidator;
+    private final com.agent.training.lab.core.validation.WorkflowResourceAuthorization resourceAuthorization;
+    private final WorkflowRunAdmissionService runAdmission;
     private final LabWorkflowExecutionService labWorkflowExecutionService;
     private final ExecutionClient executionClient;
-    private final WorkflowRunLeaseService workflowRunLeaseService;
     private final ObjectMapper objectMapper;
     private final StudentTaskProgressConverter progressConverter;
 
@@ -147,10 +146,11 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
             // 从任务的 standardStepProtocol 中提取总步数
             TaskDTO task = taskMap.get(taskId);
             int totalSteps = 0;
-            if (task != null && task.getStandardStepProtocol() != null) {
+            if (task != null) {
                 try {
                     StandardStepProtocolDTO protocol = stepValidator.parseProtocol(task, taskId);
                     totalSteps = protocol != null && protocol.getSteps() != null ? protocol.getSteps().size() : 0;
+                    item.setProtocolOutdated(progress != null && !stepValidator.isProtocolCurrent(progress, task));
                 } catch (Exception e) {
                     log.warn("解析 protocol 失败 taskId={}: {}", taskId, e.getMessage());
                 }
@@ -162,15 +162,17 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public StepValidationResultDTO getStepValidationResult(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode) {
-        StudentTaskProgress progress = progressService.get(userId, taskId, mode);
+        StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) throw new BusinessException("standard_state_not_found", "未找到进度记录");
+        stepValidator.requireCurrentProtocol(progress, task);
         if (graphOverride != null) {
             try {
                 progressService.saveGraph(progress, objectMapper.writeValueAsString(graphOverride));
                 progress = progressService.get(userId, taskId, mode);
-            } catch (Exception e) {
-                log.warn("保存图数据失败", e);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new BusinessException("bad_graph_data", "图数据序列化失败");
             }
         }
         return stepValidator.validateCurrentStep(progress, task);
@@ -183,15 +185,17 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public StudentTaskProgress completeStep(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode) {
-        StudentTaskProgress progress = progressService.get(userId, taskId, mode);
+        StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) throw new BusinessException("standard_state_not_found", "未找到进度记录");
+        stepValidator.requireCurrentProtocol(progress, task);
         if (graphOverride != null) {
             try {
                 progressService.saveGraph(progress, objectMapper.writeValueAsString(graphOverride));
                 progress = progressService.get(userId, taskId, mode);
-            } catch (Exception e) {
-                log.warn("保存图数据失败", e);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                throw new BusinessException("bad_graph_data", "图数据序列化失败");
             }
         }
         StandardStepProtocolDTO protocol = stepValidator.parseProtocol(task, progress.getTaskId());
@@ -205,94 +209,84 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     @Override
-    public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Map<String, Object> graph,
-                                                    DifyWorkflowRunRequest request, RunStreamOptions options, String mode) {
-        TaskDTO task = getTaskOrThrow(taskId);
-        String appMode = appMode(task);
-        WorkflowRunLease lease;
-        try {
-            lease = workflowRunLeaseService.acquire(userId, taskId, appMode);
-        } catch (BusinessException e) {
-            return Flux.error(e);
-        } catch (Exception e) {
-            return Flux.error(new BusinessException("app_pool_unavailable", "暂无可用执行环境，请稍后重试"));
-        }
-        try {
-            taskConfigValidator.validate(task, graph);
-        } catch (BusinessException e) {
-            lease.release();
-            return Flux.error(e);
-        }
-        StudentTaskProgress progress = progressService.getOrCreate(userId, taskId, task, mode);
-        try {
-            progressService.saveGraph(progress, objectMapper.writeValueAsString(graph));
-        } catch (Exception e) {
-            lease.release();
-            log.warn("序列化图数据失败", e);
-            return Flux.error(new BusinessException("bad_graph_data", "图数据序列化失败"));
-        }
-        if (options != null && options.isRequireStepValidation() && !stepValidator.canRun(progress, task)) {
-            lease.release();
-            return Flux.error(new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导"));
-        }
-        Object inputsForTrace = buildInputsForTrace(request);
-        String initialConversationId = request != null && request.getConversationId() != null && !request.getConversationId().isBlank() ? request.getConversationId() : null;
-        String executionMode = options != null ? options.getExecutionMode() : "EXPERIMENT";
-        try {
+    public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, LabRunRequest request,
+                                                    String mode, WorkflowRunKey key) {
+        // 每次订阅都经过受理事务，重复订阅也不能重新分发已存在的运行单。
+        return Mono.fromCallable(() -> {
+            PreparedRun prepared = prepareAndAdmit(userId, taskId, request, mode, key);
             return labWorkflowExecutionService.runStream(
-                    lease.getAppId(), lease.getAppMode(), graph, request, userId, taskId, progress.getId(),
-                    inputsForTrace, lease::release, initialConversationId, executionMode,
-                    difyTaskId -> workflowRunLeaseService.updateDifyTaskId(userId, difyTaskId));
-        } catch (Exception e) {
-            lease.release();
-            return Flux.error(e);
-        }
+                    prepared.admission(), prepared.appMode(), prepared.graph(), prepared.request(), prepared.traceInputs());
+        }).subscribeOn(Schedulers.boundedElastic()).flatMapMany(stream -> stream);
     }
 
     @Override
-    public DifyWorkflowRunResponse runBlocking(UUID userId, UUID taskId, Map<String, Object> graph,
-                                               DifyWorkflowRunRequest request, RunOptions options, String mode) {
-        TaskDTO task = getTaskOrThrow(taskId);
-        String appMode = appMode(task);
-        WorkflowRunLease lease = null;
+    public WorkflowRun.BlockingResult runBlocking(UUID userId, UUID taskId, LabRunRequest request,
+                                                   String mode, WorkflowRunKey key) {
         try {
-            lease = workflowRunLeaseService.acquire(userId, taskId, appMode);
-            taskConfigValidator.validate(task, graph);
-            StudentTaskProgress progress = progressService.getOrCreate(userId, taskId, task, mode);
-            try {
-                progressService.saveGraph(progress, objectMapper.writeValueAsString(graph));
-            } catch (Exception e) {
-                log.warn("序列化图数据失败", e);
-            }
-            if (options != null && options.isRequireStepValidation() && !stepValidator.canRun(progress, task)) {
-                throw new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导");
-            }
-            if (request == null) request = new DifyWorkflowRunRequest();
-            request.setResponseMode("blocking");
-            request.setUser(userId.toString());
-            String executionMode = options != null ? options.getExecutionMode() : "EXPERIMENT";
+            PreparedRun prepared = prepareAndAdmit(userId, taskId, request, mode, key);
             return labWorkflowExecutionService.runBlocking(
-                    lease.getAppId(), lease.getAppMode(), graph, request, userId, taskId, progress.getId(), request.getInputs(), executionMode);
+                    prepared.admission(), prepared.appMode(), prepared.graph(), prepared.request(), prepared.traceInputs());
         } catch (BusinessException e) {
-            if (PoolErrorCodes.WORKFLOW_POOL_EXHAUSTED.equals(e.getErrorCode())) {
-                throw new BusinessException(PoolErrorCodes.APP_POOL_UNAVAILABLE, "暂无可用执行环境，请稍后重试");
-            }
             throw e;
         } catch (Exception e) {
             log.error("执行工作流异常", e);
             throw new BusinessException("workflow_execution_failed", e.getMessage());
-        } finally {
-            if (lease != null) {
-                lease.release();
-            }
         }
     }
 
-    @Override
-    public Flux<ServerSentEvent<String>> runChatStream(UUID userId, UUID taskId, Map<String, Object> graph,
-                                                       DifyWorkflowRunRequest request, RunStreamOptions options, String mode) {
-        return runStream(userId, taskId, graph, request, options, mode);
+    /** 三种入口共用同一准备流程；运行方式只影响如何消费结果，不改变图和输入。 */
+    @SuppressWarnings("unchecked")
+    private PreparedRun prepareAndAdmit(UUID userId, UUID taskId, LabRunRequest request, String mode, WorkflowRunKey key) {
+        TaskDTO task = getTaskOrThrow(taskId);
+        Map<String, Object> graph;
+        if (request.getGraph() != null && !request.getGraph().isEmpty()) {
+            graph = objectMapper.convertValue(request.getGraph(), Map.class);
+        } else {
+            StudentTaskProgress progress = progressService.get(userId, taskId, mode);
+            if (progress == null) throw new BusinessException("state_not_found", "未找到进度记录");
+            try {
+                graph = progress.getGraphData() == null || progress.getGraphData().isBlank() ? Map.of()
+                        : objectMapper.readValue(progress.getGraphData(), Map.class);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+                throw new BusinessException("bad_graph_data", "保存的图数据解析失败");
+            }
+        }
+        if (graph == null || graph.isEmpty()) throw new BusinessException("empty_graph", "当前图数据为空");
+        String appMode = appMode(task);
+        boolean chat = GraphSnapshotRunClient.APP_MODE_ADVANCED_CHAT.equals(appMode);
+        // null 表示沿用保存值，显式空数组表示清空；图和调用者数据不共享可变容器。
+        if (request.getEnvironmentVariables() != null) {
+            graph.put("environment_variables", objectMapper.convertValue(request.getEnvironmentVariables(), List.class));
+        }
+        if (chat && request.getConversationVariables() != null) {
+            graph.put("conversation_variables", objectMapper.convertValue(request.getConversationVariables(), List.class));
+        }
+        Map<String, Object> inputs = request.getInputs() == null ? new LinkedHashMap<>()
+                : objectMapper.convertValue(request.getInputs(), Map.class);
+        inputs.entrySet().removeIf(entry -> entry.getValue() == null
+                || entry.getValue() instanceof String value && value.isBlank());
+        if (chat) {
+            inputs.remove("query");
+            inputs.remove("files");
+        }
+        DifyWorkflowRunRequest engineRequest = new DifyWorkflowRunRequest();
+        engineRequest.setInputs(inputs);
+        engineRequest.setFiles(request.getFiles() == null ? Collections.emptyList()
+                : objectMapper.convertValue(request.getFiles(), List.class));
+        if (chat) {
+            engineRequest.setQuery(request.getQuery() == null ? "" : request.getQuery());
+            engineRequest.setConversationId(request.getConversationId());
+            engineRequest.setParentMessageId(request.getParentMessageId());
+        }
+        resourceAuthorization.authorize(userId, graph);
+        var admission = runAdmission.admit(userId, taskId, mode, task, graph, key,
+                new com.agent.training.lab.common.runtime.WorkflowRunQueueStore.Payload(
+                        appMode,engineRequest,buildInputsForTrace(engineRequest)));
+        return new PreparedRun(admission, appMode, graph, engineRequest, buildInputsForTrace(engineRequest));
     }
+
+    private record PreparedRun(WorkflowRun.Admission admission, String appMode, Map<String, Object> graph,
+                               DifyWorkflowRunRequest request, Object traceInputs) {}
 
     @Override
     public Object getExecutionResult(UUID progressId) {
@@ -306,7 +300,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     @Override
     public StandardRunPreflightDTO runPreflight(UUID userId) {
         StandardRunPreflightDTO dto = new StandardRunPreflightDTO();
-        dto.setRunning(workflowRunLeaseService.isRunning(userId));
+        dto.setRunning(labWorkflowExecutionService.isRunning(userId));
         return dto;
     }
 
@@ -332,7 +326,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
 
     private static String appMode(TaskDTO task) {
         return (task.getDifyAppMode() != null && !task.getDifyAppMode().isBlank())
-                ? task.getDifyAppMode() : WorkflowAppPool.APP_MODE_WORKFLOW;
+                ? task.getDifyAppMode() : GraphSnapshotRunClient.APP_MODE_WORKFLOW;
     }
 
 }

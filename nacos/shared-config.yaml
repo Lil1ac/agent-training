@@ -22,7 +22,7 @@ spring:
 # --- JWT ---
 # 注意：生产环境务必通过环境变量 JWT_SECRET 提供，且必须 >= 32 字符
 jwt:
-  secret: ${JWT_SECRET:change-this-secret-in-production-must-be-at-least-32-chars}
+  secret: ${JWT_SECRET:dev-secret-key-for-local-use-only-change-in-production-32chars}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}  # 24小时
 
 # --- Dify ---
@@ -30,8 +30,6 @@ dify:
   api:
     base-url: ${DIFY_API_BASE_URL:http://localhost:81}
     knowledge-api-key: ${DIFY_KNOWLEDGE_API_KEY:}
-  training:
-    base-url: ${DIFY_TRAINING_BASE_URL:http://localhost:5001}
   auth:
     email: ${DIFY_AUTH_EMAIL:}
     password: ${DIFY_AUTH_PASSWORD:}

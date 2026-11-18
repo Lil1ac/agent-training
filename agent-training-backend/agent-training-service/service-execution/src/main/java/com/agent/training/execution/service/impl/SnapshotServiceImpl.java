@@ -4,8 +4,8 @@ import com.agent.training.execution.dto.ExecutionSnapshotDTO;
 import com.agent.training.execution.entity.ExecutionSnapshot;
 import com.agent.training.execution.mapper.ExecutionSnapshotMapper;
 import com.agent.training.execution.service.SnapshotService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,18 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class SnapshotServiceImpl extends ServiceImpl<ExecutionSnapshotMapper, ExecutionSnapshot> implements SnapshotService {
-
-    private final ExecutionSnapshotMapper snapshotMapper;
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public ExecutionSnapshotDTO saveSnapshot(ExecutionSnapshotDTO dto) {
-        ExecutionSnapshot entity = toEntity(dto);
-        snapshotMapper.insert(entity);
-        return toDTO(entity);
-    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -52,11 +41,12 @@ public class SnapshotServiceImpl extends ServiceImpl<ExecutionSnapshotMapper, Ex
 
     @Override
     public List<ExecutionSnapshotDTO> listByTraceId(UUID traceId) {
-        return snapshotMapper.selectList(
-                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExecutionSnapshot>()
-                        .eq("execution_trace_id", traceId)
-                        .orderByAsc("node_index")
-        ).stream().map(this::toDTO).collect(Collectors.toList());
+        return list(new QueryWrapper<ExecutionSnapshot>()
+                .eq("execution_trace_id", traceId)
+                .orderByAsc("node_index"))
+                .stream()
+                .map(this::toDTO)
+                .collect(Collectors.toList());
     }
 
     private ExecutionSnapshotDTO toDTO(ExecutionSnapshot e) {

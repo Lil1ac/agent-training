@@ -40,6 +40,8 @@ class StudentTaskProgressServiceImplTest {
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         ReflectionTestUtils.setField(service, "taskClient", mock(TaskClient.class));
         ReflectionTestUtils.setField(service, "objectMapper", new ObjectMapper());
+        ReflectionTestUtils.setField(service, "protocolReader",
+                new com.agent.training.lab.common.step.StandardStepProtocolReader(new ObjectMapper()));
         when(mapper.update(isNull(), any(Wrapper.class))).thenReturn(1);
     }
 

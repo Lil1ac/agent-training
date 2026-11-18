@@ -8,31 +8,7 @@
         <span class="eaw-trace-dot eaw-dot--inline" :class="`eaw-dot--${(trace.status || '').toLowerCase()}`" :title="traceStatusLabel(trace.status)" />
       </div>
       <div class="eaw-detail-actions">
-        <el-button type="primary" link size="small" @click="$emit('fillInputsFromTrace', trace)">以此重试</el-button>
-        <!-- 成功时展示满意/不满意；失败/停止时隐藏 -->
-        <template v-if="isSuccess && trace.id">
-          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
-          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
-        </template>
       </div>
-    </div>
-    <!-- 失败/停止：直接展示失败原因；成功且已选不满意：展示「为什么不满意」 -->
-    <div v-if="showBadCaseRow" class="eaw-bad-case-row">
-      <span class="eaw-bad-case-label">{{ badCaseRowLabel }}</span>
-      <el-select
-        :model-value="trace.badCaseTag ?? ''"
-        :placeholder="badCaseRowPlaceholder"
-        size="small"
-        clearable
-        class="eaw-bad-case-select"
-        @update:model-value="(v: string | null) => $emit('setBadCaseTag', trace.id, v || null)"
-      >
-        <el-option label="逻辑幻觉" value="logic_hallucination" />
-        <el-option label="检索失败" value="retrieval_fail" />
-        <el-option label="格式错误" value="format_error" />
-        <el-option label="超时" value="timeout" />
-        <el-option label="其他" value="other" />
-      </el-select>
     </div>
     <div class="eaw-waterfall">
       <section class="eaw-waterfall-block eaw-waterfall-input">
@@ -68,54 +44,21 @@ import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
 import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
 import { traceStatusLabel, formatJsonSafe } from '@/utils/executionTraceFormat'
-import { getSummaryFromParsedLogs } from '@/utils/executionTraceParse'
+import { getSummaryFromParsedLogs, getSystemPromptFromParsedLogs } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
 
 const props = defineProps<{
   trace: ExecutionTrace
   /** 任务名称，用于展示 */
   taskName?: string
-  feedbackLoading?: boolean
 }>()
-
-defineEmits<{
-  (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
-  (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
-  (e: 'setBadCaseTag', traceId: string, badCaseTag: string | null): void
-}>()
-
-const isSuccess = computed(() => (props.trace?.status || '').toUpperCase() === 'SUCCEEDED')
-
-const showBadCaseRow = computed(() => {
-  const s = (props.trace?.status || '').toUpperCase()
-  if (s === 'FAILED' || s === 'STOPPED') return true
-  if (s === 'SUCCEEDED' && props.trace?.feedback === 'unsatisfied') return true
-  return false
-})
-
-const badCaseRowLabel = computed(() => (isSuccess.value ? '为什么不满意' : '失败原因'))
-const badCaseRowPlaceholder = computed(() => (isSuccess.value ? '选择原因（可选）' : '选择失败原因（可选）'))
 
 const systemPromptFromTrace = computed(() => {
   const t = props.trace
   if (!t?.inputs || typeof t.inputs !== 'object') return ''
   const sp = (t.inputs as Record<string, unknown>).system_prompt
   if (typeof sp === 'string') return sp
-  const raw = t.parsedLogs
-  if (raw) {
-    try {
-      const obj = typeof raw === 'string' ? JSON.parse(raw) : raw
-      const steps = obj?.steps
-      if (Array.isArray(steps)) {
-        for (const s of steps) {
-          if (s?.inputs?.system_prompt) return s.inputs.system_prompt
-        }
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-  return ''
+  return getSystemPromptFromParsedLogs(t.parsedLogs)
 })
 
 const detailThinkHtml = computed(() => {
@@ -150,18 +93,12 @@ const detailCost = computed(() => {
 <style scoped>
 /* 实训系统风格：与 ExecutionDetailPanel 一致 */
 .trace-detail-fallback {
-  --fallback-bg: var(--panel-bg, #f5f2ed);
-  --fallback-surface: var(--panel-surface, #fdfcfa);
-  --fallback-border: var(--panel-border, #e8e4dd);
-  --fallback-text: var(--panel-text, #1c1917);
-  --fallback-muted: var(--panel-muted, #57534e);
-  --fallback-accent: var(--panel-accent, #0d5c54);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--fallback-bg);
+  background: var(--panel-bg);
 }
 
 .eaw-detail-board-header {
@@ -171,29 +108,17 @@ const detailCost = computed(() => {
   flex-wrap: wrap;
   gap: 10px;
   padding: 12px 16px;
-  border-bottom: 1px solid var(--fallback-border);
-  background: var(--fallback-surface);
-  border-left: 3px solid var(--fallback-accent);
+  border-bottom: 1px solid var(--panel-border);
+  background: var(--panel-surface);
+  border-left: 3px solid var(--panel-accent);
 }
-
-.eaw-bad-case-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  margin-bottom: 0;
-  border-bottom: 1px solid var(--fallback-border);
-  background: var(--fallback-surface);
-}
-.eaw-bad-case-label { font-size: 12px; color: var(--fallback-muted); }
-.eaw-bad-case-select { min-width: 140px; }
 
 .eaw-detail-stats {
   display: flex;
   align-items: center;
   gap: 14px;
   font-size: 13px;
-  color: var(--fallback-text);
+  color: var(--panel-text);
 }
 
 .eaw-detail-stat {
@@ -225,17 +150,17 @@ const detailCost = computed(() => {
 
 .eaw-waterfall-block {
   padding: 14px 16px;
-  background: var(--fallback-surface);
-  border: 1px solid var(--fallback-border);
-  border-radius: 10px;
-  border-left: 3px solid var(--fallback-accent);
+  background: var(--panel-surface);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius-sm);
+  border-left: 3px solid var(--panel-accent);
 }
 
 .eaw-waterfall-title {
   margin: 0 0 10px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--fallback-text);
+  color: var(--panel-text);
   letter-spacing: 0.03em;
 }
 
@@ -243,9 +168,9 @@ const detailCost = computed(() => {
   max-height: 200px;
   overflow-y: auto;
   padding: 12px 14px;
-  background: rgba(13, 92, 84, 0.06);
-  border-radius: 8px;
-  border-left: 3px solid var(--fallback-accent);
+  background: var(--think-bg);
+  border-radius: var(--panel-radius-sm);
+  border-left: 3px solid var(--think-border);
 }
 
 .eaw-detail-var {
@@ -260,7 +185,7 @@ const detailCost = computed(() => {
 .eaw-detail-var-key {
   display: block;
   font-weight: 600;
-  color: var(--fallback-muted);
+  color: var(--panel-muted);
   margin-bottom: 4px;
   font-size: 11px;
   letter-spacing: 0.02em;
@@ -269,7 +194,7 @@ const detailCost = computed(() => {
 .eaw-detail-var-val {
   word-break: break-word;
   white-space: pre-wrap;
-  color: var(--fallback-text);
+  color: var(--panel-text);
   line-height: 1.5;
 }
 
@@ -280,7 +205,7 @@ const detailCost = computed(() => {
 }
 
 .eaw-detail-empty {
-  color: var(--fallback-muted);
+  color: var(--panel-muted);
   font-size: 12px;
 }
 
@@ -296,15 +221,18 @@ const detailCost = computed(() => {
 }
 
 .eaw-dot--succeeded {
-  background: var(--fallback-accent);
+  background: var(--status-success-color);
 }
 
-.eaw-dot--failed,
+.eaw-dot--failed {
+  background: var(--status-fail-color);
+}
+
 .eaw-dot--stopped {
-  background: #b91c1c;
+  background: var(--status-default-color);
 }
 
 .eaw-dot--running {
-  background: #b45309;
+  background: var(--status-running-color);
 }
 </style>

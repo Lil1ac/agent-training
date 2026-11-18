@@ -1,6 +1,6 @@
 # DIFY 内部 API 分析报告
 
-> **边界说明**：下文路径与「推荐用法」均指 **Dify 产品自身** 的 Console / 调试能力，**不等于** 本实训平台前端已实现的功能。平台教学主路径以 Console 草稿运行 + App 池为准；平台侧已移除或未接入的能力勿与本报告中的 Dify 端点混为一谈。
+本文记录上游 Dify Console 和调试接口。平台的运行入口、图转换及审计流程见[工作流保存与执行](architecture/workflow-architecture.md)。
 
 ## 1. 概述
 

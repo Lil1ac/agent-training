@@ -163,7 +163,6 @@ const configs: Record<string, ResourceConfig> = {
 
       { key: 'taskType', label: '任务类型' },
       { key: 'difficulty', label: '难度' },
-      { key: 'publishStatus', label: '发布状态', options: ['DRAFT', 'PUBLISHED'] },
       { key: 'sortOrder', label: '排序', type: 'number' },
       { key: 'templateGraph', label: '模板图 JSON', type: 'json' },
       { key: 'standardStepProtocol', label: '标准演练协议 JSON', type: 'json' },
@@ -206,7 +205,7 @@ const configs: Record<string, ResourceConfig> = {
   },
   executionTraces: {
     title: '执行轨迹',
-    description: '维护执行状态、反馈和 Bad Case 标签。删除轨迹时会同步删除对应节点快照。',
+    description: '维护执行状态。删除轨迹时会同步删除对应节点快照。',
     api: adminApi.executionTraces,
     columns: [
       { key: 'userId', label: '用户' },
@@ -222,8 +221,6 @@ const configs: Record<string, ResourceConfig> = {
       { key: 'runId', label: '运行 ID' },
       { key: 'executionMode', label: '模式', options: ['STANDARD', 'EXPERIMENT'] },
       { key: 'status', label: '状态' },
-      { key: 'feedback', label: '反馈', options: ['satisfied', 'unsatisfied'] },
-      { key: 'badCaseTag', label: 'Bad Case 标签' },
       { key: 'durationMs', label: '耗时 ms', type: 'number' },
       { key: 'inputs', label: '输入 JSON', type: 'json' },
       { key: 'outputs', label: '输出 JSON', type: 'json' },

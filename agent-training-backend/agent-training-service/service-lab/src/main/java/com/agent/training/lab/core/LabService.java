@@ -1,5 +1,6 @@
 package com.agent.training.lab.core;
 
+import com.agent.training.lab.common.runtime.WorkflowRun;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.dto.LabStateDTO;
 import com.agent.training.lab.core.dto.*;
@@ -71,7 +72,9 @@ public interface LabService {
     /**
      * 提交任务（仅 standard 模式）
      */
-    void submitTask(UUID userId, UUID taskId, String mode);
+    void submitTask(UUID userId, UUID taskId, String mode, Map<String, Object> graph);
+
+    WorkflowRun.Receipt getRunReceipt(UUID userId, UUID runId, String mode);
 
     /**
      * 重置状态（两模式通用）
@@ -80,7 +83,7 @@ public interface LabService {
 
     // ========== 工具 ==========
 
-    void stopRun(UUID userId, UUID taskId, String difyTaskId);
+    WorkflowRun.Receipt stopRun(UUID userId, UUID runId, String mode);
 
     String uploadFile(UUID taskId, UUID userId, Resource fileResource);
 
@@ -90,7 +93,7 @@ public interface LabService {
 
     // ========== 实验模式特有 ==========
 
-    List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId);
+    List<StudentWorkflowDTO> listWorkflows(UUID userId, UUID taskId, String mode);
 
     LabStateDTO getWorkflowById(UUID id);
 

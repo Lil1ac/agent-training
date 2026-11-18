@@ -62,6 +62,16 @@ public class AdminTaskController {
         return toSafeVO(taskManageService.updateTask(id, dto));
     }
 
+    @Audited(action = "assign_task_runtime_monitor", targetIdParam = "id", summary = "设置任务实时监控教师")
+    @PutMapping("/{id}/runtime-monitor-teacher")
+    public void assignRuntimeMonitorTeacher(@PathVariable("id") UUID id, @RequestBody RuntimeMonitorTeacher request) {
+        if (!taskService.assignRuntimeMonitorTeacher(id, request.teacherId())) {
+            throw new BusinessException("task_not_found", "任务不存在");
+        }
+    }
+
+    public record RuntimeMonitorTeacher(UUID teacherId) {}
+
     @Audited(action = "admin_delete_task", targetIdParam = "id", summary = "管理员软删除任务")
     @DeleteMapping("/{id}")
     public void deleteTask(@PathVariable("id") UUID id) {

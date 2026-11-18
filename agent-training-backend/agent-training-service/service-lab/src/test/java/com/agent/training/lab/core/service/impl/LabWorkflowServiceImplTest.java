@@ -1,19 +1,21 @@
 package com.agent.training.lab.core.service.impl;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.common.exception.PoolErrorCodes;
+import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.lab.core.validation.WorkflowResourceAuthorization;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
-import com.agent.training.lab.common.RunOptions;
-import com.agent.training.lab.common.RunStreamOptions;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
+import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
-import com.agent.training.lab.common.runtime.WorkflowRunLeaseService;
+import com.agent.training.lab.common.runtime.WorkflowRunAdmissionService;
+import com.agent.training.lab.common.runtime.WorkflowRunKey;
+import com.agent.training.lab.common.runtime.WorkflowRunStore;
 import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
+import com.agent.training.lab.core.dto.LabRunRequest;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,10 +30,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,15 +48,18 @@ class LabWorkflowServiceImplTest {
     @Mock
     private TaskConfigValidator taskConfigValidator;
     @Mock
+    private WorkflowRunStore runStore;
+    @Mock
     private LabWorkflowExecutionService labWorkflowExecutionService;
     @Mock
     private ExecutionClient executionClient;
     @Mock
-    private WorkflowRunLeaseService workflowRunLeaseService;
+    private KnowledgeAccessClient knowledgeAccessClient;
 
     private LabWorkflowServiceImpl service;
     private UUID userId;
     private UUID taskId;
+    private TaskDTO task;
 
     @BeforeEach
     void setUp() {
@@ -63,74 +68,60 @@ class LabWorkflowServiceImplTest {
                 progressService,
                 stepValidator,
                 taskClient,
-                taskConfigValidator,
+                new WorkflowResourceAuthorization(knowledgeAccessClient),
+                new WorkflowRunAdmissionService(runStore, progressService, stepValidator, taskConfigValidator, objectMapper, mock(com.agent.training.lab.common.runtime.WorkflowRunQueueStore.class)),
                 labWorkflowExecutionService,
                 executionClient,
-                workflowRunLeaseService,
                 objectMapper,
-                new StudentTaskProgressConverter(objectMapper)
+                new StudentTaskProgressConverter()
         );
         userId = UUID.randomUUID();
         taskId = UUID.randomUUID();
-        TaskDTO task = new TaskDTO();
+        task = new TaskDTO();
         task.setId(taskId);
         task.setDifyAppMode("workflow");
         lenient().when(taskClient.getTaskById(taskId)).thenReturn(task);
-        lenient().when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow")))
-                .thenThrow(new BusinessException(PoolErrorCodes.APP_POOL_QUEUED, "queued"));
     }
 
     @Test
-    void runBlockingPreservesQueuedErrorCode() {
-        assertThatThrownBy(() -> service.runBlocking(
-                userId,
-                taskId,
-                Map.of(),
-                new DifyWorkflowRunRequest(),
-                new RunOptions(),
-                "experiment"
-        ))
-                .isInstanceOf(BusinessException.class)
-                .extracting("errorCode")
-                .isEqualTo(PoolErrorCodes.APP_POOL_QUEUED);
+    void preflightReturnsTheEngineRunState() {
+        when(labWorkflowExecutionService.isRunning(userId)).thenReturn(true);
+
+        assertThat(service.runPreflight(userId).isRunning()).isTrue();
     }
 
     @Test
-    void runStreamPreservesQueuedErrorCode() {
-        StepVerifier.create(service.runStream(
-                        userId,
-                        taskId,
-                        Map.of(),
-                        new DifyWorkflowRunRequest(),
-                        new RunStreamOptions(),
-                        "experiment"
-                ))
+    void standardRunChecksStepsBeforeCallingTheEngine() {
+        StudentTaskProgress progress = new StudentTaskProgress();
+        when(progressService.getForUpdate(userId, taskId, "standard")).thenReturn(progress);
+
+        // 统一入口先校验图非空，再进入标准步骤校验；用最小图抵达原测试边界。
+        LabRunRequest request = new LabRunRequest();
+        request.setGraph(Map.of("nodes", java.util.List.of()));
+        StepVerifier.create(service.runStream(userId, taskId, request, "standard",
+                        new WorkflowRunKey(UUID.randomUUID(), "fingerprint")))
                 .expectErrorSatisfies(error -> {
                     assertThat(error).isInstanceOf(BusinessException.class);
-                    assertThat(((BusinessException) error).getErrorCode()).isEqualTo(PoolErrorCodes.APP_POOL_QUEUED);
-                })
-                .verify();
-    }
-
-    @Test
-    void runStreamRejectsWhenRegistryAlreadyHasRunningWorkflow() {
-        when(workflowRunLeaseService.acquire(eq(userId), eq(taskId), eq("workflow")))
-                .thenThrow(new BusinessException("workflow_running", "用户正在执行其他工作流，请稍后重试"));
-
-        StepVerifier.create(service.runStream(
-                        userId,
-                        taskId,
-                        Map.of(),
-                        new DifyWorkflowRunRequest(),
-                        new RunStreamOptions(),
-                        "experiment"
-                ))
-                .expectErrorSatisfies(error -> {
-                    assertThat(error).isInstanceOf(BusinessException.class);
-                    assertThat(((BusinessException) error).getErrorCode()).isEqualTo("workflow_running");
+                    assertThat(((BusinessException) error).getErrorCode()).isEqualTo("steps_not_completed");
                 })
                 .verify();
 
-        verify(taskConfigValidator, never()).validate(any(), any());
+        verifyNoInteractions(labWorkflowExecutionService);
+    }
+
+    @Test
+    void unauthorizedKnowledgeNeverReachesRunAdmissionOrEngineInEitherExecutionMode() {
+        doThrow(new BusinessException(403, "无权访问指定的知识库")).when(knowledgeAccessClient).authorize(any());
+        Map<String, Object> graph = Map.of("dataset_ids", java.util.List.of(UUID.randomUUID().toString()));
+        var request = new LabRunRequest();
+        request.setGraph(graph);
+        var key = new WorkflowRunKey(UUID.randomUUID(), "fingerprint");
+
+        StepVerifier.create(service.runStream(userId, taskId, request, "experiment", key))
+                .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(BusinessException.class))
+                .verify();
+        assertThatThrownBy(() -> service.runBlocking(userId, taskId, request, "standard", key))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(runStore, progressService, labWorkflowExecutionService, executionClient);
     }
 }

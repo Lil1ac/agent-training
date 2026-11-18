@@ -1,4 +1,4 @@
-/** 实验台 Dify Console 语音代理（Pool App），路径 /api/lab/speech */
+/** 实验台 Dify 执行工作区语音接口 */
 import request from '@/utils/request'
 import { blobToWav } from '@/utils/audio'
 
@@ -17,18 +17,18 @@ async function ensureWav(blob: Blob): Promise<{ blob: Blob; filename: string }> 
 }
 
 const labSpeechApi = {
-  async textToAudio(userId: string, text: string): Promise<ArrayBuffer> {
-    return request.post('/lab/speech/text-to-audio', { userId, text }, {
+  async textToAudio(text: string): Promise<ArrayBuffer> {
+    return request.post('/lab/speech/text-to-audio', { text }, {
       responseType: 'arraybuffer'
     })
   },
 
-  async audioToText(userId: string, file: Blob): Promise<string> {
+  async audioToText(file: Blob): Promise<string> {
     const { blob, filename } = await ensureWav(file)
     const form = new FormData()
     form.append('file', blob, filename)
-    form.append('userId', userId)
-    return request.post('/lab/speech/audio-to-text', form)
+    const result = await request.post<unknown, { text: string }>('/lab/speech/audio-to-text', form)
+    return result.text
   }
 }
 

@@ -1,6 +1,13 @@
 package com.agent.training.user.controller;
 
 import com.agent.training.common.model.PageResult;
+import com.agent.training.common.annotation.RequireAdmin;
+import com.agent.training.common.annotation.RequireTeacher;
+import com.agent.training.common.auth.RequestIdentity;
+import com.agent.training.common.constant.RoleConstants;
+import com.agent.training.user.dto.UserRegistrationRequest;
+import io.github.linpeilie.Converter;
+import jakarta.validation.Valid;
 import com.agent.training.user.converter.UserConverter;
 import com.agent.training.user.entity.User;
 import com.agent.training.common.annotation.Audited;
@@ -28,12 +35,14 @@ public class UserController {
     private final UserService userService;
     private final JwtUtils jwtUtils;
     private final UserConverter userConverter;
+    private final Converter registrationConverter;
 
     /**
      * 教师端：分页查询用户列表，支持按角色、关键词筛选。返回不含密码。
      */
     @Operation(summary = "获取用户列表（分页）")
     @GetMapping
+    @RequireTeacher
     public PageResult<UserDTO> listUsers(
             @RequestParam(value = "role", required = false) String role,
             @RequestParam(value = "keyword", required = false) String keyword,
@@ -44,12 +53,10 @@ public class UserController {
 
     @Operation(summary = "注册用户")
     @PostMapping("/register")
-    public UserDTO register(@RequestBody UserDTO userDTO) {
-        // 简单校验
-        if (userDTO.getUsername() == null || userDTO.getPassword() == null) {
-            throw new BusinessException("400", "用户名和密码不能为空");
-        }
-        User user = userConverter.toEntity(userDTO);
+    public UserDTO register(@RequestBody @Valid UserRegistrationRequest request) {
+        User user = registrationConverter.convert(request, User.class);
+        // 注册永远创建学生；授予教师/管理员角色只能经过管理员入口。
+        user.setRole(RoleConstants.ROLE_STUDENT);
         userService.register(user);
         return userConverter.toDTO(user);
     }
@@ -81,16 +88,18 @@ public class UserController {
     @Operation(summary = "根据ID获取用户")
     @GetMapping("/{id}")
     public UserDTO getUser(@PathVariable("id") UUID id) {
+        RequestIdentity.current().requireReadable(id);
         User user = userService.getById(id);
         return userConverter.toDTO(user);
     }
 
     /**
-     * 教师端：更新用户信息（如角色）。仅更新非空字段。请求头 X-User-Id 为操作人，由 AOP 写审计。
+     * 管理员更新用户信息（如角色）。仅更新非空字段，由 AOP 写操作审计。
      */
     @Audited(action = "update_user_role", targetIdParam = "id", summary = "更新用户信息")
     @Operation(summary = "更新用户信息")
     @PatchMapping("/{id}")
+    @RequireAdmin
     public UserDTO updateUser(
             @PathVariable("id") UUID id,
             @RequestBody UserDTO dto) {

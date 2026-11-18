@@ -1,7 +1,7 @@
 import * as meta from './meta'
 import Config from './Config.vue'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
-import { DEFAULT_RERANK_MODEL } from '@/config/defaultModel'
+import { getDefaultRerankModel } from '@/config/defaultModel'
 
 export const definition = defineNode(meta, {
   configComponent: Config,
@@ -18,11 +18,12 @@ export const definition = defineNode(meta, {
     ensureArrayField(data, 'dataset_ids')
     if (!data.retrieval_mode) data.retrieval_mode = 'multiple'
     if (!data.multiple_retrieval_config) {
+      const reranker = getDefaultRerankModel()
       data.multiple_retrieval_config = {
         top_k: 4,
         reranking_mode: 'reranking_model',
-        reranking_model: { ...DEFAULT_RERANK_MODEL },
-        reranking_enable: true
+        reranking_model: reranker,
+        reranking_enable: !!reranker.model
       }
     }
     if (!data.single_retrieval_config) {

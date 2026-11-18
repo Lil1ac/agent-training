@@ -30,7 +30,6 @@ public class AdminExecutionTraceController {
             @RequestParam(required = false) UUID taskId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String executionMode,
-            @RequestParam(required = false) String feedback,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safePage = Math.max(1, page);
@@ -41,7 +40,6 @@ public class AdminExecutionTraceController {
         if (taskId != null) q.eq("task_id", taskId);
         if (status != null && !status.isBlank()) q.eq("status", status.trim());
         if (executionMode != null && !executionMode.isBlank()) q.eq("execution_mode", executionMode.trim());
-        if (feedback != null && !feedback.isBlank()) q.eq("feedback", feedback.trim());
         q.orderByDesc("created_at");
         Page<ExecutionTrace> result = executionService.page(new Page<>(safePage, safeSize), q);
         return new PageResult<>(result.getRecords(), result.getTotal(), safePage, safeSize);

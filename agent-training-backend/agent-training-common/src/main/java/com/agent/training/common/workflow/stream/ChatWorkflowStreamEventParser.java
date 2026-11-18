@@ -13,7 +13,7 @@ import static com.agent.training.common.workflow.stream.StreamEventType.*;
 /**
  * 解析 Dify 高级聊天工作流（advanced-chat）SSE 事件。
  * 支持：message / agent_message（流式回复）、message_end（元数据）、workflow_started / node_* / workflow_finished /
- * text_chunk / error / tts_message / tts_message_end / ping（与 Dify 文档一致）。
+ * 循环和迭代的容器起止 / text_chunk / error / tts_message / tts_message_end / ping。
  */
 public class ChatWorkflowStreamEventParser {
 
@@ -55,6 +55,11 @@ public class ChatWorkflowStreamEventParser {
                 case WORKFLOW_STARTED:
                 case NODE_STARTED:
                 case NODE_FINISHED:
+                // 两种工作流使用相同的容器事件结构，回看需要保留起止和输出。
+                case LOOP_STARTED:
+                case LOOP_COMPLETED:
+                case ITERATION_STARTED:
+                case ITERATION_COMPLETED:
                 case TEXT_CHUNK:
                 case WORKFLOW_FINISHED:
                 case ERROR: {

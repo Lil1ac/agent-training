@@ -15,6 +15,8 @@ import java.util.UUID;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("student_dataset_document")
+@io.github.linpeilie.annotations.AutoMapper(target = com.dify.infra.app.knowledge.document.dto.Document.class,
+        uses = com.agent.training.dify.knowledge.KnowledgeEpochMapping.class, reverseConvertGenerate = false)
 public class StudentDatasetDocument extends BaseEntity {
 
     @TableField(value = "user_id", typeHandler = MyUUIDTypeHandler.class)
@@ -24,14 +26,21 @@ public class StudentDatasetDocument extends BaseEntity {
     private String datasetId;
 
     @TableField("document_id")
+    @io.github.linpeilie.annotations.AutoMapping(target = "id")
     private String documentId;
 
     @TableField("batch")
     private String batch;
 
     @TableField("file_name")
+    @io.github.linpeilie.annotations.AutoMapping(target = "name")
     private String fileName;
 
     @TableField("indexing_status")
     private String indexingStatus;
+
+    @TableField(exist = false)
+    private String syncStatus;
+    @TableField(exist = false)
+    private String syncError;
 }

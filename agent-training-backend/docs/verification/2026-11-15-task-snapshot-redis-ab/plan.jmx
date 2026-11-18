@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="已发布任务详情持续读取">
+      <stringProp name="TestPlan.comments">复用独立学生的已签发令牌，按预定绝对时刻连续读取同一发布详情。</stringProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments">
+        <collectionProp name="Arguments.arguments"/>
+      </elementProp>
+    </TestPlan>
+    <hashTree>
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="初始化绝对到达节拍">
+        <intProp name="ThreadGroup.num_threads">1</intProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <stringProp name="ThreadGroup.on_sample_error">stoptestnow</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">1</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </SetupThreadGroup>
+      <hashTree>
+        <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="检查目标速率与窗口">
+          <stringProp name="scriptLanguage">groovy</stringProp>
+          <stringProp name="cacheKey">true</stringProp>
+          <stringProp name="script"><![CDATA[
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+int rps = Integer.parseInt(props.getProperty('rps', '100'))
+int seconds = Integer.parseInt(props.getProperty('duration_s', '60'))
+int workers = Integer.parseInt(props.getProperty('workers', '500'))
+int count = Math.multiplyExact(rps, seconds)
+if (rps <= 0 || seconds <= 0 || workers <= 0 || count % workers != 0) {
+    throw new IllegalArgumentException('Expected positive rps, duration_s, workers and rps * duration_s divisible by workers')
+}
+def pace = new ConcurrentHashMap<String, Object>()
+pace.put('next', new AtomicInteger())
+pace.put('rps', rps)
+pace.put('count', count)
+pace.put('barrier', new CyclicBarrier(workers, {
+    long startInMs = 250L
+    pace.put('start_nano', System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(startInMs))
+    pace.put('start_epoch_ms', System.currentTimeMillis() + startInMs)
+} as Runnable))
+props.put('snapshot_pace', pace)
+def output = props.getProperty('response_dir', '')
+if (!output.isEmpty()) {
+    Files.createDirectories(Paths.get(output))
+    props.put('snapshot_body_hashes', ConcurrentHashMap.newKeySet())
+}
+log.info('Snapshot read schedule: {} GET/s, {}s, {} workers, {} slots', rps, seconds, workers, count)
+SampleResult.setIgnore()
+]]></stringProp>
+        </JSR223Sampler>
+        <hashTree/>
+      </hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="学生并发读取">
+        <stringProp name="ThreadGroup.num_threads">${__P(workers,500)}</stringProp>
+        <intProp name="ThreadGroup.ramp_time">0</intProp>
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__groovy((Integer.parseInt(props['rps'] ?: '100')*Integer.parseInt(props['duration_s'] ?: '60')).intdiv(Integer.parseInt(props['workers'] ?: '500')))}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+      </ThreadGroup>
+      <hashTree>
+        <CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="已登录的测试学生">
+          <stringProp name="filename">${__P(tokens_file,)}</stringProp>
+          <stringProp name="fileEncoding">UTF-8</stringProp>
+          <stringProp name="variableNames">student_id,student_token</stringProp>
+          <stringProp name="delimiter">,</stringProp>
+          <stringProp name="shareMode">shareMode.all</stringProp>
+          <boolProp name="ignoreFirstLine">true</boolProp>
+          <boolProp name="quotedData">false</boolProp>
+          <boolProp name="recycle">true</boolProp>
+          <boolProp name="stopThread">true</boolProp>
+        </CSVDataSet>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="GET published task detail">
+          <stringProp name="HTTPSampler.domain">${__P(host,127.0.0.1)}</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(port,18080)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">${__P(protocol,http)}</stringProp>
+          <stringProp name="HTTPSampler.path">/agent/api/task/${__P(task_id,)}</stringProp>
+          <stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.auto_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments"/>
+          </elementProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="学生鉴权">
+            <collectionProp name="HeaderManager.headers">
+              <elementProp name="Authorization" elementType="Header">
+                <stringProp name="Header.name">Authorization</stringProp>
+                <stringProp name="Header.value">Bearer ${student_token}</stringProp>
+              </elementProp>
+              <elementProp name="Accept" elementType="Header">
+                <stringProp name="Header.name">Accept</stringProp>
+                <stringProp name="Header.value">application/json</stringProp>
+              </elementProp>
+              <elementProp name="Accept-Encoding" elementType="Header">
+                <stringProp name="Header.name">Accept-Encoding</stringProp>
+                <stringProp name="Header.value">identity</stringProp>
+              </elementProp>
+            </collectionProp>
+          </HeaderManager>
+          <hashTree/>
+          <JSR223Timer guiclass="TestBeanGUI" testclass="JSR223Timer" testname="按绝对时刻发出详情请求">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script"><![CDATA[
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
+
+def pace = props.get('snapshot_pace')
+if (vars.get('snapshot_pace_joined') == null) {
+    // 不把启动工作线程的速度算进负载。所有线程到齐后用同一份时钟放行。
+    pace.get('barrier').await(25, TimeUnit.SECONDS)
+    vars.put('snapshot_pace_joined', 'yes')
+}
+int index = pace.get('next').getAndIncrement()
+if (index >= (int) pace.get('count')) {
+    throw new IllegalStateException('Scheduled request count exhausted')
+}
+long offset = Math.floorDiv(index * 1_000_000_000L, (int) pace.get('rps'))
+long target = (long) pace.get('start_nano') + offset
+for (long remaining = target - System.nanoTime(); remaining > 0; remaining = target - System.nanoTime()) {
+    LockSupport.parkNanos(remaining)
+    if (Thread.interrupted()) throw new InterruptedException('Snapshot request pacing interrupted')
+}
+// 可复算计划时刻与定时器实际释放的差。落后时不悄悄降低目标速率。
+vars.put('pace_index', Integer.toString(index))
+vars.put('pace_target_epoch_ms', Long.toString((long) pace.get('start_epoch_ms') + Math.floorDiv(offset, 1_000_000L)))
+vars.put('pace_timer_lateness_ms', Double.toString((System.nanoTime() - target) / 1_000_000d))
+return 0L
+]]></stringProp>
+          </JSR223Timer>
+          <hashTree/>
+          <JSR223Assertion guiclass="TestBeanGUI" testclass="JSR223Assertion" testname="发布版本、字节数和正文指纹">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script"><![CDATA[
+import groovy.json.JsonSlurper
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+
+byte[] body = prev.getResponseData()
+String hash = MessageDigest.getInstance('SHA-256').digest(body).encodeHex().toString()
+vars.put('body_bytes', Integer.toString(body.length))
+vars.put('body_sha256', hash)
+String output = props.getProperty('response_dir', '')
+if (!output.isEmpty() && props.get('snapshot_body_hashes').add(hash)) {
+    // 同一份发布正文只留一份，逐请求仍各自记录指纹。
+    def directory = Paths.get(output)
+    Files.createDirectories(directory)
+    try {
+        Files.write(directory.resolve(hash + '.json'), body, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+    } catch (FileAlreadyExistsException ignored) {
+        // 并发请求可得到完全相同的正文，由先获得该路径的线程留存。
+    }
+}
+if (prev.getResponseCode() != '200') {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Expected task detail HTTP 200')
+    return
+}
+def response = new JsonSlurper().parseText(prev.getResponseDataAsString())
+def task = response.data
+vars.put('published_version_id', task?.publishedVersionId?.toString() ?: '')
+if (response.code != 200 || task?.id != props.getProperty('task_id') ||
+    task?.publishedVersionId != props.getProperty('published_version_id') || task?.publishStatus != 'PUBLISHED' ||
+    task?.difyGraph != null) {
+    AssertionResult.setFailure(true)
+    AssertionResult.setFailureMessage('Expected the published version and student-visible data')
+}
+]]></stringProp>
+          </JSR223Assertion>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

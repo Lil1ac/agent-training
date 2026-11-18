@@ -1,11 +1,14 @@
 import request, { sseRequest } from '@/utils/request'
-import type { StandardTrainingView, StepValidationResult, StudentWorkflow } from './types'
+import { randomUUID } from '@/utils/uuid'
+import type { ExecutionTrace, StandardTrainingView, StepValidationResult, StudentWorkflow } from './types'
+import type { GenericGradingCase, MeetingNotesGradingCase } from './taskManageApi'
 
 // Lab 状态 DTO（与后端 LabStateDTO 对应）
 export interface LabState {
   id: string
   userId: string
   taskId: string
+  taskVersionId?: string | null
   name?: string
   status?: string
   currentStepIndex?: number
@@ -13,6 +16,10 @@ export interface LabState {
   graphData?: any
   protocolVersion?: string
   lastRunId?: string
+  runId?: string
+  auditDelivered?: boolean
+  graphRevision?: number
+  submittedRunId?: string
   mode?: 'standard' | 'experiment'
   createdAt?: string
   updatedAt?: string
@@ -20,6 +27,7 @@ export interface LabState {
 
 // 统一的运行请求
 export interface LabRunRequest {
+  requestId?: string
   userId: string
   taskId: string
   inputs?: Record<string, any>
@@ -30,6 +38,12 @@ export interface LabRunRequest {
   parent_message_id?: string
   environment_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
   conversation_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
+}
+
+/** 同一个请求对象用于重发，新建对象表示一次新的运行。 */
+function withRunRequestId(payload: LabRunRequest): LabRunRequest {
+  payload.requestId ??= randomUUID()
+  return payload
 }
 
 // 保存请求
@@ -46,6 +60,12 @@ export interface LabStepRequest {
   graphData?: any
 }
 
+export interface TaskRuntimeMetrics {
+  waiting: number
+  running: number
+  oldestWaitMs: number | null
+}
+
 // 教师端进度项（字段名对应后端 StudentWorkflowDTO）
 export interface TeacherProgressItem {
   userId: string
@@ -54,11 +74,92 @@ export interface TeacherProgressItem {
   lastRunId: string | null
 }
 
+export interface TeacherSubmission {
+  submittedRunId: string
+  userId: string
+  taskId: string
+  mode: 'standard' | 'experiment'
+  submittedAt: string | null
+  evaluationStatus?: EvaluationStatus | null
+}
+
+export interface TeacherSubmissionDetail extends TeacherSubmission {
+  previousSubmittedRunId?: string | null
+  graphData: Record<string, unknown> | null
+  taskVersionId: string | null
+  finishedAt: string | null
+  status: string
+  difyAppMode: string | null
+  auditDelivered: boolean
+  trace: ExecutionTrace | null
+  terminalOutputs: unknown
+}
+
+export type EvaluationStatus = 'DISABLED' | 'NOT_SUBMITTED' | 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+
+export interface EvaluationCheck {
+  code: string
+  label?: string
+  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  message: string
+}
+
+export interface EvaluationResult {
+  kind?: 'MEETING_NOTES' | 'KNOWLEDGE_QA' | 'GENERIC'
+  status: EvaluationStatus
+  submittedRunId?: string
+  checks?: EvaluationCheck[]
+  reason?: string
+  passedCases?: number
+  totalCases?: number
+  studentFeedback?: string
+}
+
+export interface EvaluationCaseResult {
+  name: string
+  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  inputs: Record<string, string>
+  output?: string | null
+  checks?: EvaluationCheck[]
+  requiresReview?: boolean
+  evidence?: Array<{ citation?: string | null; text: string }>
+  judgments?: EvaluationJudgment[]
+  referenceCitation?: string | null
+  referenceText?: string | null
+  expectedFacts?: string | null
+  reason?: string
+}
+
+export interface EvaluationJudgment {
+  code: string
+  label?: string
+  criterion?: string
+  referenceText?: string
+  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  message?: string
+  evidence?: string | null
+  confirmedStatus?: 'PASSED' | 'FAILED'
+  overrideReason?: string
+}
+
+export interface EvaluationCaseReview {
+  caseIndex: number
+  judgments: Array<{ code: string; passed: boolean; overrideReason?: string }>
+}
+
+export interface TeacherEvaluationResult extends EvaluationResult {
+  cases?: EvaluationCaseResult[]
+  reviewReason?: string
+}
+
 /**
  * 统一的 Lab API（替代 standardTrainingApi + studentWorkflowApi）
  * 通过 mode 参数区分 standard / experiment
  */
 const labApi = {
+  getTaskRuntimeMetrics: (taskId: string, signal: AbortSignal) =>
+    request.get<unknown, TaskRuntimeMetrics>(`/lab/tasks/${taskId}/runtime-metrics`, { signal, silentError: true }),
+
   // ========== 视图与状态 ==========
 
   /**
@@ -72,7 +173,7 @@ const labApi = {
    * 批量获取视图（standard 模式）
    */
   getViewBatch: (userId: string, taskIds: string[]) => {
-    return request.post<any, Record<string, { currentStepIndex: number; totalSteps: number; status: string }>>('/lab/standard/view/batch', { userId, taskIds })
+    return request.post<any, Record<string, { currentStepIndex: number; totalSteps: number; status: string; protocolOutdated?: boolean }>>('/lab/standard/view/batch', { userId, taskIds })
   },
 
   /**
@@ -126,7 +227,7 @@ const labApi = {
   ) => {
     return sseRequest(
       `/lab/${mode}/execute/stream`,
-      { body: JSON.stringify(payload), signal },
+      { body: JSON.stringify(withRunRequestId(payload)), signal },
       onMessage,
       onError,
       onComplete
@@ -147,7 +248,7 @@ const labApi = {
   ) => {
     return sseRequest(
       `/lab/${mode}/execute/chat/stream`,
-      { body: JSON.stringify(payload), signal },
+      { body: JSON.stringify(withRunRequestId(payload)), signal },
       onMessage,
       onError,
       onComplete
@@ -158,14 +259,17 @@ const labApi = {
    * 阻塞执行（experiment 模式）
    */
   execute: (payload: LabRunRequest, mode: 'standard' | 'experiment') => {
-    return request.post<any, any>(`/lab/${mode}/execute`, payload)
+    return request.post<any, LabState>(`/lab/${mode}/execute`, withRunRequestId(payload))
   },
 
   /**
    * 停止运行
    */
-  stopRun: (userId: string, taskId: string, difyTaskId: string, mode: 'standard' | 'experiment') => {
-    return request.post(`/lab/${mode}/run/stop`, { userId, taskId, difyTaskId })
+  stopRun: (runId: string, mode: 'standard' | 'experiment') => {
+    return request.post<any, { status: string; stopRequested: boolean; stopCommandAccepted: boolean }>(`/lab/${mode}/runs/${runId}/stop`)
+  },
+  getRun: (runId: string, mode: 'standard' | 'experiment') => {
+    return request.get<any, { status: string; auditDelivered: boolean; stopRequested: boolean; stopCommandAccepted: boolean }>(`/lab/${mode}/runs/${runId}`)
   },
 
   /**
@@ -205,9 +309,14 @@ const labApi = {
   /**
    * 提交任务（两模式通用）
    */
-  submitTask: (userId: string, taskId: string, mode: 'standard' | 'experiment') => {
-    return request.post(`/lab/${mode}/submit`, null, { params: { userId, taskId } })
+  submitTask: (taskId: string, mode: 'standard' | 'experiment', graph: Record<string, unknown>) => {
+    return request.post(`/lab/${mode}/submit`, graph, { params: { taskId } })
   },
+
+  getStandardEvaluation: (taskId: string, signal?: AbortSignal) =>
+    request.get<unknown, EvaluationResult>('/lab/standard/evaluation', {
+      params: { taskId }, signal, sensitive: true, silentError: true
+    }),
 
   // ========== 实验模式特有 ==========
 
@@ -236,12 +345,52 @@ const labApi = {
     return request.get<any, any>(`/lab/experiment/execution-result/${id}`)
   },
 
-  /**
-   * 教师端：获取所有学生×任务进度列表（仅进度状态）
-   */
-  getTeacherProgressList: (params?: { taskId?: string }) => {
-    return request.get<any, TeacherProgressItem[]>('/lab/experiment/list', { params })
-  }
+  /** 教师端：读取学生在标准演练和自由实验中的进度。 */
+  getTeacherProgressList: async (params?: { taskId?: string }) => {
+    const [standard, experiment] = await Promise.all([
+      request.get<any, TeacherProgressItem[]>('/lab/standard/list', { params }),
+      request.get<any, TeacherProgressItem[]>('/lab/experiment/list', { params })
+    ])
+    return [...(standard ?? []), ...(experiment ?? [])]
+  },
+
+  /** 交卷记录独立于当前进度，重置后仍可从列表进入。 */
+  getTeacherSubmissions: (params?: { taskId?: string }) => {
+    return request.get<unknown, TeacherSubmission[]>('/lab/submissions', { params })
+  },
+
+  getTeacherSubmissionDetail: (submittedRunId: string, signal: AbortSignal) => {
+    return request.get<unknown, TeacherSubmissionDetail>(`/lab/submissions/${submittedRunId}`, { signal, silentError: true })
+  },
+
+  getTeacherEvaluation: (submittedRunId: string, signal?: AbortSignal) =>
+    request.get<unknown, TeacherEvaluationResult>(`/lab/submissions/${submittedRunId}/evaluation`, {
+      signal, sensitive: true, silentError: true
+    }),
+
+  retryEvaluationCase: (submittedRunId: string, caseIndex: number, signal?: AbortSignal) =>
+    request.post<unknown, TeacherEvaluationResult>(`/lab/submissions/${submittedRunId}/evaluation/cases/${caseIndex}/retry`, undefined, {
+      signal, sensitive: true, silentError: true
+    }),
+
+  previewMeetingNotesEvaluation: (graph: Record<string, unknown>, testCase: MeetingNotesGradingCase, signal?: AbortSignal) =>
+    request.post<unknown, EvaluationCaseResult>('/lab/meeting-notes-evaluation/preview', { graph, testCase }, {
+      signal, sensitive: true, silentError: true, timeout: 55_000
+    }),
+
+  previewGenericEvaluation: (taskId: string, draft: {
+    datasetId?: string | null; judgeModelId?: string | null; testCase: GenericGradingCase
+  }, signal: AbortSignal) =>
+    request.post<unknown, EvaluationCaseResult>(`/lab/generic-grading/${taskId}/preview`, draft, {
+      signal, sensitive: true, silentError: true, timeout: 145_000
+    }),
+
+  reviewEvaluation: (submittedRunId: string, review: {
+    passed: boolean; reason: string; caseReviews?: EvaluationCaseReview[]; studentFeedback?: string
+  }, signal?: AbortSignal) =>
+    request.post<unknown, TeacherEvaluationResult>(`/lab/submissions/${submittedRunId}/evaluation/review`, review, {
+      signal, sensitive: true, silentError: true
+    })
 }
 
 export default labApi

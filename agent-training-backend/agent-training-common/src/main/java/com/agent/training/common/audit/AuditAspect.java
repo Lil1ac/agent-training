@@ -1,6 +1,7 @@
 package com.agent.training.common.audit;
 
 import com.agent.training.common.annotation.Audited;
+import com.agent.training.common.auth.RequestIdentity;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
@@ -17,7 +18,7 @@ import java.util.UUID;
 
 /**
  * 对标注了 @Audited 的 Controller 方法在成功返回后自动写入操作审计。
- * 操作人从请求头 X-User-Id 获取，目标 ID 从方法参数名解析。
+ * 操作人来自认证拦截器写入的身份，目标 ID 从方法参数名解析。
  */
 @Slf4j
 @Aspect
@@ -57,15 +58,8 @@ public class AuditAspect {
         if (request == null) {
             return null;
         }
-        String value = request.getHeader("X-User-Id");
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        try {
-            return UUID.fromString(value.trim());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return request.getAttribute(RequestIdentity.ATTRIBUTE) instanceof RequestIdentity identity
+                ? identity.userId() : null;
     }
 
     private String resolveTargetId(JoinPoint joinPoint, String targetIdParam) {

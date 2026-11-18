@@ -1,6 +1,8 @@
 package com.agent.training.lab.core.controller;
 
+import com.agent.training.lab.common.runtime.WorkflowRun;
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.auth.RequestIdentity;
 import com.agent.training.lab.core.LabService;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.dto.LabStateDTO;
@@ -33,6 +35,7 @@ import java.util.UUID;
 public class LabController {
 
     private final LabService labService;
+    private final com.agent.training.lab.core.validation.LabTaskAuthorization taskAuthorization;
 
     // ========== 视图与状态 ==========
 
@@ -44,7 +47,8 @@ public class LabController {
     public StandardTrainingViewDTO getView(@PathVariable("mode") String mode,
                                            @RequestParam("userId") UUID userId,
                                            @RequestParam("taskId") UUID taskId) {
-        return labService.getView(userId, taskId, mode);
+        taskAuthorization.authorize(taskId);
+        return labService.getView(RequestIdentity.current().self(userId), taskId, mode);
     }
 
     /**
@@ -54,7 +58,8 @@ public class LabController {
     @PostMapping("/{mode}/view/batch")
     public Map<UUID, StandardViewBatchItemDTO> getViewBatch(@PathVariable("mode") String mode,
                                                              @RequestBody StandardViewBatchRequest request) {
-        return labService.getViewBatch(request.getUserId(), request.getTaskIds(), mode);
+        taskAuthorization.authorize(request.getTaskIds());
+        return labService.getViewBatch(RequestIdentity.current().self(request.getUserId()), request.getTaskIds(), mode);
     }
 
     /**
@@ -65,7 +70,8 @@ public class LabController {
     public LabStateDTO getOrCreateWorkflow(@PathVariable("mode") String mode,
                                             @RequestParam("userId") UUID userId,
                                             @RequestParam("taskId") UUID taskId) {
-        return labService.getOrCreateWorkflow(userId, taskId, mode);
+        taskAuthorization.authorize(taskId);
+        return labService.getOrCreateWorkflow(RequestIdentity.current().self(userId), taskId, mode);
     }
 
     /**
@@ -75,7 +81,8 @@ public class LabController {
     @PostMapping("/{mode}/workflow")
     public LabStateDTO saveWorkflow(@PathVariable("mode") String mode,
                                      @RequestBody LabStateDTO request) {
-        return labService.saveWorkflow(request.getUserId(), request.getTaskId(), request.getGraphData(), mode);
+        taskAuthorization.authorize(request.getTaskId());
+        return labService.saveWorkflow(RequestIdentity.current().self(request.getUserId()), request.getTaskId(), request.getGraphData(), mode);
     }
 
     /**
@@ -85,6 +92,7 @@ public class LabController {
     @DeleteMapping("/{mode}/workflow/{id}")
     public Boolean deleteWorkflow(@PathVariable("mode") String mode,
                                   @PathVariable("id") UUID id) {
+        RequestIdentity.current().requireOwner(workflowInMode(id, mode).getUserId());
         return labService.deleteWorkflow(id);
     }
 
@@ -96,7 +104,8 @@ public class LabController {
     public void resetState(@PathVariable("mode") String mode,
                            @RequestParam("userId") UUID userId,
                            @RequestParam("taskId") UUID taskId) {
-        labService.resetState(userId, taskId, mode);
+        taskAuthorization.authorize(taskId);
+        labService.resetState(RequestIdentity.current().self(userId), taskId, mode);
     }
 
     // ========== 执行 ==========
@@ -107,9 +116,10 @@ public class LabController {
     @Operation(summary = "提交任务")
     @PostMapping("/{mode}/submit")
     public void submitTask(@PathVariable("mode") String mode,
-                           @RequestParam("userId") UUID userId,
-                           @RequestParam("taskId") UUID taskId) {
-        labService.submitTask(userId, taskId, mode);
+                           @RequestParam("taskId") UUID taskId,
+                           @RequestBody(required = false) Map<String, Object> graph) {
+        taskAuthorization.authorize(taskId);
+        labService.submitTask(RequestIdentity.current().self(null), taskId, mode, graph);
     }
 
     /**
@@ -119,7 +129,8 @@ public class LabController {
     @PostMapping("/{mode}/step/validate")
     public StepValidationResultDTO validateStep(@PathVariable("mode") String mode,
                                                 @RequestBody StepActionRequest request) {
-        return labService.validateCurrentStep(request.getUserId(), request.getTaskId(), request.getGraphData(), mode);
+        taskAuthorization.authorize(request.getTaskId());
+        return labService.validateCurrentStep(RequestIdentity.current().self(request.getUserId()), request.getTaskId(), request.getGraphData(), mode);
     }
 
     /**
@@ -129,7 +140,8 @@ public class LabController {
     @PostMapping("/{mode}/step/complete")
     public LabStateDTO completeStep(@PathVariable("mode") String mode,
                                     @RequestBody StepActionRequest request) {
-        return labService.completeCurrentStep(request.getUserId(), request.getTaskId(), request.getGraphData(), mode);
+        taskAuthorization.authorize(request.getTaskId());
+        return labService.completeCurrentStep(RequestIdentity.current().self(request.getUserId()), request.getTaskId(), request.getGraphData(), mode);
     }
 
     /**
@@ -138,8 +150,15 @@ public class LabController {
     @Operation(summary = "预检运行")
     @GetMapping("/{mode}/run/preflight")
     public StandardRunPreflightDTO runPreflight(@PathVariable("mode") String mode,
-                                                 @RequestParam("userId") UUID userId) {
+                                                 @RequestHeader("X-User-Id") UUID userId) {
         return labService.runPreflight(userId);
+    }
+
+    @Operation(summary = "查询自己的运行单")
+    @GetMapping("/{mode}/runs/{runId}")
+    public WorkflowRun.Receipt getRunReceipt(@PathVariable String mode, @PathVariable UUID runId,
+                                             @RequestHeader("X-User-Id") UUID userId) {
+        return labService.getRunReceipt(userId, runId, mode);
     }
 
     /**
@@ -148,8 +167,11 @@ public class LabController {
     @Operation(summary = "流式执行")
     @PostMapping(value = "/{mode}/execute/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<ServerSentEvent<String>>> executeStream(@PathVariable("mode") String mode,
+                                                                       @RequestHeader("X-User-Id") UUID userId,
                                                                        @RequestBody LabRunRequest request) {
-        return sseResponse(labService.runStream(request.getUserId(), request.getTaskId(), request, mode));
+        // 运行身份由网关验证 JWT 后注入，避免客户端替换请求体中的学生 ID。
+        taskAuthorization.authorize(request.getTaskId());
+        return sseResponse(Flux.defer(() -> labService.runStream(userId, request.getTaskId(), request, mode)));
     }
 
     /**
@@ -158,8 +180,10 @@ public class LabController {
     @Operation(summary = "聊天流式执行")
     @PostMapping(value = "/{mode}/execute/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<ServerSentEvent<String>>> executeChatStream(@PathVariable("mode") String mode,
+                                                                           @RequestHeader("X-User-Id") UUID userId,
                                                                            @RequestBody LabRunRequest request) {
-        return sseResponse(labService.runChatStream(request.getUserId(), request.getTaskId(), request, mode));
+        taskAuthorization.authorize(request.getTaskId());
+        return sseResponse(Flux.defer(() -> labService.runChatStream(userId, request.getTaskId(), request, mode)));
     }
 
     /**
@@ -168,18 +192,21 @@ public class LabController {
     @Operation(summary = "阻塞执行")
     @PostMapping("/{mode}/execute")
     public LabStateDTO execute(@PathVariable("mode") String mode,
+                               @RequestHeader("X-User-Id") UUID userId,
                                @RequestBody LabRunRequest request) {
-        return labService.runBlocking(request.getUserId(), request.getTaskId(), request, mode);
+        taskAuthorization.authorize(request.getTaskId());
+        return labService.runBlocking(userId, request.getTaskId(), request, mode);
     }
 
     /**
      * 停止运行
      */
     @Operation(summary = "停止运行")
-    @PostMapping("/{mode}/run/stop")
-    public void stopRun(@PathVariable("mode") String mode,
-                         @RequestBody StopRunRequest request) {
-        labService.stopRun(request.getUserId(), request.getTaskId(), request.getDifyTaskId());
+    @PostMapping("/{mode}/runs/{runId}/stop")
+    public WorkflowRun.Receipt stopRun(@PathVariable("mode") String mode,
+                         @RequestHeader("X-User-Id") UUID userId,
+                         @PathVariable UUID runId) {
+        return labService.stopRun(userId, runId, mode);
     }
 
     /**
@@ -189,8 +216,9 @@ public class LabController {
     @PostMapping(value = "/{mode}/run/upload-file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public UploadFileResponseDTO uploadFile(@PathVariable("mode") String mode,
                                             @RequestParam("file") MultipartFile file,
-                                            @RequestParam("userId") UUID userId,
+                                            @RequestHeader("X-User-Id") UUID userId,
                                             @RequestParam("taskId") UUID taskId) {
+        taskAuthorization.authorize(taskId);
         String id = labService.uploadFile(taskId, userId, file.getResource());
         return new UploadFileResponseDTO(id);
     }
@@ -202,6 +230,7 @@ public class LabController {
     @GetMapping("/{mode}/app-info")
     public AppInfoViewDTO getAppInfo(@PathVariable("mode") String mode,
                                       @RequestParam("taskId") UUID taskId) {
+        taskAuthorization.authorize(taskId);
         return labService.getAppInfo(taskId);
     }
 
@@ -215,7 +244,7 @@ public class LabController {
     public List<StudentWorkflowDTO> listWorkflows(@PathVariable("mode") String mode,
                                                    @RequestParam(required = false) UUID userId,
                                                    @RequestParam(required = false) UUID taskId) {
-        return labService.listWorkflows(userId, taskId);
+        return labService.listWorkflows(RequestIdentity.current().readableUser(userId), taskId, mode);
     }
 
     /**
@@ -225,7 +254,9 @@ public class LabController {
     @GetMapping("/{mode}/workflow/by-id/{id}")
     public LabStateDTO getWorkflowById(@PathVariable("mode") String mode,
                                         @PathVariable("id") UUID id) {
-        return labService.getWorkflowById(id);
+        LabStateDTO workflow = workflowInMode(id, mode);
+        RequestIdentity.current().requireReadable(workflow.getUserId());
+        return workflow;
     }
 
     /**
@@ -235,7 +266,16 @@ public class LabController {
     @GetMapping("/{mode}/execution-result/{id}")
     public LabStateDTO getExecutionResult(@PathVariable("mode") String mode,
                                            @PathVariable("id") UUID id) {
+        RequestIdentity.current().requireReadable(workflowInMode(id, mode).getUserId());
         return labService.getExecutionResult(id);
+    }
+
+    private LabStateDTO workflowInMode(UUID id, String mode) {
+        LabStateDTO workflow = labService.getWorkflowById(id);
+        if (workflow == null || !mode.equals(workflow.getMode())) {
+            throw new BusinessException("workflow_not_found", "未找到当前模式的工作流");
+        }
+        return workflow;
     }
 
     private ResponseEntity<Flux<ServerSentEvent<String>>> sseResponse(Flux<ServerSentEvent<String>> flux) {

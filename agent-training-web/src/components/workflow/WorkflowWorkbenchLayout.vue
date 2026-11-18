@@ -153,7 +153,6 @@
                     运行与结果
                   </button>
                 </div>
-                <p v-if="rightPanelTab === 'run-result'" class="run-panel-desc">填写入参后执行工作流，下方查看输出与思考过程。</p>
               </header>
               <div class="run-panel-body">
                 <div v-show="rightPanelTab === 'task-desc'" class="run-panel-task-desc">
@@ -296,7 +295,7 @@
  * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 WorkflowEditor 中，不在此布局内。
  * - 两模式通过传入的 workbench 上下文注入数据与回调，共用同一套画布、节点库、属性抽屉、右侧运行面板插槽等。
  */
-import { ArrowDown, ArrowRight, Close, Files, Grid, Setting } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Close, Grid, Setting } from '@element-plus/icons-vue'
 import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
 import type { MarkdownSection } from '@/utils/markdown'
 import WorkflowCanvas from './WorkflowCanvas.vue'
@@ -714,14 +713,6 @@ const floatingInspectorStyle = computed(() => {
 .run-panel-tab.active {
   color: var(--run-panel-accent);
   background: var(--student-accent-soft);
-}
-
-.run-panel-desc {
-  margin: 0;
-  font-size: 12px;
-  color: var(--run-panel-muted);
-  line-height: 1.5;
-  padding-left: 2px;
 }
 
 .run-panel-body {

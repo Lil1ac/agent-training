@@ -15,6 +15,8 @@ import java.util.UUID;
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("student_dataset")
+@io.github.linpeilie.annotations.AutoMapper(target = com.dify.infra.app.knowledge.dataset.dto.Dataset.class,
+        uses = com.agent.training.dify.knowledge.KnowledgeEpochMapping.class, reverseConvertGenerate = false)
 public class StudentDataset extends BaseEntity {
 
     public static final String VISIBILITY_PRIVATE = "PRIVATE";
@@ -24,9 +26,11 @@ public class StudentDataset extends BaseEntity {
     private UUID userId;
 
     @TableField("dataset_id")
+    @io.github.linpeilie.annotations.AutoMapping(target = "id")
     private String datasetId;
 
     @TableField("dataset_name")
+    @io.github.linpeilie.annotations.AutoMapping(target = "name")
     private String datasetName;
 
     @TableField("description")
@@ -37,4 +41,9 @@ public class StudentDataset extends BaseEntity {
 
     @TableField("visibility")
     private String visibility;
+
+    @TableField(exist = false)
+    private String syncStatus;
+    @TableField(exist = false)
+    private String syncError;
 }

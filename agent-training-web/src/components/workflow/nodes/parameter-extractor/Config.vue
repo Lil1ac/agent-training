@@ -13,12 +13,10 @@
 
     <div class="section model-select-section">
       <ModelSelectAndConfig
-        :model-id="formData.model?.name || ''"
-        :temperature="formData.model?.completion_params?.temperature ?? 0.7"
-        :model-meta="MODEL_META"
+        :selection="{ provider: formData.model?.provider, model: formData.model?.name }"
         :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model')"
-        @update:model-id="onModelIdChange"
+        @select="onModelChange"
         @update:temperature="onTemperatureChange"
         @update:completion-params="onCompletionParamsChange"
       />
@@ -57,8 +55,9 @@
               <el-option label="Array[Object]" value="Array[Object]" />
               <el-option label="Array[Boolean]" value="Array[Boolean]" />
             </el-select>
-            <el-button type="danger" link size="small" :disabled="!canEdit('data.parameters')" class="param-remove" @click="removeParameter(idx)">
+            <el-button type="danger" link size="small" :disabled="!canEdit('data.parameters')" class="param-remove" title="删除参数" @click="removeParameter(idx)">
               <el-icon><Delete /></el-icon>
+              删除
             </el-button>
           </div>
           <el-input v-model="p.description" placeholder="说明（可选）" size="small" :disabled="!canEdit('data.parameters')" type="textarea" :rows="2" class="param-desc" @change="emitParameters" />
@@ -131,7 +130,8 @@ import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
-import { MODEL_META, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import { getModelPersonality, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import type { WorkflowModel } from '@/api/modelCatalogApi'
 import { normalizeParamType } from './meta'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
@@ -150,8 +150,8 @@ const formData = computed(() => props.formData ?? {})
 
 /** 模型性格卡片文案（与 LLM 节点一致） */
 const modelPersonalityText = computed(() => {
-  const id = props.formData?.model?.name || ''
-  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
+  const model = props.formData?.model
+  return getModelPersonality(model?.provider, model?.name)
 })
 
 const queryVariableSelector = computed<[string, string]>(() => {
@@ -203,10 +203,8 @@ function onQueryVariableChange(val: [string, string]) {
   props.updateField('data.query', arr)
 }
 
-function onModelIdChange(id: string) {
-  const m = { ...(formData.value.model || {}), name: id }
-  if (!m.provider) m.provider = formData.value.model?.provider || ''
-  if (!m.mode) m.mode = 'chat'
+function onModelChange(selection: WorkflowModel) {
+  const m = { ...formData.value.model, provider: selection.provider, name: selection.model, mode: selection.mode }
   m.completion_params = { ...DEFAULT_COMPLETION_PARAMS, ...(m.completion_params || {}) }
   props.updateField('data.model', m)
 }
@@ -288,6 +286,8 @@ function onInsertVariable(nodeId: string, varKey: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: 8px;
 }
 .section-header h4 {
@@ -342,15 +342,17 @@ function onInsertVariable(nodeId: string, varKey: string) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 6px;
+  padding: var(--config-gap-md);
+  background: var(--config-section-bg);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
 }
 .parameter-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(105px, 0.75fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 0.75fr) auto;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .param-name {
   width: 100%;
@@ -362,6 +364,7 @@ function onInsertVariable(nodeId: string, varKey: string) {
 }
 .param-remove {
   justify-self: end;
+  width: auto;
 }
 .param-desc {
   width: 100%;

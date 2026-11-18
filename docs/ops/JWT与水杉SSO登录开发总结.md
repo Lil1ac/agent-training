@@ -15,18 +15,18 @@
 ### 方式一：账号密码登录
 
 ```
-前端 → POST /api/sso/pwd-login {username, password}
+前端 → POST /agent/api/sso/pwd-login {username, password}
      → 返回 access_token
 ```
 
 **请求示例：**
 ```json
-POST /api/sso/pwd-login
+POST /agent/api/sso/pwd-login
 Content-Type: application/json
 
 {
-  "username": "vip888",
-  "password": "vip888"
+  "username": "example-student",
+  "password": "<SSO_PASSWORD>"
 }
 ```
 
@@ -34,7 +34,7 @@ Content-Type: application/json
 ```json
 {
   "code": 200,
-  "data": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  "data": "<ACCESS_TOKEN>"
 }
 ```
 
@@ -43,7 +43,7 @@ Content-Type: application/json
 适用于从水杉平台跳转过来的场景：
 
 ```
-水杉平台 → GET /api/sso/login?token={水杉access_token}
+水杉平台 → GET /agent/api/sso/login?token={水杉access_token}
          → 返回 302 重定向到 前端/sso-callback?token={access_token}
 ```
 
@@ -59,8 +59,8 @@ Content-Type: application/json
 
 ```json
 {
-  "username": "vip888",
-  "password": "vip888"
+  "username": "example-student",
+  "password": "<SSO_PASSWORD>"
 }
 ```
 
@@ -68,12 +68,12 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "access_token": "<ACCESS_TOKEN>",
     "token_type": "bearer",
-    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refresh_token": "<REFRESH_TOKEN>",
     "expires_in": 28799,
     "scope": "app",
-    "jti": "..."
+    "jti": "00000000-0000-4000-8000-000000000001"
   },
   "respCode": "20000",
   "respMsg": "操作成功"
@@ -95,7 +95,7 @@ Content-Type: application/json
 **传输位置 2：** Body (JSON)
 ```json
 {
-  "clientId": "agent_app"
+  "clientId": "<SSO_CLIENT_ID>"
 }
 ```
 
@@ -103,12 +103,12 @@ Content-Type: application/json
 ```json
 {
   "data": {
-    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "access_token": "<ACCESS_TOKEN>",
     "token_type": "bearer",
-    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refresh_token": "<REFRESH_TOKEN>",
     "expires_in": 5399,
     "scope": "app",
-    "jti": "..."
+    "jti": "00000000-0000-4000-8000-000000000001"
   },
   "respCode": "20000",
   "respMsg": "操作成功"
@@ -124,7 +124,7 @@ Content-Type: application/json
 **传输位置：** Body (JSON)
 ```json
 {
-  "appId": "agent_app",
+  "appId": "<SSO_APP_ID>",
   "accessToken": "{{app_token}}"
 }
 ```
@@ -134,21 +134,21 @@ Content-Type: application/json
 {
   "data": {
     "data": {
-      "id": "1552229943389634562",
-      "companyId": "000000",
-      "username": "vip888",
-      "truename": "VIP客户1",
+      "id": "1",
+      "companyId": "1",
+      "username": "example-student",
+      "truename": "示例学生",
       "headImgUrl": null,
       "phone": null,
       "mail": null,
       "gender": null,
       "enabled": true,
-      "major": "计算机",
-      "userNumber": "vip888",
+      "major": "示例专业",
+      "userNumber": "EXAMPLE-001",
       "type": "3",
       "sysRoles": [
         {
-          "id": "3",
+          "id": "1",
           "code": "student",
           "name": "学生",
           "createTime": 0,
@@ -412,5 +412,4 @@ SSE 401 处理       ─┘
 |------|------|
 | `service-user/schema.sql` | users表：id改为UUID，新增external_id等字段 |
 | `service-execution/schema.sql` | execution_trace表：新增字段 |
-| `service-lab/schema.sql` | 新增workflow_app_pool表 |
 | `service-task/schema.sql` | task_repository表：新增字段 |

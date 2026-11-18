@@ -10,9 +10,3 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST}
       port: ${SPRING_DATA_REDIS_PORT}
       password: ${SPRING_DATA_REDIS_PASSWORD}
-
-dify:
-  api:
-    base-url: ${DIFY_API_BASE_URL}
-  training:
-    base-url: ${DIFY_TRAINING_BASE_URL}

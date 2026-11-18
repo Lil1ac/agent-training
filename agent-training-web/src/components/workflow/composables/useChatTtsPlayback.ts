@@ -47,13 +47,13 @@ export function splitForTts(text: string, maxLen = 260): string[] {
   return parts.filter(Boolean)
 }
 
-export async function synthesizeTtsBlob(userId: string, text: string): Promise<Blob> {
+async function synthesizeTtsBlob(text: string): Promise<Blob> {
   const segments = splitForTts(text)
   if (segments.length === 0) return new Blob([], { type: 'audio/mpeg' })
   const chunks: Uint8Array[] = []
   let total = 0
   for (const seg of segments) {
-    const ab = await labSpeechApi.textToAudio(userId, seg)
+    const ab = await labSpeechApi.textToAudio(seg)
     const u8 = new Uint8Array(ab)
     chunks.push(u8)
     total += u8.length
@@ -115,7 +115,7 @@ export function useChatTtsPlayback(options: UseChatTtsPlaybackOptions) {
     }
     try {
       chatSpeechAudioPlayingIndex.value = idx
-      const blob = await synthesizeTtsBlob(userId, content)
+      const blob = await synthesizeTtsBlob(content)
       const m = new Map(ttsBlobCache.value)
       m.set(idx, blob)
       ttsBlobCache.value = m

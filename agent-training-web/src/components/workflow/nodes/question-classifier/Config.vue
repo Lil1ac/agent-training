@@ -13,12 +13,10 @@
 
     <div class="section model-select-section">
       <ModelSelectAndConfig
-        :model-id="formData.model?.name || ''"
-        :temperature="formData.model?.completion_params?.temperature ?? 0.7"
-        :model-meta="MODEL_META"
+        :selection="{ provider: formData.model?.provider, model: formData.model?.name }"
         :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model')"
-        @update:model-id="onModelIdChange"
+        @select="onModelChange"
         @update:temperature="onTemperatureChange"
         @update:completion-params="onCompletionParamsChange"
       />
@@ -58,8 +56,10 @@
             link
             size="small"
             :disabled="!canEdit('data.classes')"
+            title="删除分类"
             @click="removeClass(idx)"
           >
+            <el-icon><Delete /></el-icon>
             删除
           </el-button>
         </div>
@@ -82,10 +82,11 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
-import { MODEL_META, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import { getModelPersonality, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import type { WorkflowModel } from '@/api/modelCatalogApi'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -102,8 +103,8 @@ const formData = computed(() => props.formData ?? {})
 
 /** 模型性格卡片文案（与 LLM 节点一致） */
 const modelPersonalityText = computed(() => {
-  const id = props.formData?.model?.name || ''
-  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
+  const model = props.formData?.model
+  return getModelPersonality(model?.provider, model?.name)
 })
 
 const queryVariableSelector = computed<[string, string]>(() => {
@@ -142,10 +143,8 @@ function onQueryVariableChange(val: [string, string]) {
   props.updateField('data.query_variable_selector', arr)
 }
 
-function onModelIdChange(id: string) {
-  const m = { ...(formData.value.model || {}), name: id }
-  if (!m.provider) m.provider = formData.value.model?.provider || ''
-  if (!m.mode) m.mode = 'chat'
+function onModelChange(selection: WorkflowModel) {
+  const m = { ...formData.value.model, provider: selection.provider, name: selection.model, mode: selection.mode }
   if (!m.completion_params) m.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
   props.updateField('data.model', m)
 }
@@ -251,6 +250,10 @@ function emitInstruction() {
   align-items: center;
   gap: var(--config-gap-sm);
   min-width: 0;
+  padding: var(--config-gap-sm) var(--config-gap-md);
+  background: var(--config-section-bg);
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
 }
 .class-name-input {
   flex: 1;

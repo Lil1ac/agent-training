@@ -20,7 +20,7 @@
           <el-button type="primary" plain size="small" :icon="Plus" :disabled="!currentUserId" @click="openCreateDatasetDialog">
             新建
           </el-button>
-          <el-button plain size="small" :icon="Upload" :disabled="!currentUserId || datasetOptions.length === 0" @click="openUploadDialog">
+          <el-button plain size="small" :icon="Upload" :disabled="!currentUserId || !datasetOptions.some(ds => canManageDataset(ds.id))" @click="openUploadDialog">
             上传
           </el-button>
           <el-button plain size="small" :icon="View" :disabled="selectedDatasetIds.length === 0" @click="openContentDialog">
@@ -55,6 +55,7 @@
             <span class="dataset-option__meta">
               {{ ds.visibility === 'TEACHER_SHARED' ? '教师共享' : '我的 Dataset' }}
               <template v-if="ds.document_count != null"> · {{ ds.document_count }} 文档</template>
+              <template v-if="ds.syncStatus && ds.syncStatus !== 'READY'"> · {{ uploadStatusLabel(ds.syncStatus) }}</template>
             </span>
           </div>
         </el-option>
@@ -63,13 +64,24 @@
         {{ currentUserId ? '学生端仅展示我的 Dataset 与教师共享 Dataset' : '未检测到学生身份，使用系统全局 Dataset 列表' }}
       </div>
       <div v-if="currentUserId && selectedDatasetIds.length > 0" v-loading="uploadsLoading" class="upload-status-list">
+        <div v-for="ds in selectedDatasets" :key="ds.id" class="sync-dataset-status">
+          <span>{{ ds.name }}</span>
+          <el-tag size="small" :type="uploadStatusTagType(ds.syncStatus)">{{ uploadStatusLabel(ds.syncStatus || 'READY') }}</el-tag>
+          <span v-if="ds.rebuilding" class="form-tip">{{ ds.readyDocuments || 0 }} / {{ ds.totalDocuments || 0 }} 份文档就绪</span>
+          <el-button v-if="canManageDataset(ds.id)" link type="primary" @click="openDatasetSettings(ds.id)">知识库设置</el-button>
+          <el-button v-if="canManageDataset(ds.id)" link type="primary" :loading="rebuilding[ds.id]"
+            :disabled="ds.rebuilding && ds.syncStatus !== 'FAILED'" @click="rebuildDataset(ds.id)">重建索引</el-button>
+          <el-button v-if="ds.syncStatus === 'FAILED' && canManageDataset(ds.id)" link type="primary"
+            :loading="retrying[ds.id]" @click="retrySync(ds.id)">重试同步</el-button>
+          <span v-if="ds.syncError" class="sync-error">{{ ds.syncError }}</span>
+        </div>
         <div v-if="recentUploads.length === 0 && !uploadsLoading" class="upload-status-empty">
           当前已选 Dataset 暂无上传记录
         </div>
         <div v-for="item in recentUploads" :key="item.batch || item.fileName" class="upload-status-item">
           <span class="upload-status-item__name">{{ item.fileName }}</span>
-          <el-tag size="small" effect="plain" :type="uploadStatusTagType(item.indexingStatus)">
-            {{ uploadStatusLabel(item.indexingStatus) }}
+          <el-tag size="small" effect="plain" :type="uploadStatusTagType(item.syncStatus || item.indexingStatus)">
+            {{ uploadStatusLabel(item.syncStatus || item.indexingStatus) }}
           </el-tag>
           <el-button
             v-if="item.batch"
@@ -81,8 +93,11 @@
           >
             刷新状态
           </el-button>
+          <el-button v-if="item.syncStatus === 'FAILED' && canManageDataset(item.datasetId)" link type="primary" size="small"
+            :loading="retrying[item.documentId || '']" @click="retrySync(item.datasetId, item.documentId)">重试同步</el-button>
+          <el-button v-if="item.documentId" link type="primary" size="small" @click="downloadUploadOriginal(item)">下载原件</el-button>
           <el-button
-            v-if="item.documentId"
+            v-if="item.documentId && canManageDataset(item.datasetId)"
             link
             type="danger"
             size="small"
@@ -90,6 +105,7 @@
           >
             删除
           </el-button>
+          <span v-if="item.syncError" class="sync-error">{{ item.syncError }}</span>
         </div>
       </div>
     </div>
@@ -116,7 +132,7 @@
       destroy-on-close
       @closed="onContentDialogClosed"
     >
-      <p class="form-tip dialog-tip">选择要预览的知识库，可查看其文档与段落内容（只读）</p>
+      <p class="form-tip dialog-tip">选择知识库查看平台保存的文档与段落；自己的资料可进入“管理正文与分段”编辑。</p>
       <el-select
         v-model="previewDatasetId"
         placeholder="选择要预览的知识库"
@@ -168,9 +184,15 @@
           </template>
         </div>
         <template v-if="selectedDocumentId">
-          <div class="segments-header">段落内容</div>
+          <div class="segments-header">
+            段落内容
+            <el-button type="primary" size="small" link @click="contentEditorVisible = true">管理正文与分段</el-button>
+            <el-button type="primary" size="small" link :loading="originalDownloading" @click="downloadSelectedOriginal">
+              下载原件
+            </el-button>
+          </div>
           <div v-loading="segmentsLoading" class="segments-box">
-            <div v-if="segmentList.length === 0 && !segmentsLoading" class="content-empty">该文档暂无段落</div>
+            <div v-if="segmentList.length === 0 && !segmentsLoading" class="content-empty">暂无可预览段落；资料同步并完成索引后显示，已保存的原件可直接下载。</div>
             <div v-else class="segment-list">
               <div v-for="seg in segmentList" :key="seg.id" class="segment-item">
                 <div class="segment-content">
@@ -214,25 +236,45 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="contentEditorVisible" title="正文与分段" width="min(880px, 94vw)" append-to-body destroy-on-close>
+      <KnowledgeDocumentContent v-if="contentEditorVisible && selectedDocumentId" :dataset-id="previewDatasetId"
+        :document-id="selectedDocumentId" :editable="canManageDataset(previewDatasetId)" @changed="onContentChanged" />
+    </el-dialog>
+
     <el-dialog
       v-if="showDatasetSection"
       v-model="createDatasetDialogVisible"
       title="新建 Dataset / 资料集"
-      width="min(460px, 92vw)"
+      width="min(720px, 92vw)"
       append-to-body
       destroy-on-close
     >
       <el-form label-position="top" class="dataset-dialog-form">
         <el-form-item label="名称">
-          <el-input v-model="createDatasetForm.name" placeholder="例如：我的课程笔记" maxlength="80" show-word-limit />
+          <el-input v-model="createDatasetForm.name" placeholder="例如：我的课程笔记" maxlength="40" show-word-limit />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="createDatasetForm.description" type="textarea" :rows="3" placeholder="可选，说明这个 Dataset 存放哪些资料" />
         </el-form-item>
+        <el-form-item v-if="canCreateSharedDataset">
+          <el-checkbox v-model="createDatasetForm.sharedForGrading">设为课程共享知识库</el-checkbox>
+        </el-form-item>
+        <KnowledgeDatasetSettingsForm v-model="createSettings" />
       </el-form>
       <template #footer>
         <el-button @click="createDatasetDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="createDatasetLoading" @click="submitCreateDataset">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="settingsDialogVisible" title="知识库设置" width="min(720px, 92vw)" append-to-body destroy-on-close>
+      <p class="form-tip">保存后将按新配置重建全部文件索引。重建期间暂停该库检索，原件仍可下载。</p>
+      <el-form label-position="top" class="dataset-dialog-form">
+        <KnowledgeDatasetSettingsForm v-model="editingSettings" />
+      </el-form>
+      <template #footer>
+        <el-button @click="settingsDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="settingsSaving" :disabled="settingsBusy" @click="saveDatasetSettings">保存并重建</el-button>
       </template>
     </el-dialog>
 
@@ -248,7 +290,7 @@
       <el-form label-position="top" class="dataset-dialog-form">
         <el-form-item label="目标 Dataset">
           <el-select v-model="uploadDatasetId" filterable placeholder="选择要上传到的 Dataset" style="width: 100%">
-            <el-option v-for="ds in datasetOptions" :key="ds.id" :label="ds.name" :value="ds.id" />
+            <el-option v-for="ds in datasetOptions.filter(item => canManageDataset(item.id))" :key="ds.id" :label="ds.name" :value="ds.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="文档文件">
@@ -269,23 +311,22 @@
           <div class="upload-advanced__head">
             <div>
               <div class="upload-advanced__title">高级配置</div>
-              <div class="form-tip">可选；关闭时使用高质量索引与自动分段</div>
+              <div class="form-tip">可选；关闭时沿用知识库设置，开启后仅覆盖本文件的分段参数</div>
             </div>
             <el-switch v-model="uploadAdvancedEnabled" />
           </div>
           <div v-if="uploadAdvancedEnabled" class="upload-advanced__body">
             <div class="upload-config-grid">
               <el-form-item label="索引方式">
-                <el-select v-model="uploadOptions.indexingTechnique">
+                <el-select v-model="uploadOptions.indexingTechnique" disabled>
                   <el-option label="高质量" value="high_quality" />
                   <el-option label="经济" value="economy" />
                 </el-select>
               </el-form-item>
               <el-form-item label="文档形态">
-                <el-select v-model="uploadOptions.docForm" @change="onUploadDocFormChange">
+                <el-select v-model="uploadOptions.docForm" disabled @change="onUploadDocFormChange">
                   <el-option label="普通文本" value="text_model" />
                   <el-option label="父子分段" value="hierarchical_model" />
-                  <el-option label="问答对" value="qa_model" />
                 </el-select>
               </el-form-item>
               <el-form-item label="文档语言">
@@ -296,9 +337,9 @@
               </el-form-item>
               <el-form-item label="处理规则">
                 <el-select v-model="uploadOptions.processRuleMode" @change="onUploadProcessRuleModeChange">
-                  <el-option label="自动分段" value="automatic" />
-                  <el-option label="自定义分段" value="custom" />
-                  <el-option label="父子分段" value="hierarchical" />
+                  <el-option label="自动分段" value="automatic" :disabled="uploadOptions.docForm === 'hierarchical_model'" />
+                  <el-option label="自定义分段" value="custom" :disabled="uploadOptions.docForm === 'hierarchical_model'" />
+                  <el-option label="父子分段" value="hierarchical" :disabled="uploadOptions.docForm !== 'hierarchical_model'" />
                 </el-select>
               </el-form-item>
             </div>
@@ -354,7 +395,7 @@
       </el-form>
       <template #footer>
         <el-button @click="uploadDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="uploadLoading" @click="submitUploadDocument">上传并绑定</el-button>
+        <el-button type="primary" :loading="uploadLoading || uploadSettingsLoading" :disabled="!uploadSettingsReady" @click="submitUploadDocument">上传并绑定</el-button>
       </template>
     </el-dialog>
 
@@ -391,16 +432,14 @@
           />
         </el-form-item>
         <div v-if="rerankingEnable" class="rerank-model-select">
-          <ModelSelectAndConfig
-            :model-id="rerankModelId"
-            :temperature="0"
-            :model-meta="rerankModelMetaForSelect"
-            :open-keys="[]"
-            :disabled="!canEdit('data.multiple_retrieval_config.reranking_model')"
-            :hide-config-collapse="true"
-            select-label="重排模型"
-            @update:model-id="onRerankModelIdChange"
-          />
+          <el-form-item label="重排模型" required>
+            <WorkflowModelSelect
+              type="rerank"
+              :selection="formData.multiple_retrieval_config?.reranking_model"
+              :disabled="!canEdit('data.multiple_retrieval_config.reranking_model')"
+              @select="onRerankModelChange"
+            />
+          </el-form-item>
         </div>
       </el-form>
     </div>
@@ -442,8 +481,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import KnowledgeDocumentContent from './KnowledgeDocumentContent.vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { downloadKnowledgeOriginal } from '@/api/knowledgeArchiveApi'
 import knowledgeApi, {
+  defaultKnowledgeSettings,
   type DatasetItem,
   type DocumentItem,
   type SegmentItem,
@@ -453,8 +495,9 @@ import knowledgeApi, {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Plus, Refresh, Upload, View } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
-import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
-import { RERANK_MODEL_META } from '@/config/defaultModel'
+import WorkflowModelSelect from '../shared/WorkflowModelSelect.vue'
+import KnowledgeDatasetSettingsForm from './KnowledgeDatasetSettingsForm.vue'
+import type { WorkflowModel } from '@/api/modelCatalogApi'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -515,11 +558,20 @@ const segmentLimit = 10
 const expandedSegmentIds = ref<Set<string>>(new Set())
 const createDatasetDialogVisible = ref(false)
 const createDatasetLoading = ref(false)
-const createDatasetForm = ref({ name: '', description: '' })
+const createDatasetForm = ref({ name: '', description: '', sharedForGrading: false })
+const createSettings = ref(defaultKnowledgeSettings())
+const editingSettings = ref(defaultKnowledgeSettings())
+const settingsDialogVisible = ref(false)
+const settingsDatasetId = ref('')
+const settingsSaving = ref(false)
+const rebuilding = ref<Record<string, boolean>>({})
+const settingsBusy = computed(() => datasetOptions.value.some(ds => ds.id === settingsDatasetId.value && ds.rebuilding && ds.syncStatus !== 'FAILED'))
 const uploadDialogVisible = ref(false)
 const uploadDatasetId = ref('')
 const uploadFile = ref<File | null>(null)
 const uploadLoading = ref(false)
+const uploadSettingsLoading = ref(false)
+const uploadSettingsReady = ref(false)
 const uploadAdvancedEnabled = ref(false)
 const createDefaultUploadOptions = (): StudentDocumentUploadOptions => ({
   indexingTechnique: 'high_quality',
@@ -537,27 +589,74 @@ const createDefaultUploadOptions = (): StudentDocumentUploadOptions => ({
   subchunkMaxTokens: 200,
   subchunkOverlap: 20
 })
+function processingWithDefaults(options?: StudentDocumentUploadOptions) {
+  // API 的可选字段可能为 null；表单应展示后端实际采用的默认值。
+  return { ...createDefaultUploadOptions(), ...Object.fromEntries(Object.entries(options || {}).filter(([, value]) => value != null)) }
+}
 const uploadOptions = ref<StudentDocumentUploadOptions>(createDefaultUploadOptions())
 const recentUploads = ref<StudentDatasetDocumentRecord[]>([])
+const retrying = ref<Record<string, boolean>>({})
+const selectedDatasets = computed(() => datasetOptions.value.filter(ds => selectedDatasetIds.value.includes(ds.id)))
+const canManageDataset = (id: string) => datasetOptions.value.some(ds =>
+  ds.id === id && (ds.manageable ?? ds.visibility !== 'TEACHER_SHARED'))
+let syncPoll: ReturnType<typeof setTimeout> | undefined
+let disposed = false
+
+// 串行轮询，组件关闭即停止；失败状态保留，便于用户检查配置后重试。
+async function pollSync() {
+  try {
+    const pending = (status?: string) => !!status && !['READY', 'DELETED'].includes(status)
+    if (showDatasetSection.value && !datasetsLoading.value && !uploadsLoading.value &&
+        (datasetOptions.value.some(ds => pending(ds.syncStatus)) || recentUploads.value.some(doc => pending(doc.syncStatus)))) {
+      await fetchDatasets()
+      if (!disposed) await loadUploadRecords()
+    }
+  } finally {
+    if (!disposed) syncPoll = setTimeout(pollSync, 5000)
+  }
+}
+
+async function retrySync(datasetId: string, documentId?: string) {
+  const key = documentId || datasetId
+  retrying.value[key] = true
+  try {
+    if (documentId) await knowledgeApi.retryDocument(currentUserId.value, datasetId, documentId)
+    else await knowledgeApi.retryDataset(currentUserId.value, datasetId)
+    await fetchDatasets()
+    await loadUploadRecords()
+    ElMessage.success('已重新加入同步队列')
+  } catch (error: any) {
+    ElMessage.error(error?.message || '重试失败')
+  } finally {
+    retrying.value[key] = false
+  }
+}
+
+async function downloadUploadOriginal(item: StudentDatasetDocumentRecord) {
+  if (!item.documentId) return
+  try { await downloadKnowledgeOriginal(item.datasetId, item.documentId, item.fileName) }
+  catch (error: any) { ElMessage.error(error?.message || '下载原件失败') }
+}
 const uploadsLoading = ref(false)
 const indexingStatusLoading = ref<Record<string, boolean>>({})
 
-const currentUserId = computed(() => {
+const currentUser = computed(() => {
   try {
     const raw = localStorage.getItem('custom_user')
-    const user = raw ? JSON.parse(raw) : null
-    return String(user?.id || user?.userId || '')
+    return raw ? JSON.parse(raw) : null
   } catch {
-    return ''
+    return null
   }
 })
+const currentUserId = computed(() => String(currentUser.value?.id || currentUser.value?.userId || ''))
+const canCreateSharedDataset = computed(() => ['teacher', 'admin'].includes(String(currentUser.value?.role ?? '').toLowerCase()))
 
 const selectedDataset = computed(() => {
   if (selectedDatasetIds.value.length !== 1) return null
   return datasetOptions.value.find((item) => item.id === selectedDatasetIds.value[0]) ?? null
 })
 const canDeleteSelectedDataset = computed(() =>
-  !!currentUserId.value && !!selectedDataset.value && selectedDataset.value.visibility !== 'TEACHER_SHARED'
+  !!currentUserId.value && !!selectedDataset.value && canManageDataset(selectedDataset.value.id)
 )
 
 watch(
@@ -604,7 +703,9 @@ async function fetchDatasets() {
 
 onMounted(() => {
   if (showDatasetSection.value) fetchDatasets()
+  syncPoll = setTimeout(pollSync, 5000)
 })
+onUnmounted(() => { disposed = true; if (syncPoll) clearTimeout(syncPoll) })
 
 function onDatasetIdsChange(val: string[]) {
   props.updateField('data.dataset_ids', val)
@@ -612,7 +713,8 @@ function onDatasetIdsChange(val: string[]) {
 }
 
 function openCreateDatasetDialog() {
-  createDatasetForm.value = { name: '', description: '' }
+  createDatasetForm.value = { name: '', description: '', sharedForGrading: false }
+  createSettings.value = defaultKnowledgeSettings()
   createDatasetDialogVisible.value = true
 }
 
@@ -628,14 +730,18 @@ async function submitCreateDataset() {
   }
   createDatasetLoading.value = true
   try {
-    await knowledgeApi.createStudentDataset(currentUserId.value, {
+    const created = await knowledgeApi.createStudentDataset(currentUserId.value, {
       name,
       description: createDatasetForm.value.description.trim(),
-      sourceTaskId: props.taskId
+      settings: createSettings.value,
+      sourceTaskId: props.taskId,
+      ...(canCreateSharedDataset.value && createDatasetForm.value.sharedForGrading ? { sharedForGrading: true } : {})
     })
     createDatasetDialogVisible.value = false
     await fetchDatasets()
-    ElMessage.success('Dataset 已创建')
+    selectedDatasetIds.value = [...selectedDatasetIds.value, created.datasetId]
+    onDatasetIdsChange(selectedDatasetIds.value)
+    ElMessage.success('资料集已保存在平台，正在后台同步')
   } catch (e: any) {
     ElMessage.error(e?.message || '创建 Dataset 失败')
   } finally {
@@ -644,9 +750,66 @@ async function submitCreateDataset() {
 }
 
 function openUploadDialog() {
-  uploadDatasetId.value = selectedDatasetIds.value[0] || datasetOptions.value[0]?.id || ''
+  uploadDatasetId.value = selectedDatasetIds.value.find(id => canManageDataset(id)) || datasetOptions.value.find(ds => canManageDataset(ds.id))?.id || ''
   uploadFile.value = null
   uploadDialogVisible.value = true
+}
+
+watch(uploadDatasetId, async (id) => {
+  uploadSettingsReady.value = false
+  uploadSettingsLoading.value = false
+  if (!id || !currentUserId.value) return
+  uploadSettingsLoading.value = true
+  try {
+    const { settings } = await knowledgeApi.getSettings(currentUserId.value, id)
+    // 切换目标库后，忽略前一个请求的结果，避免使用错误的分段默认值。
+    if (uploadDatasetId.value === id) {
+      uploadOptions.value = { ...processingWithDefaults(settings.processing), indexingTechnique: settings.indexingTechnique }
+      uploadSettingsReady.value = true
+    }
+  } catch (error: any) {
+    if (uploadDatasetId.value === id) ElMessage.error(error?.message || '读取知识库上传设置失败')
+  } finally {
+    if (uploadDatasetId.value === id) uploadSettingsLoading.value = false
+  }
+})
+
+async function openDatasetSettings(datasetId: string) {
+  try {
+    const view = await knowledgeApi.getSettings(currentUserId.value, datasetId)
+    editingSettings.value = { ...defaultKnowledgeSettings(), ...view.settings,
+      processing: processingWithDefaults(view.settings.processing) }
+    settingsDatasetId.value = datasetId
+    settingsDialogVisible.value = true
+  } catch (error: any) { ElMessage.error(error?.message || '读取知识库配置失败') }
+}
+
+async function saveDatasetSettings() {
+  settingsSaving.value = true
+  try {
+    await knowledgeApi.saveSettings(currentUserId.value, settingsDatasetId.value, editingSettings.value)
+    settingsDialogVisible.value = false
+    await fetchDatasets()
+    await loadUploadRecords()
+    ElMessage.success('配置已保存，正在重建索引')
+  } catch (error: any) { ElMessage.error(error?.message || '保存知识库配置失败') }
+  finally { settingsSaving.value = false }
+}
+
+async function rebuildDataset(datasetId: string) {
+  try {
+    await ElMessageBox.confirm('将根据平台原件重新生成检索索引，期间该库暂不可检索。文档和工作流编号保持不变。', '重建索引', {
+      confirmButtonText: '开始重建', cancelButtonText: '取消', type: 'warning'
+    })
+  } catch { return }
+  rebuilding.value[datasetId] = true
+  try {
+    await knowledgeApi.rebuild(currentUserId.value, datasetId)
+    await fetchDatasets()
+    await loadUploadRecords()
+    ElMessage.success('已开始重建，可在资料列表查看进度')
+  } catch (error: any) { ElMessage.error(error?.message || '重建失败') }
+  finally { rebuilding.value[datasetId] = false }
 }
 
 function resetUploadDialog() {
@@ -693,6 +856,7 @@ function isSupportedUploadFile(file: File) {
 }
 
 async function submitUploadDocument() {
+  if (!uploadSettingsReady.value) return
   if (!currentUserId.value) {
     ElMessage.warning('请先登录后再上传文档')
     return
@@ -720,7 +884,7 @@ async function submitUploadDocument() {
       props.updateField('data.dataset_ids', next)
     }
     uploadDialogVisible.value = false
-    ElMessage.success('文档已上传，索引完成后即可稳定检索')
+    ElMessage.success('原件已保存在平台，同步并完成索引后可检索')
     await loadUploadRecords(selectedDatasetIds.value)
     if (record.batch) await refreshUploadStatus(record)
   } catch (e: any) {
@@ -814,6 +978,10 @@ async function refreshUploadStatus(item: StudentDatasetDocumentRecord) {
   if (!currentUserId.value || !item.batch) return
   indexingStatusLoading.value[item.batch] = true
   try {
+    if (item.syncStatus) {
+      await loadUploadRecords()
+      return
+    }
     const res = await knowledgeApi.getStudentDocumentIndexingStatus(currentUserId.value, item.datasetId, item.batch)
     const status = res?.data?.[0]?.indexing_status
     if (status) item.indexingStatus = status
@@ -825,6 +993,8 @@ async function refreshUploadStatus(item: StudentDatasetDocumentRecord) {
 }
 
 function uploadStatusLabel(status?: string) {
+  const labels: Record<string, string> = { EMPTY: '暂无就绪文档', PENDING: '已保存 · 等待同步', SYNCING: '同步中', INDEXING: '索引中', REBUILDING: '重建中', READY: '可检索', FAILED: '同步失败', DELETING: '清理中', DELETED: '已清理' }
+  if (status && labels[status]) return labels[status]
   if (status === 'completed') return '已完成'
   if (status === 'error' || status === 'failed') return '失败'
   if (status === 'indexing' || status === 'parsing' || status === 'splitting') return '索引中'
@@ -833,6 +1003,9 @@ function uploadStatusLabel(status?: string) {
 }
 
 function uploadStatusTagType(status?: string) {
+  if (status === 'READY') return 'success'
+  if (status === 'FAILED') return 'danger'
+  if (status === 'PENDING') return 'info'
   if (status === 'completed') return 'success'
   if (status === 'error' || status === 'failed') return 'danger'
   if (status === 'waiting') return 'info'
@@ -857,30 +1030,11 @@ function onRerankingEnableChange(val: boolean) {
   props.updateField('data.multiple_retrieval_config.reranking_enable', val)
 }
 
-/** 当前重排模型复合 id（provider__model），用于下拉回显 */
-const rerankModelId = computed(() => {
-  const rm = props.formData?.multiple_retrieval_config?.reranking_model
-  if (!rm?.provider || !rm?.model) return ''
-  const id = `${rm.provider}__${rm.model}`
-  return id in RERANK_MODEL_META ? id : ''
-})
-
-/** ModelSelectAndConfig 需要的 modelMeta 形状（仅 label + params） */
-const rerankModelMetaForSelect = computed(() => {
-  const out: Record<string, { label: string; params: string[] }> = {}
-  for (const [id, meta] of Object.entries(RERANK_MODEL_META)) {
-    out[id] = { label: meta.label, params: meta.params ?? [] }
-  }
-  return out
-})
-
-function onRerankModelIdChange(id: string) {
-  if (!id || !(id in RERANK_MODEL_META)) return
-  const meta = RERANK_MODEL_META[id]
-  const fd = props.formData
-  if (!fd.multiple_retrieval_config) fd.multiple_retrieval_config = {}
-  fd.multiple_retrieval_config.reranking_model = { provider: meta.provider, model: meta.model }
-  props.updateField('data.multiple_retrieval_config.reranking_model', { provider: meta.provider, model: meta.model })
+function onRerankModelChange(selection: WorkflowModel) {
+  props.updateField('data.multiple_retrieval_config.reranking_model', {
+    provider: selection.provider,
+    model: selection.model
+  })
 }
 
 function onSingleTopKChange(val: number) {
@@ -914,7 +1068,29 @@ function openContentDialog() {
   }
 }
 
+const originalDownloading = ref(false)
+const contentEditorVisible = ref(false)
+async function onContentChanged() {
+  await loadSegments()
+  await fetchDatasets()
+  await loadUploadRecords()
+}
+
+async function downloadSelectedOriginal() {
+  const document = documentList.value.find(item => item.id === selectedDocumentId.value)
+  if (!previewDatasetId.value || !document || originalDownloading.value) return
+  originalDownloading.value = true
+  try {
+    await downloadKnowledgeOriginal(previewDatasetId.value, document.id, document.name || document.id)
+  } catch {
+    // 请求层展示未归档或无权限信息。
+  } finally {
+    originalDownloading.value = false
+  }
+}
+
 function onContentDialogClosed() {
+  contentEditorVisible.value = false
   previewDatasetId.value = ''
   documentList.value = []
   selectedDocumentId.value = null
@@ -1330,4 +1506,7 @@ function toggleSegmentExpand(segId: string) {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
+.sync-dataset-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.upload-status-item { flex-wrap: wrap; }
+.sync-error { flex-basis: 100%; color: var(--el-color-danger); font-size: 12px; }
 </style>

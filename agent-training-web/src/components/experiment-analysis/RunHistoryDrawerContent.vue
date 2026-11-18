@@ -47,14 +47,11 @@
             :detail-trace="detailTrace"
             :selected-trace-id="selectedTraceId"
             :task-name="taskName"
-            :feedback-loading="feedbackLoading"
             :dify-app-mode="difyAppMode"
             class="eaw-chat-conv"
             @close="selectedChatGroupKey = null"
             @open-run-detail="(t: ExecutionTrace) => $emit('openRunDetail', t)"
             @close-run-detail="$emit('clearDetailTrace')"
-            @fill-inputs-from-trace="(t: ExecutionTrace) => $emit('fillInputsFromTrace', t)"
-            @set-feedback="(id: string, fb: 'satisfied' | 'unsatisfied') => $emit('setFeedback', id, fb)"
           />
           <div v-else class="eaw-chat-main-placeholder">
             <el-icon :size="40"><ChatLineRound /></el-icon>
@@ -70,7 +67,7 @@
         <div class="eaw-history-left">
           <div class="eaw-version-strip-header">
             <span class="eaw-version-strip-title">版本轴</span>
-            <span class="eaw-version-strip-hint">点击查看详情，勾选 2 条对比</span>
+            <span class="eaw-version-strip-hint">点击查看详情</span>
           </div>
           <div v-if="!traceListLoading && traceList.length === 0" class="eaw-empty-state">
             <div class="eaw-empty-icon">
@@ -88,17 +85,10 @@
               class="eaw-trace-row"
               :class="[
                 { selected: selectedTraceId === t.id },
-                { 'compare-selected': selectedTraceIdsForCompare.has(t.id) },
                 `eaw-trace-status--${(t.status || '').toLowerCase()}`
               ]"
               @click="$emit('openRunDetail', t)"
             >
-              <el-checkbox
-                :model-value="selectedTraceIdsForCompare.has(t.id)"
-                :disabled="!selectedTraceIdsForCompare.has(t.id) && selectedTraceIdsForCompare.size >= 2"
-                @update:model-value="$emit('toggleCompare', t, $event)"
-                @click.stop
-              />
               <span class="eaw-trace-index">#{{ (tracePage - 1) * tracePageSize + idx + 1 }}</span>
               <span class="eaw-trace-dot" :class="`eaw-dot--${(t.status || '').toLowerCase()}`" :title="traceStatusLabel(t.status)"></span>
               <span class="eaw-trace-preview" :title="tracePreviewFull(t)">{{ tracePreview(t) }}</span>
@@ -117,37 +107,19 @@
             />
             <span class="eaw-pagination-info">共 {{ traceTotal }} 条</span>
           </div>
-          <transition name="eaw-compare-slide">
-            <div v-if="selectedTraceIdsForCompare.size === 2" class="eaw-compare-bar">
-              <span class="eaw-compare-hint">已选 2 条，右侧为对比视图</span>
-            </div>
-          </transition>
         </div>
-        <div class="eaw-history-right" v-loading="selectedTraceIdsForCompare.size === 2 && compareTracesLoading">
-          <template v-if="selectedTraceIdsForCompare.size === 2 && compareTraces && compareTraces.length === 2">
-            <TraceComparePanels
-              :traces="compareTraces"
-              :show-export-button="false"
-              class="eaw-compare-panels-wrap"
-            />
-          </template>
-          <template v-else-if="detailTrace">
+        <div class="eaw-history-right">
+          <template v-if="detailTrace">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
               :task-name="taskNameForDetail"
-              :feedback-loading="feedbackLoading"
               :dify-app-mode="difyAppMode"
-              @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
-              @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
             />
             <TraceDetailFallback
               v-else
               :trace="detailTrace"
               :task-name="taskNameForDetail"
-              :feedback-loading="feedbackLoading"
-              @fill-inputs-from-trace="$emit('fillInputsFromTrace', detailTrace)"
-              @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
             />
           </template>
           <div v-else class="eaw-detail-placeholder">
@@ -167,7 +139,6 @@ import { formatRelativeTime } from '@/utils/timeFormat'
 import { hasNodeSteps } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
-import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
 import ExecutionDetailPanel from './ExecutionDetailPanel.vue'
 import TraceDetailFallback from './TraceDetailFallback.vue'
 
@@ -188,18 +159,11 @@ const props = defineProps<{
   traceTotal: number
   tracePage: number
   tracePageSize: number
-  selectedTraceIdsForCompare: Set<string>
-  compareTraces: [ExecutionTrace, ExecutionTrace] | null
-  compareTracesLoading: boolean
-  runDetailData: any
   detailTrace: ExecutionTrace | null
   /** 当前工作台任务名，供详情页头展示（与列表同源，避免显示「未知任务」） */
   taskName?: string
-  feedbackLoading?: boolean
   /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），用于判定聊天工作流 */
   difyAppMode?: string
-  /** 画布节点列表（由工作台传入，供后续扩展；当前未使用） */
-  workflowNodes?: unknown
 }>()
 
 const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.difyAppMode) }))
@@ -221,10 +185,7 @@ function tracePreviewFull(trace: ExecutionTrace) {
 
 const emit = defineEmits<{
   (e: 'tracePageChange', page: number): void
-  (e: 'toggleCompare', trace: ExecutionTrace, selected: boolean): void
   (e: 'openRunDetail', trace: ExecutionTrace): void
-  (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
-  (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
   (e: 'clearDetailTrace'): void
 }>()
 
@@ -294,16 +255,16 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 
 <style scoped>
 .run-history-drawer-content {
-  --eaw-bg: var(--panel-bg, #f5f2ed);
-  --eaw-card: var(--panel-surface, #fdfcfa);
-  --eaw-card-solid: var(--panel-hover, #ebe7e0);
-  --eaw-border: var(--panel-border, #e8e4dd);
-  --eaw-text: var(--panel-text, #1c1917);
-  --eaw-muted: var(--panel-muted, #57534e);
-  --eaw-accent: var(--panel-accent, #0d5c54);
-  --eaw-accent-light: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
-  --eaw-radius: var(--panel-radius, 12px);
-  --eaw-radius-sm: var(--panel-radius-sm, 8px);
+  --eaw-bg: var(--panel-bg);
+  --eaw-card: var(--panel-surface);
+  --eaw-card-solid: var(--panel-hover);
+  --eaw-border: var(--panel-border);
+  --eaw-text: var(--panel-text);
+  --eaw-muted: var(--panel-muted);
+  --eaw-accent: var(--panel-accent);
+  --eaw-accent-light: var(--panel-accent-light);
+  --eaw-radius: var(--panel-radius);
+  --eaw-radius-sm: var(--panel-radius-sm);
   height: 100%;
   min-height: 0;
   display: flex;
@@ -378,10 +339,6 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   background: var(--eaw-accent-light);
 }
 
-.eaw-trace-row.compare-selected {
-  outline: 1px solid rgba(14, 165, 233, 0.4);
-}
-
 .eaw-trace-row .eaw-trace-index {
   font-variant-numeric: tabular-nums;
   min-width: 28px;
@@ -404,9 +361,12 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   background: var(--eaw-accent);
 }
 
-.eaw-dot--failed,
-.eaw-dot--stopped {
+.eaw-dot--failed {
   background: var(--status-fail-color);
+}
+
+.eaw-dot--stopped {
+  background: var(--status-default-color);
 }
 
 .eaw-dot--running {
@@ -578,41 +538,6 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 .eaw-detail-placeholder p {
   margin: 0;
   line-height: 1.5;
-}
-
-.eaw-compare-panels-wrap {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.eaw-compare-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 10px 12px;
-  background: var(--eaw-accent-light);
-  border: 1px solid var(--eaw-accent-light);
-  border-radius: var(--eaw-radius);
-  margin-top: 8px;
-}
-
-.eaw-compare-hint {
-  font-size: 13px;
-  color: var(--eaw-text);
-}
-
-.eaw-compare-slide-enter-active,
-.eaw-compare-slide-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.eaw-compare-slide-enter-from,
-.eaw-compare-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
 }
 
 .eaw-detail-inputs {
@@ -859,7 +784,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 
 .eaw-chat-session-item.selected .eaw-chat-session-avatar {
   background: var(--eaw-accent);
-  color: #fff;
+  color: var(--el-color-white);
 }
 
 .eaw-chat-session-body {
@@ -919,10 +844,14 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 }
 
 .eaw-chat-session-status--failed,
-.eaw-chat-session-status--error,
-.eaw-chat-session-status--stopped {
+.eaw-chat-session-status--error {
   background: var(--status-fail-bg);
   color: var(--status-fail-color);
+}
+
+.eaw-chat-session-status--stopped {
+  background: var(--panel-hover);
+  color: var(--status-default-color);
 }
 
 .eaw-chat-session-status--running,
@@ -1012,7 +941,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 .eaw-chat-msg--user .eaw-chat-msg-avatar {
   background: var(--eaw-accent);
   border-color: var(--eaw-accent);
-  color: #fff;
+  color: var(--el-color-white);
 }
 
 .eaw-chat-msg--assistant .eaw-chat-msg-avatar {
@@ -1041,7 +970,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
   line-height: 1.5;
   word-break: break-word;
   background: var(--eaw-accent);
-  color: #fff;
+  color: var(--el-color-white);
 }
 
 .eaw-chat-msg-bubble--assistant {

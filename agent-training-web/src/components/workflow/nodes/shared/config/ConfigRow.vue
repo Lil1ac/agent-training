@@ -22,6 +22,8 @@ defineProps<{
   flex-direction: column;
   gap: var(--config-gap-xs);
   margin-bottom: var(--config-gap-md);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .config-row:last-child {
@@ -40,6 +42,8 @@ defineProps<{
 
 .config-row__control {
   min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .config-row__hint {
@@ -49,4 +53,3 @@ defineProps<{
   line-height: 1.45;
 }
 </style>
-

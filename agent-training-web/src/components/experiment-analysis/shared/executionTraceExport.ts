@@ -1,5 +1,5 @@
 import { ElMessage } from 'element-plus'
-import { getOutputText, extractThinkBlock } from '@/utils/traceOutput'
+import { getOutputText, extractThinkBlock, stripThinkFromText } from '@/utils/traceOutput'
 import {
   formatDurationMs,
   formatDateTime,
@@ -13,7 +13,7 @@ import type { ExecutionTrace } from '@/api/types'
  * @param selectedTraces 选中的 trace 列表
  * @param runIdShort 用于显示 runId 短码
  */
-export function buildReportMarkdown(
+function buildReportMarkdown(
   selectedTraces: ExecutionTrace[],
   runIdShort: (t: ExecutionTrace) => string
 ): string {
@@ -29,7 +29,7 @@ export function buildReportMarkdown(
     const inp = traceInputPreviewFull(t)
     const outText = getOutputText(t)
     const think = extractThinkBlock(outText)
-    const body = outText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+    const body = stripThinkFromText(outText).trim()
     lines.push(`## 记录 ${i + 1} #${runIdShort(t)}`, '')
     lines.push('### 输入', '', inp || '(无)', '')
     lines.push(

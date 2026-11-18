@@ -14,7 +14,6 @@ export interface DashboardStatsResponse {
   successRate: number | null
   avgDurationMs: number | null
   avgTokens: number | null
-  satisfiedCount: number
   succeededCount?: number
   failedCount?: number
   stoppedCount?: number
@@ -38,7 +37,6 @@ export interface TaskOverviewItem {
   failed: number
   stopped: number
   avgDurationMs: number | null
-  satisfiedCount: number
 }
 
 /** 教师工作台概览：KPI + 近 N 日趋势 + 任务列表 */
@@ -66,8 +64,8 @@ export interface StudentTaskSummaryItem {
 
 // 执行跟踪相关API
 const executionTraceApi = {
-  /** 分页查询执行记录，userId 必填，taskId/keyword/status/feedback/executionMode 可选 */
-  getExecutionTraceList: (params: { userId: string; taskId?: string; page?: number; size?: number; keyword?: string; status?: string; feedback?: string; executionMode?: string }) => {
+  /** 分页查询执行记录，userId 必填，taskId/keyword/status/executionMode 可选 */
+  getExecutionTraceList: (params: { userId: string; taskId?: string; page?: number; size?: number; keyword?: string; status?: string; executionMode?: string }) => {
     return request.get<any, ExecutionTraceListResponse>('/execution-trace/list', { params })
   },
 
@@ -88,12 +86,12 @@ const executionTraceApi = {
 
   /** 按任务聚合执行统计 */
   getStats: (taskId: string) => {
-    return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number; satisfiedCount?: number }>('/execution-trace/stats', { params: { taskId } })
+    return request.get<any, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number }>('/execution-trace/stats', { params: { taskId } })
   },
 
   /** 批量获取任务统计，用于解决 N+1 查询问题 */
   getStatsBatch: (taskIds: string[]) => {
-    return request.post<any, Record<string, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number; satisfiedCount?: number }>>('/execution-trace/stats/batch', taskIds)
+    return request.post<any, Record<string, { total: number; succeeded: number; failed: number; stopped: number; avgDurationMs?: number }>>('/execution-trace/stats/batch', taskIds)
   },
 
   /** 按执行模式统计：standard / experiment。taskId、userId 可选 */
@@ -116,28 +114,13 @@ const executionTraceApi = {
     return request.get<any, DailyStatItem[]>('/execution-trace/dashboard-stats/daily', { params })
   },
 
-  /** 更新结果评价：satisfied | unsatisfied */
-  updateFeedback: (traceId: string, feedback: 'satisfied' | 'unsatisfied' | null) => {
-    return request.patch(`/execution-trace/${traceId}/feedback`, null, { params: feedback != null ? { feedback } : {} })
-  },
-
-  /** 更新 Bad Case 标记（失败原因）。tag 传空则清除 */
-  updateBadCaseTag: (traceId: string, badCaseTag: string | null) => {
-    return request.patch(`/execution-trace/${traceId}/bad-case-tag`, null, { params: badCaseTag != null ? { badCaseTag } : {} })
-  },
-
-  /** 学生端：按用户统计各 Bad Case 标签数量 */
-  getBadCaseStats: (params: { userId: string; taskId?: string }) => {
-    return request.get<any, Array<{ tag: string; count: number }>>('/execution-trace/dashboard-stats/bad-case', { params })
-  },
-
-  /** 教师端：分页查询执行记录。userId 可选（不传查全部）；taskId/status/keyword/feedback/executionMode 可选 */
-  getTeacherExecutions: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; feedback?: string; executionMode?: string; page?: number; size?: number }) => {
+  /** 教师端：分页查询执行记录。userId 可选（不传查全部）；taskId/status/keyword/executionMode 可选 */
+  getTeacherExecutions: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; executionMode?: string; page?: number; size?: number }) => {
     return request.get<any, ExecutionTraceListResponse>('/execution-trace/teacher/executions', { params })
   },
 
   /** 教师端：导出执行记录报表（CSV），参数同 getTeacherExecutions，返回 blob */
-  exportReport: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; feedback?: string; executionMode?: string }) => {
+  exportReport: (params: { userId?: string; taskId?: string; status?: string; keyword?: string; executionMode?: string }) => {
     return request.get('/execution-trace/teacher/report/export', {
       params,
       responseType: 'blob'

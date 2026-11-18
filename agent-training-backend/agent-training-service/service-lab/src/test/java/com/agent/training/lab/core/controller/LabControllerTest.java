@@ -1,7 +1,6 @@
 package com.agent.training.lab.core.controller;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.common.exception.PoolErrorCodes;
 import com.agent.training.lab.core.LabService;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import org.junit.jupiter.api.Test;
@@ -20,26 +19,42 @@ class LabControllerTest {
     @Test
     void streamBusinessExceptionIsReturnedAsSseErrorEvent() {
         LabService labService = mock(LabService.class);
-        LabController controller = new LabController(labService);
+        LabController controller = new LabController(labService, mock(com.agent.training.lab.core.validation.LabTaskAuthorization.class));
         UUID userId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         LabRunRequest request = new LabRunRequest();
-        request.setUserId(userId);
+        request.setUserId(UUID.randomUUID());
         request.setTaskId(taskId);
         when(labService.runStream(userId, taskId, request, "experiment"))
                 .thenReturn(Flux.error(new BusinessException(
-                        PoolErrorCodes.APP_POOL_QUEUED,
-                        "执行环境繁忙，已进入队列"
+                        "runtime_busy",
+                        "图引擎当前并发已满"
                 )));
 
-        Flux<ServerSentEvent<String>> body = controller.executeStream("experiment", request).getBody();
+        Flux<ServerSentEvent<String>> body = controller.executeStream("experiment", userId, request).getBody();
 
         StepVerifier.create(body)
                 .assertNext(event -> {
                     assertThat(event.event()).isEqualTo("error");
-                    assertThat(event.data()).contains(PoolErrorCodes.APP_POOL_QUEUED);
-                    assertThat(event.data()).contains("执行环境繁忙");
+                    assertThat(event.data()).contains("runtime_busy");
+                    assertThat(event.data()).contains("图引擎当前并发已满");
                 })
+                .verifyComplete();
+    }
+
+    @Test
+    void synchronousIdempotencyConflictIsReturnedAsSseErrorEvent() {
+        LabService labService = mock(LabService.class);
+        LabController controller = new LabController(labService, mock(com.agent.training.lab.core.validation.LabTaskAuthorization.class));
+        UUID userId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        LabRunRequest request = new LabRunRequest();
+        request.setTaskId(taskId);
+        when(labService.runChatStream(userId, taskId, request, "standard"))
+                .thenThrow(new BusinessException("run_request_conflict", "同一请求 ID 的参数不同"));
+
+        StepVerifier.create(controller.executeChatStream("standard", userId, request).getBody())
+                .assertNext(event -> assertThat(event.data()).contains("run_request_conflict"))
                 .verifyComplete();
     }
 }

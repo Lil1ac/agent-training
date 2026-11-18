@@ -274,8 +274,8 @@ watch(visible, (val) => {
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   padding: 0 11px;
-  height: 24px;
-  line-height: 24px;
+  height: var(--config-control-height, 32px);
+  line-height: var(--config-control-height, 32px);
   background-color: var(--el-bg-color);
   cursor: pointer;
   display: flex;

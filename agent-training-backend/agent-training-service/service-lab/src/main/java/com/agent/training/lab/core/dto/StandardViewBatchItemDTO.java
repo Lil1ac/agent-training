@@ -10,4 +10,6 @@ public class StandardViewBatchItemDTO {
     private int currentStepIndex;
     private int totalSteps;
     private String status;
+    /** 旧进度仅供回看，不能作为当前协议的完成记录。 */
+    private boolean protocolOutdated;
 }

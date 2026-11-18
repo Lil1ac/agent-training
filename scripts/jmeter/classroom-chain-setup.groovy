@@ -12,98 +12,61 @@ def readCfg = { String key, String defaultValue = '' ->
     return value.toString()
 }
 
-def request = { String method, String path, String bearerToken = null, String xUserId = null, Object body = null ->
+def post = { String path, Map body, String bearerToken = null ->
     def protocol = readCfg('protocol', 'http')
     def host = readCfg('host', 'localhost')
     def port = readCfg('port', '8080')
-    def apiPrefix = readCfg('api_prefix', '/api')
+    def apiPrefix = readCfg('api_prefix', '/agent/api')
     HttpURLConnection conn = (HttpURLConnection) new URL("${protocol}://${host}:${port}${apiPrefix}${path}").openConnection()
-    conn.setRequestMethod(method)
-    conn.setConnectTimeout(60000)
+    conn.setRequestMethod('POST')
+    conn.setConnectTimeout(15000)
     conn.setReadTimeout(60000)
     conn.setRequestProperty('Accept', 'application/json')
-    if (bearerToken != null && !bearerToken.isBlank()) {
+    if (bearerToken) {
         conn.setRequestProperty('Authorization', "Bearer ${bearerToken}")
     }
-    if (xUserId != null && !xUserId.isBlank()) {
-        conn.setRequestProperty('X-User-Id', xUserId)
-    }
-    if (body != null) {
+    try {
         conn.setDoOutput(true)
         conn.setRequestProperty('Content-Type', 'application/json')
-        def payload = body instanceof String ? body : JsonOutput.toJson(body)
-        conn.outputStream.withWriter(StandardCharsets.UTF_8.name()) { it << payload }
+        conn.outputStream.withWriter(StandardCharsets.UTF_8.name()) { it << JsonOutput.toJson(body) }
+        int status = conn.responseCode
+        def stream = status == 200 ? conn.inputStream : conn.errorStream
+        String text = stream?.withCloseable { it.getText(StandardCharsets.UTF_8.name()) } ?: ''
+        def payload = text ? new JsonSlurper().parseText(text) : null
+        if (status != 200 || payload?.code != 200) {
+            throw new IllegalStateException("${path} HTTP ${status}, code=${payload?.error?.code ?: payload?.code}")
+        }
+        payload.data
+    } finally {
+        conn.disconnect()
     }
-    int code = conn.responseCode
-    def stream = (code >= 200 && code < 400) ? conn.inputStream : conn.errorStream
-    String text = stream != null ? stream.getText(StandardCharsets.UTF_8.name()) : ''
-    [code: code, text: text]
 }
 
 def slurper = new JsonSlurper()
 
-// Use thread number as index — deterministic across Setup and Execute phases
+// 每个 CSV 行对应一名学生。登录和保存都在同时发起运行之前完成。
 def threadNum = ctx.getThreadNum()
 def username = vars.get('username')
 def password = vars.get('password')
 def taskId = vars.get('task_id')
 def mode = readCfg('mode', 'experiment')
 def graphDataRaw = vars.get('graph_data_json')
-def graphData = (graphDataRaw != null && !graphDataRaw.trim().isEmpty()) ? slurper.parseText(graphDataRaw) : [:]
-def inputsRaw = vars.get('inputs_json') ?: '{}'
-def query = vars.get('query') ?: ''
-
 try {
-    // Login
-    def loginResp = request('POST', '/users/login', null, null, [username: username, password: password])
-    if (loginResp.code != 200) {
-        SampleResult.setSuccessful(false)
-        SampleResult.setResponseCode(String.valueOf(loginResp.code))
-        SampleResult.setResponseMessage("SetUp 登录失败: ${username}")
-        SampleResult.setResponseData(loginResp.text, StandardCharsets.UTF_8.name())
-        return
+    def graphData = graphDataRaw?.trim() ? slurper.parseText(graphDataRaw) : [:]
+    def inputs = slurper.parseText(vars.get('inputs_json') ?: '{}')
+    def login = post('/users/login', [username: username, password: password])
+    if (!login?.token || !login?.userId || login.role != 'student') {
+        throw new IllegalStateException('登录响应缺少学生身份或令牌')
     }
-
-    def loginRoot = slurper.parseText(loginResp.text)
-    def loginData = loginRoot?.data ?: loginRoot
-    def token = loginData?.token?.toString()
-    def userId = loginData?.userId?.toString()
-    if (token == null || token.isBlank() || userId == null || userId.isBlank()) {
-        SampleResult.setSuccessful(false)
-        SampleResult.setResponseCode('500')
-        SampleResult.setResponseMessage("SetUp 登录响应缺字段: ${username}")
-        SampleResult.setResponseData(loginResp.text, StandardCharsets.UTF_8.name())
-        return
-    }
-
-    // Save workflow
-    def saveResp = request('POST', "/lab/${mode}/workflow", token, userId,
-            [userId: userId, taskId: taskId, graphData: graphData])
-    if (saveResp.code != 200) {
-        SampleResult.setSuccessful(false)
-        SampleResult.setResponseCode(String.valueOf(saveResp.code))
-        SampleResult.setResponseMessage("SetUp 保存工作流失败: ${username}")
-        SampleResult.setResponseData(saveResp.text, StandardCharsets.UTF_8.name())
-        return
-    }
-
-    // Store by thread number — deterministic across Setup and Execute
-    props.put("classroom.token.${threadNum}", token)
-    props.put("classroom.userId.${threadNum}", userId)
-    props.put("classroom.taskId.${threadNum}", taskId)
-    props.put("classroom.mode.${threadNum}", mode)
-    props.put("classroom.graphData.${threadNum}", graphDataRaw ?: '{}')
-    props.put("classroom.inputs.${threadNum}", inputsRaw)
-    props.put("classroom.query.${threadNum}", query)
-    props.put("classroom.username.${threadNum}", username)
-
+    post("/lab/${mode}/workflow", [userId: login.userId, taskId: taskId, graphData: graphData], login.token as String)
+    props.get('classroom.students').put(threadNum, [token: login.token, userId: login.userId,
+            taskId: taskId, mode: mode, inputs: inputs, query: vars.get('query')])
     SampleResult.setSuccessful(true)
-    SampleResult.setResponseCode('200')
-    SampleResult.setResponseMessage("SetUp OK: ${username} (thread=${threadNum})")
-    SampleResult.setResponseData(JsonOutput.toJson([threadNum: threadNum, username: username, userId: userId]), StandardCharsets.UTF_8.name())
+    SampleResult.setResponseCodeOK()
 } catch (Exception ex) {
     SampleResult.setSuccessful(false)
     SampleResult.setResponseCode('500')
-    SampleResult.setResponseMessage("SetUp 异常: ${username} - ${ex.message}")
-    log.error("SetUp 失败 [${username}]: ${ex.message}")
+    SampleResult.setResponseMessage("学生准备失败，线程 ${threadNum}")
+    log.warn('学生准备失败，线程 {}，原因 {}', threadNum,
+            ex instanceof IllegalStateException ? ex.message : ex.class.simpleName)
 }

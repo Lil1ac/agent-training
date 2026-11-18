@@ -1,186 +1,50 @@
-# Agent 实训平台 (agent-training)
+# Agent 实训平台
 
-基于 **Dify** 的 Agent 教学/实训全栈示例项目，包含前端（Vue 3 + Vite）与后端（Spring Cloud）两套工程，产品名称为「Agent 实训平台」。
+面向 Agent 开发教学的实训平台。教师发布任务和步骤协议，学生在画布中编辑、运行工作流并交卷。交卷保留当时的任务版本、工作流和运行记录。对于配置了自动评测的标准演练，平台用隐藏用例回放交卷，教师可以核对输出、检索证据和待复核的评分项。教学示例见[师生实训流程](docs/guides/实训功能前端入口与测试说明.md)。
 
----
+## 一堂课怎样开展
 
-## 一、项目概述
+| 角色 | 可以完成的工作 |
+| --- | --- |
+| 教师 | 手工配置、导入或由 AI 生成任务草稿，预览并发布固定版本。授课时查看学生进度和运行统计，课后查看交卷时的工作流，逐项复核评分。 |
+| 学生 | 在自由实验中搭建自己的工作流，或按标准演练逐步完成任务。在画布中查看节点输出和运行状态，交卷后查阅自己的评测反馈。 |
+| 管理员 | 配置运行模型，查看知识库原件、正文和分段的同步状态，检查运行队列和待投递的审计记录。 |
 
-本仓库用于演示与训练：如何将 [Dify](https://github.com/langgenius/dify) 与自建业务系统集成，实现「任务管理 → 学生工作流编辑 → 自由实验 / 标准演练 → 执行审计」的完整教学闭环。
+## 工作流如何运行
 
-### 核心能力
+学生提交的图和输入由 `service-lab` 转为本次运行的请求。Lab 通过内网把请求交给扩展后的 Dify API。Dify 原生 Workflow / Chatflow 生成器直接执行图，SSE 事件经 Lab 和网关返回前端。平台另外保存执行轨迹和节点快照，用于教学审计。
 
-- **任务与 Dify 应用管理**：创建/管理 Dify 应用、API Key，与教学任务绑定。
-- **App 池（应用池）**：Dify 应用不再按学生固定绑定；运行时从应用池按需分配（按工作流 / 聊天工作流等模式），用毕释放，供自由实验与标准演练共用。
-- **双模式实训（均为动态工作流）**：
-  - **自由实验 (EXPERIMENT)**：学生在画布上编排的工作流即运行时的图，从 App 池分配实例后同步草稿并执行，支持工作流编辑与即时运行。
-  - **标准演练 (STANDARD)**：同样采用动态工作流（学生编辑的图同步后执行），在此基础上增加步骤协议、Hook 等教学约束，并与执行审计关联。
-- **工作流编辑与执行**：前端 Vue Flow 编辑 Dify 工作流 DSL，后端全量透传存储，执行前即时同步到 Dify 再运行。
-- **执行审计与统计**：记录运行轨迹、节点耗时等，支持教师端统计与学生端个人统计。
-- **用户与权限**：用户管理、教师/学生角色、审计日志等。
+直调模式在 Dify 请求上下文中构造临时的 App 与 Workflow 配置，使用指定工作区的模型、知识库、插件和沙箱。配置方法见 [Dify 运行时](dify-snapshot-runtime/README.md)。
 
-### 技术架构概览
+课堂集中提交时，Lab 可启用 PostgreSQL 有界队列，并通过 Redis 在多个实例间共享模型配额。运行结束后，Lab 先保存终态和审计数据，再投递给 Execution 写入轨迹。默认通过 Feign 投递，也可配置 RabbitMQ 并在故障恢复后补投。[运行排队](agent-training-backend/docs/architecture/workflow-run-queue.md) · [审计与故障恢复](agent-training-backend/docs/architecture/workflow-run-reliability.md)
 
-| 层级       | 技术选型 |
-|------------|----------|
-| 前端       | Vue 3、Vite 7、TypeScript、Pinia、Vue Router、Element Plus、Vue Flow、Tailwind CSS 4、ECharts、CodeMirror 6 |
-| 后端       | Java 17、Spring Boot 3.2、Spring Cloud 2023、Spring Cloud Alibaba（Nacos） |
-| 数据与缓存 | PostgreSQL、Redis |
-| 外部系统   | Dify（Console API + 发布态 Service API） |
+## 本地启动
 
----
+1. 准备 JDK 17、Maven、Docker Compose、Node.js 22.12+ 和 pnpm。教师端 AI 生成任务还需要给 Task 服务配置 Python 3.10+。
+2. 首次启动时，将根目录的 [.env.example](.env.example) 复制为 `.env`，设置 `POSTGRES_PASSWORD`，并按数据库账号填写应用连接信息。运行 `docker compose up -d`，启动 PostgreSQL（5434）、Redis（16379）和 Nacos（8848）。
+3. 按 [本地运行说明](docs/ops/本地运行说明.md) 初始化平台数据库与 Nacos 配置、准备 Dify 扩展镜像，并以 `dev` profile 启动后端。给 `service-lab` 注入直调运行时环境变量。
+4. 在 `agent-training-web` 运行 `pnpm install` 和 `pnpm dev`。打开 `http://localhost:5173/agent/`。开发代理将 `/agent/api/**` 转发到网关（8080）。
 
-## 二、仓库结构
+## 自动回归
 
-```
-agent-training/
-├── README.md                    # 本文件：项目说明与入口
-├── docker-compose.yml           # 本地基础设施：PostgreSQL、Redis、Nacos
-├── package.json                 # 根目录工具依赖（如 ECharts、uipro-cli，可选）
-├── docs/                        # 全仓文档中心，见 docs/README.md
-│   ├── README.md                # 文档总索引（优先阅读）
-│   ├── ops/                     # 运维：本地运行、生产部署、云主机步骤
-│   ├── guides/                  # 实训功能入口与测试说明等
-│   ├── 00_Thesis_Vault/         # 论文素材索引与 Obsidian 映射
-│   ├── archive/                 # 已归档设计草案
-│   ├── graduation-thesis-obsidian/  # 可分模块复制到 Obsidian 的详述
-│   └── （根目录 *.md 重定向占位，指向 ops/ / guides/）
-├── agent-training-web/          # 前端：Agent 实训平台 Web（Vue 3 + Vite 7）
-│   ├── src/
-│   │   ├── views/               # 页面：仪表盘、任务、工作流、执行追踪、统计、管理等
-│   │   ├── components/          # 通用与业务组件
-│   │   ├── layout/              # 布局（StudentLayout、TeacherLayout、MainLayout）
-│   │   ├── router/              # 路由：学生端 /learning、教师端 /workspace
-│   │   └── ...
-│   ├── package.json
-│   └── README.md
-└── agent-training-backend/      # 后端：Agent 实训平台后端（Spring Cloud）
-    ├── agent-training-common/           # 公共实体、工具、分页模型
-    ├── agent-training-infrastructure/   # Dify 对接：Console SDK + 发布态 SDK
-    ├── agent-training-api/              # 服务间 API 定义（Feign、DTO）
-    ├── agent-training-service/          # 微服务：网关、任务、实验室、执行、用户、Dify 管理
-    ├── docs/                             # 开发手册、架构说明、API 文档、Dify 分析
-    ├── pom.xml
-    └── README.md
-```
+[GitHub Actions 工作流](.github/workflows/verify.yml) 配置了三组检查，覆盖拉取请求及 `dev`、`main` 的推送。
 
-本地开发时如需改 Dify 源码，可在仓库根目录下克隆 Dify，目录名为 `dify/`（已加入 `.gitignore`，不提交）。
+- 后端在临时 PostgreSQL 15 上回归任务发布、运行排队、提交与执行轨迹，用五个受限服务账号验证表授权。Maven `verify` 打包六个 Spring Boot 服务后，工作流启动 Gateway 和 User 的 JAR，通过网关验证注册、登录和权限，再用同一份 Gateway JAR 构建镜像。[数据库验证](scripts/database/README.md) · [发布包冒烟](scripts/runtime/README.md#发布包的网关和登录冒烟)
+- 前端按已提交的锁文件安装依赖，依次执行 TypeScript 类型检查、画布和 SSE 用例、Vite 生产构建。
+- Python 用例验证 Dify 流关闭、排队压测结果的逐请求核对、固定答卷评分的一致性统计。真实引擎的启动和验收条件见[运行时验证](scripts/runtime/README.md)。已有评分回放的样本和指标口径见[知识库问答评分复算](agent-training-backend/docs/verification/2026-11-18-knowledge-qa-calibration.md)。
 
----
+发布候选可执行一堂会议纪要课。两名学生在同一任务版本完成六步并答对公开示例，后台用另一组输入回放交卷。使用变量排版的答卷通过全部四项检查，固定输出公开答案的答卷只通过“输出非空”。教师保留原卷、实际输出与评分原因，学生只能查看自己的评分摘要。[课堂复测命令](scripts/runtime/README.md#发布包课堂验收) · [六个发布包的本地验收记录](agent-training-backend/docs/verification/2026-11-18-classroom-release.json)
 
-## 三、子项目说明
+运行容量和查询性能的复测条件见[有界排队容量对照](agent-training-backend/docs/architecture/workflow-run-queue.md#实测条件与结果)和[教师统计查询对照](agent-training-backend/docs/verification/2026-11-16-teacher-statistics-query.md)。
 
-### 3.1 前端：agent-training-web
+## 仓库导航
 
-- **技术栈**：Vue 3、Vite 7、TypeScript、Pinia、Vue Router、Element Plus、Vue Flow、Tailwind CSS 4、ECharts、CodeMirror 6 等。
-- **角色与路由**：
-  - **学生端** `/learning`：实训仪表盘、按任务进入模式选择 → 自由实验/标准演练、工作流编辑、执行追踪、我的统计。
-  - **教师端** `/workspace`：工作台、任务管理、执行管理、用户管理、统计、审计日志。
-- **与后端通信**：通过网关 `http://localhost:8080` 访问 `/api/**`，可配置 Vite proxy 或环境变量。
+| 位置 | 内容 |
+| --- | --- |
+| [前端](agent-training-web/README.md) | Vue 3、TypeScript、Vue Flow，教师端、学生端和管理端 |
+| [后端](agent-training-backend/README.md) | Java 17、Spring Boot 3.2、Spring Cloud 2023，含网关、任务、实训、执行、用户和 Dify 管理 |
+| [工作流架构](agent-training-backend/docs/architecture/workflow-architecture.md) | 工作流保存、标准演练门禁、Dify 执行、停止与审计 |
+| [Dify 运行时](dify-snapshot-runtime/README.md) | Dify API 扩展镜像、配置和冒烟测试 |
+| [文档索引](docs/README.md) | 开发、部署和联调入口 |
 
-详见：[agent-training-web/README.md](agent-training-web/README.md)
-
-### 3.2 后端：agent-training-backend
-
-- **技术栈**：Java 17、Spring Boot 3.2、Spring Cloud 2023、Nacos、MyBatis-Plus、MapStruct-Plus、PostgreSQL、Redis。
-- **与 Dify 的集成**：
-  - **Console API**（Cookie/CSRF）：应用 CRUD、草稿同步、Draft 运行；自由实验与标准演练均可用动态工作流 + App 池（分配 → 同步草稿 → 执行 → 释放）。
-  - **发布态 Service API**（API Key）：Workflow 运行、文件上传、AppInfo（如调试/对比等场景）。
-- **微服务与端口**（本地开发）：
-
-| 服务                | 应用名                    | 端口 | 说明                           |
-|---------------------|---------------------------|------|--------------------------------|
-| service-gateway      | agent-gateway             | 8080 | 网关，统一入口                 |
-| service-task         | agent-service-task        | 8081 | 任务、Dify 应用管理           |
-| service-execution    | agent-service-execution   | 8083 | 执行审计、轨迹                 |
-| service-lab          | agent-service-lab         | 8084 | 学生工作流、自由实验、标准演练 |
-| service-user         | agent-service-user        | 8086 | 用户、审计                     |
-| service-dify-admin   | agent-service-dify-admin | 8088 | Dify 控制台能力（应用/知识库等）|
-
-- **网关路由示例**：`/api/task/**`、`/api/student-workflow/**`、`/api/standard-training/**`、`/api/app/**`、`/api/executions/**`、`/api/users/**` 等。
-
-详见：[agent-training-backend/README.md](agent-training-backend/README.md)
-
----
-
-## 四、本地基础设施（Docker）
-
-仓库根目录提供 `docker-compose.yml`，用于启动开发所需的基础服务：
-
-| 服务       | 容器名                 | 主机端口 | 说明                    |
-|------------|------------------------|----------|-------------------------|
-| PostgreSQL | agent_training_postgres | 5434→5432 | 数据库，需与后端配置一致 |
-| Redis      | agent_training_redis   | 16379→6379 | 缓存、锁等              |
-| Nacos      | agent_training_nacos   | 8848、9848 | 服务发现与配置          |
-
-启动：
-
-```bash
-docker-compose up -d
-```
-
-后端 Nacos、数据库、Redis 的地址/端口需与上述一致（或通过 Nacos 配置中心覆盖）。
-
-生产部署详见 **[docs/ops/生产环境部署说明.md](docs/ops/生产环境部署说明.md)**。**老师给了公网 IP 和账号密码**时，按 **[docs/ops/部署到云主机步骤.md](docs/ops/部署到云主机步骤.md)** 一步步操作即可。**本地跑**：使用 profile **dev**，见 **[docs/ops/本地运行说明.md](docs/ops/本地运行说明.md)**。**全部文档入口**：[docs/README.md](docs/README.md)。
-
----
-
-## 五、本地运行 Dify
-
-本仓库**不包含** Dify 源码。本地开发需自行准备 Dify 环境，任选其一：
-
-1. **克隆到当前项目下**（需改 Dify 源码时）  
-   ```bash
-   git clone https://github.com/langgenius/dify.git
-   ```  
-   克隆后 `dify/` 已在 `.gitignore` 中，不会提交。
-
-2. **使用官方 Docker 部署**  
-   参考 [Dify 官方文档](https://docs.dify.ai/) 使用 Docker Compose 部署，无需克隆源码。
-
-后端需配置 Dify 控制台地址、Cookie/CSRF（Console SDK）以及发布态 API 的 Base URL 等，见各服务配置与 [agent-training-backend/docs](agent-training-backend/docs)。
-
----
-
-## 六、快速开始（整体流程）
-
-1. **环境准备**  
-   - JDK 17+、Maven 3.6+、Node.js 18+、pnpm/npm/yarn  
-   - 启动本地基础设施：在仓库根目录执行 `docker-compose up -d`（PostgreSQL 5434、Redis 16379、Nacos 8848）  
-   - 已运行的 Dify 实例（Console + 发布态 API）
-
-2. **后端**  
-   - 在 `agent-training-backend` 下配置 Nacos 及各服务数据库、Redis、Dify 相关配置（数据库端口 5434、Redis 16379）。  
-   - 按需启动：先确保 Nacos 可访问，再启动各微服务（或 IDE 运行各 `*Application`）。  
-   - 网关入口：`http://localhost:8080`。
-
-3. **前端**  
-   - 在 `agent-training-web` 下执行 `pnpm install`（或 npm/yarn），配置 API 基地址指向 `http://localhost:8080`。  
-   - 执行 `pnpm dev`（或 `npm run dev`），访问本地前端地址（如 `http://localhost:5173`）。
-
-4. **使用**  
-   - 登录后根据角色进入学生端或教师端，创建任务、配置 Dify 应用，学生进行自由实验或标准演练，教师查看执行与统计。
-
----
-
-## 七、文档索引
-
-| 位置 | 说明 |
-|------|------|
-| **[docs/README.md](docs/README.md)** | **全仓文档中心**：运维、指南、论文 Vault、Obsidian 约定 |
-| [agent-training-web/README.md](agent-training-web/README.md) | 前端项目说明、脚本、环境变量 |
-| [agent-training-backend/README.md](agent-training-backend/README.md) | 后端模块、服务、构建、快速开始 |
-| [agent-training-backend/docs/README.md](agent-training-backend/docs/README.md) | 后端文档索引（开发手册、架构、API、Dify 分析、历史） |
-| [agent-training-backend/docs/DEVELOPER_GUIDE.md](agent-training-backend/docs/DEVELOPER_GUIDE.md) | 开发流程、规范、核心类与配置 |
-| [agent-training-backend/docs/API_DOCS.md](agent-training-backend/docs/API_DOCS.md) | 动态创建 Dify 应用与 API Key 的 HTTP API |
-| [agent-training-backend/docs/architecture/workflow-architecture.md](agent-training-backend/docs/architecture/workflow-architecture.md) | 工作流保存/执行策略与双模式 |
-| [docs/00_Thesis_Vault/README.md](docs/00_Thesis_Vault/README.md) | 论文素材与代码锚点 |
-| [docs/ops/](docs/ops/) | 本地运行、生产部署、云主机步骤 |
-| [docs/guides/](docs/guides/) | 实训功能与测试说明 |
-
----
-
-## 八、许可证与引用
-
-- 本仓库为示例/训练项目，子项目与依赖的许可证见各自目录。  
-- Dify 使用请遵循其官方仓库的许可证与文档。
+使用 Dify 及其他依赖时遵循各项目的许可证。

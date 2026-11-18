@@ -1,0 +1,27 @@
+{
+  "name": "会议纪要整理",
+  "description": "## 任务目标\n\n用模板转换节点把会议主题、决定和待办整理为 Markdown 纪要，练习配置变量映射和工作流输出。\n\n## 验收要求\n\n运行工作流，确认 `minutes` 包含会议标题、会议决定和后续待办，再提交实训。",
+  "difficulty": "简单",
+  "tags": ["模板转换", "变量引用"],
+  "taskType": "流程编排",
+  "omitNodes": ["format"],
+  "clearFields": [{ "nodeId": "end", "fieldPath": "data.outputs" }],
+  "guides": {
+    "add-format": "在画布上添加「模板转换」节点，用它排版会议纪要。",
+    "connect-start-source-format-target": "从「会议素材」右侧拖线，接到模板转换节点的左侧。",
+    "connect-format-source-end-target": "从模板转换节点右侧拖线，接到「输出纪要」左侧。",
+    "configure-format-variables": "在模板转换节点中添加 topic、decisions、actions 三个变量，分别选择「会议素材」中的同名输入。",
+    "configure-format-template": "用 {{ topic }} 写会议标题，用 {{ decisions }} 和 {{ actions }} 分别填入会议决定和后续待办。标题层级和正文格式由你决定。",
+    "configure-end-outputs": "在「输出纪要」中添加名为 minutes 的输出，引用模板转换节点的 output。"
+  },
+  "testCases": [
+    {
+      "question": {
+        "topic": "产品周会",
+        "decisions": "- 周四发布试用版",
+        "actions": "- 小林周三补齐发布说明"
+      },
+      "hint": "# 产品周会\n\n## 会议决定\n- 周四发布试用版\n\n## 后续待办\n- 小林周三补齐发布说明"
+    }
+  ]
+}

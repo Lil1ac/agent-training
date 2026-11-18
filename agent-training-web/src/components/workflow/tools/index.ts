@@ -3,15 +3,6 @@
  * 工具节点与 Agent 节点共用本列表，在本目录新增工具并在此注册即可。
  */
 import type { WorkflowToolDefinition, ToolCardConfig } from './types'
-import { currentTimeDefinition } from './builtin/currentTime'
-import { muxiImageDefinition } from './api/muxiImage'
-import {
-  amapMapDirectionsDefinition,
-  amapMapGeocodeDefinition,
-  amapMapSearchPlacesDefinition,
-  amapMapWeatherDefinition
-} from './builtin/amapMap'
-import { bailianWebSearchDefinition } from './builtin/bailianWebSearch'
 import {
   amapMcpDrivingDefinition,
   amapMcpGeoDefinition,
@@ -21,18 +12,11 @@ import {
 import { bailianMcpWebSearchDefinition } from './mcp/bailian'
 
 const registry: WorkflowToolDefinition[] = [
-  // currentTimeDefinition,
-  // muxiImageDefinition,
   amapMcpTextSearchDefinition,
   amapMcpGeoDefinition,
   amapMcpDrivingDefinition,
   amapMcpWeatherDefinition,
-  bailianMcpWebSearchDefinition,
-  // amapMapSearchPlacesDefinition,
-  // amapMapGeocodeDefinition,
-  // amapMapDirectionsDefinition,
-  // amapMapWeatherDefinition,
-  // bailianWebSearchDefinition
+  bailianMcpWebSearchDefinition
 ]
 
 export type { WorkflowToolDefinition, ToolSettingDef, ToolSettingValueType, DifyToolSettingValue, ToolCardConfig, ToolCardFieldConfig } from './types'

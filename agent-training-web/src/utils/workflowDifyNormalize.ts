@@ -1,8 +1,9 @@
-import { randomUUID } from '@/utils/uuid'
-import { isChatWorkflow } from '@/utils/workflowChatUtils'
+import { randomUUID } from './uuid.ts'
+import { isChatWorkflow } from './workflowChatUtils.ts'
+import { deepClone } from './workflowGraph.ts'
 
-export type EnvironmentValueType = 'string' | 'number' | 'secret'
-export type ConversationValueType =
+type EnvironmentValueType = 'string' | 'number' | 'secret'
+type ConversationValueType =
   | 'string'
   | 'number'
   | 'boolean'
@@ -40,7 +41,7 @@ export interface WorkflowFeatures {
   [key: string]: unknown
 }
 
-export interface NormalizeWorkflowOptions {
+interface NormalizeWorkflowOptions {
   base?: unknown
   graph: Record<string, unknown>
   appMode?: string
@@ -71,11 +72,6 @@ function parseMaybeJson(raw: unknown): any {
   } catch {
     return null
   }
-}
-
-function clonePlain<T>(value: T): T {
-  if (value == null) return value
-  return JSON.parse(JSON.stringify(value))
 }
 
 function asRecord(raw: unknown): Record<string, unknown> {
@@ -125,13 +121,15 @@ export function hasWorkflowTopLevelField(raw: unknown, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key) || Object.prototype.hasOwnProperty.call(root, key)
 }
 
-function normalizeArrayType(type: string): string {
+function normalizeValueType(type: string): string {
+  // Dify 持久化类型区分 integer/float，编辑器统一展示 number，数值本身必须保留。
+  if (type === 'integer' || type === 'float') return 'number'
   if (type === 'array') return 'array[string]'
   return type
 }
 
 function coerceValue(value: unknown, valueType: string): unknown {
-  const type = normalizeArrayType(valueType)
+  const type = normalizeValueType(valueType)
   if (type === 'number') {
     if (value === '' || value == null) return 0
     const n = Number(value)
@@ -231,7 +229,7 @@ export function normalizeEnvironmentVariables(list?: EnvironmentVariableItem[]):
   return list
     .map((item) => {
       const name = String(item?.name ?? '').trim()
-      const rawType = String(item?.value_type ?? 'string')
+      const rawType = normalizeValueType(String(item?.value_type ?? 'string'))
       const valueType = (ENV_TYPES.has(rawType) ? rawType : 'string') as EnvironmentValueType
       return {
         id: item.id || randomUUID(),
@@ -254,7 +252,7 @@ export function normalizeConversationVariables(list?: ConversationVariableItem[]
   return list
     .map((item) => {
       const name = String(item?.name ?? '').trim()
-      const rawType = normalizeArrayType(String(item?.value_type ?? 'string'))
+      const rawType = normalizeValueType(String(item?.value_type ?? 'string'))
       const valueType = (CONVERSATION_TYPES.has(rawType) ? rawType : 'string') as ConversationValueType
       return {
         id: item.id || randomUUID(),
@@ -281,9 +279,9 @@ export function readConversationVariablesFrom(raw: unknown, appMode?: string): C
 
 export function normalizeWorkflowForDify(options: NormalizeWorkflowOptions): Record<string, unknown> {
   const root = workflowMetadataRoot(options.base)
-  const graph = clonePlain(options.graph || {})
+  const graph = deepClone(options.graph || {})
   return {
-    ...clonePlain(root),
+    ...deepClone(root),
     graph,
     features: normalizeFeatures(options.features ?? readFeaturesFrom(options.base, options.appMode), options.appMode),
     environment_variables: normalizeEnvironmentVariables(

@@ -48,6 +48,7 @@ export interface StandardStepProtocol {
 }
 
 export interface StudentStandardState {
+  taskVersionId?: string | null
   id: string
   userId: string
   taskId: string

@@ -24,10 +24,6 @@ export function playAudioBlob(blob: Blob): HTMLAudioElement {
   return audio
 }
 
-export function playArrayBuffer(buffer: ArrayBuffer, mimeType = 'audio/mpeg'): HTMLAudioElement {
-  return playAudioBlob(new Blob([buffer], { type: mimeType }))
-}
-
 /**
  * 将浏览器录制的 webm/ogg 音频 Blob 转为 WAV 格式。
  * 部分 Dify 版本不支持 webm，WAV (PCM) 是所有 STT 模型都兼容的格式。

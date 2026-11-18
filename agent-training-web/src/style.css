@@ -89,6 +89,8 @@ html:root {
   --config-tip-size: 12px;
   --config-empty-bg: var(--el-fill-color-light);
   --config-empty-border: var(--el-border-color-light);
+  --config-control-height: 32px;
+  --config-action-height: 28px;
   --config-gap-xs: 4px;
   --config-gap-sm: 8px;
   --config-gap-md: 14px;
@@ -311,6 +313,8 @@ html.dark {
   --config-gap-lg: 12px;
   --config-gap-xl: 16px;
   --config-section-padding: 8px 10px;
+  --config-control-height: 28px;
+  --config-action-height: 26px;
 }
 
 /* 节点属性配置通用区块（各 Config 内使用变量保持统一） */

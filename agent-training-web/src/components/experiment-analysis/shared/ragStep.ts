@@ -3,7 +3,7 @@
  * 供 ExecutionDetailPanel 与 ExecutionLogStrip 复用（运行记录详情与底部执行流弹层内容一致）。
  */
 
-export interface RagStepLike {
+interface RagStepLike {
   node_type?: string
   nodeType?: string
   title?: string

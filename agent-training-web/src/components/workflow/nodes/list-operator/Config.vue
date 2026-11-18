@@ -126,7 +126,7 @@ const props = defineProps<{
   sourceNodes: any[]
 }>()
 
-const listVariableSelector = computed(() => {
+const listVariableSelector = computed<[string, string]>(() => {
   const sel = props.formData?.variable
   if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])]
   return ['', '']

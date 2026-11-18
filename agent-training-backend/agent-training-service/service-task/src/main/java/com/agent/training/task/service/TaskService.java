@@ -32,6 +32,10 @@ public interface TaskService extends IService<TaskRepository> {
 
     List<TaskRepository> getTasksByIds(List<UUID> ids);
 
+    boolean canReadRuntimeMetrics(UUID id, UUID teacherId);
+
+    boolean assignRuntimeMonitorTeacher(UUID id, UUID teacherId);
+
     /**
      * 创建任务
      * @param task 任务信息

@@ -166,7 +166,6 @@ import {
   defaultStartVariableValue as defaultValueForType,
   isStartFileLike as isFileLike,
   isStartTextLike as isTextLike,
-  normalizeFileExtensions,
   normalizeStartOptions as normalizeOptions,
   normalizeStartVariable as normalizeVariable,
   normalizeStartVariableType as normalizeType,

@@ -7,12 +7,14 @@ import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.model.FromAppTaskRequest;
 import com.agent.training.dify.client.DifyAdminClient;
+import com.agent.training.task.service.GenericGradingService;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
+import com.agent.training.task.service.KnowledgeQaGradingService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import com.dify.infra.console.client.DifyWorkflowClient;
-import com.dify.infra.console.model.DifyApp;
+import com.agent.training.dify.dto.DifyAppSummary;
 import com.dify.infra.console.model.DifyWorkflowDraft;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -35,11 +37,14 @@ public class TaskManageServiceImpl implements TaskManageService {
     private final DifyAdminClient difyAdminClient;
     private final DifyWorkflowClient difyWorkflowClient;
     private final ObjectMapper objectMapper;
+    private final com.agent.training.task.service.TaskPublicationService publications;
+    private final KnowledgeQaGradingService knowledgeGrading;
+    private final GenericGradingService genericGrading;
 
     @Override
-    public TaskRepository createOrGetDraftByApp(FromAppTaskRequest request) {
+    public TaskRepository createOrGetDraftByApp(FromAppTaskRequest request, UUID teacherId) {
         String difyAppId = request.getDifyAppId().trim();
-        DifyApp app = fetchDifyAppById(difyAppId);
+        DifyAppSummary app = fetchDifyAppById(difyAppId);
 
         TaskRepository existing = taskService.getOne(new LambdaQueryWrapper<TaskRepository>()
                 .eq(TaskRepository::getDifyAppId, difyAppId)
@@ -58,6 +63,7 @@ public class TaskManageServiceImpl implements TaskManageService {
         }
 
         TaskRepository task = new TaskRepository();
+        task.setRuntimeMonitorTeacherId(teacherId);
         task.setPublishStatus("DRAFT");
         task.setDifyAppId(difyAppId);
         if (app != null) {
@@ -74,9 +80,9 @@ public class TaskManageServiceImpl implements TaskManageService {
     }
 
     /** 从 Dify 控制台拉取应用信息（用于同步名称、mode） */
-    private DifyApp fetchDifyAppById(String difyAppId) {
+    private DifyAppSummary fetchDifyAppById(String difyAppId) {
         try {
-            List<DifyApp> apps = difyAdminClient.getAppList();
+            List<DifyAppSummary> apps = difyAdminClient.getAppList();
             return apps.stream().filter(a -> difyAppId.equals(a.getId())).findFirst().orElse(null);
         } catch (Exception e) {
             log.warn("获取 Dify App 列表失败: {}", e.getMessage());
@@ -85,7 +91,7 @@ public class TaskManageServiceImpl implements TaskManageService {
     }
 
     /** 将任务上的应用名称、mode 与 Dify 控制台同步到数据库 */
-    private void syncTaskAppInfoFromDify(TaskRepository task, DifyApp app) {
+    private void syncTaskAppInfoFromDify(TaskRepository task, DifyAppSummary app) {
         if (app == null) return;
         boolean changed = false;
         if (app.getName() != null && !app.getName().equals(task.getDifyAppName())) {
@@ -97,7 +103,9 @@ public class TaskManageServiceImpl implements TaskManageService {
             changed = true;
         }
         if (changed) {
-            taskService.updateById(task);
+            taskService.lambdaUpdate().eq(TaskRepository::getId, task.getId())
+                    .set(TaskRepository::getDifyAppName, task.getDifyAppName())
+                    .set(TaskRepository::getDifyAppMode, task.getDifyAppMode()).update();
             log.info("已从 Dify 同步应用信息到任务: taskId={}, difyAppName={}", task.getId(), task.getDifyAppName());
         }
     }
@@ -144,49 +152,20 @@ public class TaskManageServiceImpl implements TaskManageService {
             throw new BusinessException("bad_request", "序列化答案失败: " + e.getMessage());
         }
         task.setDifyGraphUpdatedAt(OffsetDateTime.now());
-        taskService.updateById(task);
+        taskService.lambdaUpdate().eq(TaskRepository::getId, id)
+                .set(TaskRepository::getDifyGraph, task.getDifyGraph(),
+                        "typeHandler=com.agent.training.common.handler.StringToJsonbTypeHandler")
+                .set(TaskRepository::getDifyGraphUpdatedAt, task.getDifyGraphUpdatedAt()).update();
         return taskService.getTaskById(id);
     }
 
     @Override
     public TaskRepository publish(UUID id) {
-        TaskRepository task = taskService.getTaskById(id);
-        if (task == null) {
-            throw new BusinessException("not_found", "任务不存在");
-        }
-        if (!graphDataHasGraph(task.getTemplateGraph())) {
-            throw new BusinessException("bad_request", "请先配置 templateGraph（模板 DSL），且必须包含 graph");
-        }
-
-        task.setPublishStatus("PUBLISHED");
-        task.setPublishedAt(OffsetDateTime.now());
-        taskService.updateById(task);
-        return taskService.getTaskById(id);
+        return publications.publish(id, knowledgeGrading.preparePublication(id), genericGrading.preparePublication(id));
     }
 
     @Override
     public TaskRepository unpublish(UUID id) {
-        TaskRepository task = taskService.getTaskById(id);
-        if (task == null) {
-            throw new BusinessException("not_found", "任务不存在");
-        }
-        task.setPublishStatus("DRAFT");
-        taskService.updateById(task);
-        return taskService.getTaskById(id);
-    }
-
-    private boolean graphDataHasGraph(String graphDataJson) {
-        if (graphDataJson == null || graphDataJson.trim().isEmpty()) return false;
-        try {
-            Map<?, ?> root = objectMapper.readValue(graphDataJson, Map.class);
-            if (root.containsKey("graph")) return true;
-            Object workflow = root.get("workflow");
-            if (workflow instanceof Map<?, ?> workflowMap) {
-                return workflowMap.containsKey("graph");
-            }
-            return false;
-        } catch (Exception e) {
-            return false;
-        }
+        return publications.unpublish(id);
     }
 }

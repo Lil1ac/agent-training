@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { Ref, ComputedRef } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
+import { deepClone } from '@/utils/workflowGraph'
 import { collectLeafPathsWithPromptRoles } from '../utils/fieldPath'
 
 type NodeItem = { id: string; type: string; title: string; data: any }
@@ -66,7 +67,7 @@ export function useValidators(
     validatorEditingIndex.value = typeof index === 'number' ? index : null
     const base = typeof index === 'number' ? (activeValidators.value[index] as any) : null
     const initial: AnyValidator = base
-      ? JSON.parse(JSON.stringify(base))
+      ? deepClone(base)
       : { type: 'NODE_EXISTS', nodeId: '', nodeType: '', message: '' }
     editingValidator.value = initial
     if (initial.type === 'FIELD_EQUALS') {
@@ -128,7 +129,7 @@ export function useValidators(
   }
 
   function saveValidator() {
-    const v = JSON.parse(JSON.stringify(editingValidator.value || {}))
+    const v = deepClone(editingValidator.value || {})
     if (!v.type) {
       ElMessage.error('请选择校验类型')
       return
@@ -188,7 +189,7 @@ export function useValidators(
     if (activeIndex.value <= 0) return
     const prev = localProtocol.value.steps[activeIndex.value - 1]
     const prevList = (prev as any)?.validators || []
-    const first = prevList[0] ? JSON.parse(JSON.stringify(prevList[0])) : null
+    const first = prevList[0] ? deepClone(prevList[0]) : null
     ;(activeStep.value as any).validators = first ? [first] : []
     if (first) {
       const pol: any = {

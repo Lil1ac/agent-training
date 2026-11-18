@@ -58,7 +58,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search, Setting } from '@element-plus/icons-vue'
-import { useAppStore } from '@/stores/appStore'
 import { useNotifications } from '@/composables/useNotifications'
 import NotificationCenter from './NotificationCenter.vue'
 import SettingsMenu from './SettingsMenu.vue'
@@ -70,7 +69,6 @@ const props = defineProps<{
 
 const showActions = computed(() => props.audience === 'admin')
 
-const appStore = useAppStore()
 const { unreadCount, markAllSeen } = useNotifications()
 
 const noticeOpen = ref(false)

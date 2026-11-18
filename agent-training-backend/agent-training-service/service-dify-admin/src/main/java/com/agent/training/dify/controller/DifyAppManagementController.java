@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+@com.agent.training.common.annotation.RequireTeacher
 @RestController
 @RequestMapping("/api/app")
 @RequiredArgsConstructor

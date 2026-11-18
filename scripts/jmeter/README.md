@@ -1,172 +1,59 @@
-# JMeter 第六章测试说明
+# Dify 引擎课堂并发压测
 
-本目录脚本按论文正文《第6章 系统测试与分析》组织，其中 `6.4` 已调整为“主要高频接口性能测试”的口径。
+[课堂执行计划](agent-training-classroom-run-chain.jmx) 在准备阶段通过网关登录并保存学生工作流，再用同步计时器同时放行 30 个运行请求。使用隔离测试环境和互不相同的测试学生账号。准备人数不足或账号重复时，运行线程不会发送请求。
 
-## 对应关系
+## 30 人对照
 
-### 6.4 主要高频接口性能测试
+1. 按 [隔离运行说明](../runtime/README.md) 准备测试网关、Lab 和独立 PostgreSQL。导入同一份已发布任务及其工作流，使用同一模型和输入。可用「角色型 Agent」的已发布参考图及 `qwen-flash`，输入 `{"topic":"校园图书馆的借阅建议"}`。
+2. 准备 30 名测试学生，按 [示例 CSV](classroom-run-chain-data.example.csv) 的表头填写数据。`graph_data_json` 是完整学生图，`inputs_json` 是运行入参。将示例密码和任务 ID 替换为本次测试值。测试账号文件放到 `.cache`，新建 UTF-8 文件时传 `-Jdata_encoding=UTF-8`。仓库旧示例使用 GB2312。
+3. 第一组在测试环境开启排队，执行 `python scripts/runtime/local_environment.py engine 64 4`，Dify 使用单 API worker。Lab 的 `WORKFLOW_RUN_QUEUE_MAX_ACTIVE` 与隔离库 `lab_run_queue_control.max_active` 也设为 4。等待上限使用 32 条、60 秒。核对实际容量后执行脚本。
+4. 第一组运行和审计完成后，停止测试 Lab，使用 `local_environment.py remove-engine`、`local_environment.py engine 64 8` 重建测试 Dify API。把 Lab 配置与隔离数据库预算改为 8，再启动测试 Lab。保持其余参数、测试数据和工作流一致，复跑同一 JMeter 计划。`-Jexecution_limit` 标记本组配置并用于核对数据库，服务端上限由实际启动配置和队列预算决定。
 
-正文 `6.4` 需要的 5 组高频接口，当前在 `agent-training-thesis-test-plan.jmx` 中对应为：
-
-- `TG-Task List API`
-- `TG-Workflow View API`
-- `TG-Run Preflight API`
-- `TG-Task Stats API`
-- `TG-Standard Step Validate API`
-
-这 5 组分别对应：
-
-- 任务列表入口
-- 学生进入任务后的工作流视图加载
-- 点击运行前的预检
-- 统计页聚合数据查询
-- 标准演练步骤校验
-
-另外保留了这些辅助线程组：
-
-- `TG-Login API`
-- `TG-Execution Trace List API`
-- `TG-Dashboard Stats API`
-
-它们可以作为补充采样使用，但正文表 `6-4` 回填时优先使用前面那 5 组。
-
-### 6.4.2 课堂并发场景下的工作流运行链路测试
-
-正文 `6.4.2` 不继续使用短接口压测计划，应单独使用：
-
-- `agent-training-classroom-run-chain.jmx`
-
-### 6.4.3 App Pool资源受限与复用能力测试
-
-正文 `6.4.3` 用于验证池容量小于并发学生数时的槽位约束和复用能力，单独使用：
-
-- `agent-training-app-pool-limited.jmx`
-
-默认口径：
-
-- 普通工作流 App Pool 槽位数：10 个
-- 并发学生数：30 人
-- 线程组通过同步定时器尽量同时发起运行请求
-- 首轮遇到 `app_pool_queued`、`workflow_pool_exhausted` 或 `app_pool_unavailable` 后，按 3 秒间隔最多重试 12 次
-
-运行前需要先在管理端或数据库中把 `workflow` 类型可用槽位限制为 10 个，并确认初始状态均为空闲。脚本会输出：
-
-- `first_batch_allocated`：首轮成功分配数
-- `first_batch_busy_or_queued`：首轮资源繁忙或排队数
-- `final_completed`：最终完成运行数
-- `actual_used_app_count`：测试过程中采样到的不同 app_id 数
-- `max_busy_slots`：最大 busy 槽位数
-- `reuse_count`：槽位复用次数，按 `final_completed - actual_used_app_count` 计算
-- `concurrent_duplicate_assignments`：同一 app_id 并发重复占用次数
-- `final_idle_count` / `final_busy_count`：结束后的槽位状态
-
-## 默认环境
-
-`agent-training-thesis-test-plan.jmx` 默认按本地测试环境设置：
-
-- `protocol=http`
-- `host=localhost`
-- `port=8080`
-- `api_prefix=/api`
-- `default_mode=standard`
-
-如果你需要改环境，直接修改测试计划里的用户变量即可。
-
-## 鉴权方式
-
-当前脚本保持每个线程组内部自动登录的稳定方案：
-
-- 每个业务线程组内部都有自己的 `Once Only Login`
-- 每个线程先调用 `/api/users/login`
-- 从响应中提取 `$.data.token` 和 `$.data.userId`
-- 后续请求自动带 `Authorization: Bearer ${auth_token}` 和 `X-User-Id: ${user_id}`
-
-这样不需要单独准备 JWT 数据文件。
-
-## 测试数据
-
-默认数据文件：
-
-- `test-data.example.csv`
-
-字段：
-
-- `username`
-- `password`
-- `task_id`
-- `mode`
-- `keyword`
-- `page`
-- `size`
-- `graph_data_json`
-
-其中：
-
-- `task_id` 需要替换成真实任务 ID
-- `graph_data_json` 如果要测步骤校验，建议换成真实工作流 JSON
-- `mode` 默认建议使用 `standard`
-
-## 并发口径
-
-正文 `6.4` 建议直接按这三档采样：
-
-- 10 并发
-- 20 并发
-- 50 并发
-
-当前线程组默认使用：
-
-- `LoopController.loops = -1`
-- `Duration = 180s`
-
-也就是更适合论文采数的持续压测口径。
-
-## 结果记录
-
-正文表 `6-4` 重点回填：
-
-- `Average`
-- `95% Line`
-- `Throughput`
-- `Error %`
-
-CPU 和内存占用仍需要结合 `VisualVM / JConsole` 或系统监控手工记录。
-
-## 建议执行顺序
-
-1. 先跑 `TG-Login API`，确认账号和环境可用
-2. 再跑 `TG-Task List API`
-3. 再跑 `TG-Workflow View API`
-4. 再跑 `TG-Run Preflight API`
-5. 再跑 `TG-Task Stats API`
-6. 最后跑 `TG-Standard Step Validate API`
-
-如果你要补充附表，再额外跑：
-
-- `TG-Execution Trace List API`
-- `TG-Dashboard Stats API`
-
-## 命令行示例
+从仓库根目录执行。下面示例假定两组依次使用同一测试网关端口。填写隔离环境登记的 PostgreSQL 容器名，脚本用 `docker exec` 批量查询 `verification` 数据库。每次对照生成新的结果目录，并在切换或清理容器前保存对应时间窗的引擎和插件日志。
 
 ```powershell
-jmeter -n `
-  -t scripts/jmeter/agent-training-thesis-test-plan.jmx `
-  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/test-data.csv
+$jmeter = Join-Path $env:JMETER_HOME 'bin/jmeter.bat'
+$plan = 'scripts/jmeter/agent-training-classroom-run-chain.jmx'
+$postgres = '你的隔离数据库容器名'
+$engine = "${postgres}-engine"
+$runDir = Join-Path '.cache/jmeter' (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+New-Item -ItemType Directory $runDir | Out-Null
+$jmeterParams = @('-Jstudents=30', '-Jport=18080', '-Jdata_encoding=UTF-8',
+  '-Jtest_data_file=.cache/jmeter/students.private.csv', "-Jpostgres_container=$postgres")
+
+function Invoke-ClassroomArm([int]$slots) {
+    $prefix = Join-Path $runDir "arm-$slots"
+    $startedAt = [DateTimeOffset]::UtcNow.ToString('o')
+    & $jmeter -n -t $plan @jmeterParams "-Jexecution_limit=$slots" `
+      "-Jsummary_output=${prefix}.json" "-Jraw_response_dir=${prefix}-responses.private" `
+      -l "${prefix}.jtl" -j "${prefix}.log"
+    $jmeterExit = $LASTEXITCODE
+    $endedAt = [DateTimeOffset]::UtcNow.ToString('o')
+    docker logs --timestamps --since $startedAt --until $endedAt $engine *> "${prefix}-dify.private.log"
+    $engineLogExit = $LASTEXITCODE
+    docker logs --timestamps --since $startedAt --until $endedAt docker-plugin_daemon-1 *> "${prefix}-plugin.private.log"
+    @{ started_at = $startedAt; ended_at = $endedAt; execution_limit = $slots
+       jmeter_exit = $jmeterExit; engine_log_exit = $engineLogExit; plugin_log_exit = $LASTEXITCODE } |
+      ConvertTo-Json | Set-Content -Encoding utf8 "${prefix}-metadata.json"
+}
 ```
 
-`6.5` 链路脚本示例：
+三处上限均为 4 时执行 `Invoke-ClassroomArm 4`。按上面的步骤切换三处上限并确认均为 8 后，再执行 `Invoke-ClassroomArm 8`。
 
-```powershell
-jmeter -n `
-  -t scripts/jmeter/agent-training-classroom-run-chain.jmx `
-  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/classroom-run-chain-data.csv
-```
+## 结果口径
 
-`6.4.3` 资源受限脚本示例：
+| 指标 | 口径 |
+| --- | --- |
+| 受理 P95 | JMeter 发出请求到收到第一个 `run_receipt`。 |
+| 排队 P95 | 已观察到引擎启动的运行单，取 `dispatched_at - created_at`。排队超时另计人数。省略 `postgres_container` 时此指标为空。 |
+| 引擎启动到达 P95 | JMeter 发出请求到收到 `workflow_started`，包含传输、排队、启动和 SSE 中继。 |
+| 引擎执行 P95 | `workflow_finished.data.elapsed_time`。 |
+| 成功完成 P95 | JMeter 发出请求到收到成功终态。 |
+| 排队超时、成功 | 分别按 `run_queue_timeout` 和成功终态计数。提供测试库时同时对账持久化状态与成功审计。HTTP 错误和客户端读超时单列。 |
+| 模型限流人数 | 每名学生最多计一次，识别工作流、LLM 节点或重试事件中可见的限流错误。网关 HTTP 429 单列。若需核查供应商内部重试，还需对照本轮 Dify 和模型插件日志。 |
 
-```powershell
-jmeter -n `
-  -t scripts/jmeter/agent-training-app-pool-limited.jmx `
-  -Jtest_data_file=D:/prog/agent-training/scripts/jmeter/app-pool-limited-data.csv `
-  -Jsummary_output=D:/prog/agent-training/scripts/jmeter/app-pool-limited-summary.csv
-```
+分位数使用 nearest-rank。以 JSON 中的准备人数、提交人数和发出时间跨度确认本组负载是否有效。JMeter 退出码仅说明工具进程执行情况，报告和 JTL 还需检查样本终态及对账。
+
+客户端收到的 SSE 正文保存至读到终态或断连为止，同时保存 HTTP 错误正文。目录由 `-Jraw_response_dir` 指定，默认 `.cache/jmeter/raw-responses`。报告用请求 ID 关联文件，并统计 `raw_responses_saved` 和 `raw_response_save_failures`。原始正文含测试输入及回答，只放在本地缓存。归档时保留每档 JSON、JTL、时间窗及脱敏日志副本，同时记录发布版本、工作流和输入、模型及实际并发配置。保留失败组和冒烟组的证据，给每组注明用途。共享模型插件的日志按时间窗核对。 [已归档的 30 人对照](../../agent-training-backend/docs/verification/2026-11-14-classroom-30/README.md)
+
+运行与停止接口见[实训联调路由](../../agent-training-backend/docs/architecture/lab-frontend-backend-map.md)。

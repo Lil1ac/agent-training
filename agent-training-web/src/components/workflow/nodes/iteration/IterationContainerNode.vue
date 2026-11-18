@@ -40,6 +40,7 @@
       <el-icon class="plus-icon"><Plus /></el-icon>
     </Handle>
     <div
+      v-if="canResize"
       class="iteration-resize-handle"
       title="拖拽调整大小"
       @mousedown.prevent="onResizeStart"
@@ -64,8 +65,9 @@ const props = withDefaults(
     selected: boolean
     breakpointNodeIds?: string[]
     canDelete?: boolean
+    canResize?: boolean
   }>(),
-  { breakpointNodeIds: () => [], canDelete: true }
+  { breakpointNodeIds: () => [], canDelete: true, canResize: true }
 )
 
 const { getNodes, getEdges, removeNodes, removeEdges, updateNode } = useVueFlow()

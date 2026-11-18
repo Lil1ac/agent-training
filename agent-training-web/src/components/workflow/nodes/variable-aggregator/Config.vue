@@ -107,10 +107,16 @@
                   <el-icon><Delete /></el-icon>
                 </el-button>
               </div>
-              <el-button type="primary" link size="small" @click="addGroupVariable(gIdx)">+ 添加变量</el-button>
+              <el-button type="primary" link size="small" @click="addGroupVariable(gIdx)">
+                <el-icon><Plus /></el-icon>
+                添加变量
+              </el-button>
             </div>
           </div>
-          <el-button type="primary" link size="small" class="add-group-btn" @click="addGroup">+ 添加分组</el-button>
+          <el-button type="primary" link size="small" class="add-group-btn" @click="addGroup">
+            <el-icon><Plus /></el-icon>
+            添加分组
+          </el-button>
         </div>
       </template>
     </div>
@@ -318,6 +324,8 @@ function removeGroupVariable(gIdx: number, vIdx: number) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: 8px;
 }
 .section-header h4 {
@@ -339,14 +347,17 @@ function removeGroupVariable(gIdx: number, vIdx: number) {
 .empty-tip {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
-  padding: 8px 0;
+  padding: var(--config-gap-md);
+  background: var(--config-empty-bg);
+  border: 1px dashed var(--config-empty-border);
+  border-radius: var(--config-section-radius);
 }
 .variables-list .variable-item {
-  background: var(--el-fill-color-light);
-  padding: 8px 10px;
-  border-radius: 6px;
+  background: var(--config-section-bg);
+  padding: var(--config-gap-md);
+  border-radius: var(--config-section-radius);
   margin-bottom: 8px;
-  border: 1px solid var(--el-border-color-lighter);
+  border: 1px solid var(--config-section-border);
 }
 .variable-row {
   display: flex;
@@ -363,11 +374,11 @@ function removeGroupVariable(gIdx: number, vIdx: number) {
   margin-top: 10px;
 }
 .group-block {
-  background: var(--el-fill-color-lighter);
-  padding: 10px;
-  border-radius: 8px;
+  background: var(--config-section-bg);
+  padding: var(--config-gap-md);
+  border-radius: var(--config-section-radius);
   margin-bottom: 10px;
-  border: 1px solid var(--el-border-color-lighter);
+  border: 1px solid var(--config-section-border);
 }
 .group-header {
   display: flex;

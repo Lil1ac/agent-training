@@ -1,5 +1,5 @@
 <!--
-  任务配置页：左侧任务列表（可从 Dify 添加），右侧四步配置（基础信息 / 模板 / 标准协议 / 答案图预览与发布）。
+  任务配置页：左侧创建和选择任务，右侧编辑基础信息、模板、标准协议并预览发布。
   路由：/workspace/task-manage
 -->
 <template>
@@ -14,8 +14,9 @@
           <header class="card-header task-list-card__header">
             <div class="card-header-actions">
               <template v-if="!taskListCollapsed">
-                <el-button type="primary" size="small" :loading="taskListLoading" @click="fetchTaskList">刷新</el-button>
-                <el-button size="small" @click="openAddFromDifyDialog">从 Dify 添加</el-button>
+                <el-button type="primary" size="small" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
+                <el-button class="task-list-refresh-btn" size="small" :icon="Refresh" :loading="taskListLoading"
+                  title="刷新任务列表" aria-label="刷新任务列表" @click="fetchTaskList" />
               </template>
               <el-button
                 size="small"
@@ -26,6 +27,11 @@
                 <el-icon><component :is="DArrowLeft" /></el-icon>
               </el-button>
             </div>
+            <div v-if="!taskListCollapsed" class="card-header-actions">
+              <el-button size="small" :loading="importingGraph" @click="graphFileInput?.click()">导入工作流</el-button>
+              <input ref="graphFileInput" type="file" accept=".json,application/json" hidden @change="importGraphTask" />
+              <el-button size="small" @click="openAddFromDifyDialog">从 Dify 添加</el-button>
+            </div>
           </header>
 
           <div v-show="!taskListCollapsed" class="search-bar task-list-card__search">
@@ -34,11 +40,7 @@
 
           <div v-show="!taskListCollapsed" class="task-list-container" v-loading="taskListLoading">
             <div v-if="taskItems.length === 0 && !taskListLoading" class="empty-state">
-              <el-empty description="暂无任务">
-                <template #description>
-                  <p class="empty-state-hint">点击「从 Dify 添加」从 Dify 应用创建任务</p>
-                </template>
-              </el-empty>
+              <el-empty description="暂无任务" />
             </div>
             <template v-else>
               <div class="task-list-scroll">
@@ -83,6 +85,8 @@
         </div>
       </aside>
 
+      <TaskConfigCreateDialog v-model="createTaskVisible" :before-create="confirmTaskSwitchForCreate" @created="openCreatedTask" />
+
       <!-- 从 Dify 添加任务弹窗 -->
       <el-dialog v-model="addFromDifyVisible" title="从 Dify 添加任务" width="520px" destroy-on-close
         @closed="addFromDifyClosed">
@@ -113,10 +117,8 @@
         <div class="right-panel">
           <div class="right-panel__body" v-loading="taskLoading">
             <div v-if="!task" class="empty-config">
-              <el-empty description="请选择左侧任务或从 Dify 添加" :image-size="100">
-                <template #description>
-                  <p class="empty-config__text">从左侧任务列表选择任务进行配置，或点击「从 Dify 添加」从 Dify 应用创建新任务。</p>
-                </template>
+              <el-empty :description="taskItems.length ? '请选择左侧任务' : '暂无选中的任务'" :image-size="100">
+                <el-button v-if="taskListCollapsed" type="primary" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
               </el-empty>
             </div>
             <div v-else class="editor-shell">
@@ -124,7 +126,7 @@
               <!-- 任务介绍与操作栏，紧凑一行 -->
               <TaskHeader :task="task" :selected-app="null" :is-dirty="isDirty" :save-loading="saveLoading"
                 :publish-loading="publishLoading" :refresh-loading="refreshLoading" @save="saveAll"
-                @publish="publishTask" @pull-latest="pullLatestTask" @reset="resetToSnapshot" />
+                @publish="publishTask" @unpublish="unpublishTask" @pull-latest="pullLatestTask" @reset="resetToSnapshot" />
 
               <!-- 流程条 -->
               <TaskSteps :model-value="activeStep" @request-change="handleStepChange" />
@@ -136,15 +138,39 @@
                     <div class="basic-info-layout">
                       <div class="basic-info-main">
                         <div class="basic-info-head">
-                          <h3 class="basic-info__title">基础信息</h3>
-                          <p class="basic-info__desc">填写任务名称、难度、任务标签（多选，如循环/对话/工具调用）。展示顺序请在教师工作台「已发布任务」中拖拽调整。</p>
+                          <div>
+                            <h3 class="basic-info__title">基础信息</h3>
+                            <p class="basic-info__desc">维护学生端可见的任务名称、描述、难度、类型与标签。</p>
+                          </div>
                         </div>
                         <el-form :model="form" label-position="top" class="basic-info-form">
-                          <div class="basic-info-row basic-info-row--pair">
+                          <div class="basic-info-grid">
                             <el-form-item label="任务名称" class="basic-info-field">
                               <el-input v-model="form.name" placeholder="请输入任务名称" />
                             </el-form-item>
-                            <el-form-item class="basic-info-field basic-info-field--desc">
+                            <el-form-item label="难度" class="basic-info-field">
+                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%">
+                                <el-option v-for="opt in DIFFICULTY_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+                              </el-select>
+                            </el-form-item>
+                            <el-form-item label="任务类型" class="basic-info-field">
+                              <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%" clearable>
+                                <el-option label="智能对话" value="智能对话" />
+                                <el-option label="知识问答" value="知识问答" />
+                                <el-option label="插件工具" value="插件工具" />
+                                <el-option label="流程编排" value="流程编排" />
+                                <el-option label="基础功能" value="基础功能" />
+                              </el-select>
+                            </el-form-item>
+                            <el-form-item label="任务标签" class="basic-info-field">
+                              <el-select v-model="form.tags" multiple placeholder="多选，如循环、对话、工具调用" style="width: 100%">
+                                <el-option v-for="opt in TAG_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+                              </el-select>
+                            </el-form-item>
+                          </div>
+
+                          <div class="basic-info-description">
+                            <el-form-item class="basic-info-field">
                               <template #label>
                                 <div class="basic-info-label-row">
                                   <span>任务描述</span>
@@ -171,50 +197,18 @@
                                 <div v-if="form.description" class="desc-preview-card__body markdown-body" v-html="descriptionPreviewHtml" />
                                 <div v-else class="desc-preview-card__empty">
                                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                                  <span>点击此处使用 Markdown 编辑器撰写任务描述</span>
+                                  <span>添加任务描述</span>
                                 </div>
                                 <div class="desc-preview-card__overlay">
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                                   编辑
                                 </div>
                               </div>
-                              <div class="basic-info-field-hint">学生端将自动渲染 Markdown 为富文本展示，点击卡片或上方按钮即可编辑</div>
-                            </el-form-item>
-                          </div>
-                          <div class="basic-info-row basic-info-row--pair">
-                            <el-form-item label="难度" class="basic-info-field">
-                              <el-select v-model="form.difficulty" placeholder="请选择难度" style="width: 100%">
-                                <el-option v-for="opt in DIFFICULTY_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-                              </el-select>
-                            </el-form-item>
-                            <el-form-item label="任务标签" class="basic-info-field">
-                              <el-select v-model="form.tags" multiple placeholder="多选，如循环、对话、工具调用" style="width: 100%">
-                                <el-option v-for="opt in TAG_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-                              </el-select>
-                            </el-form-item>
-                          </div>
-                          <div class="basic-info-row basic-info-row--pair">
-                            <el-form-item label="任务类型" class="basic-info-field">
-                              <el-select v-model="form.taskType" placeholder="请选择任务类型" style="width: 100%" clearable>
-                                <el-option label="智能对话" value="智能对话" />
-                                <el-option label="知识问答" value="知识问答" />
-                                <el-option label="插件工具" value="插件工具" />
-                                <el-option label="流程编排" value="流程编排" />
-                                <el-option label="基础功能" value="基础功能" />
-                              </el-select>
                             </el-form-item>
                           </div>
 
                         </el-form>
                       </div>
-                      <aside class="basic-info-aside">
-                        <div class="basic-info-tips">
-                          <div class="basic-info-tips__title">配置说明</div>
-                          <ul class="basic-info-tips__list">
-                            <li>难度为「简单 / 中等 / 困难」；任务标签可多选（循环、对话、工具调用等），首页按 tag 分组。展示顺序在教师工作台「已发布任务」中拖拽调整。</li>
-                          </ul>
-                        </div>
-                      </aside>
                     </div>
                   </div>
                 </template>
@@ -224,11 +218,11 @@
                     <div class="template-step">
                       <div class="step-section step-section--toolbar">
                         <div class="template-toolbar">
-                          <el-button size="small" :disabled="!task" :loading="initFromAnswerLoading"
+                          <el-button v-if="task?.difyAppId" size="small" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
                           <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
                         </div>
-                        <p class="template-tip">选择任务后会自动拉取答案；若模板为空将自动用答案图初始化。可在此编辑模板后保存。拖拽左侧节点库中的节点到画布添加。</p>
+                        <p class="template-tip">在画布上编辑学生使用的初始模板，完成后保存。</p>
                       </div>
 
                       <div class="template-canvas-layout">
@@ -284,10 +278,11 @@
                           </span>
                           <div>
                             <h3 class="pv-block-hd__title">答案图预览</h3>
-                            <p class="pv-block-hd__sub">Dify 发布态工作流，可查看完整结构与节点属性</p>
+                            <p v-if="task?.difyAppId" class="pv-block-hd__sub">查看从 Dify 同步的工作流结构与节点属性</p>
+                            <p v-else class="pv-block-hd__sub">本地导入的任务使用学生提交的工作流执行</p>
                           </div>
                         </div>
-                        <el-button size="small" :disabled="!task" :loading="pullLoading" @click="pullAnswer()">
+                        <el-button v-if="task?.difyAppId" size="small" :loading="pullLoading" @click="pullAnswer()">
                           <el-icon><Refresh /></el-icon> 刷新答案
                         </el-button>
                       </div>
@@ -390,6 +385,36 @@
                       </div>
                     </div>
 
+                    <GenericGradingEditor
+                      v-model="genericGradingConfig"
+                      :disabled="taskOperationsPending"
+                      :unavailable="genericGradingUnavailable"
+                      :load-failed="genericGradingLoadFailed"
+                      :task-id="task.id"
+                      :inputs="genericGradingInputs"
+                      :outputs="genericGradingOutputs"
+                      :retrieval-nodes="genericGradingRetrievalNodes"
+                      @reload="loadGenericGradingConfig"
+                    />
+                    <MeetingNotesGradingEditor
+                      v-if="canConfigureMeetingNotesGrading || gradingConfig?.enabled || gradingDirty"
+                      v-model="gradingConfig"
+                      :disabled="saveLoading || publishLoading"
+                      :unavailable="!canConfigureMeetingNotesGrading"
+                      :load-failed="gradingLoadFailed"
+                      :reference-graph="gradingReferenceGraph"
+                      @reload="loadGradingConfig"
+                    />
+                    <KnowledgeQaGradingEditor
+                      v-if="canConfigureKnowledgeQaGrading || knowledgeGradingConfig?.enabled || knowledgeGradingDirty"
+                      v-model="knowledgeGradingConfig"
+                      :disabled="taskOperationsPending"
+                      :unavailable="!canConfigureKnowledgeQaGrading"
+                      :load-failed="knowledgeGradingLoadFailed"
+                      :task-id="task?.id"
+                      @reload="loadKnowledgeGradingConfig"
+                    />
+
                     <!-- ====== 原始 JSON ====== -->
                     <div class="pv-raw" :class="{ expanded: rawExpanded }" @click="rawExpanded = !rawExpanded">
                       <div class="pv-raw__bar">
@@ -418,16 +443,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, DArrowLeft, DArrowRight, Delete, Document, EditPen, Plus, Refresh } from '@element-plus/icons-vue'
+import { Close, DArrowLeft, DArrowRight, Delete, EditPen, Plus, Refresh } from '@element-plus/icons-vue'
 import appApi from '@/api/appApi'
-import taskManageApi from '@/api/taskManageApi'
+import taskManageApi, { type GenericGradingConfig, type KnowledgeQaGradingConfig, type MeetingNotesGradingConfig } from '@/api/taskManageApi'
 import type { DifyApp, Task, TaskTestCaseGroup } from '@/api/types'
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import StandardProtocolEditor from '@/components/task-manage/config/StandardProtocolEditor.vue'
+import TaskConfigCreateDialog from '@/components/task-manage/config/TaskConfigCreateDialog.vue'
+import MeetingNotesGradingEditor from '@/components/task-manage/config/MeetingNotesGradingEditor.vue'
+import GenericGradingEditor from '@/components/task-manage/config/GenericGradingEditor.vue'
+import KnowledgeQaGradingEditor from '@/components/task-manage/config/KnowledgeQaGradingEditor.vue'
 import TaskHeader from '@/components/task-manage/layout/TaskHeader.vue'
 import TaskSteps from '@/components/task-manage/layout/TaskSteps.vue'
 import TaskEditorPanel from '@/components/task-manage/layout/TaskEditorPanel.vue'
@@ -456,6 +485,9 @@ const publishLoading = ref(false)
 const refreshLoading = ref(false)
 
 const task = ref<Task | null>(null)
+const createTaskVisible = ref(false)
+const graphFileInput = ref<HTMLInputElement | null>(null)
+const importingGraph = ref(false)
 const searchQuery = ref('')
 const activeStep = ref(0)
 // 仅通过顶部按钮收起/展开
@@ -468,6 +500,7 @@ const taskItems = ref<Task[]>([])
 const taskPage = ref(1)
 const taskPageSize = ref(10)
 const taskTotal = ref(0)
+let taskListRequestId = 0
 
 // 从 Dify 添加任务弹窗
 const addFromDifyVisible = ref(false)
@@ -475,6 +508,9 @@ const difyAppItems = ref<DifyApp[]>([])
 const difyAppListLoading = ref(false)
 const addFromDifySelectedId = ref<string | null>(null)
 const addFromDifySubmitting = ref(false)
+const taskOperationsPending = computed(() => taskLoading.value || saveLoading.value || pullLoading.value ||
+  initFromAnswerLoading.value || publishLoading.value || refreshLoading.value || importingGraph.value ||
+  addFromDifySubmitting.value)
 
 const selectedNode = ref<any>(null)
 const answerJson = ref('')
@@ -484,15 +520,106 @@ const rawExpanded = ref(false)
 
 const baselineTaskSnapshot = ref<any>(null)
 const baselineComparable = ref<string>('')
+const gradingConfig = ref<MeetingNotesGradingConfig | null>(null)
+const savedGradingConfig = ref<MeetingNotesGradingConfig | null>(null)
+const gradingLoadFailed = ref(false)
+let gradingRequest: AbortController | undefined
+const knowledgeGradingConfig = ref<KnowledgeQaGradingConfig | null>(null)
+const savedKnowledgeGradingConfig = ref<KnowledgeQaGradingConfig | null>(null)
+const knowledgeGradingLoadFailed = ref(false)
+let knowledgeGradingRequest: AbortController | undefined
+const genericGradingConfig = ref<GenericGradingConfig | null>(null)
+const savedGenericGradingConfig = ref<GenericGradingConfig | null>(null)
+const genericGradingLoadFailed = ref(false)
+let genericGradingRequest: AbortController | undefined
 
-// 画布是否有未保存的变更（节点增删改）
-const canvasDirty = computed(() => {
-  return (
-    Object.keys(taskStore.changedData || {}).length > 0 ||
-    (taskStore.addedNodes || []).length > 0 ||
-    (taskStore.deletedNodes || []).length > 0
-  )
+const gradingDirty = computed(() => gradingConfig.value !== null &&
+  stableStringify(gradingConfig.value) !== stableStringify(savedGradingConfig.value))
+const knowledgeGradingDirty = computed(() => knowledgeGradingConfig.value !== null &&
+  stableStringify(knowledgeGradingConfig.value) !== stableStringify(savedKnowledgeGradingConfig.value))
+const genericGradingDirty = computed(() => genericGradingConfig.value !== null &&
+  stableStringify(genericGradingConfig.value) !== stableStringify(savedGenericGradingConfig.value))
+
+async function loadGradingConfig() {
+  const id = task.value?.id
+  if (!id || gradingConfig.value) return
+  gradingRequest?.abort()
+  const request = new AbortController()
+  gradingRequest = request
+  gradingLoadFailed.value = false
+  try {
+    const config = await taskManageApi.getMeetingNotesGrading(id, request.signal)
+    if (request.signal.aborted || task.value?.id !== id) return
+    savedGradingConfig.value = config
+    gradingConfig.value = deepClone(config)
+  } catch {
+    if (!request.signal.aborted && task.value?.id === id) gradingLoadFailed.value = true
+  }
+}
+
+async function loadKnowledgeGradingConfig() {
+  const id = task.value?.id
+  if (!id || knowledgeGradingConfig.value) return
+  knowledgeGradingRequest?.abort()
+  const request = new AbortController()
+  knowledgeGradingRequest = request
+  knowledgeGradingLoadFailed.value = false
+  try {
+    const config = await taskManageApi.getKnowledgeQaGrading(id, request.signal)
+    if (request.signal.aborted || task.value?.id !== id) return
+    savedKnowledgeGradingConfig.value = config
+    knowledgeGradingConfig.value = deepClone(config)
+  } catch {
+    if (!request.signal.aborted && task.value?.id === id) knowledgeGradingLoadFailed.value = true
+  }
+}
+
+async function loadGenericGradingConfig() {
+  const id = task.value?.id
+  if (!id || genericGradingConfig.value) return
+  genericGradingRequest?.abort()
+  const request = new AbortController()
+  genericGradingRequest = request
+  genericGradingLoadFailed.value = false
+  try {
+    const config = await taskManageApi.getGenericGrading(id, request.signal)
+    if (request.signal.aborted || task.value?.id !== id) return
+    savedGenericGradingConfig.value = config
+    genericGradingConfig.value = deepClone(config)
+  } catch {
+    if (!request.signal.aborted && task.value?.id === id) genericGradingLoadFailed.value = true
+  }
+}
+
+watch([() => task.value?.id, activeStep], ([id, step], [previousId]) => {
+  if (id !== previousId) {
+    gradingRequest?.abort()
+    gradingConfig.value = null
+    savedGradingConfig.value = null
+    gradingLoadFailed.value = false
+    knowledgeGradingRequest?.abort()
+    knowledgeGradingConfig.value = null
+    savedKnowledgeGradingConfig.value = null
+    knowledgeGradingLoadFailed.value = false
+    genericGradingRequest?.abort()
+    genericGradingConfig.value = null
+    savedGenericGradingConfig.value = null
+    genericGradingLoadFailed.value = false
+  }
+  if (step === 3) {
+    void loadGradingConfig()
+    void loadKnowledgeGradingConfig()
+    void loadGenericGradingConfig()
+  }
 })
+onBeforeUnmount(() => {
+  gradingRequest?.abort()
+  knowledgeGradingRequest?.abort()
+  genericGradingRequest?.abort()
+})
+
+// 节点与连线共用同一变更判断，保存全部和离开页面提示保持一致。
+const canvasDirty = computed(() => taskStore.hasGraphChanges)
 
 // 当前表单+模板的可比较快照，用于脏检查
 function buildComparable() {
@@ -516,11 +643,12 @@ function markBaseline() {
 }
 
 // 是否有未保存的修改（表单或画布）
-const isDirty = computed(() => {
+const taskDraftDirty = computed(() => {
   if (!task.value) return false
   const current = stableStringify(buildComparable())
   return (baselineComparable.value && current !== baselineComparable.value) || canvasDirty.value
 })
+const isDirty = computed(() => taskDraftDirty.value || gradingDirty.value || knowledgeGradingDirty.value || genericGradingDirty.value)
 
 // 步骤条切换
 function handleStepChange(next: number) {
@@ -564,6 +692,7 @@ const form = reactive({
 
 // 拉取任务列表（分页）
 async function fetchTaskList() {
+  const requestId = ++taskListRequestId
   taskListLoading.value = true
   try {
     const res = await taskManageApi.listPage({
@@ -571,14 +700,17 @@ async function fetchTaskList() {
       pageSize: taskPageSize.value,
       keyword: searchQuery.value?.trim() || undefined
     })
+    // 创建后主动刷新任务列表，旧分页或搜索结果不能覆盖本次列表。
+    if (requestId !== taskListRequestId) return
     taskItems.value = Array.isArray((res as any)?.items) ? (res as any).items : []
     taskTotal.value = typeof (res as any)?.total === 'number' ? (res as any).total : 0
   } catch (e: any) {
+    if (requestId !== taskListRequestId) return
     ElMessage.error(e?.message || '加载任务列表失败')
     taskItems.value = []
     taskTotal.value = 0
   } finally {
-    taskListLoading.value = false
+    if (requestId === taskListRequestId) taskListLoading.value = false
   }
 }
 
@@ -619,8 +751,44 @@ async function onDeleteTask(row: Task) {
 // 选择任务时的竞态防护：只应用与当前点击一致的结果
 const selectedTaskIdForLoad = ref<string | null>(null)
 
+async function confirmTaskSwitchForCreate(): Promise<boolean> {
+  if (!isDirty.value) return true
+  try {
+    await ElMessageBox.confirm('创建后将打开新草稿，当前任务未保存的改动将丢失。', '当前任务尚未保存', {
+      confirmButtonText: '继续创建',
+      cancelButtonText: '返回',
+      type: 'warning'
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function openCreatedTask(created: Task) {
+  // 创建响应已经包含完整草稿，直接加载，避免列表请求与任务详情请求交错覆盖。
+  selectedTaskIdForLoad.value = null
+  taskLoading.value = false
+  selectedNode.value = null
+  activeStep.value = 0
+  task.value = created
+  hydrateFormFromTask()
+  loadTemplateToCanvas()
+  markBaseline()
+  void fetchTaskList()
+  ElMessage.success('任务草稿已创建')
+}
+
 const selectTask = async (taskItem: Task) => {
   const loadingId = taskItem.id
+  if (saveLoading.value || publishLoading.value) return
+  if (gradingDirty.value || knowledgeGradingDirty.value || genericGradingDirty.value) {
+    try {
+      await ElMessageBox.confirm('切换后会丢失当前未保存的判题配置。', '判题配置尚未保存', {
+        confirmButtonText: '继续切换', cancelButtonText: '返回', type: 'warning'
+      })
+    } catch { return }
+  }
   selectedTaskIdForLoad.value = loadingId
   taskLoading.value = true
   selectedNode.value = null
@@ -640,6 +808,25 @@ const selectTask = async (taskItem: Task) => {
     }
   } finally {
     if (selectedTaskIdForLoad.value === loadingId) taskLoading.value = false
+  }
+}
+
+async function importGraphTask(event: Event) {
+  const input = event.currentTarget as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  importingGraph.value = true
+  try {
+    const { name, mode, graph } = JSON.parse(await file.text())
+    const created = await taskManageApi.fromGraph({ name, mode, graph })
+    await fetchTaskList()
+    await selectTask(created)
+    ElMessage.success('已导入工作流')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '导入工作流失败')
+  } finally {
+    importingGraph.value = false
   }
 }
 
@@ -707,6 +894,9 @@ const pullLatestTask = async () => {
   selectedNode.value = null
   try {
     task.value = await taskManageApi.fromApp({ difyAppId })
+    gradingConfig.value = deepClone(savedGradingConfig.value)
+    knowledgeGradingConfig.value = deepClone(savedKnowledgeGradingConfig.value)
+    genericGradingConfig.value = deepClone(savedGenericGradingConfig.value)
     hydrateFormFromTask()
     loadTemplateToCanvas()
     markBaseline()
@@ -721,6 +911,9 @@ const pullLatestTask = async () => {
 const resetToSnapshot = () => {
   if (!baselineTaskSnapshot.value) return
   task.value = deepClone(baselineTaskSnapshot.value)
+  gradingConfig.value = deepClone(savedGradingConfig.value)
+  knowledgeGradingConfig.value = deepClone(savedKnowledgeGradingConfig.value)
+  genericGradingConfig.value = deepClone(savedGenericGradingConfig.value)
   selectedNode.value = null
   activeStep.value = 0
   hydrateFormFromTask()
@@ -842,6 +1035,93 @@ const isChatWorkflowTask = computed(() => {
   const mode = (task.value?.difyAppMode ?? '').toString()
   return mode === 'advanced-chat'
 })
+
+const gradingReferenceGraph = computed(() => task.value?.difyGraph ? parseTaskGraphData(task.value.difyGraph) : null)
+
+const canConfigureMeetingNotesGrading = computed(() => {
+  if (isChatWorkflowTask.value) return false
+  const inputs = startNodeVariablesFromAnswer.value.map(input => input.variable)
+  const output = toGraphNodeOptions(getAnswerGraphPayload()).find(node => node.type === 'end')?.data.outputs
+  return ['topic', 'decisions', 'actions'].every(name => inputs.includes(name)) &&
+    Array.isArray(output) && output.some(item => item?.variable === 'minutes')
+})
+
+const canConfigureKnowledgeQaGrading = computed(() => {
+  if (isChatWorkflowTask.value) return false
+  const nodes = toGraphNodeOptions(getAnswerGraphPayload())
+  const outputs = nodes.find(node => node.type === 'end')?.data.outputs
+  return startNodeVariablesFromAnswer.value.some(input => input.variable === 'question') &&
+    nodes.some(node => node.type === 'knowledge-retrieval') &&
+    Array.isArray(outputs) && outputs.some(item => item?.variable === 'answer')
+})
+
+const genericGradingNodes = computed(() => toGraphNodeOptions(getAnswerGraphPayload()))
+const genericGradingInputs = computed(() => {
+  const variables = genericGradingNodes.value.find(node => node.type === 'start')?.data.variables
+  if (!Array.isArray(variables)) return []
+  return variables.filter(item => item?.variable).map(item => ({
+    name: String(item.variable), label: String(item.label || item.variable), required: item.required === true,
+    multiline: item.type === 'paragraph',
+    maxLength: Number(item.max_length) > 0 ? Math.min(Number(item.max_length), 12000) : 12000,
+    type: item.type
+  }))
+})
+const genericGradingOutputs = computed(() => [...new Set(genericGradingNodes.value.flatMap(node => {
+  const outputs = node.type === 'end' ? node.data.outputs : undefined
+  return Array.isArray(outputs) ? outputs.map(output => String(output?.variable ?? '')).filter(Boolean) : []
+}))])
+const genericGradingRetrievalNodes = computed(() => genericGradingNodes.value.filter(node => node.type === 'knowledge-retrieval'))
+const genericGradingUnavailable = computed(() => {
+  if (isChatWorkflowTask.value) return '通用判题适用于普通工作流的标准演练。'
+  if (!form.standardStepProtocol?.steps?.length) return '请先在「权限与协议」添加标准演练步骤。'
+  if (!genericGradingOutputs.value.length) return '请先配置参考工作流的结束节点输出。'
+  if (genericGradingInputs.value.some(input => !['text-input', 'paragraph'].includes(input.type))) {
+    return '通用判题目前支持文本和段落输入。'
+  }
+  return undefined
+})
+
+function genericGradingError(config: GenericGradingConfig) {
+  if (config.enabled && genericGradingUnavailable.value) return genericGradingUnavailable.value
+  if (config.enabled && !config.cases.length) return '启用通用判题需要至少一个隐藏用例。'
+  if (config.enabled && genericGradingRetrievalNodes.value.length && !config.datasetId) return '请为参考流程中的知识检索选择课程共享知识库。'
+  const seen = new Set<string>()
+  for (const [index, item] of config.cases.entries()) {
+    const name = item.name.trim()
+    if (!name || seen.has(name)) return '请为每个隐藏用例填写不同的名称。'
+    seen.add(name)
+    const missing = config.enabled && genericGradingInputs.value.find(input => input.required && !item.inputs[input.name]?.trim())
+    if (missing) return `隐藏用例 ${index + 1} 缺少「${missing.label}」输入。`
+    if (!item.checks.length) return `请为「${name}」添加检查项。`
+    for (const check of item.checks) {
+      if (!check.label.trim()) return `请填写「${name}」的检查项名称。`
+      if (check.type !== 'RETRIEVED' && (!check.output || (config.enabled && !genericGradingOutputs.value.includes(check.output)))) {
+        return `请为「${check.label}」选择有效的输出变量。`
+      }
+      if (check.path && !/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(check.path.trim())) {
+        return `「${check.label}」的 JSON 字段路径格式不正确。`
+      }
+      if (check.type === 'SEMANTIC' && (!check.criterion?.trim() || config.enabled && !config.judgeModelId)) {
+        return '请填写语义评审要求并选择评分模型。'
+      }
+      if ((check.type === 'RETRIEVED' || check.type === 'CITATION') && !check.retrievalNodeId) {
+        return `请为「${check.label}」选择取证节点。`
+      }
+      if (config.enabled && check.retrievalNodeId && (!config.datasetId || !genericGradingRetrievalNodes.value.some(node => node.id === check.retrievalNodeId))) {
+        return '请选择有效的取证节点和课程共享知识库。'
+      }
+      if (check.type === 'CITATION' && check.citation?.trim() && !check.referenceText?.trim()) {
+        return '填写预期引用编号时，请一并填写参考资料片段。'
+      }
+      if (check.type === 'FIELD_TYPE' && !check.valueType || check.type === 'IN_SET' && !check.values?.length ||
+        check.type === 'EQUALS' && check.expected === undefined || check.type === 'CONTAINS' &&
+        (check.expected === undefined || (check.outputFormat !== 'JSON' && (typeof check.expected !== 'string' || !check.expected.trim())))) {
+        return `请补齐「${check.label}」的判定条件。`
+      }
+    }
+  }
+  return undefined
+}
 
 function ensureTestCaseGroup(gi: number) {
   if (!form.testCaseGroups) form.testCaseGroups = []
@@ -980,34 +1260,95 @@ const applyCanvasDiffToTemplateGraph = () => {
 }
 
 const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
-  if (!task.value) return false
+  if (!task.value || saveLoading.value) return false
+  const grading = gradingDirty.value && gradingConfig.value
+  const knowledgeGrading = knowledgeGradingDirty.value && knowledgeGradingConfig.value
+  const genericGrading = genericGradingDirty.value && genericGradingConfig.value
+  if (grading) {
+    const hasBlankField = grading.cases.some(item => Object.values(item).some(value => !value.trim()))
+    const hasDuplicateName = new Set(grading.cases.map(item => item.name.trim())).size !== grading.cases.length
+    if (grading.enabled && (!canConfigureMeetingNotesGrading.value || !grading.cases.length)) {
+      ElMessage.warning('启用自动判题需要会议纪要参考工作流和至少一条隐藏用例')
+      activeStep.value = 3
+      return false
+    }
+    if (hasBlankField || hasDuplicateName) {
+      ElMessage.warning('请填写隐藏用例的所有字段，并使用不同的用例名称')
+      activeStep.value = 3
+      return false
+    }
+  }
+  if (knowledgeGrading) {
+    if (knowledgeGrading.enabled && (!canConfigureKnowledgeQaGrading.value || !knowledgeGrading.datasetId ||
+      !knowledgeGrading.judgeModelId || !knowledgeGrading.cases.length)) {
+      ElMessage.warning('请配置问答参考工作流、课程共享知识库、评分模型和至少一条隐藏用例')
+      activeStep.value = 3
+      return false
+    }
+    const invalidCase = knowledgeGrading.cases.some(item => {
+      const citation = item.citation?.trim().replace(/^\[(.*)\]$/, '$1')
+      return !item.name.trim() || !item.question.trim() || !item.expectedFacts.trim() ||
+        (citation && (!item.referenceText?.trim() || citation.length > 32 || !/^[A-Z][A-Z0-9_]*-[A-Z0-9_-]+$/.test(citation)))
+    })
+    const hasDuplicateName = new Set(knowledgeGrading.cases.map(item => item.name.trim())).size !== knowledgeGrading.cases.length
+    if (invalidCase || hasDuplicateName) {
+      ElMessage.warning('请填写各用例的问题和预期回应，使用不同名称。有条款时须填写参考资料及有效条款编号')
+      activeStep.value = 3
+      return false
+    }
+  }
+  if (genericGrading) {
+    const error = genericGradingError(genericGrading)
+    if (error) {
+      ElMessage.warning(error)
+      activeStep.value = 3
+      return false
+    }
+  }
   saveLoading.value = true
   try {
-    applyCanvasDiffToTemplateGraph()
-    const payload: any = {
-      id: task.value.id,
-      difyAppId: task.value.difyAppId,
-      name: form.name,
-      description: form.description,
-      difficulty: form.difficulty,
-      tags: Array.isArray(form.tags) ? form.tags : [],
-      sortOrder: form.sortOrder,
-      taskType: form.taskType,
-      standardStepProtocol: form.standardStepProtocol || {},
-      templateGraph: task.value.templateGraph,
-      // 每组 testCaseGroup 序列化为 { question: {变量Map, query?}, hint: 预期输出 }，对话工作流的「输入内容」放入 question.query
-      testCases: (form.testCaseGroups || []).map((g) => {
-        const question: Record<string, string> = { ...(g.inputs || {}) }
-        if (g.query != null && String(g.query).trim() !== '') question.query = String(g.query).trim()
-        return { question, hint: (g.expectedOutput ?? '').trim() }
-      })
-    }
+    if (taskDraftDirty.value || (!grading && !knowledgeGrading && !genericGrading)) {
+      applyCanvasDiffToTemplateGraph()
+      const payload: any = {
+        id: task.value.id,
+        difyAppId: task.value.difyAppId,
+        name: form.name,
+        description: form.description,
+        difficulty: form.difficulty,
+        tags: Array.isArray(form.tags) ? form.tags : [],
+        sortOrder: form.sortOrder,
+        taskType: form.taskType,
+        standardStepProtocol: form.standardStepProtocol || {},
+        templateGraph: task.value.templateGraph,
+        // 对话工作流的「输入内容」沿用公开用例的 question.query。
+        testCases: (form.testCaseGroups || []).map((g) => {
+          const question: Record<string, string> = { ...(g.inputs || {}) }
+          if (g.query != null && String(g.query).trim() !== '') question.query = String(g.query).trim()
+          return { question, hint: (g.expectedOutput ?? '').trim() }
+        })
+      }
 
-    task.value = await taskManageApi.update(task.value.id, payload)
-    hydrateFormFromTask()
-    loadTemplateToCanvas()
-    markBaseline()
-    if (!opts?.silent) ElMessage.success('保存成功')
+      task.value = await taskManageApi.update(task.value.id, payload)
+      hydrateFormFromTask()
+      loadTemplateToCanvas()
+      markBaseline()
+    }
+    if (grading) {
+      const saved = await taskManageApi.saveMeetingNotesGrading(task.value.id, grading)
+      savedGradingConfig.value = saved
+      gradingConfig.value = deepClone(saved)
+    }
+    if (knowledgeGrading) {
+      const saved = await taskManageApi.saveKnowledgeQaGrading(task.value.id, knowledgeGrading)
+      savedKnowledgeGradingConfig.value = saved
+      knowledgeGradingConfig.value = deepClone(saved)
+    }
+    if (genericGrading) {
+      const saved = await taskManageApi.saveGenericGrading(task.value.id, genericGrading)
+      savedGenericGradingConfig.value = saved
+      genericGradingConfig.value = deepClone(saved)
+    }
+    if (!opts?.silent) ElMessage.success('草稿已保存，发布后对学生生效')
     return true
   } catch (e: any) {
     ElMessage.error(e?.message || '保存失败')
@@ -1032,24 +1373,14 @@ const pullAnswer = async (opts?: { silent?: boolean }): Promise<void> => {
 }
 
 const publishTask = async () => {
-  if (!task.value) return
+  if (!task.value || saveLoading.value || publishLoading.value) return
   publishLoading.value = true
   try {
-    const isPublished = task.value.publishStatus === 'PUBLISHED'
-    if (isPublished) {
+    if (task.value.publishStatus === 'PUBLISHED') {
       try {
-        await ElMessageBox.confirm(
-          '确认取消发布该任务？取消发布后，学生端将无法使用已发布版本。',
-          '取消发布确认',
-          { confirmButtonText: '确认取消发布', cancelButtonText: '取消', type: 'warning' }
-        )
-      } catch {
-        return
-      }
-      task.value = await taskManageApi.unpublish(task.value.id)
-      markBaseline()
-      ElMessage.success('已取消发布')
-      return
+        await ElMessageBox.confirm('发布有改动的新版本后，学生需要重置进度才能继续；历史运行记录会保留。',
+          '发布更新', { confirmButtonText: '发布更新', cancelButtonText: '取消', type: 'warning' })
+      } catch { return }
     }
 
     if (isDirty.value) {
@@ -1062,12 +1393,29 @@ const publishTask = async () => {
 
     task.value = await taskManageApi.publish(task.value.id)
     markBaseline()
+    void fetchTaskList()
     ElMessage.success('发布成功')
   } catch (e: any) {
     ElMessage.error(e?.message || '操作失败')
   } finally {
     publishLoading.value = false
   }
+}
+
+const unpublishTask = async () => {
+  if (!task.value) return
+  try {
+    await ElMessageBox.confirm('取消发布后学生将无法使用该任务，历史版本和运行记录仍保留。',
+      '取消发布', { confirmButtonText: '取消发布', cancelButtonText: '返回', type: 'warning' })
+  } catch { return }
+  publishLoading.value = true
+  try {
+    // 只更新发布状态，不覆盖尚未保存的编辑内容。
+    const updated = await taskManageApi.unpublish(task.value.id)
+    task.value.publishStatus = updated.publishStatus
+    ElMessage.success('已取消发布')
+  } catch (error: any) { ElMessage.error(error?.message || '操作失败') }
+  finally { publishLoading.value = false }
 }
 
 </script>
@@ -1182,7 +1530,7 @@ const publishTask = async () => {
 
 .task-list-card__header {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 8px 14px;
   background: var(--tm-bg);
@@ -1193,6 +1541,14 @@ const publishTask = async () => {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.card-header-actions :deep(.el-button + .el-button:not(.task-list-refresh-btn)) {
+  margin-left: 0;
+}
+
+.card-header-actions .task-list-refresh-btn {
+  margin-left: auto;
 }
 
 .task-list-card__search {
@@ -1323,12 +1679,6 @@ const publishTask = async () => {
   max-width: 140px;
 }
 
-.empty-state-hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--tm-muted);
-}
-
 /* 从 Dify 添加任务弹窗 */
 .add-from-dify-body {
   min-height: 200px;
@@ -1451,14 +1801,6 @@ const publishTask = async () => {
   margin-top: 12px;
 }
 
-.empty-config__text {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--tm-muted);
-  max-width: 320px;
-  line-height: 1.6;
-}
-
 .editor-shell {
   flex: 1;
   min-height: 0;
@@ -1517,16 +1859,12 @@ const publishTask = async () => {
   border-radius: 0 10px 10px 0;
 }
 
-/* 基础信息：主栏 + 右侧说明，占满宽度、减少留白 */
+/* 基础信息：全宽编辑区，减少说明性内容占位 */
 .step-scroll--form {
   padding: 0;
 }
 
 .basic-info-layout {
-  display: grid;
-  grid-template-columns: 1fr 260px;
-  gap: 20px;
-  align-items: start;
   min-height: 100%;
   padding: 2px 0;
 }
@@ -1541,6 +1879,10 @@ const publishTask = async () => {
 }
 
 .basic-info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 20px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--tm-border);
@@ -1566,21 +1908,17 @@ const publishTask = async () => {
 .basic-info-form {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 18px;
 }
 
-.basic-info-row {
+.basic-info-grid {
   display: grid;
-  gap: 0 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
 }
 
-.basic-info-row--pair {
-  grid-template-columns: 1fr 1fr;
-  margin-bottom: 18px;
-}
-
-.basic-info-row--full {
-  grid-template-columns: 1fr;
+.basic-info-grid :deep(.el-form-item),
+.basic-info-description :deep(.el-form-item) {
   margin-bottom: 0;
 }
 
@@ -1607,8 +1945,8 @@ const publishTask = async () => {
 /* ===== 任务描述预览卡片 ===== */
 .desc-preview-card {
   position: relative;
-  min-height: 120px;
-  max-height: 260px;
+  min-height: 168px;
+  max-height: 360px;
   overflow-y: auto;
   border: 1px solid var(--tm-border);
   border-radius: 10px;
@@ -1787,61 +2125,13 @@ const publishTask = async () => {
   line-height: 1.5;
 }
 
-.basic-info-field-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  color: var(--text-color-secondary);
-  margin-top: 8px;
-  line-height: 1.5;
-}
-
-.basic-info-aside {
-  position: sticky;
-  top: 0;
-}
-
-.basic-info-tips {
-  background: var(--tm-bg);
-  border: 1px solid var(--tm-border);
-  border-radius: 12px;
-  box-shadow: var(--tm-shadow);
-  padding: 18px 20px;
-  border-left: 4px solid var(--tm-primary);
-}
-
-.basic-info-tips__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--tm-text);
-  margin-bottom: 10px;
-  letter-spacing: -0.01em;
-}
-
-.basic-info-tips__list {
-  margin: 0;
-  padding-left: 1.1em;
-  font-size: 12px;
-  color: var(--tm-muted);
-  line-height: 1.65;
-}
-
-.basic-info-tips__list li {
-  margin-bottom: 6px;
-}
-
-.basic-info-tips__list li:last-child {
-  margin-bottom: 0;
-}
-
 @media (max-width: 900px) {
-  .basic-info-layout {
+  .basic-info-grid {
     grid-template-columns: 1fr;
   }
 
-  .basic-info-aside {
-    position: static;
+  .basic-info-main {
+    padding: 18px;
   }
 
 }
@@ -2089,6 +2379,11 @@ const publishTask = async () => {
   flex-direction: column;
   min-height: 0;
   gap: 14px;
+}
+
+/* 发布前有多个配置卡片，由外层统一滚动，保留隐藏用例的完整控件。 */
+.step-scroll--preview > * {
+  flex-shrink: 0;
 }
 
 /* ── Block card ── */

@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface TaskManageService {
 
-    TaskRepository createOrGetDraftByApp(FromAppTaskRequest request);
+    TaskRepository createOrGetDraftByApp(FromAppTaskRequest request, UUID teacherId);
 
     TaskRepository updateTask(UUID id, TaskDTO taskDTO);
 

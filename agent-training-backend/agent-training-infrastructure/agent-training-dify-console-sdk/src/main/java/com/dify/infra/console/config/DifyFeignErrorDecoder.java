@@ -5,17 +5,15 @@ import com.dify.infra.console.support.AuthRefreshedException;
 import feign.Response;
 import feign.codec.ErrorDecoder;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import lombok.RequiredArgsConstructor;
 
 @Slf4j
-@Component
+@RequiredArgsConstructor
 public class DifyFeignErrorDecoder implements ErrorDecoder {
 
     private final ErrorDecoder defaultDecoder = new ErrorDecoder.Default();
 
-    @Autowired
-    private DifyAuthManager authManager;
+    private final DifyAuthManager authManager;
 
     @Override
     public Exception decode(String methodKey, Response response) {

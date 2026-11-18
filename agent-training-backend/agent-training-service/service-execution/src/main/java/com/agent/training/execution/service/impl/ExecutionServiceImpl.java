@@ -1,8 +1,8 @@
 package com.agent.training.execution.service.impl;
 
+import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.PageResult;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
-import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionSnapshotDTO;
@@ -33,11 +33,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, ExecutionTrace> implements ExecutionService {
+
+    private static final int MAX_REPORT_ROWS = 5000;
 
     @Autowired
     private TaskClient taskClient;
@@ -64,9 +66,27 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ExecutionTrace saveTrace(ExecutionTrace trace) {
+        if (trace.getId() == null) {
+            trace.setId(UUID.randomUUID());
+        }
+        OffsetDateTime now = OffsetDateTime.now();
+        if (trace.getCreatedAt() == null) {
+            trace.setCreatedAt(now);
+        }
+        trace.setUpdatedAt(now);
+        // Feign 超时可能发生在对端已提交后。同一主键只有首次插入者写节点快照。
+        if (baseMapper.insertIfAbsent(trace) == 0) {
+            ExecutionTrace existing = getById(trace.getId());
+            if (existing == null) {
+                existing = baseMapper.selectTraceIdentity(trace.getId());
+            }
+            if (existing == null || !sameRun(existing, trace)) {
+                throw new BusinessException("trace_conflict", "执行轨迹 ID 已用于另一条运行");
+            }
+            return existing;
+        }
         log.info("保存执行记录: id={}, userId={}, taskId={}, status={}, mode={}",
                 trace.getId(), trace.getUserId(), trace.getTaskId(), trace.getStatus(), trace.getExecutionMode());
-        save(trace);
 
         List<ExecutionSnapshotDTO> snapshots = buildSnapshots(trace);
         if (!snapshots.isEmpty()) {
@@ -74,6 +94,15 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         }
 
         return trace;
+    }
+
+    private static boolean sameRun(ExecutionTrace existing, ExecutionTrace trace) {
+        return Objects.equals(existing.getUserId(), trace.getUserId())
+                && Objects.equals(existing.getTaskId(), trace.getTaskId())
+                && Objects.equals(existing.getTaskVersionId(), trace.getTaskVersionId())
+                && Objects.equals(existing.getWorkflowId(), trace.getWorkflowId())
+                && Objects.equals(existing.getRunId(), trace.getRunId())
+                && Objects.equals(existing.getExecutionMode(), trace.getExecutionMode());
     }
 
     private List<ExecutionSnapshotDTO> buildSnapshots(ExecutionTrace trace) {
@@ -117,24 +146,28 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
         return result;
     }
 
-    private static final List<String> BAD_CASE_TAGS = Arrays.asList("logic_hallucination", "retrieval_fail", "format_error", "timeout", "other");
-
     @Override
-    public PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size) {
+    public PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String executionMode, int page, int size) {
         int safeSize = size <= 0 ? 20 : Math.min(size, 100);
         int safePage = page <= 0 ? 1 : page;
         int offset = (safePage - 1) * safeSize;
 
-        long total = executionTraceMapper.countTraces(userId, taskId, status, keyword, feedback, executionMode);
+        long total = executionTraceMapper.countTraces(userId, taskId, status, keyword, executionMode);
         List<ExecutionTraceListDTO> dtoList = executionTraceMapper.searchTraces(
-                userId, taskId, status, keyword, feedback, executionMode, safeSize, offset);
+                userId, taskId, status, keyword, executionMode, safeSize, offset);
         return new PageResult<>(dtoList, total, safePage, safeSize);
+    }
+
+    @Override
+    public List<ExecutionTraceListDTO> listForReport(UUID userId, UUID taskId, String status, String keyword, String executionMode) {
+        // 导出有独立的行数预算，CSV 无需查询总数。
+        return executionTraceMapper.searchTraces(userId, taskId, status, keyword, executionMode, MAX_REPORT_ROWS, 0);
     }
 
     @Override
     public DashboardStatsResponse getDashboardStats(UUID userId, UUID taskId) {
         if (userId == null) {
-            return new DashboardStatsResponse(0, 0, null, null, null, 0);
+            return new DashboardStatsResponse(0, 0, null, null, null, 0, 0, 0);
         }
         TaskStatsAggregateDTO row;
         if (taskId != null) {
@@ -149,7 +182,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
     private DashboardStatsResponse toDashboardStats(TaskStatsAggregateDTO row) {
         if (row == null) {
-            return new DashboardStatsResponse(0, 0, null, null, null, 0);
+            return new DashboardStatsResponse(0, 0, null, null, null, 0, 0, 0);
         }
         long succeeded = row.getSucceededCount();
         long failed = row.getFailedCount();
@@ -162,7 +195,6 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 successRate,
                 row.getAvgDurationMs(),
                 row.getAvgTokens(),
-                row.getSatisfiedCount(),
                 succeeded,
                 failed,
                 stopped
@@ -196,7 +228,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
             return new TaskStatsResponse(0, 0, 0, 0, null);
         }
         List<TaskStatsAggregateDTO> rows =
-                executionTraceStatsMapper.aggregateByTaskIds(new UUID[]{taskId});
+                executionTraceStatsMapper.summarizeByTaskIds(new UUID[]{taskId});
         if (rows.isEmpty()) {
             return new TaskStatsResponse(0, 0, 0, 0, null);
         }
@@ -206,8 +238,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                 row.getSucceededCount(),
                 row.getFailedCount(),
                 row.getStoppedCount(),
-                row.getAvgDurationMs(),
-                row.getSatisfiedCount()
+                row.getAvgDurationMs()
         );
     }
 
@@ -218,7 +249,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
             return result;
         }
         List<TaskStatsAggregateDTO> rows =
-                executionTraceStatsMapper.aggregateByTaskIds(taskIds.toArray(new UUID[0]));
+                executionTraceStatsMapper.summarizeByTaskIds(taskIds.toArray(new UUID[0]));
         for (TaskStatsAggregateDTO row : rows) {
             if (row.getTaskId() != null) {
                 UUID tid = UUID.fromString(row.getTaskId());
@@ -227,20 +258,11 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                         row.getSucceededCount(),
                         row.getFailedCount(),
                         row.getStoppedCount(),
-                        row.getAvgDurationMs(),
-                        row.getSatisfiedCount()
+                        row.getAvgDurationMs()
                 ));
             }
         }
         return result;
-    }
-
-    @Override
-    public void updateFeedback(UUID id, String feedback) {
-        ExecutionTrace trace = getById(id);
-        if (trace == null) return;
-        trace.setFeedback(feedback);
-        updateById(trace);
     }
 
     @Override
@@ -296,43 +318,13 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
     }
 
     @Override
-    public void updateBadCaseTag(UUID id, String badCaseTag) {
-        ExecutionTrace trace = getById(id);
-        if (trace == null) return;
-        String value = null;
-        if (badCaseTag != null && !badCaseTag.isBlank() && BAD_CASE_TAGS.contains(badCaseTag.toLowerCase())) {
-            value = badCaseTag.toLowerCase();
-        }
-        trace.setBadCaseTag(value);
-        updateById(trace);
-    }
-
-    @Override
-    public List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId) {
-        if (userId == null) return List.of();
-        Map<String, Long> countByTag = executionTraceStatsMapper.countBadCasesByUser(userId, taskId)
-                .stream()
-                .filter(item -> item.getTag() != null && !item.getTag().isBlank())
-                .collect(Collectors.toMap(item -> item.getTag().toLowerCase(), BadCaseStatItem::getCount, Long::sum));
-        return BAD_CASE_TAGS.stream()
-                .filter(countByTag::containsKey)
-                .map(tag -> new BadCaseStatItem(tag, countByTag.get(tag)))
-                .collect(Collectors.toList());
-    }
-
-    @Override
     public TeacherOverviewResponse getTeacherOverview(int days) {
         int safeDays = Math.min(Math.max(1, days), 31);
         LocalDate to = LocalDate.now(ZoneId.systemDefault());
         LocalDate from = to.minusDays(safeDays - 1);
 
-        List<TaskListDTO> taskList;
-        try {
-            taskList = taskClient.getTaskList();
-        } catch (Exception e) {
-            log.warn("getTeacherOverview: getTaskList failed", e);
-            taskList = new ArrayList<>();
-        }
+        // 查询全部未删除任务；远端失败向调用者报告，不能伪装成零任务。
+        List<TaskListDTO> taskList = taskClient.getTaskSummaries();
 
         int taskCount = taskList.size();
         int publishedCount = (int) taskList.stream()
@@ -341,17 +333,16 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
 
         List<UUID> taskIds = taskList.stream().map(TaskListDTO::getId).collect(Collectors.toList());
         Map<UUID, TaskStatsResponse> statsByTask = getTaskStatsBatch(taskIds);
-        long totalRuns = 0;
-        long totalSucceeded = 0;
-        long totalFinished = 0;
+        // 与每日趋势使用同一范围：全部未删除的执行轨迹，包括已下架/删除任务的历史。
+        TaskStatsAggregateDTO aggregate = executionTraceStatsMapper.aggregateGlobal();
+        long totalRuns = aggregate == null ? 0 : aggregate.getTotalCount();
+        long totalSucceeded = aggregate == null ? 0 : aggregate.getSucceededCount();
+        long totalFinished = aggregate == null ? 0 : totalSucceeded
+                + aggregate.getFailedCount() + aggregate.getStoppedCount();
         List<TaskOverviewItem> tasks = new ArrayList<>();
         for (TaskListDTO task : taskList) {
             UUID taskId = task.getId();
             TaskStatsResponse stats = statsByTask.getOrDefault(taskId, new TaskStatsResponse(0, 0, 0, 0, null));
-            totalRuns += stats.getTotal();
-            long finished = stats.getSucceeded() + stats.getFailed() + stats.getStopped();
-            totalSucceeded += stats.getSucceeded();
-            totalFinished += finished;
             tasks.add(new TaskOverviewItem(
                     taskId,
                     task.getName() != null ? task.getName() : "",
@@ -360,8 +351,7 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
                     stats.getSucceeded(),
                     stats.getFailed(),
                     stats.getStopped(),
-                    stats.getAvgDurationMs(),
-                    stats.getSatisfiedCount()
+                    stats.getAvgDurationMs()
             ));
         }
 

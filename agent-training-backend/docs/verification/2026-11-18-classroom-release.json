@@ -1,0 +1,68 @@
+{
+  "passed": true,
+  "jarSha256": {
+    "user": "fbc92b7c32127aa8db85f855057b8aeb9f133105e5b1fe5ffb23b52d2392eb88",
+    "task": "7041c43501530c6e8adfa49ecf918b467f7a6498f237b55de41eba4347159f80",
+    "execution": "9fc87a12be66be23eac5c3287376e08012e64c38c059d87dbfd03ae58e2cbb65",
+    "lab": "91d7591f81e3eb7e3cfe846914b97dc5d3a494c4d4a2b7e2de39a632f45c8ffa",
+    "dify-admin": "f4acd517f8d5fd385fffd70553a53490a93d05fdd752331e5467804526ea32ff",
+    "gateway": "36904bfe413f5226bbeca9aa0e5e588d138bc7e184ada5ee06938efb460b2659"
+  },
+  "difyImageId": "sha256:93330e345c251e1641c8ae4f72ae4797737fc25f0fa6b3cf3ea00ce350714e28",
+  "classroom": {
+    "step_count": 6,
+    "submission_status": "SUBMITTED",
+    "sample_output_verified": true,
+    "detail_preserved_after_reset": true,
+    "grading": {
+      "status": "PASSED",
+      "total_cases": 1,
+      "passed_cases": 1,
+      "passed_rules": [
+        "ACTIONS",
+        "DECISIONS",
+        "MINUTES",
+        "TOPIC"
+      ],
+      "student_summary_verified": true,
+      "teacher_details_verified": true
+    },
+    "grading_comparison": {
+      "variable_template": {
+        "step_count": 6,
+        "submission_status": "SUBMITTED",
+        "sample_output_verified": true,
+        "status": "PASSED",
+        "total_cases": 1,
+        "passed_cases": 1,
+        "passed_rules": [
+          "ACTIONS",
+          "DECISIONS",
+          "MINUTES",
+          "TOPIC"
+        ],
+        "student_summary_verified": true,
+        "teacher_details_verified": true,
+        "failed_rules": []
+      },
+      "fixed_sample_template": {
+        "step_count": 6,
+        "submission_status": "SUBMITTED",
+        "sample_output_verified": true,
+        "status": "FAILED",
+        "total_cases": 1,
+        "passed_cases": 0,
+        "passed_rules": [
+          "MINUTES"
+        ],
+        "student_summary_verified": true,
+        "teacher_details_verified": true,
+        "failed_rules": [
+          "ACTIONS",
+          "DECISIONS",
+          "TOPIC"
+        ]
+      }
+    }
+  }
+}

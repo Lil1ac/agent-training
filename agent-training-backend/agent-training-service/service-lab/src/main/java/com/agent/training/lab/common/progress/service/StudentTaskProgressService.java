@@ -21,6 +21,9 @@ public interface StudentTaskProgressService {
 
     StudentTaskProgress get(UUID userId, UUID taskId, String mode);
 
+    /** 在事务内读取并锁定当前进度，用于运行受理与标准演练提交。 */
+    StudentTaskProgress getForUpdate(UUID userId, UUID taskId, String mode);
+
     StudentTaskProgress getById(UUID id);
 
     List<StudentTaskProgress> list(UUID userId, UUID taskId, String mode);
@@ -31,13 +34,11 @@ public interface StudentTaskProgressService {
 
     void saveGraph(StudentTaskProgress progress, String graphData);
 
-    void updateProgress(StudentTaskProgress progress);
-
     void updateCompletedSteps(UUID progressId, String completedSteps);
 
     void updateStepIndex(UUID progressId, int stepIndex, String protocolVersion);
 
-    void updateLastRunId(UUID progressId, String lastRunId);
+    void markSubmitted(StudentTaskProgress progress, UUID runId);
 
     void resetForStandard(UUID userId, UUID taskId, TaskDTO task, String mode);
 

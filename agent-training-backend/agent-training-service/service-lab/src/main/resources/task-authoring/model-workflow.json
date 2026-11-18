@@ -1,0 +1,39 @@
+{
+  "graph": {
+    "nodes": [
+      {
+        "id": "start", "type": "custom", "position": {"x": 80, "y": 180},
+        "data": {
+          "type": "start", "title": "教学设计输入",
+          "variables": [
+            {"variable": "instructions", "label": "编写规则", "type": "paragraph", "required": true, "max_length": 20000, "options": []},
+            {"variable": "requirement", "label": "实训需求", "type": "paragraph", "required": true, "max_length": 2000, "options": []}
+          ]
+        }
+      },
+      {
+        "id": "author", "type": "custom", "position": {"x": 384, "y": 180},
+        "data": {
+          "type": "llm", "title": "生成教学配方",
+          "model": {"provider": "", "name": "", "mode": "chat", "completion_params": {"temperature": 0.2, "max_tokens": 4096}},
+          "prompt_template": [
+            {"role": "system", "text": "{{#start.instructions#}}"},
+            {"role": "user", "text": "{{#start.requirement#}}"}
+          ],
+          "context": {"enabled": false}, "vision": {"enabled": false}, "reasoning_format": "separated"
+        }
+      },
+      {
+        "id": "end", "type": "custom", "position": {"x": 688, "y": 180},
+        "data": {
+          "type": "end", "title": "教学配方",
+          "outputs": [{"variable": "plan", "value_selector": ["author", "text"], "value_type": "string"}]
+        }
+      }
+    ],
+    "edges": [
+      {"id": "start-author", "type": "custom", "source": "start", "target": "author", "sourceHandle": "source", "targetHandle": "target", "data": {"sourceType": "start", "targetType": "llm"}},
+      {"id": "author-end", "type": "custom", "source": "author", "target": "end", "sourceHandle": "source", "targetHandle": "target", "data": {"sourceType": "llm", "targetType": "end"}}
+    ]
+  }
+}

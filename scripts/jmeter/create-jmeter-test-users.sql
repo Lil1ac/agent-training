@@ -1,6 +1,6 @@
 -- 用途：
 -- 1. 批量创建 50 个 JMeter 测试学生账号
--- 2. 密码统一为 Jmeter@123
+-- 2. 使用本次隔离测试环境指定的密码
 -- 3. 可直接导出成 test-data.csv 所需格式
 --
 -- 适用前提：
@@ -13,11 +13,13 @@
 -- - 正式插入前，先把账号前缀和邮箱域名改成你自己的测试口径
 -- - 如果你只想先建 10 个，把 generate_series(1, 50) 改成 generate_series(1, 10)
 
+-- 使用 psql 15+ 执行。运行前在本地设置 JMETER_TEST_PASSWORD。
+\set ON_ERROR_STOP on
+\getenv jmeter_password JMETER_TEST_PASSWORD
 BEGIN;
 
 -- 一、批量创建测试学生账号
 -- 账号格式：jmeter_stu_001 ~ jmeter_stu_050
--- 密码明文：Jmeter@123
 INSERT INTO users (
     username,
     password,
@@ -30,7 +32,7 @@ INSERT INTO users (
 )
 SELECT
     format('jmeter_stu_%s', lpad(gs::text, 3, '0')) AS username,
-    md5('Jmeter@123') AS password,
+    md5(NULLIF(:'jmeter_password', '')) AS password,
     format('jmeter_stu_%s@test.local', lpad(gs::text, 3, '0')) AS email,
     'USER' AS role,
     0 AS deleted,
@@ -61,7 +63,7 @@ ORDER BY username;
 -- - graph_data_json 默认 {}
 SELECT
     username,
-    'Jmeter@123' AS password,
+    'REPLACE_WITH_TEST_PASSWORD' AS password,
     '' AS task_id,
     'standard' AS mode,
     '' AS keyword,

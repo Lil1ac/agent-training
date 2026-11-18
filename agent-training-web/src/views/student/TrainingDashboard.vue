@@ -175,14 +175,14 @@
                   tabindex="0"
                   role="button"
                   :aria-expanded="expandedTopicIds.includes(topic.id)"
-                  :aria-label="`${topic.title}，${topic.completedCount}/${topic.tasks.length} 已完成`"
+                  :aria-label="`${topic.title}，${topic.completedCount}/${topic.tasks.length} 项任务已完成演练步骤`"
                   @click="toggleTopic(topic.id)"
                   @keydown.enter.prevent="toggleTopic(topic.id)"
                   @keydown.space.prevent="toggleTopic(topic.id)"
                 >
                   <el-icon class="section-chevron"><ArrowRight /></el-icon>
                   <span class="section-title">{{ topic.title }}</span>
-                  <span class="section-progress">{{ topic.completedCount }}/{{ topic.tasks.length }} 已完成</span>
+                  <span class="section-progress">{{ topic.completedCount }}/{{ topic.tasks.length }} 项已完成演练步骤</span>
                 </div>
                 <div v-show="expandedTopicIds.includes(topic.id)" class="study-plan-section-body">
                   <div
@@ -208,56 +208,13 @@
                       </span>
                     </span>
                     <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
-                    <span class="task-row-rate">{{ row.passRateText }}</span>
+                    <span class="task-row-rate">{{ row.runSuccessRateText }}</span>
                   </div>
                 </div>
               </div>
             </template>
           </div>
       </div>
-
-      <!-- 任务完成 -->
-      <!-- <div v-if="levelTasks.length > 0" class="chart-card progress-overview-card dash-anim" style="--anim-order: 3">
-        <h3 class="card-title">任务完成</h3>
-        <div class="progress-overview-inner">
-          <div class="progress-overview-left">
-            <div class="progress-ring-wrap">
-              <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="progress-ring-bg" cx="60" cy="60" r="52" fill="none" stroke-width="12" />
-                <circle
-                  class="progress-ring-fill"
-                  cx="60"
-                  cy="60"
-                  r="52"
-                  fill="none"
-                  stroke-width="12"
-                  :stroke-dasharray="progressRingDash"
-                  stroke-dashoffset="0"
-                />
-              </svg>
-              <div class="progress-ring-center">
-                <div class="progress-ring-main">{{ progressSummary.completed }}/{{ progressSummary.total }}</div>
-                <div class="progress-ring-label">
-                  <el-icon class="progress-ring-icon"><CircleCheckFilled /></el-icon>
-                  已解答
-                </div>
-                <div v-if="progressSummary.inProgress > 0" class="progress-ring-sub">{{ progressSummary.inProgress }} 尝试中</div>
-              </div>
-            </div>
-          </div>
-          <div class="progress-overview-right">
-            <div
-              v-for="d in difficultyStats"
-              :key="d.difficulty"
-              class="difficulty-stat-card"
-              :class="`is-${d.difficultyClass}`"
-            >
-              <span class="difficulty-stat-label">{{ d.label }}</span>
-              <span class="difficulty-stat-value">{{ d.completed }}/{{ d.total }}</span>
-            </div>
-          </div>
-        </div>
-      </div> -->
 
     </div>
 
@@ -305,7 +262,7 @@ const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
 const taskStatsMap = ref<Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>>(new Map())
 /** 各任务的标准演练步骤进展与状态：currentStepIndex、totalSteps、status（NOT_STARTED/IN_PROGRESS/SUBMITTED） */
-const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>>(new Map())
+const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number; status?: string; protocolOutdated?: boolean }>>(new Map())
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 /** 学习计划专题展开状态 */
 const expandedTopicIds = ref<string[]>([])
@@ -363,11 +320,11 @@ const levelTasks = computed((): LevelTask[] => {
   return tasks.value.map(t => {
     const step = stepProgress.get(t.id)
     let progress = 0
-    if (step && step.totalSteps > 0) {
+    if (step && !step.protocolOutdated && step.totalSteps > 0) {
       const completed = Math.min(step.currentStepIndex, step.totalSteps)
       progress = Math.round((completed / step.totalSteps) * 100)
     }
-    const taskStatus = step?.status ?? 'pending'
+    const taskStatus = step?.protocolOutdated ? 'PROTOCOL_OUTDATED' : step?.status ?? 'pending'
     return {
       ...t,
       progress,
@@ -377,19 +334,23 @@ const levelTasks = computed((): LevelTask[] => {
   })
 })
 
-/** 单任务行展示数据（难度、通过率、状态文案与样式；优先用后端 state.status 三态） */
+/** 运行成功率来自学生自己的执行记录；交卷判分由标准演练展示。 */
 function buildTaskRow(task: LevelTask) {
   const stats = taskStatsMap.value.get(task.id)
   const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
-  const passRate = total > 0 && stats ? (stats.succeeded / total) * 100 : null
-  const passRateText = passRate != null ? `${Math.round(passRate)}%` : '—'
+  const runSuccessRateText = stats && total > 0
+    ? `运行成功率 ${Math.round(100 * stats.succeeded / total)}%`
+    : '暂无运行记录'
   const difficultyLabel = getDifficultyLabel(task.difficulty)
   const difficultyClass = getDifficultyClass(task.difficulty)
   const progress = task.progress ?? 0
   const backendStatus = task.status ?? ''
   let statusLabel = '未开始'
   let statusClass = 'status-pending'
-  if (backendStatus === 'SUBMITTED') {
+  if (backendStatus === 'PROTOCOL_OUTDATED') {
+    statusLabel = '步骤已更新'
+    statusClass = 'status-attempted'
+  } else if (backendStatus === 'SUBMITTED') {
     statusLabel = '已提交'
     statusClass = 'status-submitted'
   } else if (backendStatus === 'IN_PROGRESS') {
@@ -397,7 +358,7 @@ function buildTaskRow(task: LevelTask) {
     statusClass = 'status-attempted'
   } else if (backendStatus === 'NOT_STARTED' || !backendStatus) {
     if (progress === 100) {
-      statusLabel = '通过'
+      statusLabel = '演练步骤已完成'
       statusClass = 'status-solved'
     } else if (progress > 0) {
       statusLabel = '尝试中'
@@ -408,7 +369,7 @@ function buildTaskRow(task: LevelTask) {
     }
   } else {
     if (progress === 100) {
-      statusLabel = '通过'
+      statusLabel = '演练步骤已完成'
       statusClass = 'status-solved'
     } else if (progress > 0) {
       statusLabel = '尝试中'
@@ -420,7 +381,7 @@ function buildTaskRow(task: LevelTask) {
     progress,
     difficultyLabel,
     difficultyClass,
-    passRateText,
+    runSuccessRateText,
     statusLabel,
     statusClass
   }
@@ -485,42 +446,6 @@ const topicsWithTasksFiltered = computed(() => {
   const rows = list.map(t => buildTaskRow(t))
   const completedCount = list.filter(t => t.progress === 100).length
   return [{ id: '_all', title: '全部任务', tasks: rows, completedCount }]
-})
-
-/** 题目完成总览：已解答数、总数、尝试中数（用于圆形进度区） */
-const progressSummary = computed(() => {
-  const list = levelTasks.value
-  const total = list.length
-  const completed = list.filter(t => t.progress === 100).length
-  const inProgress = list.filter(t => t.status === 'IN_PROGRESS' || ((t.progress ?? 0) > 0 && (t.progress ?? 0) < 100)).length
-  return { total, completed, inProgress }
-})
-
-/** 圆形进度条 stroke-dasharray：周长约 2*π*52，按完成比例 */
-const progressRingDash = computed(() => {
-  const { total, completed } = progressSummary.value
-  if (total <= 0) return '0 327'
-  const circumference = 2 * Math.PI * 52
-  const filled = (completed / total) * circumference
-  return `${filled} 327`
-})
-
-/** 按难度（简单/中等/困难）的完成数与总数 */
-const difficultyStats = computed(() => {
-  const list = levelTasks.value
-  return DIFFICULTY_OPTIONS.map(opt => {
-    const diff = opt.value
-    const inDiff = list.filter(t => (t.difficulty || '中等') === diff)
-    const total = inDiff.length
-    const completed = inDiff.filter(t => t.progress === 100).length
-    return {
-      difficulty: diff,
-      label: opt.label,
-      difficultyClass: getDifficultyClass(diff),
-      total,
-      completed
-    }
-  }).filter(d => d.total > 0)
 })
 
 function getTaskTags(task: Task): string[] {
@@ -606,9 +531,16 @@ async function fetchData() {
     const statsMap = new Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>()
     const taskIds = tasks.value.map(t => t.id)
     if (taskIds.length > 0) {
-      const statsBatch = await executionTraceApi.getStatsBatch(taskIds)
+      // 学生首页只展示本人的统计；任务全员聚合接口仅供教师使用。
+      const statsBatch = await executionTraceApi.getDashboardStatsBatch({ userId: currentUserId.value, taskIds })
       for (const task of tasks.value) {
-        const s = statsBatch[task.id] ?? { total: 0, succeeded: 0, failed: 0, stopped: 0 }
+        const studentStats = statsBatch[task.id]
+        const s = {
+          total: studentStats?.totalCount ?? 0,
+          succeeded: studentStats?.succeededCount ?? 0,
+          failed: studentStats?.failedCount ?? 0,
+          stopped: studentStats?.stoppedCount ?? 0
+        }
         statsMap.set(task.id, {
           ...s,
           recommend: s.failed >= 2 && s.succeeded > 0
@@ -618,13 +550,13 @@ async function fetchData() {
     taskStatsMap.value = statsMap
 
     // 拉取各任务的标准演练步骤进展与任务状态（实验进展），用于完成度与三态展示
-    const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string }>()
+    const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string; protocolOutdated?: boolean }>()
     if (taskIds.length > 0) {
       const viewBatch = await labApi.getViewBatch(currentUserId.value, taskIds)
       for (const task of tasks.value) {
         const v = viewBatch[task.id]
         if (v) {
-          stepMap.set(task.id, { currentStepIndex: v.currentStepIndex, totalSteps: v.totalSteps, status: v.status })
+          stepMap.set(task.id, { currentStepIndex: v.currentStepIndex, totalSteps: v.totalSteps, status: v.status, protocolOutdated: v.protocolOutdated })
         } else {
           stepMap.set(task.id, { currentStepIndex: 0, totalSteps: 0 })
         }
@@ -1307,98 +1239,6 @@ onMounted(() => {
 .dot--pending { background: var(--dash-muted); }
 .dot--ongoing { background: #b45309; }
 .dot--completed { background: var(--dash-primary); }
-
-/* 题目完成总览 + 按难度统计（右侧栏内） */
-.progress-overview-card .card-title {
-  margin-bottom: 14px;
-  text-align: center;
-}
-.progress-overview-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-.progress-overview-left {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
-}
-.progress-ring-wrap {
-  position: relative;
-  width: 120px;
-  height: 120px;
-}
-.progress-ring {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-.progress-ring-bg {
-  stroke: var(--dash-bg);
-}
-.progress-ring-fill {
-  stroke: var(--dash-primary);
-  transition: stroke-dasharray 0.3s ease;
-}
-.progress-ring-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-.progress-ring-main {
-  font-family: var(--dash-font-body);
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--dash-text);
-}
-.progress-ring-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-}
-.progress-ring-icon {
-  font-size: 0.875rem;
-  color: var(--dash-primary);
-}
-.progress-ring-sub {
-  font-size: 0.6875rem;
-  color: var(--dash-muted);
-}
-.progress-overview-right {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 140px;
-  align-items: stretch;
-}
-.difficulty-stat-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--dash-bg);
-  border: 1px solid var(--dash-border);
-}
-.difficulty-stat-card.is-easy .difficulty-stat-label { color: #0d9488; }
-.difficulty-stat-card.is-medium .difficulty-stat-label { color: #b45309; }
-.difficulty-stat-card.is-hard .difficulty-stat-label { color: #dc2626; }
-.difficulty-stat-label {
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-.difficulty-stat-value {
-  font-size: 0.8125rem;
-  color: var(--dash-text);
-}
 
 .stat-card:focus-within {
   outline: 2px solid var(--dash-primary);

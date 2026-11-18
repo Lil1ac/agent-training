@@ -72,19 +72,19 @@
           :result-html="lastRunResultHtml"
           :think-parts="lastRunThinkParts"
           :loading="!lastRunThinkText && runLoading"
+          :loading-label="runQueued ? '排队中，等待开始…' : '运行中…'"
           think-hint="点击展开 · 理解模型推理逻辑"
         >
           <template #before-result>
-            <div v-if="displayUserInput || retrievalContext" class="result-context-blocks">
-              <div v-if="displayUserInput" class="result-context-block result-context-block--user">
-                <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 用户输入</span>
-                <div class="result-context-block__content">{{ displayUserInput }}</div>
+            <div v-if="userInputSummary || retrievalContext" class="result-context-blocks">
+              <div v-if="userInputSummary" class="result-context-block result-context-block--user">
+                <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--user"></i> 本次运行输入</span>
+                <div class="result-context-block__content">{{ userInputSummary }}</div>
               </div>
               <div v-if="retrievalContext" class="result-context-block result-context-block--knowledge">
                 <span class="result-context-block__label"><i class="result-context-block__dot result-context-block__dot--knowledge"></i> 检索到的知识</span>
                 <div class="result-context-block__content">{{ retrievalContext }}</div>
               </div>
-              <p class="result-context-legend-desc">思考过程中模型会综合上述两类信息进行推理。</p>
             </div>
           </template>
         </ResultWithThinkSection>
@@ -103,7 +103,7 @@ import WorkflowFileUpload from './WorkflowFileUpload.vue'
 import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
-export interface InputParam {
+interface InputParam {
   key: string
   value: any
   fixedKey?: boolean
@@ -118,6 +118,8 @@ const props = withDefaults(
     inputList: InputParam[]
     lastRunResultText: string
     runLoading: boolean
+    /** 入队不等于引擎开始执行，等待期间显示独立文案。 */
+    runQueued?: boolean
     stopLoading?: boolean
     canRun?: boolean
     /** 自由模式：可编辑 Key、添加/删除参数 */
@@ -138,6 +140,7 @@ const props = withDefaults(
     inputList: () => [],
     lastRunResultText: '',
     runLoading: false,
+    runQueued: false,
     stopLoading: false,
     canRun: true,
     editableParams: false,
@@ -170,27 +173,6 @@ const lastRunResultHtml = computed(() => {
 
 /** 是否有可展示的结果（有正文才显示结果区，否则显示占位，避免显示 raw JSON） */
 const hasDisplayableResult = computed(() => displayableResultText.value.length > 0)
-
-/** 用户输入展示：优先用 prop，否则从 inputList 取 query/expression 等主输入 */
-const displayUserInput = computed(() => {
-  if (props.userInputSummary && props.userInputSummary.trim()) return props.userInputSummary.trim()
-  const list = props.inputList
-  const queryKeys = ['query', 'expression', 'message', 'input', 'user_message', 'text']
-  for (const key of queryKeys) {
-    const p = list.find((x) => (x.key || '').toLowerCase() === key.toLowerCase())
-    const value = stringifyInputValue(p?.value)
-    if (value.trim()) return value.trim()
-  }
-  const firstValue = stringifyInputValue(list[0]?.value)
-  return firstValue.trim() ? firstValue.trim() : ''
-})
-
-function stringifyInputValue(value: unknown): string {
-  if (value == null) return ''
-  if (typeof value === 'string') return value
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
 
 const lastRunThinkText = computed(() => extractThinkBlock(props.lastRunResultText))
 
@@ -484,12 +466,6 @@ const lastRunThinkParts = computed(() => {
   word-break: break-word;
   max-height: 120px;
   overflow-y: auto;
-}
-
-.result-context-legend-desc {
-  font-size: 11px;
-  color: var(--student-muted);
-  margin: 4px 0 0;
 }
 
 /* 逻辑演进：思考过程独立区块，置于回答上方 */

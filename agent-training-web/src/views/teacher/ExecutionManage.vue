@@ -149,19 +149,11 @@
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
               :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
-              :feedback-loading="feedbackLoading"
-              @fill-inputs-from-trace="() => {}"
-              @set-feedback="(_, fb) => setFeedback(fb)"
-              @set-bad-case-tag="setBadCaseTag"
             />
             <TraceDetailFallback
               v-else
               :trace="detailTrace"
               :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
-              :feedback-loading="feedbackLoading"
-              @fill-inputs-from-trace="() => {}"
-              @set-feedback="(_, fb) => setFeedback(fb)"
-              @set-bad-case-tag="setBadCaseTag"
             />
           </div>
         </template>
@@ -195,7 +187,6 @@ import TraceDetailFallback from '@/components/experiment-analysis/TraceDetailFal
 
 const loading = ref(false)
 const detailTrace = ref<ExecutionTrace | null>(null)
-const feedbackLoading = ref(false)
 const list = ref<ExecutionTrace[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -217,16 +208,6 @@ const currentPageSuccessRateText = computed(() => {
   if (finished === 0) return '—'
   return `${((currentPageSucceeded.value / finished) * 100).toFixed(1)}%`
 })
-
-const currentPageSuccessRateNum = computed(() => {
-  const finished = list.value.filter(item => ['SUCCEEDED', 'FAILED', 'STOPPED'].includes((item.status || '').toUpperCase())).length
-  if (finished === 0) return 0
-  return (currentPageSucceeded.value / finished) * 100
-})
-
-const activeFilterCount = computed(() =>
-  [filters.userId, filters.taskId, filters.status, filters.executionMode, filters.keyword?.trim()].filter(Boolean).length
-)
 
 const taskNameMap = computed(() => {
   const m = new Map<string, string>()
@@ -324,33 +305,6 @@ async function openDetail(row: ExecutionTrace) {
   } catch (e) {
     console.error('加载执行详情失败', e)
     detailTrace.value = row
-  }
-}
-
-async function setFeedback(feedback: 'satisfied' | 'unsatisfied') {
-  if (!detailTrace.value?.id) return
-  feedbackLoading.value = true
-  try {
-    await executionTraceApi.updateFeedback(detailTrace.value.id, feedback)
-    if (detailTrace.value) detailTrace.value = { ...detailTrace.value, feedback }
-    ElMessage.success('已更新')
-  } catch (e) {
-    ElMessage.error('更新失败')
-  } finally {
-    feedbackLoading.value = false
-  }
-}
-
-async function setBadCaseTag(traceId: string, badCaseTag: string | null) {
-  feedbackLoading.value = true
-  try {
-    await executionTraceApi.updateBadCaseTag(traceId, badCaseTag)
-    if (detailTrace.value?.id === traceId) detailTrace.value = { ...detailTrace.value, badCaseTag: badCaseTag ?? undefined }
-    ElMessage.success('已更新')
-  } catch (e) {
-    ElMessage.error('更新失败')
-  } finally {
-    feedbackLoading.value = false
   }
 }
 

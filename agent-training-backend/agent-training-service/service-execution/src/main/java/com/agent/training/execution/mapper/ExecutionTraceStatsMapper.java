@@ -1,6 +1,5 @@
 package com.agent.training.execution.mapper;
 
-import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
@@ -23,7 +22,7 @@ public interface ExecutionTraceStatsMapper {
 
     /**
      * 按 userId + taskId 列表批量聚合统计（SQL 层聚合，无内存加载）。
-     * userId 为 null 时不限制用户（查所有用户的汇总）。
+     * 单个用户的看板需要读取日志里的 Token 数。
      */
     @Select("""
             SELECT task_id::text                                       AS taskId,
@@ -33,8 +32,7 @@ public interface ExecutionTraceStatsMapper {
                    COUNT(*) FILTER (WHERE status = 'STOPPED')        AS stoppedCount,
                    COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS todayCount,
                    AVG(duration_ms)                                   AS avgDurationMs,
-                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens,
-                   COUNT(*) FILTER (WHERE feedback = 'satisfied')     AS satisfiedCount
+                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens
             FROM execution_trace
             WHERE deleted = 0
               AND user_id = #{userId}
@@ -52,14 +50,28 @@ public interface ExecutionTraceStatsMapper {
                    COUNT(*) FILTER (WHERE status = 'STOPPED')        AS stoppedCount,
                    COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS todayCount,
                    AVG(duration_ms)                                   AS avgDurationMs,
-                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens,
-                   COUNT(*) FILTER (WHERE feedback = 'satisfied')     AS satisfiedCount
+                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens
             FROM execution_trace
             WHERE deleted = 0
               AND task_id = ANY(#{taskIds})
             GROUP BY task_id
             """)
     List<TaskStatsAggregateDTO> aggregateByTaskIds(@Param("taskIds") UUID[] taskIds);
+
+    /** 教师任务统计只依赖轨迹列，无需展开宽 JSONB 日志。 */
+    @Select("""
+            SELECT task_id::text AS taskId,
+                   COUNT(*) AS totalCount,
+                   COUNT(*) FILTER (WHERE status = 'SUCCEEDED') AS succeededCount,
+                   COUNT(*) FILTER (WHERE status = 'FAILED') AS failedCount,
+                   COUNT(*) FILTER (WHERE status = 'STOPPED') AS stoppedCount,
+                   AVG(duration_ms) AS avgDurationMs
+            FROM execution_trace
+            WHERE deleted = 0
+              AND task_id = ANY(#{taskIds})
+            GROUP BY task_id
+            """)
+    List<TaskStatsAggregateDTO> summarizeByTaskIds(@Param("taskIds") UUID[] taskIds);
 
     /**
      * 全局统计（按 userId）
@@ -71,8 +83,7 @@ public interface ExecutionTraceStatsMapper {
                    COUNT(*) FILTER (WHERE status = 'STOPPED')        AS stoppedCount,
                    COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS todayCount,
                    AVG(duration_ms)                                   AS avgDurationMs,
-                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens,
-                   COUNT(*) FILTER (WHERE feedback = 'satisfied')     AS satisfiedCount
+                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens
             FROM execution_trace
             WHERE deleted = 0
               AND user_id = #{userId}
@@ -80,17 +91,13 @@ public interface ExecutionTraceStatsMapper {
     TaskStatsAggregateDTO aggregateByUser(@Param("userId") UUID userId);
 
     /**
-     * 全局统计（不限用户）
+     * 教师总览的全局计数包含已删除任务对应的历史轨迹。今日次数由每日趋势提供。
      */
     @Select("""
             SELECT COUNT(*)                                           AS totalCount,
                    COUNT(*) FILTER (WHERE status = 'SUCCEEDED')      AS succeededCount,
                    COUNT(*) FILTER (WHERE status = 'FAILED')        AS failedCount,
-                   COUNT(*) FILTER (WHERE status = 'STOPPED')        AS stoppedCount,
-                   COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS todayCount,
-                   AVG(duration_ms)                                   AS avgDurationMs,
-                   AVG(NULLIF((parsed_logs #>> '{summary,total_tokens}')::numeric, 0)) AS avgTokens,
-                   COUNT(*) FILTER (WHERE feedback = 'satisfied')     AS satisfiedCount
+                   COUNT(*) FILTER (WHERE status = 'STOPPED')        AS stoppedCount
             FROM execution_trace
             WHERE deleted = 0
             """)
@@ -130,21 +137,6 @@ public interface ExecutionTraceStatsMapper {
             </script>
             """)
     StatsByModeResponse countByMode(@Param("taskId") UUID taskId, @Param("userId") UUID userId);
-
-    @Select("""
-            <script>
-            SELECT bad_case_tag AS tag,
-                   COUNT(*)     AS count
-            FROM execution_trace
-            WHERE deleted = 0
-              AND user_id = #{userId}
-              AND bad_case_tag IS NOT NULL
-              AND bad_case_tag &lt;&gt; ''
-              <if test='taskId != null'>AND task_id = #{taskId}</if>
-            GROUP BY bad_case_tag
-            </script>
-            """)
-    List<BadCaseStatItem> countBadCasesByUser(@Param("userId") UUID userId, @Param("taskId") UUID taskId);
 
     @Select("""
             <script>

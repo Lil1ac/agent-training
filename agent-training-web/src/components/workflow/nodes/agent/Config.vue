@@ -15,12 +15,10 @@
     </el-form-item>
     <div class="model-select-and-config">
       <ModelSelectAndConfig
-        :model-id="agentModelName"
-        :temperature="agentModelTemperature"
-        :model-meta="MODEL_META"
+        :selection="agentModelSelection"
         :completion-params="agentCompletionParams"
         :disabled="!canEdit('data.agent_parameters.model')"
-        @update:model-id="onAgentModelChange"
+        @select="onAgentModelChange"
         @update:temperature="onAgentModelTemperatureChange"
         @update:completion-params="onAgentCompletionParamsChange"
       />
@@ -151,7 +149,8 @@ import { Delete, Operation } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
-import { MODEL_META, getDefaultAgentModelValue, DEFAULT_LLM_MODEL_NAME, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import { getModelPersonality, getDefaultAgentModelValue, DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
+import type { WorkflowModel } from '@/api/modelCatalogApi'
 import { getWorkflowToolsList, getWorkflowToolById, toAgentToolItem, getToolDisplayLabel, TIMEZONE_OPTIONS } from '../../tools'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
@@ -172,7 +171,7 @@ function ensureAgentModelValue() {
   if (!data) return
   if (!data.agent_parameters) data.agent_parameters = {}
   let m = data.agent_parameters.model
-  if (!m || typeof m.value !== 'object') {
+  if (!m?.value || typeof m.value !== 'object') {
     m = {
       type: 'constant',
       value: getDefaultAgentModelValue()
@@ -202,19 +201,7 @@ const agentStrategyOption = computed({
   }
 })
 
-const agentModelName = computed({
-  get: () => {
-    const p = props.formData?.agent_parameters?.model?.value
-    return p?.model || DEFAULT_LLM_MODEL_NAME
-  },
-  set: (v: string) => {
-    ensureAgentModelValue()
-    const val = props.formData?.agent_parameters?.model?.value as any
-    if (!val) return
-    val.model = v
-    props.updateField('data.agent_parameters.model', props.formData?.agent_parameters?.model)
-  }
-})
+const agentModelSelection = computed(() => props.formData?.agent_parameters?.model?.value)
 
 const agentModelTemperature = computed({
   get: () => {
@@ -240,8 +227,7 @@ const agentCompletionParams = computed(() => {
 
 /** 模型性格卡片文案（与 LLM 节点一致，引导选型） */
 const agentModelPersonalityText = computed(() => {
-  const id = agentModelName.value || ''
-  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality! : ''
+  return getModelPersonality(agentModelSelection.value?.provider, agentModelSelection.value?.model)
 })
 
 const agentToolsList = computed(() => {
@@ -293,8 +279,18 @@ function onAgentStrategyChange(value: string) {
   agentStrategyOption.value = value
 }
 
-function onAgentModelChange(val: string) {
-  agentModelName.value = val
+function onAgentModelChange(selection: WorkflowModel) {
+  ensureAgentModelValue()
+  const current = props.formData.agent_parameters.model
+  props.updateField('data.agent_parameters.model', {
+    ...current,
+    value: {
+      ...current.value,
+      provider: selection.provider,
+      model: selection.model,
+      mode: selection.mode
+    }
+  })
 }
 
 function onAgentModelTemperatureChange(val: number) {

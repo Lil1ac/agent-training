@@ -9,15 +9,7 @@
             <el-icon><Refresh /></el-icon>
           </el-button>
           <el-button
-            :disabled="selectedTraces.length !== 2"
-            size="small"
-            plain
-            @click="openCompareInPanel"
-          >
-            对比
-          </el-button>
-          <el-button
-            :disabled="selectedTraces.length === 0"
+            :disabled="!currentTrace"
             size="small"
             type="primary"
             @click="exportReport"
@@ -33,12 +25,10 @@
           :keyword="searchQuery"
           :task-id="filters.taskId"
           :status="filters.status"
-          :feedback="filters.feedback"
           :execution-mode="filters.executionMode"
           @update:keyword="searchQuery = $event"
           @update:taskId="filters.taskId = $event"
           @update:status="filters.status = $event"
-          @update:feedback="filters.feedback = $event"
           @update:executionMode="filters.executionMode = $event"
           @filter="onFilterChange"
         />
@@ -55,17 +45,13 @@
           <template v-else>
             <div class="trace-table-panel__meta">
               <span>共 <strong>{{ total > 0 ? total : traces.length }}</strong> 条记录</span>
-              <span v-if="selectedTraceIds.size > 0" class="trace-table-panel__selected">已选 <strong>{{ selectedTraceIds.size }}</strong> 条</span>
             </div>
             <el-table
-              ref="traceTableRef"
               :data="sortedTraces"
               class="trace-table"
               stripe
               @row-click="(row: ExecutionTrace) => viewTrace(row)"
-              @selection-change="onTableSelectionChange"
             >
-              <el-table-column type="selection" width="44" :selectable="(row: ExecutionTrace) => selectedTraceIds.size < 2 || selectedTraceIds.has(row.id)" />
               <el-table-column label="任务 / 状态" min-width="148">
                 <template #default="{ row }">
                   <div class="table-cell-task">
@@ -95,11 +81,6 @@
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column label="评价" width="72" align="center">
-                <template #default="{ row }">
-                  <span class="table-cell-feedback">{{ feedbackIcon(row.feedback) }}</span>
-                </template>
-              </el-table-column>
               <el-table-column label="时间" width="162">
                 <template #default="{ row }">
                   {{ formatDateTime(row.createdAt) }}
@@ -124,42 +105,22 @@
         </div>
       </div>
 
-      <!-- Right: Detail / Compare Panel -->
+      <!-- Right: Detail Panel -->
       <aside class="trace-side-panel">
-        <template v-if="selectedTraces.length === 2">
-          <div class="trace-side-panel__body">
-            <TraceComparePanels
-              :traces="[selectedTraces[0], selectedTraces[1]]"
-              :get-task-display-name="(t) => getTaskDisplayName(t)"
-              :get-status-type="getStatusTagType"
-              :status-label="traceStatusLabel"
-              @export-report="exportReport"
-            />
-          </div>
-        </template>
-        <template v-else-if="currentTrace">
+        <template v-if="currentTrace">
           <div class="trace-side-panel__body">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(currentTrace)"
               :trace="currentTrace"
               :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
-              :feedback-loading="feedbackLoading"
-              @fill-inputs-from-trace="reRunTrace"
-              @set-feedback="(_id, fb) => setFeedback(fb)"
-              @set-bad-case-tag="setBadCaseTag"
             />
             <TraceDetailFallback
               v-else
               :trace="currentTrace"
               :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
-              :feedback-loading="feedbackLoading"
-              @fill-inputs-from-trace="reRunTrace"
-              @set-feedback="(_id, fb) => setFeedback(fb)"
-              @set-bad-case-tag="setBadCaseTag"
             />
           </div>
           <div class="trace-side-panel__footer">
-            <el-button size="small" @click="copyRunId">复制运行 ID</el-button>
             <el-button size="small" type="primary" @click="goToTraining">去该任务实训</el-button>
           </div>
         </template>
@@ -168,7 +129,7 @@
             <el-icon :size="36"><Mouse /></el-icon>
           </div>
           <p class="empty-title">点击行查看详情</p>
-          <p class="empty-hint">勾选两条记录可左右对比 Input / Output / Token 差异</p>
+          <p class="empty-hint">查看单次运行的 Input / Output / Token 等详情</p>
         </div>
       </aside>
     </div>
@@ -186,13 +147,12 @@ import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { ExecutionTrace } from '@/api/types'
 import type { Task } from '@/api/types'
-import { formatDurationMs, formatDateTime, traceStatusLabel, traceInputPreview, getStatusTagType } from '@/utils/executionTraceFormat'
+import { formatDurationMs, formatDateTime, traceInputPreview, getStatusTagType } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, hasNodeSteps } from '@/utils/executionTraceParse'
 import { exportReportToFile } from '@/components/experiment-analysis/shared/executionTraceExport'
 import Pagination from '@/components/common/Pagination.vue'
 import ExecutionTraceDashboard from '@/components/execution-trace/ExecutionTraceDashboard.vue'
 import ExecutionTraceSidebar from '@/components/execution-trace/ExecutionTraceSidebar.vue'
-import TraceComparePanels from '@/components/execution-trace/TraceComparePanels.vue'
 import ExecutionDetailPanel from '@/components/experiment-analysis/ExecutionDetailPanel.vue'
 import TraceDetailFallback from '@/components/experiment-analysis/TraceDetailFallback.vue'
 
@@ -204,7 +164,7 @@ const currentUserId = computed(() => user.value?.id || '')
 const loading = ref(false)
 const traces = ref<ExecutionTrace[]>([])
 const searchQuery = ref('')
-const filters = ref({ status: '', taskId: '', feedback: '', executionMode: '' })
+const filters = ref({ status: '', taskId: '', executionMode: '' })
 const currentPage = ref(1)
 const pageSize = ref(16)
 const total = ref(0)
@@ -214,8 +174,6 @@ const taskList = ref<Task[]>([])
 const taskMap = ref<Record<string, string>>({})
 
 const currentTrace = ref<ExecutionTrace | null>(null)
-const traceTableRef = ref<InstanceType<typeof import('element-plus').ElTable> | null>(null)
-const selectedTraceIds = ref<Set<string>>(new Set())
 
 const loadTasks = async () => {
   try {
@@ -272,50 +230,9 @@ function durationBarWidth(trace: ExecutionTrace): number {
   return Math.min(100, (ms / maxDurationOnPage.value) * 100)
 }
 
-function feedbackIcon(feedback: string | undefined | null): string {
-  if (feedback === 'satisfied') return '满意'
-  if (feedback === 'unsatisfied') return '不满意'
-  return '-'
-}
-
-const selectedTraces = computed(() => {
-  const ids = selectedTraceIds.value
-  if (ids.size === 0) return []
-  return traces.value.filter((t) => ids.has(t.id))
-})
-
-function onTableSelectionChange(rows: ExecutionTrace[]) {
-  if (rows.length > 2) {
-    const keep = rows.slice(0, 2)
-    nextTick(() => {
-      traceTableRef.value?.toggleRowSelection(keep[0], true)
-      traceTableRef.value?.toggleRowSelection(keep[1], true)
-    })
-    selectedTraceIds.value = new Set(keep.map((r) => r.id))
-  } else {
-    selectedTraceIds.value = new Set(rows.map((r) => r.id))
-  }
-}
-
-function syncTableSelection() {
-  nextTick(() => {
-    const table = traceTableRef.value
-    if (!table) return
-    const ids = selectedTraceIds.value
-    const list = sortedTraces.value
-    list.forEach((row) => {
-      table.toggleRowSelection(row, ids.has(row.id))
-    })
-  })
-}
-
-function openCompareInPanel() {
-  if (selectedTraces.value.length !== 2) return
-  currentTrace.value = null
-}
-
 function exportReport() {
-  exportReportToFile(selectedTraces.value, runIdShort)
+  if (!currentTrace.value) return
+  exportReportToFile([currentTrace.value], runIdShort)
 }
 
 const loadDashboardStats = async () => {
@@ -350,13 +267,11 @@ const loadTraces = async () => {
       ...(searchQuery.value?.trim() ? { keyword: searchQuery.value.trim() } : {}),
       ...(filters.value.status ? { status: filters.value.status } : {}),
       ...(filters.value.taskId ? { taskId: filters.value.taskId } : {}),
-      ...(filters.value.feedback ? { feedback: filters.value.feedback } : {}),
       ...(filters.value.executionMode ? { executionMode: filters.value.executionMode } : {})
     }
     const res = await executionTraceApi.getExecutionTraceList(params)
     traces.value = res?.items ?? []
     total.value = typeof res?.total === 'number' && res.total >= 0 ? res.total : 0
-    selectedTraceIds.value = new Set()
     nextTick(() => applyTraceIdFromQuery())
   } catch (error) {
     console.error('加载执行记录失败', error)
@@ -394,7 +309,7 @@ function getTaskDisplayName(trace: ExecutionTrace): string {
 const sortedTraces = computed(() => [...traces.value])
 
 const hasActiveFilters = computed(() =>
-  !!(searchQuery.value?.trim() || filters.value.status || filters.value.taskId || filters.value.feedback || filters.value.executionMode)
+  !!(searchQuery.value?.trim() || filters.value.status || filters.value.taskId || filters.value.executionMode)
 )
 
 const emptyDescription = computed(() =>
@@ -402,8 +317,6 @@ const emptyDescription = computed(() =>
 )
 
 const viewTrace = async (trace: ExecutionTrace) => {
-  selectedTraceIds.value = new Set()
-  syncTableSelection()
   try {
     const fullTrace = await executionTraceApi.getExecutionTraceById(trace.id)
     currentTrace.value = fullTrace
@@ -412,60 +325,9 @@ const viewTrace = async (trace: ExecutionTrace) => {
   }
 }
 
-const copyRunId = async () => {
-  if (!currentTrace.value) return
-  const id = currentTrace.value.runId || currentTrace.value.executionId || currentTrace.value.id || ''
-  try {
-    await navigator.clipboard.writeText(String(id))
-    ElMessage.success('已复制 Run ID')
-  } catch {
-    ElMessage.error('复制失败')
-  }
-}
-
 const goToTraining = () => {
   if (!currentTrace.value?.taskId) return
   router.push({ name: 'learning-training-mode', params: { taskId: currentTrace.value.taskId } })
-  currentTrace.value = null
-}
-
-const feedbackLoading = ref(false)
-async function setFeedback(value: 'satisfied' | 'unsatisfied') {
-  if (!currentTrace.value?.id) return
-  feedbackLoading.value = true
-  try {
-    const next = currentTrace.value.feedback === value ? null : value
-    await executionTraceApi.updateFeedback(currentTrace.value.id, next)
-    if (currentTrace.value) currentTrace.value.feedback = next ?? undefined
-    ElMessage.success(next ? '已记录评价' : '已取消评价')
-  } catch (e) {
-    ElMessage.error('评价失败')
-  } finally {
-    feedbackLoading.value = false
-  }
-}
-
-async function setBadCaseTag(_traceId: string, badCaseTag: string | null) {
-  if (!currentTrace.value?.id) return
-  try {
-    await executionTraceApi.updateBadCaseTag(currentTrace.value.id, badCaseTag)
-    if (currentTrace.value) currentTrace.value.badCaseTag = badCaseTag ?? undefined
-    ElMessage.success(badCaseTag ? '已记录失败原因' : '已清除失败原因')
-  } catch (e) {
-    ElMessage.error('更新失败')
-  }
-}
-
-function reRunTrace() {
-  const t = currentTrace.value
-  if (!t?.taskId) return
-  const mode = (t.executionMode || '').toUpperCase()
-  const state = { reRunInputs: t.inputs }
-  if (mode === 'STANDARD') {
-    router.push({ name: 'learning-training-standard', params: { taskId: t.taskId }, state })
-  } else {
-    router.push({ name: 'learning-training-experiment', params: { taskId: t.taskId }, state })
-  }
   currentTrace.value = null
 }
 
@@ -481,12 +343,11 @@ async function applyTraceIdFromQuery() {
   if (found) {
     if (found.taskId) await ensureTaskNameInMap(found.taskId)
     currentTrace.value = found
-    selectedTraceIds.value = new Set()
-    syncTableSelection()
     nextTick(() => {
       const idx = sortedTraces.value.findIndex((t) => t.id === traceId)
-      if (idx >= 0 && traceTableRef.value?.$el) {
-        const row = traceTableRef.value.$el.querySelectorAll('tbody tr')[idx] as HTMLElement | undefined
+      const table = document.querySelector('.trace-table') as HTMLElement | null
+      if (idx >= 0 && table) {
+        const row = table.querySelectorAll('tbody tr')[idx] as HTMLElement | undefined
         row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       }
     })
@@ -740,13 +601,6 @@ watch(
   line-height: 22px;
   font-weight: 600;
   color: var(--et-text);
-}
-
-/* Feedback */
-
-.table-cell-feedback {
-  font-size: 12px;
-  color: var(--et-muted);
 }
 
 /* Pagination */

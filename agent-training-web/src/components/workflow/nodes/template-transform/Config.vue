@@ -25,6 +25,7 @@
           :disabled="!canEdit('data.variables')"
           @click="addVariable"
         >
+          <el-icon><Plus /></el-icon>
           新增变量
         </el-button>
       </div>
@@ -62,6 +63,7 @@
               :disabled="!canEdit('data.variables')"
               @click="removeVariable(index)"
             >
+              <el-icon><Delete /></el-icon>
               删除
             </el-button>
           </div>
@@ -76,6 +78,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import { toDifyValueType } from '../shared/valueTypes'
 
@@ -178,6 +181,8 @@ const onValueSelectorChange = (index: number, val: [string, string], variableTyp
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
 }
 
 .section h4 {

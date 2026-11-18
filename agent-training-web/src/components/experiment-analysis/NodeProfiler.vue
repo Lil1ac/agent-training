@@ -122,13 +122,13 @@ const totalDurationText = computed(() => formatDuration((props.trace.durationMs 
 <style scoped>
 /* 实训系统风格：与执行详情一致 */
 .node-profiler {
-  --np-bg: var(--panel-bg, #f5f2ed);
-  --np-surface: var(--panel-surface, #fdfcfa);
-  --np-border: var(--panel-border, #e8e4dd);
-  --np-text: var(--panel-text, #1c1917);
-  --np-muted: var(--panel-muted, #57534e);
-  --np-accent: var(--panel-accent, #0d5c54);
-  --np-accent-light: rgba(13, 92, 84, 0.12);
+  --np-bg: var(--panel-bg);
+  --np-surface: var(--panel-surface);
+  --np-border: var(--panel-border);
+  --np-text: var(--panel-text);
+  --np-muted: var(--panel-muted);
+  --np-accent: var(--panel-accent);
+  --np-accent-light: var(--panel-accent-light);
   padding: 14px 16px;
   font-size: 13px;
   min-height: 0;

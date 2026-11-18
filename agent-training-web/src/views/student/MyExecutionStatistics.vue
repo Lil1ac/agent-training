@@ -59,23 +59,10 @@
               <span class="kpi-card__label">平均耗时</span>
             </div>
           </article>
-          <article class="kpi-card">
-            <div class="kpi-card__icon kpi-card__icon--satisfied">
-              <el-icon :size="16"><Star /></el-icon>
-            </div>
-            <div class="kpi-card__info">
-              <span class="kpi-card__value">{{ dashboardStats?.satisfiedCount ?? 0 }}</span>
-              <span class="kpi-card__label">满意标记</span>
-            </div>
-          </article>
         </div>
 
         <!-- Quick Summary Strip -->
         <div class="summary-strip">
-          <div class="summary-strip__item">
-            <span class="summary-strip__value">{{ satisfiedRatioText }}</span>
-            <span class="summary-strip__label">满意占比</span>
-          </div>
           <div class="summary-strip__item">
             <span class="summary-strip__value">{{ taskExploreList.length }}</span>
             <span class="summary-strip__label">已练任务</span>
@@ -136,7 +123,6 @@
                   <span class="task-explore-item__count">共 {{ item.totalCount }} 次</span>
                   <span class="task-explore-item__status" :class="'task-explore-item__status--' + getStatusKey(item.lastStatus)">
                     {{ item.lastStatusLabel }}
-                    <template v-if="item.lastFeedbackLabel"> · {{ item.lastFeedbackLabel }}</template>
                   </span>
                   <span v-if="item.lastErrorLabel" class="task-explore-item__error">{{ item.lastErrorLabel }}</span>
                 </div>
@@ -179,19 +165,6 @@
               </div>
               <el-empty v-else description="暂无失败记录" :image-size="44" class="chart-empty" />
             </article>
-
-            <article class="chart-card">
-              <div class="chart-card__head">
-                <h3 class="chart-card__title">问题标记</h3>
-              </div>
-              <div v-if="badCaseStats.length > 0" class="tag-list">
-                <div v-for="item in badCaseStats" :key="item.tag" class="tag-list__item">
-                  <span class="tag-list__label">{{ badCaseTagLabel(item.tag) }}</span>
-                  <span class="tag-list__count">{{ item.count }} 次</span>
-                </div>
-              </div>
-              <el-empty v-else description="暂无问题标记" :image-size="44" class="chart-empty" />
-            </article>
           </aside>
         </div>
 
@@ -221,7 +194,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleCheck, Clock, DataLine, Refresh, Star, Timer } from '@element-plus/icons-vue'
+import { CircleCheck, Clock, DataLine, Refresh, Timer } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
@@ -252,7 +225,6 @@ const recentTraces = ref<ExecutionTrace[]>([])
 const traceListForCurve = ref<ExecutionTrace[]>([])
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
-const badCaseStats = ref<Array<{ tag: string; count: number }>>([])
 const failedTracesForErrorStats = ref<ExecutionTrace[]>([])
 const chartPalette = ref({
   primary: '#00B578',
@@ -265,17 +237,6 @@ const chartPalette = ref({
 
 const currentUserId = computed(() => user.value?.id ?? '')
 
-const BAD_CASE_LABELS: Record<string, string> = {
-  logic_hallucination: '逻辑幻觉',
-  retrieval_fail: '检索失败',
-  format_error: '格式错误',
-  timeout: '超时',
-  other: '其他'
-}
-function badCaseTagLabel(tag: string) {
-  return BAD_CASE_LABELS[tag] ?? tag
-}
-
 const successRateText = computed(() => {
   const r = dashboardStats.value?.successRate
   if (r == null) return '—'
@@ -286,13 +247,6 @@ const avgDurationText = computed(() => {
   const ms = dashboardStats.value?.avgDurationMs
   if (ms == null) return '—'
   return formatDurationMs(ms)
-})
-
-const satisfiedRatioText = computed(() => {
-  const total = dashboardStats.value?.totalCount ?? 0
-  const satisfied = dashboardStats.value?.satisfiedCount ?? 0
-  if (total === 0) return '—'
-  return `${((satisfied / total) * 100).toFixed(1)}%`
 })
 
 const dominantModeText = computed(() => {
@@ -339,12 +293,10 @@ const taskExploreList = computed(() => {
       const last = byTask.get(t.id)
       const totalCount = stats.get(t.id)?.totalCount ?? 0
       const status = last?.status ?? ''
-      const feedback = last?.feedback ?? null
       let lastStatusLabel = '—'
       if ((status || '').toUpperCase() === 'SUCCEEDED') lastStatusLabel = '成功'
       else if ((status || '').toUpperCase() === 'FAILED') lastStatusLabel = '失败'
       else if ((status || '').toUpperCase() === 'STOPPED') lastStatusLabel = '停止'
-      const lastFeedbackLabel = feedback === 'satisfied' ? '满意' : feedback === 'unsatisfied' ? '不满意' : ''
       const workflowError = last ? getWorkflowErrorFromTrace(last) : null
       const lastErrorLabel = lastStatusLabel === '失败' && workflowError != null ? workflowErrorToChinese(workflowError) : ''
       const successRate = stats.get(t.id)?.successRate ?? null
@@ -356,7 +308,6 @@ const taskExploreList = computed(() => {
         lastTrace: last,
         lastStatus: status,
         lastStatusLabel,
-        lastFeedbackLabel,
         lastErrorLabel
       }
     })
@@ -548,12 +499,6 @@ async function loadData() {
       statsByMode.value = { standard: 0, experiment: 0 }
     }
     try {
-      const badCaseRes = await executionTraceApi.getBadCaseStats({ userId: currentUserId.value, ...(taskFilter ? { taskId: taskFilter } : {}) })
-      badCaseStats.value = badCaseRes ?? []
-    } catch {
-      badCaseStats.value = []
-    }
-    try {
       const failedRes = await executionTraceApi.getExecutionTraceList({
         userId: currentUserId.value,
         status: 'FAILED',
@@ -592,6 +537,8 @@ onMounted(() => {
   --ms-danger-soft: var(--status-fail-bg);
   --ms-success: var(--status-success-color);
   --ms-success-soft: var(--status-success-bg);
+  --ms-info: var(--panel-accent);
+  --ms-info-soft: var(--panel-accent-light);
   --ms-radius: 10px;
   --ms-radius-sm: 8px;
   height: 100%;
@@ -646,7 +593,7 @@ onMounted(() => {
 
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -683,8 +630,7 @@ onMounted(() => {
 .kpi-card__icon--today { background: var(--ms-primary-soft); color: var(--ms-primary); }
 .kpi-card__icon--total { background: var(--panel-accent-light); color: var(--panel-accent); }
 .kpi-card__icon--success { background: var(--ms-success-soft); color: var(--ms-success); }
-.kpi-card__icon--time { background: rgba(14, 165, 233, 0.1); color: #0ea5e9; }
-.kpi-card__icon--satisfied { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
+.kpi-card__icon--time { background: var(--ms-info-soft); color: var(--ms-info); }
 
 .kpi-card__info {
   display: flex;
@@ -709,7 +655,7 @@ onMounted(() => {
 
 .summary-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 

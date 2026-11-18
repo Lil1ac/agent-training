@@ -42,6 +42,7 @@
     </Handle>
     <!-- 右下角拉伸手柄 -->
     <div
+      v-if="canResize"
       class="loop-resize-handle"
       title="拖拽调整大小"
       @mousedown.prevent="onResizeStart"
@@ -67,8 +68,9 @@ const props = withDefaults(
     breakpointNodeIds?: string[]
     /** 是否允许删除（由画布根据步骤策略等传入） */
     canDelete?: boolean
+    canResize?: boolean
   }>(),
-  { breakpointNodeIds: () => [], canDelete: true }
+  { breakpointNodeIds: () => [], canDelete: true, canResize: true }
 )
 
 const { getNodes, getEdges, removeNodes, removeEdges, updateNode } = useVueFlow()

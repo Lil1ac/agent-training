@@ -16,7 +16,7 @@ import java.util.UUID;
 /**
  * Execution 服务 Feign 客户端
  */
-@FeignClient(name = "agent-service-execution", contextId = "executionClient", path = "/api/executions", configuration = FeignInnerConfig.class)
+@FeignClient(name = "agent-service-execution", contextId = "executionClient", configuration = FeignInnerConfig.class)
 public interface ExecutionClient {
 
     /**
@@ -25,7 +25,7 @@ public interface ExecutionClient {
      * @param trace 执行记录
      * @return 保存后的执行记录
      */
-    @PostMapping("/save-trace")
+    @PostMapping("/internal/executions/save-trace")
     ExecutionTraceDTO saveTrace(@RequestBody ExecutionTraceDTO trace);
 
     /**
@@ -33,18 +33,12 @@ public interface ExecutionClient {
      * @param id 记录ID
      * @return 执行记录
      */
-    @GetMapping("/trace/{id}")
+    @GetMapping("/internal/executions/trace/{id}")
     ExecutionTraceDTO getTrace(@PathVariable("id") UUID id);
-
-    /**
-     * 保存节点快照（预留 / 历史兼容；当前 lab 主路径仅调用 saveTrace，未写入快照）
-     */
-    @PostMapping("/snapshots")
-    ExecutionSnapshotDTO saveSnapshot(@RequestBody ExecutionSnapshotDTO snapshot);
 
     /**
      * 按执行记录查询快照列表（按 node_index 排序）
      */
-    @GetMapping("/snapshots")
+    @GetMapping("/internal/executions/snapshots")
     List<ExecutionSnapshotDTO> listSnapshots(@RequestParam("traceId") UUID traceId);
 }

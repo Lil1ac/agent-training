@@ -123,7 +123,7 @@ import {
   Search, Location, Clock, HomeFilled, VideoPlay, TrendCharts,
   Edit, UserFilled, Collection, User
 } from '@element-plus/icons-vue'
-import { useCommandPalette, type CommandResult, type CommandGroup } from '@/composables/useCommandPalette'
+import { useCommandPalette, type CommandResult } from '@/composables/useCommandPalette'
 import { useAppStore } from '@/stores/appStore'
 
 const iconMap: Record<string, any> = {
@@ -165,13 +165,6 @@ const {
 
 const appStore = useAppStore()
 const inputRef = ref<HTMLInputElement | null>(null)
-const _dialogVisible = ref(false)
-
-// Use a local flag to sync with el-dialog v-model
-const dialogVisible = computed({
-  get: () => visible.value,
-  set: () => {} // handled via onVisibleChange
-})
 
 function onVisibleChange(val: boolean) {
   if (!val && visible.value) close()
@@ -188,17 +181,19 @@ const placeholder = computed(() =>
 )
 
 // Default view
-const defaultRecent = computed(() => {
+const defaultRecent = computed<CommandResult[]>(() => {
   const visits = appStore.recentVisits.slice(0, 5)
-  return visits.map(v => ({
-    id: `recent_${typeof v.route === 'object' && 'name' in v.route ? v.route.name : Date.now()}`,
-    title: v.title,
-    description: '最近访问',
-    category: 'page' as const,
-    icon: v.icon || 'Clock',
-    route: v.route,
-    onSelect: undefined
-  })) as CommandResult[]
+  return visits.map(({ title, route, icon }, index) => {
+    const name = typeof route === 'object' && 'name' in route ? route.name : null
+    return {
+      id: name == null ? `recent_index_${index}` : `recent_${String(name)}`,
+      title,
+      description: '最近访问',
+      category: 'page',
+      icon: icon || 'Clock',
+      route
+    }
+  })
 })
 
 const defaultCommon = computed<CommandResult[]>(() => {

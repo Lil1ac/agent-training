@@ -293,7 +293,7 @@ const togglePanel = () => {
 <style scoped>
 /* 面板：实验室清单风格，暖灰底 + 主色强调 */
 .guide-panel {
-  --guide-accent: var(--el-color-primary, #00b578);
+  --guide-accent: var(--el-color-primary);
   --guide-bg: var(--panel-bg);
   --guide-surface: var(--card-bg);
   --guide-border: var(--student-border);
@@ -690,7 +690,7 @@ const togglePanel = () => {
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 500;
-  color: #fff;
+  color: var(--el-color-white);
   background: var(--guide-accent);
   border: none;
   border-radius: 6px;

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StudentTaskProgressConverterTest {
 
-    private final StudentTaskProgressConverter converter = new StudentTaskProgressConverter(new ObjectMapper());
+    private final StudentTaskProgressConverter converter = new StudentTaskProgressConverter();
 
     @Test
     void convertsProgressToLabState() {

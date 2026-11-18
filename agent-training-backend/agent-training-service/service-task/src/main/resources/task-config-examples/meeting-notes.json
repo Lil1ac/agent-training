@@ -1,0 +1,466 @@
+{
+  "schemaVersion": 1,
+  "mode": "workflow",
+  "name": "会议纪要整理",
+  "description": "## 任务目标\n\n用模板转换节点把会议主题、决定和待办整理为 Markdown 纪要，练习配置变量映射和工作流输出。\n\n## 验收要求\n\n运行工作流，确认 `minutes` 包含会议标题、会议决定和后续待办，再提交实训。",
+  "difficulty": "简单",
+  "tags": [
+    "模板转换",
+    "变量引用"
+  ],
+  "taskType": "流程编排",
+  "testCases": [
+    {
+      "question": {
+        "topic": "产品周会",
+        "decisions": "- 周四发布试用版",
+        "actions": "- 小林周三补齐发布说明"
+      },
+      "hint": "# 产品周会\n\n## 会议决定\n- 周四发布试用版\n\n## 后续待办\n- 小林周三补齐发布说明"
+    }
+  ],
+  "templateGraph": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "custom",
+          "width": 242,
+          "height": 124,
+          "position": {
+            "x": 80,
+            "y": 220
+          },
+          "positionAbsolute": {
+            "x": 80,
+            "y": 220
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "start",
+            "title": "会议素材",
+            "desc": "",
+            "variables": [
+              {
+                "variable": "topic",
+                "label": "会议主题",
+                "type": "text-input",
+                "required": true,
+                "default": "",
+                "max_length": 120,
+                "options": []
+              },
+              {
+                "variable": "decisions",
+                "label": "会议决定",
+                "type": "paragraph",
+                "required": true,
+                "default": "",
+                "max_length": 2000,
+                "options": []
+              },
+              {
+                "variable": "actions",
+                "label": "后续待办",
+                "type": "paragraph",
+                "required": true,
+                "default": "",
+                "max_length": 2000,
+                "options": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "end",
+          "type": "custom",
+          "width": 242,
+          "height": 90,
+          "position": {
+            "x": 688,
+            "y": 220
+          },
+          "positionAbsolute": {
+            "x": 688,
+            "y": 220
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "end",
+            "title": "输出纪要",
+            "desc": "",
+            "outputs": []
+          }
+        }
+      ],
+      "edges": [],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    },
+    "features": {},
+    "environment_variables": [],
+    "conversation_variables": []
+  },
+  "answerGraph": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "custom",
+          "width": 242,
+          "height": 124,
+          "position": {
+            "x": 80,
+            "y": 220
+          },
+          "positionAbsolute": {
+            "x": 80,
+            "y": 220
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "start",
+            "title": "会议素材",
+            "desc": "",
+            "variables": [
+              {
+                "variable": "topic",
+                "label": "会议主题",
+                "type": "text-input",
+                "required": true,
+                "default": "",
+                "max_length": 120,
+                "options": []
+              },
+              {
+                "variable": "decisions",
+                "label": "会议决定",
+                "type": "paragraph",
+                "required": true,
+                "default": "",
+                "max_length": 2000,
+                "options": []
+              },
+              {
+                "variable": "actions",
+                "label": "后续待办",
+                "type": "paragraph",
+                "required": true,
+                "default": "",
+                "max_length": 2000,
+                "options": []
+              }
+            ]
+          }
+        },
+        {
+          "id": "format",
+          "type": "custom",
+          "width": 242,
+          "height": 90,
+          "position": {
+            "x": 384,
+            "y": 220
+          },
+          "positionAbsolute": {
+            "x": 384,
+            "y": 220
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "template-transform",
+            "title": "排版纪要",
+            "desc": "",
+            "template": "# {{ topic }}\n\n## 会议决定\n{{ decisions }}\n\n## 后续待办\n{{ actions }}",
+            "variables": [
+              {
+                "variable": "topic",
+                "value_selector": [
+                  "start",
+                  "topic"
+                ],
+                "value_type": "string"
+              },
+              {
+                "variable": "decisions",
+                "value_selector": [
+                  "start",
+                  "decisions"
+                ],
+                "value_type": "string"
+              },
+              {
+                "variable": "actions",
+                "value_selector": [
+                  "start",
+                  "actions"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "id": "end",
+          "type": "custom",
+          "width": 242,
+          "height": 90,
+          "position": {
+            "x": 688,
+            "y": 220
+          },
+          "positionAbsolute": {
+            "x": 688,
+            "y": 220
+          },
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "end",
+            "title": "输出纪要",
+            "desc": "",
+            "outputs": [
+              {
+                "variable": "minutes",
+                "value_selector": [
+                  "format",
+                  "output"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "start-source-format-target",
+          "type": "custom",
+          "source": "start",
+          "sourceHandle": "source",
+          "target": "format",
+          "targetHandle": "target",
+          "data": {
+            "sourceType": "start",
+            "targetType": "template-transform",
+            "isInIteration": false,
+            "isInLoop": false
+          }
+        },
+        {
+          "id": "format-source-end-target",
+          "type": "custom",
+          "source": "format",
+          "sourceHandle": "source",
+          "target": "end",
+          "targetHandle": "target",
+          "data": {
+            "sourceType": "template-transform",
+            "targetType": "end",
+            "isInIteration": false,
+            "isInLoop": false
+          }
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    },
+    "features": {},
+    "environment_variables": [],
+    "conversation_variables": []
+  },
+  "standardStepProtocol": {
+    "mode": "STANDARD",
+    "version": "v1",
+    "steps": [
+      {
+        "stepId": "add-format",
+        "index": 1,
+        "title": "添加排版纪要",
+        "guide": "在画布上添加「模板转换」节点，用它排版会议纪要。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "targetNodeId": "format"
+        },
+        "validators": [
+          {
+            "type": "NODE_EXISTS",
+            "nodeId": "format",
+            "nodeType": "template-transform"
+          }
+        ]
+      },
+      {
+        "stepId": "connect-start-source-format-target",
+        "index": 2,
+        "title": "连接「会议素材」到「排版纪要」",
+        "guide": "从「会议素材」右侧拖线，接到模板转换节点的左侧。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowConnect": [
+            {
+              "sourceNodeId": "start",
+              "targetNodeId": "format"
+            }
+          ]
+        },
+        "validators": [
+          {
+            "type": "EDGE_EXISTS",
+            "sourceNodeId": "start",
+            "targetNodeId": "format"
+          }
+        ]
+      },
+      {
+        "stepId": "connect-format-source-end-target",
+        "index": 3,
+        "title": "连接「排版纪要」到「输出纪要」",
+        "guide": "从模板转换节点右侧拖线，接到「输出纪要」左侧。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowConnect": [
+            {
+              "sourceNodeId": "format",
+              "targetNodeId": "end"
+            }
+          ]
+        },
+        "validators": [
+          {
+            "type": "EDGE_EXISTS",
+            "sourceNodeId": "format",
+            "targetNodeId": "end"
+          }
+        ]
+      },
+      {
+        "stepId": "configure-format-variables",
+        "index": 4,
+        "title": "配置「排版纪要」的变量映射",
+        "guide": "在模板转换节点中添加 topic、decisions、actions 三个变量，分别选择「会议素材」中的同名输入。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowEditNodeIds": [
+            "format"
+          ],
+          "editableFields": {
+            "format": [
+              "data.variables"
+            ]
+          }
+        },
+        "validators": [
+          {
+            "type": "FIELD_EQUALS",
+            "nodeId": "format",
+            "nodeType": "template-transform",
+            "fieldPath": "data.variables",
+            "equalsTo": [
+              {
+                "variable": "topic",
+                "value_selector": [
+                  "start",
+                  "topic"
+                ],
+                "value_type": "string"
+              },
+              {
+                "variable": "decisions",
+                "value_selector": [
+                  "start",
+                  "decisions"
+                ],
+                "value_type": "string"
+              },
+              {
+                "variable": "actions",
+                "value_selector": [
+                  "start",
+                  "actions"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "stepId": "configure-format-template",
+        "index": 5,
+        "title": "配置「排版纪要」的模板内容",
+        "guide": "用 {{ topic }} 写会议标题，用 {{ decisions }} 和 {{ actions }} 分别填入会议决定和后续待办。标题层级和正文格式由你决定。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowEditNodeIds": [
+            "format"
+          ],
+          "editableFields": {
+            "format": [
+              "data.template"
+            ]
+          }
+        },
+        "validators": [
+          {
+            "type": "FIELD_EQUALS",
+            "nodeId": "format",
+            "nodeType": "template-transform",
+            "fieldPath": "data.template"
+          }
+        ]
+      },
+      {
+        "stepId": "configure-end-outputs",
+        "index": 6,
+        "title": "配置「输出纪要」的输出变量",
+        "guide": "在「输出纪要」中添加名为 minutes 的输出，引用模板转换节点的 output。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowEditNodeIds": [
+            "end"
+          ],
+          "editableFields": {
+            "end": [
+              "data.outputs"
+            ]
+          }
+        },
+        "validators": [
+          {
+            "type": "FIELD_EQUALS",
+            "nodeId": "end",
+            "nodeType": "end",
+            "fieldPath": "data.outputs",
+            "equalsTo": [
+              {
+                "variable": "minutes",
+                "value_selector": [
+                  "format",
+                  "output"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

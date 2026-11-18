@@ -79,16 +79,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
 
         // 验证 JWT
-        if (!jwtUtils.validateToken(token)) {
+        var principal = jwtUtils.getAccessPrincipal(token);
+        if (principal == null) {
             log.warn("[JWT] Token 验证失败（签名错误或已过期）, path={}", path);
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();
         }
 
         // 解析用户信息
-        UUID userId = jwtUtils.getUserIdFromToken(token);
-        String username = jwtUtils.getUsernameFromToken(token);
-        String role = jwtUtils.getRoleFromToken(token);
+        UUID userId = principal.userId();
+        String username = principal.username();
+        String role = principal.role();
 
         log.debug("[JWT] 认证成功, userId={}, username={}, role={}, path={}", userId, username, role, path);
 

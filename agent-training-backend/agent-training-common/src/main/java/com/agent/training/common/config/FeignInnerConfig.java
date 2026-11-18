@@ -2,6 +2,7 @@ package com.agent.training.common.config;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.ApiResponse;
+import com.agent.training.common.utils.JwtUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.RequestInterceptor;
@@ -11,6 +12,7 @@ import feign.codec.ErrorDecoder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.lang.reflect.ParameterizedType;
 import java.nio.charset.StandardCharsets;
@@ -21,11 +23,17 @@ public class FeignInnerConfig {
 
     private final ObjectMapper objectMapper;
 
+    /** 内部写入的重投由业务幂等流程控制，禁止继承外部 SDK 的自动重试。 */
     @Bean
-    public RequestInterceptor requestInterceptor() {
+    public feign.Retryer internalRetryer() {
+        return feign.Retryer.NEVER_RETRY;
+    }
+
+    @Bean
+    public RequestInterceptor requestInterceptor(JwtUtils jwt, @Value("${spring.application.name}") String serviceName) {
         return requestTemplate -> {
-            // 标记内部调用
-            requestTemplate.header("X-Inner-Action", "true");
+            // 普通标记不作为认证依据；后台补偿线程也能独立取得服务身份。
+            requestTemplate.header("Authorization", "Bearer " + jwt.generateServiceToken(serviceName));
         };
     }
 

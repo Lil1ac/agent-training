@@ -17,11 +17,14 @@
 .config-list-item {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: var(--config-gap-md);
   padding: var(--config-gap-md);
   background: var(--config-panel-bg);
   border: 1px solid var(--config-section-border);
   border-radius: var(--config-section-radius);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .config-list-item__main {
@@ -31,6 +34,6 @@
 
 .config-list-item__actions {
   flex-shrink: 0;
+  margin-left: auto;
 }
 </style>
-

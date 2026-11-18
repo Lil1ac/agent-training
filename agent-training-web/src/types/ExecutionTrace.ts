@@ -2,6 +2,7 @@ export interface ExecutionTrace {
   id: string
   userId: string
   taskId: string
+  taskVersionId?: string | null
   workflowId: string
   executionId?: string
   runId?: string
@@ -14,14 +15,8 @@ export interface ExecutionTrace {
   updatedAt?: string
   /** 执行模式：STANDARD | EXPERIMENT */
   executionMode?: string
-  /** 结果评价：satisfied | unsatisfied */
-  feedback?: string | null
-  /** Bad Case 标记：logic_hallucination | retrieval_fail | format_error | timeout | other */
-  badCaseTag?: string | null
   /** 聊天工作流：会话 ID，同会话多轮共用一个 conversation_id，用于运行记录按会话合并 */
   conversationId?: string | null
-  /** 对比实验组 ID，同组两条记录相同 */
-  comparisonGroupId?: string | null
   /** 预计算的输入预览文本（后端从 inputs 提取） */
   inputPreview?: string | null
   /** 预计算的输出预览文本（后端从 outputs 提取，用于聊天工作流对话记录展示） */

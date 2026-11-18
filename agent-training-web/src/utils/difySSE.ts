@@ -4,9 +4,20 @@
  */
 
 import type { LogEntry } from '@/components/experiment-analysis/composables/useExecutionLogEntries'
-import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
+import { workflowErrorToChinese } from './workflowErrorI18n.ts'
 
 export type LogType = 'info' | 'success' | 'error' | 'warning'
+
+/** 传输层按顺序同步分发事件；忽略无效 JSON，不吞掉事件处理器本身的错误。 */
+export function parseWorkflowStreamData(data: string, onEvent: (event: any) => void): void {
+  let event: unknown
+  try {
+    event = JSON.parse(data)
+  } catch {
+    return
+  }
+  onEvent(event)
+}
 
 /** 单条 SSE 载荷（后端可能带 event/data 或直接是 data 对象） */
 export interface DifySSEEventPayload {
@@ -155,7 +166,7 @@ function appendStreamTextFromChunkData(data: any): string {
  * 从 SSE 事件提取最终可展示文本：推理块 + 正文；
  * 若无正文，则尝试从 outputs 里抽取图片 URL 并转 Markdown 图片。
  */
-export function getChunkTextFromEvent(_event: string, data: any): string {
+export function getChunkTextFromEvent(event: string, data: any): string {
   if (!data || typeof data !== 'object') return ''
 
   const reasoning = extractReasoningDelta(data)
@@ -167,7 +178,14 @@ export function getChunkTextFromEvent(_event: string, data: any): string {
 
   if (!main) {
     const imageMarkdown = extractImageMarkdown(data)
-    if (imageMarkdown) out += imageMarkdown
+    if (imageMarkdown) {
+      out += imageMarkdown
+    } else if (event === 'workflow_finished' && data.outputs && typeof data.outputs === 'object') {
+      // 结束节点可以用任意字段名返回结果，即使本次执行没有产生正文增量。
+      const result = Object.fromEntries(Object.entries(data.outputs)
+        .filter(([key]) => !['reasoning_content', 'reasoning', 'thought'].includes(key)))
+      if (Object.keys(result).length) out += JSON.stringify(result)
+    }
   }
 
   return out
@@ -394,6 +412,7 @@ export function processDifySSEEvent(eventData: DifySSEEventPayload, handlers: Di
     })
 
     if (status === 'failed') appendLog(workflowErrorToChinese(error), 'error')
+    else if (status === 'stopped') appendLog('引擎已确认停止', 'info')
     else appendLog('工作流执行完成', 'success')
 
     handlers.onWorkflowFinished?.()

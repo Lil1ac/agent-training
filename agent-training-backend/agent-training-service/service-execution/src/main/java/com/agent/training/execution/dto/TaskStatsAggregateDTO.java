@@ -15,5 +15,4 @@ public class TaskStatsAggregateDTO {
     private long todayCount;
     private Double avgDurationMs;
     private Double avgTokens;
-    private long satisfiedCount;
 }

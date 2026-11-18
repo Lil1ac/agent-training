@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test:graph": "node --experimental-strip-types --test tests/taskStore.test.ts",
+    "test:runtime": "node --experimental-strip-types --test tests/workflowRuntime.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

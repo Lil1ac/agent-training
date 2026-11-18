@@ -167,7 +167,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Compass, Loading, MagicStick } from '@element-plus/icons-vue'
+import { ArrowLeft, Compass, MagicStick } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import { getDifficultyLabel, getDifficultyClass } from '@/constants/studyPlan'

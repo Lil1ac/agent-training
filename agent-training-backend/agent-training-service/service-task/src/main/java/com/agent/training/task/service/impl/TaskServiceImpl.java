@@ -57,15 +57,34 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
     }
 
     @Override
+    public boolean canReadRuntimeMetrics(UUID id, UUID teacherId) {
+        // 轮询只查授权，避免读取任务图。逻辑删除由任务 Mapper 处理。
+        return lambdaQuery().eq(TaskRepository::getId, id)
+                .eq(teacherId != null, TaskRepository::getRuntimeMonitorTeacherId, teacherId).exists();
+    }
+
+    @Override
+    public boolean assignRuntimeMonitorTeacher(UUID id, UUID teacherId) {
+        return lambdaUpdate().eq(TaskRepository::getId, id)
+                .set(TaskRepository::getRuntimeMonitorTeacherId, teacherId).update();
+    }
+
+    @Override
     public TaskRepository createTask(TaskRepository task) {
-        log.info("创建任务: task={}", task);
+        log.info("创建任务: name={}", task.getName());
+        task.setPublishStatus("DRAFT");
+        task.setPublishedAt(null);
+        task.setPublishedVersionId(null);
         save(task);
         return task;
     }
 
     @Override
     public TaskRepository updateTask(UUID id, TaskRepository task) {
-        log.info("更新任务: id={}, task={}", id, task);
+        log.info("更新任务草稿: id={}", id);
+        task.setPublishStatus(null);
+        task.setPublishedAt(null);
+        task.setPublishedVersionId(null);
         task.setId(id);
         updateById(task);
         return getById(id);

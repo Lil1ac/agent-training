@@ -71,20 +71,6 @@
 
         <!-- 快捷入口 -->
         <nav class="quick-entries dash-anim" style="--anim-order: 2" aria-label="快捷操作">
-          <router-link :to="{ name: 'workspace-pool-monitor' }" class="quick-card">
-            <div class="quick-card-top">
-              <div class="quick-card-icon quick-card-icon--monitor">
-                <el-icon :size="24"><Monitor /></el-icon>
-              </div>
-              <span class="quick-card-arrow">
-                <el-icon><ArrowRight /></el-icon>
-              </span>
-            </div>
-            <div class="quick-card-body">
-              <h3 class="quick-card-title">App 池监控</h3>
-              <p class="quick-card-desc">查看池负载、排队情况与槽位运维</p>
-            </div>
-          </router-link>
           <router-link :to="{ name: 'workspace-statistics' }" class="quick-card">
             <div class="quick-card-top">
               <div class="quick-card-icon quick-card-icon--stats">

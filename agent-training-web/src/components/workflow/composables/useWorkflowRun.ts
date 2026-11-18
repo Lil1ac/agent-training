@@ -1,16 +1,13 @@
-/**
- * 工作流运行前置检查组合逻辑：统一执行 Redis 运行锁/排队状态预检。
- * 这里也重新导出 App 池错误工具，方便运行入口集中引用。
- */
+/** 运行前查询 Dify 工作区中的学生运行状态。 */
 import { ElMessage } from 'element-plus'
 import labApi from '@/api/labApi'
-export {
-  useWorkflowPool,
-  isPoolUnavailableError,
-  isPoolQueuedError,
-  isWorkflowRunningError,
-  waitForPoolSlot
-} from '@/components/workflow/composables/useWorkflowPool'
+
+export function isWorkflowRunningError(error: any): boolean {
+  const raw = error?.code ?? error?.response?.data?.error?.code ?? error?.response?.data?.code
+  const code = raw != null ? String(raw) : ''
+  const msg = String(error?.message || '')
+  return code === 'workflow_running' || /已有正在运行|正在执行其他工作流/i.test(msg)
+}
 
 export interface UseWorkflowRunPreflightOptions {
   getUserId: () => string
@@ -21,7 +18,7 @@ export interface UseWorkflowRunPreflightOptions {
 }
 
 /**
- * 运行前置检查：预检用户是否已有进行中的实验（与后端 Redis 锁/登记一致）。
+ * 运行前置检查：预检用户是否已有进行中的实验（执行入口仍负责并发校验）。
  * 两模式（standard / experiment）通用。
  */
 export function useWorkflowRunPreflight(options: UseWorkflowRunPreflightOptions) {

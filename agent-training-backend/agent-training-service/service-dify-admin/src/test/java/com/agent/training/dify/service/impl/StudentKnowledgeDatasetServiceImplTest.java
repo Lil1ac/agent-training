@@ -1,6 +1,9 @@
 package com.agent.training.dify.service.impl;
 
+import com.agent.training.common.auth.RequestIdentity;
+import com.agent.training.common.constant.RoleConstants;
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.dify.archive.KnowledgeDocumentArchive;
 import com.agent.training.dify.dto.CreateStudentDatasetRequest;
 import com.agent.training.dify.dto.StudentDocumentUploadOptions;
 import com.agent.training.dify.entity.StudentDataset;
@@ -21,8 +24,11 @@ import com.dify.infra.app.knowledge.document.dto.ProcessRule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -44,7 +50,13 @@ class StudentKnowledgeDatasetServiceImplTest {
     private StudentDatasetDocumentMapper documentMapper;
     private DifyAppDatasetClient datasetClient;
     private DifyAppDocumentClient documentClient;
+    private KnowledgeDocumentArchive archive;
     private StudentKnowledgeDatasetServiceImpl service;
+    private com.agent.training.dify.knowledge.KnowledgeSyncStore sync;
+    private com.agent.training.dify.knowledge.KnowledgeConfigurationStore configurations;
+    private com.fasterxml.jackson.databind.node.ObjectNode storedConfiguration;
+    private com.agent.training.model.client.PlatformModelClient models;
+    private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @BeforeEach
     void setUp() {
@@ -52,8 +64,25 @@ class StudentKnowledgeDatasetServiceImplTest {
         documentMapper = mock(StudentDatasetDocumentMapper.class);
         datasetClient = mock(DifyAppDatasetClient.class);
         documentClient = mock(DifyAppDocumentClient.class);
-        service = new StudentKnowledgeDatasetServiceImpl(datasetMapper, documentMapper, datasetClient, documentClient);
-        ReflectionTestUtils.setField(service, "knowledgeApiKey", "kb-key");
+        archive = mock(KnowledgeDocumentArchive.class);
+        sync = mock(com.agent.training.dify.knowledge.KnowledgeSyncStore.class);
+        configurations = mock(com.agent.training.dify.knowledge.KnowledgeConfigurationStore.class);
+        models = mock(com.agent.training.model.client.PlatformModelClient.class);
+        when(models.resolve(eq("text-embedding"), any())).thenAnswer(inv -> new com.agent.training.model.dto.PlatformModelBinding(inv.getArgument(1), "text-embedding", "unit/provider", "unit-embedding"));
+        storedConfiguration = json.createObjectNode();
+        var document = storedConfiguration.putObject("document");
+        document.put("indexing_technique", "high_quality").put("doc_form", "text_model").put("doc_language", "Chinese");
+        document.putObject("process_rule").put("mode", "automatic");
+        var retrieval = document.putObject("retrieval_model").put("search_method", "semantic_search").put("reranking_enable", false);
+        retrieval.putObject("reranking_model").put("reranking_provider_name", "").put("reranking_model_name", "");
+        when(configurations.get(any())).thenAnswer(inv -> new com.agent.training.dify.knowledge.KnowledgeConfigurationStore.Configuration(inv.getArgument(0), storedConfiguration, 1, false));
+        service = new StudentKnowledgeDatasetServiceImpl(datasetMapper, documentMapper, archive, sync, json, configurations, models, mock(com.agent.training.dify.knowledge.KnowledgeContentStore.class));
+    }
+
+    private com.agent.training.dify.dto.KnowledgeDatasetSettings settings() {
+        var result = new com.agent.training.dify.dto.KnowledgeDatasetSettings();
+        result.setEmbeddingModelId(UUID.randomUUID());
+        return result;
     }
 
     @Test
@@ -67,13 +96,15 @@ class StudentKnowledgeDatasetServiceImplTest {
         when(datasetClient.createDatasetBlocking(eq("kb-key"), any())).thenReturn(difyDataset);
 
         CreateStudentDatasetRequest request = new CreateStudentDatasetRequest();
-        request.setName("课程笔记");
+        request.setSettings(settings()); request.setName("课程笔记");
         request.setDescription("我的课程资料");
         request.setSourceTaskId(taskId);
 
         StudentDataset created = service.createDataset(userId, request);
 
-        assertThat(created.getDatasetId()).isEqualTo("dataset-1");
+        assertThat(created.getDatasetId()).isEqualTo(created.getId().toString());
+        verify(sync).enqueue(eq("dataset"), eq(created.getDatasetId()), eq(created.getDatasetId()), any());
+        org.mockito.Mockito.verifyNoInteractions(datasetClient);
         assertThat(created.getUserId()).isEqualTo(userId);
         assertThat(created.getSourceTaskId()).isEqualTo(taskId);
         assertThat(created.getVisibility()).isEqualTo("PRIVATE");
@@ -85,34 +116,61 @@ class StudentKnowledgeDatasetServiceImplTest {
     }
 
     @Test
-    void createDatasetRetriesWithUniqueDifyNameWhenWorkspaceNameDuplicates() {
+    void createDatasetRejectsNamesBeyondDifyLimitBeforeRemoteCall() {
+        var request = new CreateStudentDatasetRequest();
+        request.setSettings(settings()); request.setName("名".repeat(41));
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> service.createDataset(UUID.randomUUID(), request))
+                .withMessageContaining("40");
+        org.mockito.Mockito.verifyNoInteractions(datasetClient, datasetMapper);
+    }
+
+    @Test
+    void longDisplayNameIsSavedLocallyWithoutRemoteNameRetry() {
+        var request = new CreateStudentDatasetRequest();
+        request.setSettings(settings()); request.setName("名".repeat(40));
+        var created = service.createDataset(UUID.randomUUID(), request);
+        assertThat(created.getDatasetName()).isEqualTo(request.getName());
+        assertThat(created.getSyncStatus()).isEqualTo("PENDING");
+        org.mockito.Mockito.verifyNoInteractions(datasetClient, documentClient);
+    }
+
+    @Test
+    void runAuthorizationRejectsAnyDatasetMissingFromReadableBatch() {
         UUID userId = UUID.randomUUID();
-        Dataset difyDataset = new Dataset();
-        difyDataset.setId("dataset-1");
-        difyDataset.setName("课程笔记-auto-suffix");
-        difyDataset.setDescription("我的课程资料");
-        when(datasetClient.createDatasetBlocking(eq("kb-key"), any()))
-                .thenThrow(new DifyAppApiException(
-                        409,
-                        "/datasets",
-                        "Dify service-api 调用失败: HTTP 409",
-                        "{\"code\":\"dataset_name_duplicate\",\"message\":\"The dataset name already exists.\"}"))
-                .thenReturn(difyDataset);
+        var readable = new StudentDataset();
+        readable.setDatasetId("owned");
+        when(datasetMapper.selectList(any())).thenReturn(List.of(readable));
 
-        CreateStudentDatasetRequest request = new CreateStudentDatasetRequest();
-        request.setName("课程笔记");
-        request.setDescription("我的课程资料");
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> service.assertReadableBatch(userId, List.of("owned", "private-or-unmapped")))
+                .withMessageContaining("无权");
+        verify(datasetMapper).selectList(any());
+        org.mockito.Mockito.verifyNoInteractions(datasetClient, documentClient);
+    }
 
-        StudentDataset created = service.createDataset(userId, request);
+    @Test
+    void runAuthorizationAcceptsReadableDatasetsAndDeduplicatesReferences() {
+        var owned = new StudentDataset();
+        owned.setDatasetId("owned");
+        var shared = new StudentDataset();
+        shared.setDatasetId("shared");
+        when(datasetMapper.selectList(any())).thenReturn(List.of(owned, shared));
 
-        assertThat(created.getDatasetName()).isEqualTo("课程笔记");
-        ArgumentCaptor<CreateDatasetRequest> difyRequestCaptor = ArgumentCaptor.forClass(CreateDatasetRequest.class);
-        verify(datasetClient, org.mockito.Mockito.times(2)).createDatasetBlocking(eq("kb-key"), difyRequestCaptor.capture());
-        assertThat(difyRequestCaptor.getAllValues().get(0).getName()).isEqualTo("课程笔记");
-        assertThat(difyRequestCaptor.getAllValues().get(0).getRetrievalModel()).isNotNull();
-        assertThat(difyRequestCaptor.getAllValues().get(0).getRetrievalModel().getRerankingModel()).isNotNull();
-        assertThat(difyRequestCaptor.getAllValues().get(1).getName())
-                .startsWith("课程笔记-" + userId.toString().substring(0, 8) + "-");
+        service.assertReadableBatch(UUID.randomUUID(), List.of("owned", "shared", "owned"));
+
+        verify(datasetMapper).selectList(any());
+        org.mockito.Mockito.verifyNoInteractions(datasetClient, documentClient);
+    }
+
+    @Test
+    void differentOwnersCanUseSameDisplayNameWithoutDifyAvailability() {
+        var request = new CreateStudentDatasetRequest(); request.setSettings(settings()); request.setName("课程资料");
+        var first = service.createDataset(UUID.randomUUID(), request);
+        var second = service.createDataset(UUID.randomUUID(), request);
+        assertThat(first.getDatasetId()).isNotEqualTo(second.getDatasetId());
+        assertThat(first.getDatasetName()).isEqualTo(second.getDatasetName());
+        org.mockito.Mockito.verifyNoInteractions(datasetClient, documentClient);
     }
 
     @Test
@@ -125,7 +183,7 @@ class StudentKnowledgeDatasetServiceImplTest {
         when(datasetMapper.selectOne(any())).thenReturn(existing);
 
         CreateStudentDatasetRequest request = new CreateStudentDatasetRequest();
-        request.setName("课程笔记");
+        request.setSettings(settings()); request.setName("课程笔记");
 
         assertThatExceptionOfType(BusinessException.class)
                 .isThrownBy(() -> service.createDataset(userId, request))
@@ -170,10 +228,13 @@ class StudentKnowledgeDatasetServiceImplTest {
         response.setData(List.of(status));
         when(documentClient.getIndexingStatusBlocking("kb-key", "dataset-1", "batch-1")).thenReturn(response);
 
+        document.setDocumentId("doc-1"); document.setIndexingStatus("completed");
+        when(sync.find("document", "doc-1")).thenReturn(new com.agent.training.dify.knowledge.KnowledgeSyncStore.Job(
+                UUID.randomUUID(), "document", "doc-1", "dataset-1", json.createObjectNode(), "copy", 1, false, "READY", null, null));
         IndexingStatusResponse actual = service.getIndexingStatus(userId, "dataset-1", "batch-1");
 
         assertThat(actual.getData()).hasSize(1);
-        verify(documentMapper).updateById(any(StudentDatasetDocument.class));
+        verify(documentMapper, never()).updateById(any(StudentDatasetDocument.class));
     }
 
     @Test
@@ -197,7 +258,7 @@ class StudentKnowledgeDatasetServiceImplTest {
     }
 
     @Test
-    void deleteDatasetDeletesDifyDatasetAndLocalRecords() {
+    void deleteDatasetQueuesCleanupAndHidesLocalRecords() {
         UUID userId = UUID.randomUUID();
         UUID localDatasetId = UUID.randomUUID();
         StudentDataset dataset = new StudentDataset();
@@ -209,13 +270,14 @@ class StudentKnowledgeDatasetServiceImplTest {
 
         service.deleteDataset(userId, "dataset-1");
 
-        verify(datasetClient).deleteDatasetBlocking("kb-key", "dataset-1");
+        verify(sync).delete("dataset", "dataset-1", "dataset-1");
+        org.mockito.Mockito.verifyNoInteractions(datasetClient);
         verify(documentMapper).delete(any());
         verify(datasetMapper).deleteById(localDatasetId);
     }
 
     @Test
-    void deleteDatasetRejectsDatasetNotOwnedByUser() {
+    void studentCannotDeleteTeacherSharedDatasetEvenWhenListedAsOwner() {
         UUID userId = UUID.randomUUID();
         StudentDataset dataset = new StudentDataset();
         dataset.setUserId(userId);
@@ -223,15 +285,25 @@ class StudentKnowledgeDatasetServiceImplTest {
         dataset.setVisibility("TEACHER_SHARED");
         when(datasetMapper.selectOne(any())).thenReturn(dataset);
 
-        assertThatExceptionOfType(BusinessException.class)
-                .isThrownBy(() -> service.deleteDataset(userId, "dataset-shared"))
-                .withMessageContaining("无权");
+        // 模拟已登录的学生，确保断言命中共享知识库的角色限制。
+        var request = new MockHttpServletRequest();
+        request.setAttribute(RequestIdentity.ATTRIBUTE, new RequestIdentity(userId, RoleConstants.ROLE_STUDENT, null));
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        try {
+            assertThatExceptionOfType(BusinessException.class)
+                    .isThrownBy(() -> service.deleteDataset(userId, "dataset-shared"))
+                    .withMessageContaining("无权");
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
 
         verify(datasetClient, never()).deleteDatasetBlocking(any(), any());
+        org.mockito.Mockito.verifyNoInteractions(sync, documentMapper);
+        verify(datasetMapper, never()).deleteById(any(UUID.class));
     }
 
     @Test
-    void deleteDocumentDeletesDifyDocumentAndLocalRecord() {
+    void deleteDocumentQueuesCleanupAndHidesLocalRecord() {
         UUID userId = UUID.randomUUID();
         UUID localDocumentId = UUID.randomUUID();
         StudentDataset dataset = new StudentDataset();
@@ -249,12 +321,13 @@ class StudentKnowledgeDatasetServiceImplTest {
 
         service.deleteDocument(userId, "dataset-1", "doc-1");
 
-        verify(documentClient).deleteDocumentBlocking("kb-key", "dataset-1", "doc-1");
+        verify(sync).delete("document", "doc-1", "dataset-1");
+        org.mockito.Mockito.verifyNoInteractions(documentClient);
         verify(documentMapper).deleteById(localDocumentId);
     }
 
     @Test
-    void uploadDocumentRecordsDifyDocumentAndBatch() {
+    void uploadDocumentSavesOriginalAndQueuesSyncWithoutDify() {
         UUID userId = UUID.randomUUID();
         StudentDataset dataset = new StudentDataset();
         dataset.setUserId(userId);
@@ -276,16 +349,20 @@ class StudentKnowledgeDatasetServiceImplTest {
 
         StudentDatasetDocument created = service.uploadDocument(userId, "dataset-1", file, null);
 
-        assertThat(created.getDocumentId()).isEqualTo("doc-1");
-        assertThat(created.getBatch()).isEqualTo("batch-1");
+        assertThat(created.getDocumentId()).isEqualTo(created.getId().toString());
+        assertThat(created.getBatch()).isEqualTo(created.getDocumentId());
+        assertThat(created.getSyncStatus()).isEqualTo("PENDING");
         assertThat(created.getIndexingStatus()).isEqualTo("waiting");
         ArgumentCaptor<StudentDatasetDocument> captor = ArgumentCaptor.forClass(StudentDatasetDocument.class);
         verify(documentMapper).insert(captor.capture());
         assertThat(captor.getValue().getId()).isNotNull();
+        verify(archive).saveOriginal("dataset-1", created.getDocumentId(), "notes.pdf", "application/pdf",
+                "content".getBytes(StandardCharsets.UTF_8));
 
-        ArgumentCaptor<CreateDocumentByFileRequest> requestCaptor = ArgumentCaptor.forClass(CreateDocumentByFileRequest.class);
-        verify(documentClient, times(1)).createDocumentByFileBlocking(eq("kb-key"), eq("dataset-1"), any(), requestCaptor.capture());
-        CreateDocumentByFileRequest difyRequest = requestCaptor.getValue();
+        ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> requestCaptor = ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
+        verify(sync).enqueue(eq("document"), any(), eq("dataset-1"), requestCaptor.capture());
+        org.mockito.Mockito.verifyNoInteractions(documentClient);
+        CreateDocumentByFileRequest difyRequest = json.convertValue(requestCaptor.getValue().path("configuration"), CreateDocumentByFileRequest.class);
         assertThat(difyRequest.getDocForm()).isEqualTo("text_model");
         assertThat(difyRequest.getDocLanguage()).isEqualTo("Chinese");
         assertThat(difyRequest.getRetrievalModel()).isNotNull();
@@ -304,12 +381,16 @@ class StudentKnowledgeDatasetServiceImplTest {
         dataset.setVisibility("PRIVATE");
         when(datasetMapper.selectOne(any())).thenReturn(dataset);
 
+        Document difyDocument = new Document();
+        difyDocument.setId("doc-1");
         DocumentCreationResponse response = new DocumentCreationResponse();
+        response.setDocument(difyDocument);
         response.setBatch("batch-1");
         when(documentClient.createDocumentByFileBlocking(eq("kb-key"), eq("dataset-1"), any(), any())).thenReturn(response);
 
         StudentDocumentUploadOptions options = new StudentDocumentUploadOptions();
         options.setIndexingTechnique("economy");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) storedConfiguration.path("document")).put("indexing_technique", "economy");
         options.setDocForm("text_model");
         options.setDocLanguage("English");
         options.setProcessRuleMode("custom");
@@ -325,9 +406,10 @@ class StudentKnowledgeDatasetServiceImplTest {
 
         service.uploadDocument(userId, "dataset-1", file, options);
 
-        ArgumentCaptor<CreateDocumentByFileRequest> requestCaptor = ArgumentCaptor.forClass(CreateDocumentByFileRequest.class);
-        verify(documentClient).createDocumentByFileBlocking(eq("kb-key"), eq("dataset-1"), any(), requestCaptor.capture());
-        CreateDocumentByFileRequest request = requestCaptor.getValue();
+        ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> requestCaptor = ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
+        verify(sync).enqueue(eq("document"), any(), eq("dataset-1"), requestCaptor.capture());
+        org.mockito.Mockito.verifyNoInteractions(documentClient);
+        CreateDocumentByFileRequest request = json.convertValue(requestCaptor.getValue().path("configuration"), CreateDocumentByFileRequest.class);
         assertThat(request.getIndexingTechnique()).isEqualTo("economy");
         assertThat(request.getDocLanguage()).isEqualTo("English");
         assertThat(request.getProcessRule().getMode()).isEqualTo("custom");

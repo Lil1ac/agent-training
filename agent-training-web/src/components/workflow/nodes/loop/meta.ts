@@ -2,7 +2,6 @@ import type { Component } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import {
   createDefaultLoopVariable,
-  createDefaultBreakCondition,
   getLoopStartNodeId,
   type DifyLoopVariable,
   type DifyLoopBreakCondition

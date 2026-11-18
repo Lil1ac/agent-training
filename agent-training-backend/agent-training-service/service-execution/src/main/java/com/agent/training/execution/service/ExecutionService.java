@@ -7,7 +7,6 @@ import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.DailyStatItem;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
 import com.agent.training.execution.dto.StatsByModeResponse;
-import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
 import com.agent.training.execution.dto.TeacherOverviewResponse;
 
@@ -26,12 +25,15 @@ public interface ExecutionService extends IService<ExecutionTrace> {
     ExecutionTrace saveTrace(ExecutionTrace trace);
 
     /**
-     * 按用户、任务分页查询执行记录。status、keyword、feedback、executionMode 可选筛选。
+     * 按用户、任务分页查询执行记录。status、keyword、executionMode 可选筛选。
      */
-    PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String feedback, String executionMode, int page, int size);
+    PageResult<ExecutionTraceListDTO> listByUserAndTask(UUID userId, UUID taskId, String status, String keyword, String executionMode, int page, int size);
+
+    /** 按列表的筛选和顺序读取教师报表，单次最多 5000 条。 */
+    List<ExecutionTraceListDTO> listForReport(UUID userId, UUID taskId, String status, String keyword, String executionMode);
 
     /**
-     * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。可选 taskId。
+     * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token）。可选 taskId。
      */
     DashboardStatsResponse getDashboardStats(UUID userId, UUID taskId);
 
@@ -51,11 +53,6 @@ public interface ExecutionService extends IService<ExecutionTrace> {
     Map<UUID, TaskStatsResponse> getTaskStatsBatch(List<UUID> taskIds);
 
     /**
-     * 更新执行记录的结果评价（满意/不满意）
-     */
-    void updateFeedback(UUID id, String feedback);
-
-    /**
      * 教师端：按日执行次数统计。taskId 为空则全任务汇总；from/to 为日期 yyyy-MM-dd。
      */
     List<DailyStatItem> getStatsDaily(UUID taskId, LocalDate from, LocalDate to);
@@ -69,16 +66,6 @@ public interface ExecutionService extends IService<ExecutionTrace> {
      * 按执行模式统计：standard（标准演练）与 experiment（自由实验）。taskId、userId 可选。
      */
     StatsByModeResponse getStatsByMode(UUID taskId, UUID userId);
-
-    /**
-     * 更新执行记录的 Bad Case 标记（仅失败/停止记录建议打标）。tag 为 null 表示清除。
-     */
-    void updateBadCaseTag(UUID id, String badCaseTag);
-
-    /**
-     * 学生端：按用户统计各 Bad Case 标签数量，用于「薄弱环节」展示。taskId 可选。
-     */
-    List<BadCaseStatItem> getBadCaseStatsByUser(UUID userId, UUID taskId);
 
     /**
      * 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表（含每任务统计）。

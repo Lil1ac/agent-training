@@ -5,19 +5,21 @@
       <span class="task-header__title">{{ appName }}</span>
       <el-tag v-if="task" size="small" :type="statusTagType" effect="plain">{{ statusText }}</el-tag>
       <el-tag v-if="isDirty" size="small" type="warning">未保存</el-tag>
-      <span class="task-header__meta">App {{ appIdText }} · {{ publishedAtText }}</span>
+      <span class="task-header__meta">{{ task?.difyAppId ? `App ${appIdText} · ` : '' }}{{ publishedAtText }}</span>
     </div>
 
     <div class="task-header__right">
-      <el-tooltip :content="task?.publishStatus === 'PUBLISHED' ? '取消后学生端将无法使用已发布版本' : '发布后学生端可使用当前任务'" placement="bottom">
+      <el-tooltip :content="'将当前草稿发布为学生可见版本'" placement="bottom">
         <el-button size="small" :type="publishButtonType" :loading="publishLoading" :disabled="!task" @click="$emit('publish')">
           {{ publishButtonText }}
         </el-button>
       </el-tooltip>
-      <el-tooltip content="保存任务配置与模板" placement="bottom">
+      <el-button v-if="task?.publishStatus === 'PUBLISHED'" size="small" type="danger" plain
+        :disabled="publishLoading" @click="$emit('unpublish')">取消发布</el-button>
+      <el-tooltip content="保存草稿；学生使用的内容在发布后更新" placement="bottom">
         <el-button size="small" :loading="saveLoading" :disabled="!task" @click="$emit('save')">保存草稿</el-button>
       </el-tooltip>
-      <el-tooltip content="从 Dify 同步最新配置" placement="bottom">
+      <el-tooltip v-if="task?.difyAppId" content="从 Dify 同步最新配置" placement="bottom">
         <el-button size="small" type="info" plain :loading="refreshLoading" :disabled="!task" @click="$emit('pull-latest')">拉取</el-button>
       </el-tooltip>
       <el-tooltip content="放弃修改，恢复上次保存" placement="bottom">
@@ -43,11 +45,12 @@ const props = defineProps<{
 defineEmits<{
   (e: 'save'): void
   (e: 'publish'): void
+  (e: 'unpublish'): void
   (e: 'pull-latest'): void
   (e: 'reset'): void
 }>()
 
-const appName = computed(() => props.task?.difyAppName || props.selectedApp?.name || '未选择应用')
+const appName = computed(() => props.task?.difyAppName || props.task?.name || props.selectedApp?.name || '未选择任务')
 
 const appIdText = computed(() => props.task?.difyAppId || props.selectedApp?.id || '-')
 
@@ -55,9 +58,9 @@ const statusText = computed(() => props.task ? (props.task.publishStatus === 'PU
 
 const statusTagType = computed(() => props.task?.publishStatus === 'PUBLISHED' ? 'success' : 'info')
 
-const publishButtonText = computed(() => props.task?.publishStatus === 'PUBLISHED' ? '取消发布' : '发布任务')
+const publishButtonText = computed(() => props.task?.publishStatus === 'PUBLISHED' ? '发布更新' : '发布任务')
 
-const publishButtonType = computed(() => props.task?.publishStatus === 'PUBLISHED' ? 'danger' : 'primary')
+const publishButtonType = 'primary'
 
 const publishedAtText = computed(() => {
   const raw = props.task?.publishedAt

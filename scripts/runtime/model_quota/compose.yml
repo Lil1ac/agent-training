@@ -1,0 +1,105 @@
+# 一次性隔离环境，由 verify.py 生成项目名和凭据；所有服务仅在本项目内网可达。
+x-engine: &engine
+  image: ${QUOTA_DIFY_IMAGE:-agent-training/dify-local-knowledge:console-scope-20261115}
+  entrypoint: ["/app/api/.venv/bin/gunicorn", "-b", "0.0.0.0:5001", "-k", "gevent", "quota_bench_app:app"]
+  volumes:
+    - ./model_adapter.py:/app/api/quota_bench_app.py:ro
+  environment: &engine-env
+    DB_HOST: postgres
+    DB_DATABASE: dify
+    DB_USERNAME: postgres
+    DB_PASSWORD: ${PROBE_SECRET}
+    REDIS_HOST: redis
+    CELERY_BROKER_URL: redis://redis:6379/1
+    SECRET_KEY: ${PROBE_SECRET}
+    AGENT_TRAINING_SNAPSHOT_TOKEN: ${PROBE_SECRET}
+    AGENT_TRAINING_ENGINE_WORKSPACE_ID: ${PROBE_WORKSPACE}
+    AGENT_TRAINING_ENGINE_MAX_CONCURRENT: "8"
+    AGENT_TRAINING_MODEL_QUOTA_REDIS_URL: redis://redis:6379/10
+    PLUGIN_DAEMON_URL: http://fixture:47192
+    INNER_API_KEY_FOR_PLUGIN: ${PROBE_SECRET}
+    OPENDAL_SCHEME: fs
+    STORAGE_TYPE: opendal
+    OPENDAL_FS_ROOT: storage
+x-lab: &lab
+  image: eclipse-temurin:17-jre-alpine
+  entrypoint: ["java", "-Xmx240m", "-XX:ActiveProcessorCount=2", "-jar", "/lab.jar"]
+  volumes:
+    - ../../../agent-training-backend/agent-training-service/service-lab/target/service-lab-0.0.1-SNAPSHOT.jar:/lab.jar:ro
+  environment: &lab-env
+    SPRING_PROFILES_ACTIVE: verification
+    SPRING_CLOUD_NACOS_CONFIG_ENABLED: "false"
+    SPRING_CLOUD_NACOS_CONFIG_IMPORT_CHECK_ENABLED: "false"
+    SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "false"
+    SPRING_CLOUD_DISCOVERY_ENABLED: "false"
+    SPRING_SQL_INIT_MODE: never
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/postgres
+    SPRING_DATASOURCE_USERNAME: postgres
+    SPRING_DATASOURCE_PASSWORD: ${PROBE_SECRET}
+    SPRING_DATA_REDIS_HOST: redis
+    SPRING_DATA_REDIS_DATABASE: "10"
+    SPRING_DATA_REDIS_TIMEOUT: 300ms
+    JWT_SECRET: ${PROBE_SECRET}
+    INTERNAL_SERVICE_TOKEN: ${PROBE_SECRET}
+    DIFY_SNAPSHOT_RUNTIME_TOKEN: ${PROBE_SECRET}
+    DIFY_AUTH_EMAIL: quota@example.invalid
+    DIFY_AUTH_PASSWORD: unused
+    DIFY_CONSOLE_URL: http://fixture:47192
+    DIFY_API_URL: http://fixture:47192/v1
+    SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://fixture:47193"},"knowledgeAccessClient":{"url":"http://fixture:47193"}}}'
+    WORKFLOW_RUN_QUEUE_ENABLED: "true"
+    WORKFLOW_RUN_QUEUE_MAX_ACTIVE: "6"
+    WORKFLOW_RUN_QUEUE_MAX_WAITING: "6"
+    WORKFLOW_MODEL_QUOTA_ENABLED: ${PROBE_ENABLED}
+    WORKFLOW_MODEL_QUOTA_PROVIDER: fixture
+    WORKFLOW_MODEL_QUOTA_MODEL: quota-mock
+    WORKFLOW_MODEL_QUOTA_WINDOW_SECONDS: "4"
+    WORKFLOW_MODEL_QUOTA_MAX_REQUESTS: "2"
+    WORKFLOW_MODEL_QUOTA_MAX_TOKENS: "200"
+    WORKFLOW_MODEL_QUOTA_ESTIMATED_TOKENS: "100"
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: ${PROBE_SECRET}
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-lab/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-lab.sql:ro
+  redis:
+    image: redis:7
+  migration:
+    <<: *engine
+    entrypoint: ["/app/api/.venv/bin/flask", "db", "upgrade"]
+  engine-a:
+    <<: *engine
+    environment:
+      <<: *engine-env
+      PROBE_ENGINE: A
+  engine-b:
+    <<: *engine
+    environment:
+      <<: *engine-env
+      PROBE_ENGINE: B
+  lab-a:
+    <<: *lab
+    environment:
+      <<: *lab-env
+      DIFY_SNAPSHOT_RUNTIME_URL: http://engine-a:5001
+  lab-b:
+    <<: *lab
+    environment:
+      <<: *lab-env
+      DIFY_SNAPSHOT_RUNTIME_URL: http://engine-b:5001
+  fixture:
+    image: ${QUOTA_DIFY_IMAGE:-agent-training/dify-local-knowledge:console-scope-20261115}
+    entrypoint: ["/app/api/.venv/bin/python", "/bench/fixture.py", "serve"]
+    volumes:
+      - ./fixture.py:/bench/fixture.py:ro
+      - ./complex_graphs.py:/bench/complex_graphs.py:ro
+      - ../../../agent-training-backend/docs/verification/2026-11-15-dual-dify-model-quota/tools/lab_probe.py:/bench/lab_probe.py:ro
+      - ${PROBE_OUTPUT}:/results
+    environment:
+      JWT_SECRET: ${PROBE_SECRET}
+      PROBE_TASK: ${PROBE_TASK}
+networks:
+  default:
+    internal: true

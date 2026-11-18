@@ -1,0 +1,4 @@
+*
+!target/
+target/*
+!target/service-gateway-*.jar

@@ -70,7 +70,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
-import { extractThinkBlock } from '@/utils/traceOutput'
+import { extractThinkBlock, stripThinkFromText } from '@/utils/traceOutput'
 import { getToolCardConfig, getWorkflowToolsList, getToolDisplayLabel } from '@/components/workflow/tools'
 import { formatDurationSeconds } from './shared'
 import type { ParsedStep } from './shared'
@@ -250,7 +250,7 @@ function entryContentHtml(entry: Record<string, unknown>): string {
 const finalOutputHtml = computed(() => {
   const out = stepOutputs.value
   const text = typeof out?.text === 'string' ? out.text : ''
-  const withoutThink = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+  const withoutThink = stripThinkFromText(text).trim()
   return withoutThink ? renderMarkdown(withoutThink) : '<p class="edp-muted">(无输出)</p>'
 })
 

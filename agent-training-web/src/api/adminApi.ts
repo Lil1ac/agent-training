@@ -10,6 +10,14 @@ export interface PageResult<T> {
   pageSize: number
 }
 
+export interface WorkflowRunMetrics {
+  queued: number
+  claimed: number
+  running: number
+  auditPending: number
+  oldestWaitMs: number | null
+}
+
 export interface StudentWorkflowRecord {
   id?: string
   userId?: string
@@ -38,8 +46,6 @@ export interface ExecutionTraceRecord {
   outputs?: any
   parsedLogs?: any
   durationMs?: number
-  feedback?: string
-  badCaseTag?: string
   conversationId?: string
   createdAt?: string
   updatedAt?: string
@@ -57,6 +63,9 @@ export interface ExecutionSnapshotRecord {
 }
 
 const adminApi = {
+  workflowRunMetrics: (signal: AbortSignal) => request.get<unknown, WorkflowRunMetrics>(
+    '/lab/admin/runtime-metrics', { signal, silentError: true }
+  ),
   users: {
     list: (params: any) => request.get<any, PageResult<UserDTO>>('/admin/users', { params }),
     get: (id: string) => request.get<any, UserDTO>(`/admin/users/${id}`),

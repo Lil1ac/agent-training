@@ -10,7 +10,8 @@
           :disabled="!canEdit('data.loop_variables')"
           @click="addLoopVariable"
         >
-          + 添加变量
+          <el-icon><Plus /></el-icon>
+          添加变量
         </el-button>
       </div>
       <div v-if="!loopVariables.length" class="empty-hint">暂无循环变量，点击「添加变量」配置。</div>
@@ -71,6 +72,7 @@
             :disabled="!canEdit('data.loop_variables')"
             @click="removeLoopVariable(idx)"
           >
+            <el-icon><Delete /></el-icon>
             删除
           </el-button>
         </div>
@@ -104,7 +106,8 @@
           :disabled="!canEdit('data.break_conditions')"
           @click="addBreakCondition"
         >
-          + 添加条件
+          <el-icon><Plus /></el-icon>
+          添加条件
         </el-button>
       </div>
       <div v-if="!breakConditions.length" class="empty-hint">暂无终止条件，满足任一条件或达到最大次数时退出循环。</div>
@@ -159,6 +162,7 @@
             :disabled="!canEdit('data.break_conditions')"
             @click="removeBreakCondition(idx)"
           >
+            <el-icon><Delete /></el-icon>
             删除
           </el-button>
         </div>
@@ -196,6 +200,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import {
   createDefaultLoopVariable,
   createDefaultBreakCondition,
@@ -275,6 +280,8 @@ function emitBreakConditions() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: 8px;
 }
 .section-header h4,
@@ -311,6 +318,7 @@ function emitBreakConditions() {
 }
 .variable-row :deep(.el-button),
 .condition-row :deep(.el-button) {
+  grid-column: 2;
   justify-self: end;
 }
 .var-label,
@@ -322,10 +330,6 @@ function emitBreakConditions() {
 .cond-value {
   width: 100%;
   min-width: 0;
-}
-.var-value,
-.cond-value {
-  grid-column: 1 / -1;
 }
 .logical-operator {
   width: 120px;

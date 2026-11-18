@@ -66,7 +66,7 @@ agent-training-web/
 
 ## 四、环境要求
 
-- **Node.js** 18+
+- **Node.js** 20.19+（20.x）或 22.12+
 - **包管理器**：pnpm（推荐）、npm 或 yarn
 
 ---
@@ -87,7 +87,16 @@ pnpm dev
 # 或 npm run dev
 ```
 
-默认通过 Vite 开发服务器访问（如 `http://localhost:5173`）。请确保后端网关已启动（默认 `http://localhost:8080`），并在需要时配置代理或环境变量指向该地址。
+打开 `http://localhost:5173/agent/`。Vite 将 `/agent/api/**` 代理到本地网关（8080），配置见 [vite.config.js](vite.config.js)。
+
+### 类型检查
+
+```bash
+pnpm typecheck
+# 或 npm run typecheck
+```
+
+类型检查覆盖 TypeScript 源码和 Vue 模板，生产构建由下方的命令单独执行。
 
 ### 构建生产
 
@@ -109,14 +118,9 @@ pnpm preview
 
 ## 六、与后端对接
 
-- 前端请求统一发往**后端网关**（如 `http://localhost:8080`）。
-- API 前缀一般为 `/api/**`，例如：
-  - 任务：`/api/task/**`
-  - 学生工作流：`/api/student-workflow/**`、`/api/workflow/**`
-  - 标准演练：`/api/standard-training/**`
-  - 执行：`/api/executions/**`、`/api/execution-trace/**`
-  - 用户：`/api/users/**`
-  - 应用管理：`/api/app/**`
+- 前端请求使用网关的 `/agent/api/**` 前缀。
+- 学生工作流使用 `/agent/api/lab/{mode}/**`，`mode` 为 `standard` 或 `experiment`。执行与停止接口见[实训联调路由](../agent-training-backend/docs/architecture/lab-frontend-backend-map.md)。
+- 执行记录使用 `/agent/api/executions/**` 和 `/agent/api/execution-trace/**`。
 - 登录态与用户信息由前端与后端约定（如 Token、用户信息存 localStorage），路由守卫根据角色跳转学生端或教师端。
 
 ---

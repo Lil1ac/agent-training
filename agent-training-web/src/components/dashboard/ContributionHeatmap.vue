@@ -46,7 +46,6 @@ const props = withDefaults(
 )
 
 const DAYS_PER_WEEK = 7
-const MAX_LEVEL = 4
 
 const countByDate = computed(() => {
   const map = new Map<string, number>()

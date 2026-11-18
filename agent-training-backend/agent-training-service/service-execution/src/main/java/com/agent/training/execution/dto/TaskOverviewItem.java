@@ -21,5 +21,4 @@ public class TaskOverviewItem {
     private long failed;
     private long stopped;
     private Double avgDurationMs;
-    private long satisfiedCount;
 }

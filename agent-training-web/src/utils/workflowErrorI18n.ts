@@ -3,10 +3,22 @@
  */
 
 const ERROR_MAP: { pattern: RegExp | string; message: string }[] = [
+  {
+    pattern: /operation .+ is not supported for type/i,
+    message: '变量赋值操作与变量类型不匹配，请检查会话变量的类型和赋值方式。'
+  },
   // 已有通用规则
   {
     pattern: /no prompt found in the llm configuration/i,
     message: 'LLM 节点未配置提示词，请在节点中正确配置 prompt 后再运行。'
+  },
+  {
+    pattern: /provider .+ does not exist/i,
+    message: '节点配置的模型供应商在当前执行工作区中不可用，请在该节点重新选择模型。'
+  },
+  {
+    pattern: /failed to invoke model.*(?:model not exist|model not found)/i,
+    message: '模型供应商返回该模型不存在，请选择当前账号可调用的模型，或联系管理员检查供应商配置。'
   },
   {
     pattern: /no (?:model|provider)/i,

@@ -24,20 +24,6 @@
     </modules>
 
     <dependencies>
-        <dependency>
-            <groupId>com.dify.demo</groupId>
-            <artifactId>agent-training-common</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.dify.demo</groupId>
-            <artifactId>agent-training-api</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-openfeign</artifactId>
-        </dependency>
         <!-- MapStruct Plus for all services -->
         <dependency>
             <groupId>io.github.linpeilie</groupId>

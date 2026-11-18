@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { GraphConfig } from '@/api/types'
 import type { StandardStepPolicy } from '@/types'
 
@@ -24,6 +24,20 @@ export const useTaskStore = defineStore('task', () => {
   const addedNodes = ref<any[]>([])
   const deletedNodes = ref<string[]>([]) // 存储被删除的节点 ID
   const currentEdges = ref<any[]>([]) // 实时边数据
+  const baselineEdges = ref('[]')
+  // 仅比较持久化的连接关系，选中、高亮等 Vue Flow 展示状态不算编辑。
+  function edgeSnapshot(edges: any[]) {
+    return JSON.stringify(edges.map(edge => ({
+      id: edge.id ?? '',
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: edge.sourceHandle || 'source',
+      targetHandle: edge.targetHandle || 'target'
+    })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
+  }
+  const hasGraphChanges = computed(() => Object.keys(changedData.value).length > 0
+    || addedNodes.value.length > 0 || deletedNodes.value.length > 0
+    || edgeSnapshot(currentEdges.value) !== baselineEdges.value)
   /** 画布视口（用于保存为 Dify DSL 时写入 graph.viewport），由 WorkflowCanvas 同步 */
   const viewport = ref<{ x: number; y: number; zoom: number } | null>(null)
   /** 为 true 时忽略下一次节点点击（用于拉伸循环/迭代框后不弹出属性配置） */
@@ -57,6 +71,8 @@ export const useTaskStore = defineStore('task', () => {
     addedNodes.value = []
     deletedNodes.value = []
     currentEdges.value = graph?.edges || []
+    // 保存独立快照，不能与可变的画布边数组共用基线引用。
+    baselineEdges.value = edgeSnapshot(currentEdges.value)
   }
 
   /** 设置本步策略；derived 从 validators 推导，使「只能操作这些」与「验证策略」一致 */
@@ -125,6 +141,7 @@ export const useTaskStore = defineStore('task', () => {
     addedNodes.value = []
     deletedNodes.value = []
     currentEdges.value = []
+    baselineEdges.value = '[]'
   }
 
   return {
@@ -146,6 +163,7 @@ export const useTaskStore = defineStore('task', () => {
     addedNodes,
     deletedNodes,
     currentEdges,
+    hasGraphChanges,
     setTaskData,
     setStepPolicy,
     recordChange,

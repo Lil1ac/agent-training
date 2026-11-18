@@ -28,7 +28,6 @@ public class ConversationMessageItem {
     @JsonProperty("message_files")
     private List<Object> messageFiles;
 
-    private Object feedback;
 
     @JsonProperty("retriever_resources")
     private List<Object> retrieverResources;

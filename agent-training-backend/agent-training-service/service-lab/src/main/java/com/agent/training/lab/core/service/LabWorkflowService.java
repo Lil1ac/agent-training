@@ -1,15 +1,14 @@
 package com.agent.training.lab.core.service;
 
-import com.agent.training.lab.common.RunOptions;
-import com.agent.training.lab.common.RunStreamOptions;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
+import com.agent.training.lab.common.runtime.WorkflowRun;
+import com.agent.training.lab.common.runtime.WorkflowRunKey;
 import com.agent.training.lab.core.dto.StandardRunPreflightDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
 import com.agent.training.lab.core.dto.StepValidationResultDTO;
 import com.agent.training.task.dto.TaskDTO;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.dify.infra.console.response.DifyWorkflowRunResponse;
+import com.agent.training.lab.core.dto.LabRunRequest;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.publisher.Flux;
 
@@ -19,7 +18,7 @@ import java.util.UUID;
 
 /**
  * Lab 工作流统一入口：进度、标准视图、步骤校验、流式/阻塞/聊天执行、执行结果。
- * 标准模式与实验台共用，通过 RunOptions / RunStreamOptions 区分分支。
+ * 标准演练与自由实验共用。
  */
 public interface LabWorkflowService {
 
@@ -52,14 +51,11 @@ public interface LabWorkflowService {
 
     StudentTaskProgress completeStep(UUID userId, UUID taskId, TaskDTO task, Map<String, Object> graphOverride, String mode);
 
-    Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, Map<String, Object> graph,
-                                            DifyWorkflowRunRequest request, RunStreamOptions options, String mode);
+    Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, LabRunRequest request,
+                                            String mode, WorkflowRunKey key);
 
-    DifyWorkflowRunResponse runBlocking(UUID userId, UUID taskId, Map<String, Object> graph,
-                                       DifyWorkflowRunRequest request, RunOptions options, String mode);
-
-    Flux<ServerSentEvent<String>> runChatStream(UUID userId, UUID taskId, Map<String, Object> graph,
-                                                DifyWorkflowRunRequest request, RunStreamOptions options, String mode);
+    WorkflowRun.BlockingResult runBlocking(UUID userId, UUID taskId, LabRunRequest request,
+                                           String mode, WorkflowRunKey key);
 
     Object getExecutionResult(UUID progressId);
 

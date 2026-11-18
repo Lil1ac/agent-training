@@ -9,7 +9,7 @@
       </div>
       <div class="exec-strip__head-right">
         <el-button
-          v-if="flowStateLabel === '完成' && displayItems.length > 0"
+          v-if="reportStatus"
           type="primary"
           link
           size="small"
@@ -250,7 +250,7 @@
       </div>
     </div>
 
-    <!-- 实验报告弹窗：效率 / 成本 / 实训评分 -->
+    <!-- 实验报告弹窗：运行诊断、效率与成本 -->
     <el-dialog
       v-model="reportModalVisible"
       title="实验分析报告"
@@ -261,13 +261,23 @@
     >
       <div class="exec-report">
         <section class="exec-report__section">
+          <h4 class="exec-report__title">运行诊断</h4>
+          <el-tag :type="reportStatus?.type" effect="light">{{ reportStatus?.label }}</el-tag>
+          <p v-if="report.error" class="exec-report__hint">{{ report.error }}</p>
+          <p v-if="report.failedNodeCount > 0" class="exec-report__hint">
+            {{ report.failedNodeCount }} 条节点失败记录，首条来自「{{ report.firstFailedNodeName }}」。
+          </p>
+          <p v-else class="exec-report__hint">
+            {{ report.finishedNodeCount > 0 ? `已记录 ${report.finishedNodeCount} 条节点执行结果` : '本次运行暂无节点执行结果' }}
+          </p>
+        </section>
+        <section class="exec-report__section">
           <h4 class="exec-report__title">效率分析</h4>
           <p class="exec-report__slowest" v-if="report.slowestNode">
             最耗时节点：<strong>{{ report.slowestNode.name }}</strong>
             <span class="exec-report__dur">{{ formatDurationSeconds(report.slowestNode.elapsed_time) }}</span>
           </p>
           <p v-else class="exec-report__muted">无节点耗时数据</p>
-          <p class="exec-report__hint">若检索等节点耗时偏长，可考虑优化 Top-K 或重排序模型。</p>
         </section>
         <section class="exec-report__section">
           <h4 class="exec-report__title">成本核算</h4>
@@ -277,14 +287,6 @@
           <p class="exec-report__row">
             总成本：<strong>{{ report.costDisplay }}</strong>
           </p>
-        </section>
-        <section class="exec-report__section">
-          <h4 class="exec-report__title">实训评分</h4>
-          <div class="exec-report__score-wrap">
-            <span class="exec-report__score" :class="report.scoreClass">{{ report.score }}</span>
-            <span class="exec-report__score-label">/ 100</span>
-          </div>
-          <p class="exec-report__hint">{{ report.scoreNote }}</p>
         </section>
       </div>
     </el-dialog>
@@ -299,6 +301,7 @@ import {
   RefreshRight
 } from '@element-plus/icons-vue'
 import { formatDurationSeconds } from '@/utils/executionTraceFormat'
+import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 import type { MergedNode, ParsedStep } from '@/api/types'
 import { isRagStep } from '@/components/experiment-analysis/shared/ragStep'
 import {
@@ -307,8 +310,7 @@ import {
   executionNodeTypeClass,
   isExecutionNodeDone,
   isExecutionNodeFailed,
-  isMinorExecutionNode,
-  outputTextSummary
+  isMinorExecutionNode
 } from './executionNodeDisplay'
 import {
   isLlmStep,
@@ -346,7 +348,7 @@ import AnswerStepCard from './execution-detail-cards/AnswerStepCard.vue'
 import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
 
-export type LogEntry =
+type LogEntry =
   | { type: 'log'; time: string; message: string; logType: string; isStream?: boolean }
   | { type: 'step'; step: Record<string, unknown> }
 
@@ -534,7 +536,7 @@ function dedupeRoundNodes(roundNodes: MergedNode[]): MergedNode[] {
 }
 
 /** 底部 strip 展示项：普通节点、合并后的循环、或合并后的迭代 */
-export type StripItem =
+type StripItem =
   | { type: 'node'; node: MergedNode }
   | { type: 'loop'; loopId: string; loopStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
   | { type: 'iteration'; iterationId: string; iterationStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
@@ -746,14 +748,32 @@ const hasWorkflowStarted = computed(() =>
   })
 )
 
+const workflowFinishedStep = computed(() => [...props.logEntries].reverse().find(e =>
+  e.type === 'step' && e.step.event === 'workflow_finished'
+))
+
 const flowStateLabel = computed(() => {
+  // 以结构化终态为准，且优先于节点数量；首节点前停止也不能显示成等待/执行中。
+  const finished = workflowFinishedStep.value
+  if (finished?.type === 'step') {
+    const status = String(finished.step.status ?? '').toUpperCase()
+    if (status === 'STOPPED') return '已停止'
+    if (status === 'FAILED' || status === 'PARTIAL-SUCCEEDED') return '失败'
+    if (status === 'SUCCEEDED') return '完成'
+    return '待核对'
+  }
+  const lastReceipt = [...props.logEntries].reverse().find(e => e.type === 'step' && e.step?.event === 'run_receipt')
+  // 等待超时没有 workflow_finished；此时以运行单终态结束“排队中”的展示。
+  if (lastReceipt?.type === 'step') {
+    const status = String(lastReceipt.step.status).toUpperCase()
+    if (status === 'QUEUED' || status === 'CLAIMED') return '排队中'
+    if (status === 'FAILED') return '失败'
+    if (status === 'STOPPED') return '已停止'
+    if (status === 'SUCCEEDED') return '完成'
+    if (status === 'UNKNOWN') return '待核对'
+  }
   if (displayItems.value.length === 0) return hasWorkflowStarted.value ? '等待' : '待运行'
-  const hasFailed = props.logEntries.some(e => {
-    if (e.type !== 'step' || !('step' in e)) return false
-    const step = (e as { step: { event?: string; status?: string } }).step
-    return step?.event === 'workflow_finished' && (step?.status ?? '').toUpperCase() === 'FAILED'
-  })
-  if (hasFailed) return '失败'
+  // 兼容缺少结构化终态的历史日志。
   const hasEnd = props.logEntries.some(e => {
     if (e.type !== 'log') return false
     return /工作流结束|执行完成/.test(e.message)
@@ -767,7 +787,7 @@ const stateClass = computed(() => {
   const s = flowStateLabel.value
   if (s === '完成') return 'exec-strip__state--done'
   if (s === '失败') return 'exec-strip__state--failed'
-  if (s === '执行中' || s === '等待') return 'exec-strip__state--running'
+  if (s === '执行中' || s === '等待' || s === '排队中') return 'exec-strip__state--running'
   return 'exec-strip__state--idle'
 })
 
@@ -867,15 +887,27 @@ function emitNodeClick(node: MergedNode) {
   emit('node-click', node.nodeId)
 }
 
-/** 实验报告数据：效率、成本、评分 */
+const reportStatuses: Partial<Record<string, { label: string; type: 'success' | 'danger' | 'info' | 'warning' }>> = {
+  完成: { label: '执行完成', type: 'success' },
+  失败: { label: '执行失败', type: 'danger' },
+  已停止: { label: '已停止', type: 'info' },
+  待核对: { label: '执行结果待核对', type: 'warning' }
+}
+
+const reportStatus = computed(() => reportStatuses[flowStateLabel.value])
+
+/** 运行诊断只使用运行终态和节点事件，输出内容由使用者检查。 */
 const report = computed(() => {
   const nodes = mergedNodes.value.filter(n => n.event === 'node_finished')
   let slowestNode: { name: string; elapsed_time?: number } | null = null
   let maxElapsed = 0
   let totalTokens: number | null = null
   let totalPrice: number | null = null
-  let hasFailed = false
-  let hasOutput = false
+  const failedNodes = nodes.filter(n => isNodeFailed(n) && n.status?.toUpperCase() !== 'STOPPED')
+  const finished = workflowFinishedStep.value
+  const error = finished?.type === 'step' && typeof finished.step.error === 'string'
+    ? finished.step.error.trim()
+    : ''
 
   for (const n of nodes) {
     if (n.elapsed_time != null && n.elapsed_time > maxElapsed) {
@@ -888,8 +920,6 @@ const report = computed(() => {
       totalTokens = (totalTokens ?? 0) + t
     }
     if (meta?.total_price != null) totalPrice = (totalPrice ?? 0) + Number(meta.total_price)
-    if (isNodeFailed(n)) hasFailed = true
-    if (outputTextSummary(n)) hasOutput = true
   }
 
   const costDisplay =
@@ -899,24 +929,14 @@ const report = computed(() => {
         ? `仅 Token：${totalTokens}（未返回价格）`
         : '—'
 
-  let score = 100
-  let scoreNote = '流程完整执行且无失败节点。'
-  if (hasFailed) {
-    score = Math.max(0, 50)
-    scoreNote = '存在失败节点，请检查输入或节点配置。'
-  } else if (!hasOutput && nodes.length > 0) {
-    score = 70
-    scoreNote = '执行完成但无文本输出，可检查结束节点或 LLM 输出。'
-  }
-
   return {
     slowestNode,
-    totalTokens: totalTokens != null ? totalTokens : null,
-    totalPrice,
+    totalTokens,
     costDisplay,
-    score,
-    scoreClass: score >= 80 ? 'exec-report__score--high' : score >= 60 ? 'exec-report__score--mid' : 'exec-report__score--low',
-    scoreNote
+    error: flowStateLabel.value === '失败' && error ? workflowErrorToChinese(error) : '',
+    finishedNodeCount: nodes.length,
+    failedNodeCount: failedNodes.length,
+    firstFailedNodeName: failedNodes[0] ? nodeName(failedNodes[0]) : ''
   }
 })
 
@@ -1287,29 +1307,6 @@ watch(
   color: var(--text-color-secondary);
   margin: 6px 0 0;
   line-height: 1.4;
-}
-
-.exec-report__score-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  margin: 6px 0;
-}
-
-.exec-report__score {
-  font-size: 28px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.exec-report__score--high { color: var(--status-success-color); }
-.exec-report__score--mid { color: var(--el-color-warning); }
-.exec-report__score--low { color: var(--el-color-danger); }
-
-.exec-report__score-label {
-  font-size: 14px;
-  color: var(--text-color-secondary);
-  font-weight: 500;
 }
 </style>
 

@@ -23,9 +23,7 @@ export const definition = defineNode(meta, {
     return modelLabel ? [modelLabel] : []
   },
   normalizeFormData(data, context) {
-    const defaultLlm = getDefaultLlmModel()
-    if (!data.model) data.model = { ...defaultLlm }
-    if (!data.model.name) data.model.name = defaultLlm.name
+    if (!data.model) data.model = getDefaultLlmModel()
     if (!data.model.completion_params) data.model.completion_params = { ...DEFAULT_COMPLETION_PARAMS }
     if (context.isChatWorkflow && !data.model.mode) data.model.mode = 'chat'
     if (!data.context) data.context = { enabled: false, variable_selector: [] }

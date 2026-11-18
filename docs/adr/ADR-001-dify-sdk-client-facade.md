@@ -4,9 +4,11 @@
 **日期**: 2025-12（首次实施）
 **领域**: Dify SDK 集成层
 
+本决策覆盖 Console 与 Published SDK。Lab 的 Dify 引擎直调使用私有运行时客户端，见[工作流保存与执行](../../agent-training-backend/docs/architecture/workflow-architecture.md)。
+
 ## 背景
 
-Dify SDK 内部分为三层：Feign（HTTP 调用）→ Manager（业务编排）→ Client（对外入口）。业务代码（`agent-training-service`）需要调用 Dify 能力（App CRUD、草稿同步、工作流执行、文件上传等）。
+Dify SDK 内部分为三层：Feign（HTTP 调用）→ Manager（业务编排）→ Client（对外入口）。业务代码（`agent-training-service`）需要调用 Dify 能力（应用管理、任务模板导入、发布态应用调用等）。
 
 ## 决策
 
@@ -14,8 +16,7 @@ Dify SDK 内部分为三层：Feign（HTTP 调用）→ Manager（业务编排�
 
 ### Console SDK 入口
 - `DifyAppClient` — App CRUD、API Key 管理
-- `DifyWorkflowClient` — 草稿同步、Draft Run
-- `DifyExecutionClient` — 执行结果查询
+- `DifyWorkflowClient` — 读取草稿供任务导入
 
 ### Published SDK 入口
 - `DifyAppWorkflowClient` — Workflow 运行（blocking/stream）
@@ -41,7 +42,7 @@ private DifyWorkflowDraftManager draftManager;
 @Autowired
 private DifyWorkflowClient difyWorkflowClient;
 
-difyWorkflowClient.syncDraft(appId, graphData);
+difyWorkflowClient.getWorkflowDraft(appId);
 ```
 
 ## 理由
@@ -49,7 +50,7 @@ difyWorkflowClient.syncDraft(appId, graphData);
 1. **封装认证细节**: Console SDK 的 Cookie/CSRF 认证由 SDK 内部管理（含 Redis 缓存），业务层不应感知认证机制。
 2. **变更隔离**: Dify API 变更只需修改 SDK 内部 Feign/Manager，Client 接口保持稳定，业务层不受影响。
 3. **测试可控**: 业务层测试只需 mock Client 接口，不需要 mock Feign 或 HTTP 层。
-4. **一个接缝一个适配器**: Client 提供的是经过抽象的业务语义接口（如 `syncDraft`），而非原始的 HTTP 调用细节。
+4. **一个接缝一个适配器**: Client 提供的是经过抽象的业务语义接口（如 `getWorkflowDraft`），而非原始的 HTTP 调用细节。
 
 ## 后果
 

@@ -32,4 +32,16 @@ public interface StudentKnowledgeDatasetService {
     IndexingStatusResponse getIndexingStatus(UUID userId, String datasetId, String batch);
 
     void assertReadable(UUID userId, String datasetId);
+
+    void assertReadableBatch(UUID userId, java.util.List<String> datasetIds);
+
+    void retryDataset(UUID userId, String datasetId);
+
+    void retryDocument(UUID userId, String datasetId, String documentId);
+
+    com.agent.training.dify.dto.KnowledgeSettingsView getSettings(UUID userId, String datasetId);
+
+    void saveSettings(UUID userId, String datasetId, com.agent.training.dify.dto.KnowledgeDatasetSettings settings);
+
+    void rebuildDataset(UUID userId, String datasetId);
 }

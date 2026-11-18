@@ -50,18 +50,12 @@
             v-if="hasNodeSteps(detailTrace)"
             :trace="detailTrace"
             :task-name="taskName"
-            :feedback-loading="feedbackLoading"
             :dify-app-mode="difyAppMode"
-            @fill-inputs-from-trace="(trace) => $emit('fillInputsFromTrace', trace)"
-            @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
           />
           <TraceDetailFallback
             v-else
             :trace="detailTrace"
             :task-name="taskName"
-            :feedback-loading="feedbackLoading"
-            @fill-inputs-from-trace="(trace) => $emit('fillInputsFromTrace', trace)"
-            @set-feedback="(id, fb) => $emit('setFeedback', id, fb)"
           />
         </div>
       </div>
@@ -84,7 +78,6 @@ const props = defineProps<{
   detailTrace: ExecutionTrace | null
   selectedTraceId: string | null
   taskName?: string
-  feedbackLoading?: boolean
   difyAppMode?: string
 }>()
 
@@ -92,8 +85,6 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'openRunDetail', trace: ExecutionTrace): void
   (e: 'closeRunDetail'): void
-  (e: 'fillInputsFromTrace', trace: ExecutionTrace): void
-  (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
 }>()
 
 const collapsedThinkSet = ref<Set<number>>(new Set())
@@ -150,8 +141,8 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: var(--panel-surface, #fdfcfa);
-  border-bottom: 1px solid var(--panel-border, #e8e4dd);
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--panel-border);
 }
 
 .chrc-back-btn {
@@ -159,29 +150,29 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
   align-items: center;
   gap: 4px;
   padding: 5px 10px;
-  border: 1px solid var(--panel-border, #e8e4dd);
+  border: 1px solid var(--panel-border);
   border-radius: 8px;
   background: transparent;
-  color: var(--panel-muted, #6b6560);
+  color: var(--panel-muted);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .chrc-back-btn:hover {
-  border-color: var(--panel-accent, #0c5c54);
-  color: var(--panel-accent, #0c5c54);
+  border-color: var(--panel-accent);
+  color: var(--panel-accent);
   background: var(--student-accent-soft);
 }
 
 .chrc-header-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--panel-text, #252320);
+  color: var(--panel-text);
 }
 
 .chrc-header-meta {
   font-size: 12px;
-  color: var(--panel-muted, #6b6560);
+  color: var(--panel-muted);
   margin-left: auto;
 }
 
@@ -217,7 +208,7 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
 .chat-empty-state__text {
   margin: 0;
   font-size: 13px;
-  color: var(--panel-muted, #6b6560);
+  color: var(--panel-muted);
 }
 
 /* 执行详情视图 */
@@ -226,7 +217,7 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--panel-bg, #f5f2ed);
+  background: var(--panel-bg);
 }
 
 .chrc-detail-header {
@@ -235,14 +226,14 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--panel-surface, #fdfcfa);
-  border-bottom: 1px solid var(--panel-border, #e8e4dd);
+  background: var(--panel-surface);
+  border-bottom: 1px solid var(--panel-border);
 }
 
 .chrc-detail-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--panel-text, #1c1917);
+  color: var(--panel-text);
 }
 
 .chrc-detail-body {

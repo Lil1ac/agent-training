@@ -9,7 +9,6 @@ import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
 
 import java.util.List;
-import java.util.Map;
 
 @Data
 @Builder
@@ -24,25 +23,9 @@ public class DifyWorkflowRunRequest {
     private Object inputs;
 
     /**
-     * 响应模式: "streaming" or "blocking"
-     */
-    @JsonProperty("response_mode")
-    private String responseMode;
-
-    /**
-     * 用户标识
-     */
-    private String user;
-
-    /**
      * 文件列表
      */
     private List<Object> files;
-
-    /**
-     * 图结构 (用于 Sync-Before-Run)
-     */
-    private Map<String, Object> graph;
 
     /**
      * 聊天查询语句 (Chat App)

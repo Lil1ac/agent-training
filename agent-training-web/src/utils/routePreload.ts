@@ -28,11 +28,9 @@ const routeModuleMap: Record<string, string[]> = {
   'admin-student-workflows': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
   'admin-execution-traces': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
   'admin-execution-snapshots': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
-  'admin-workflow-app-pool': ['@/views/admin/PoolMonitorView.vue', '@/layout/AdminLayout.vue'],
   'admin-audit': ['@/views/admin/AuditLog.vue', '@/layout/AdminLayout.vue'],
   'workspace-user-manage': ['@/views/admin/UserManage.vue', '@/layout/AdminLayout.vue'],
   'workspace-audit-log': ['@/views/admin/AuditLog.vue', '@/layout/AdminLayout.vue'],
-  'workspace-pool-monitor': ['@/views/admin/PoolMonitorView.vue', '@/layout/AdminLayout.vue']
 }
 
 const preloadCache = new Map<string, Promise<unknown>>()

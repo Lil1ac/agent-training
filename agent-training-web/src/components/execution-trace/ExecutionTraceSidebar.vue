@@ -50,20 +50,6 @@
       </div>
       <div class="filter-sidebar__field">
         <el-select
-          v-model="localFeedback"
-          placeholder="评价"
-          clearable
-          size="small"
-          class="filter-sidebar__select"
-          @change="emitChange"
-        >
-          <el-option label="全部" value="" />
-          <el-option label="满意" value="satisfied" />
-          <el-option label="不满意" value="unsatisfied" />
-        </el-select>
-      </div>
-      <div class="filter-sidebar__field">
-        <el-select
           v-model="localExecutionMode"
           placeholder="执行模式"
           clearable
@@ -96,7 +82,6 @@ const props = withDefaults(
     keyword: string
     taskId: string
     status: string
-    feedback: string
     executionMode?: string
     inline?: boolean
   }>(),
@@ -107,7 +92,6 @@ const emit = defineEmits<{
   (e: 'update:keyword', v: string): void
   (e: 'update:taskId', v: string): void
   (e: 'update:status', v: string): void
-  (e: 'update:feedback', v: string): void
   (e: 'update:executionMode', v: string): void
   (e: 'filter'): void
 }>()
@@ -115,16 +99,14 @@ const emit = defineEmits<{
 const localKeyword = ref(props.keyword)
 const localTaskId = ref(props.taskId)
 const localStatus = ref(props.status)
-const localFeedback = ref(props.feedback)
 const localExecutionMode = ref(props.executionMode ?? '')
 
 watch(
-  () => [props.keyword, props.taskId, props.status, props.feedback, props.executionMode],
-  ([k, t, s, f, m]) => {
+  () => [props.keyword, props.taskId, props.status, props.executionMode],
+  ([k, t, s, m]) => {
     localKeyword.value = k as string
     localTaskId.value = t as string
     localStatus.value = s as string
-    localFeedback.value = f as string
     localExecutionMode.value = (m as string) ?? ''
   }
 )
@@ -133,7 +115,6 @@ function emitChange() {
   emit('update:keyword', localKeyword.value)
   emit('update:taskId', localTaskId.value)
   emit('update:status', localStatus.value)
-  emit('update:feedback', localFeedback.value)
   emit('update:executionMode', localExecutionMode.value)
   emit('filter')
 }
@@ -165,7 +146,7 @@ function emitChange() {
 
 .filter-sidebar__fields--row {
   display: grid;
-  grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(90px, 0.7fr) minmax(90px, 0.7fr) minmax(110px, 0.8fr) auto;
+  grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(90px, 0.7fr) minmax(110px, 0.8fr) auto;
   align-items: start;
   gap: 7px;
 }

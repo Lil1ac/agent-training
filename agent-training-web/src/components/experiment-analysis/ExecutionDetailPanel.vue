@@ -21,36 +21,11 @@
         </span>
       </div>
       <div class="edp-actions">
-        <el-button type="primary" link size="small" @click="$emit('fillInputsFromTrace', trace)">以此重试</el-button>
-        <!-- 成功时：展示满意/不满意；失败/停止时隐藏（默认即不满意，用失败原因代替） -->
-        <template v-if="isSuccess && trace.id">
-          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'satisfied')">满意</el-button>
-          <el-button type="primary" link size="small" :disabled="feedbackLoading" @click="$emit('setFeedback', trace.id, 'unsatisfied')">不满意</el-button>
-        </template>
       </div>
     </div>
-    <!-- 渐进式展示：成功且点「不满意」时展示「为什么不满意」；失败/停止时直接展示「失败原因」 -->
-    <div v-if="showBadCaseRow" class="edp-bad-case-row">
-      <span class="edp-bad-case-label">{{ badCaseRowLabel }}</span>
-      <el-select
-        :model-value="trace.badCaseTag ?? ''"
-        :placeholder="badCaseRowPlaceholder"
-        size="small"
-        clearable
-        class="edp-bad-case-select"
-        @update:model-value="onBadCaseTagChange"
-      >
-        <el-option label="逻辑幻觉" value="logic_hallucination" />
-        <el-option label="检索失败" value="retrieval_fail" />
-        <el-option label="格式错误" value="format_error" />
-        <el-option label="超时" value="timeout" />
-        <el-option label="其他" value="other" />
-      </el-select>
-    </div>
-
     <el-tabs v-model="activeTab" class="edp-tabs">
       <el-tab-pane label="步骤" name="steps">
-        <div class="edp-body">
+        <div v-if="timelineItems.length" class="edp-body">
           <!-- 层级时间轴导航：顶层步骤 + 循环合并为一项 -->
       <nav v-if="timelineItems.length > 0" class="edp-timeline">
         <div
@@ -120,6 +95,7 @@
         </template>
       </div>
         </div>
+        <el-empty v-else-if="!loadingSnapshots" description="暂无节点轨迹" :image-size="84" />
       </el-tab-pane>
       <el-tab-pane label="节点性能" name="profiler">
         <NodeProfiler :trace="trace" />
@@ -130,8 +106,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
-import { formatDurationMs, traceStatusLabel } from '@/utils/executionTraceFormat'
-import { getSummaryFromParsedLogs, parseNodeStepsHierarchical } from '@/utils/executionTraceParse'
+import { formatDurationMs, traceStatusLabel, getStatusTagType } from '@/utils/executionTraceFormat'
+import { buildTimelineFromSteps, getSummaryFromParsedLogs, parseNodeStepsHierarchical } from '@/utils/executionTraceParse'
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import type { TimelineItem } from '@/utils/executionTraceParse'
 import executionTraceApi from '@/api/executionTraceApi'
@@ -145,41 +121,13 @@ const props = withDefaults(
     trace: ExecutionTrace
     /** 任务名称，用于展示替代执行 ID */
     taskName?: string
-    feedbackLoading?: boolean
     /** Dify 应用模式（如 advanced-chat），用于判定聊天工作流及 LLM 节点卡片展示分区/平铺 */
     difyAppMode?: string
+    /** 待投递的交卷轨迹尚无可供 Execution 查询的节点快照。 */
+    fetchMissingSnapshots?: boolean
   }>(),
-  { taskName: undefined, feedbackLoading: false, difyAppMode: undefined }
+  { fetchMissingSnapshots: true }
 )
-
-const emit = defineEmits<{
-  (e: 'fillInputsFromTrace', t: ExecutionTrace): void
-  (e: 'setFeedback', traceId: string, feedback: 'satisfied' | 'unsatisfied'): void
-  (e: 'setBadCaseTag', traceId: string, badCaseTag: string | null): void
-}>()
-
-/** 成功状态：只展示 feedback，点「不满意」后再展示 badCaseTag */
-const isSuccess = computed(() => (props.trace?.status || '').toUpperCase() === 'SUCCEEDED')
-
-/** 失败/停止：直接展示失败原因；成功且已选不满意：展示「为什么不满意」 */
-const showBadCaseRow = computed(() => {
-  const s = (props.trace?.status || '').toUpperCase()
-  if (s === 'FAILED' || s === 'STOPPED') return true
-  if (s === 'SUCCEEDED' && props.trace?.feedback === 'unsatisfied') return true
-  return false
-})
-
-const badCaseRowLabel = computed(() =>
-  isSuccess.value ? '为什么不满意' : '失败原因'
-)
-const badCaseRowPlaceholder = computed(() =>
-  isSuccess.value ? '选择原因（可选）' : '选择失败原因（可选）'
-)
-
-function onBadCaseTagChange(value: string | null) {
-  if (!props.trace?.id) return
-  emit('setBadCaseTag', props.trace.id, value || null)
-}
 
 const activeTab = ref('steps')
 const cardRefs = ref<(HTMLElement | null)[]>([])
@@ -189,18 +137,8 @@ const loopSelectedRoundMap = ref<Record<number, number>>({})
 
 /** 执行快照（从后端 snapshot 表获取） */
 const snapshots = ref<Record<string, unknown>[]>([])
-
-async function fetchSnapshots(traceId: string) {
-  try {
-    snapshots.value = await executionTraceApi.getExecutionSnapshots(traceId)
-  } catch {
-    snapshots.value = []
-  }
-}
-
-watch(() => props.trace?.id, (id) => {
-  if (id) fetchSnapshots(id)
-}, { immediate: true })
+const loadingSnapshots = ref(false)
+let snapshotRequestSequence = 0
 
 function setCardRef(el: HTMLElement | null, idx: number) {
   cardRefs.value[idx] = el
@@ -227,82 +165,38 @@ const totalTokens = computed(() => {
 
 const statusLabel = computed(() => traceStatusLabel(props.trace.status))
 
-const statusTagType = computed(() => {
-  const s = (props.trace.status || '').toUpperCase()
-  if (s === 'SUCCEEDED' || s === 'SUCCESS' || s === 'COMPLETED') return 'success'
-  if (s === 'FAILED' || s === 'STOPPED' || s === 'ERROR') return 'danger'
-  if (s === 'RUNNING' || s === 'PROCESSING') return 'primary'
-  return 'info'
-})
+const statusTagType = computed(() => getStatusTagType(props.trace.status))
+
+// 原始审计日志保留事件顺序。引擎可能为多个节点返回相同 index，
+// 同批落库快照的 createdAt 也相同，按这两个字段排序会把结束节点放到前面。
+const orderedTimeline = computed(() => parseNodeStepsHierarchical(props.trace))
+
+watch([() => props.trace.id, () => props.fetchMissingSnapshots, orderedTimeline], async ([id, fetchMissing, timeline]) => {
+  const requestSequence = ++snapshotRequestSequence
+  snapshots.value = []
+  loadingSnapshots.value = Boolean(id && fetchMissing && !timeline.length)
+  if (!loadingSnapshots.value) return
+
+  try {
+    const result = await executionTraceApi.getExecutionSnapshots(id)
+    // 快速切换记录时，旧请求即使后返回，也不能覆盖当前记录的详情。
+    if (requestSequence === snapshotRequestSequence) snapshots.value = result
+  } catch {
+    if (requestSequence === snapshotRequestSequence) snapshots.value = []
+  } finally {
+    if (requestSequence === snapshotRequestSequence) loadingSnapshots.value = false
+  }
+}, { immediate: true })
 
 const timelineItems = computed((): TimelineItem[] => {
-  // 优先使用 snapshot API 数据，降级用 parsedLogs
+  if (orderedTimeline.value.length > 0) return orderedTimeline.value
+  // 兼容仅有快照、缺少原始节点事件的历史记录。
   if (snapshots.value.length > 0) {
     const steps: ParsedStep[] = snapshots.value.map((s) => s.snapshotData as ParsedStep)
     return buildTimelineFromSteps(steps)
   }
-  return parseNodeStepsHierarchical(props.trace)
+  return []
 })
-
-/** 从步骤数组构建层级时间轴（snapshot 路径复用，与 parseNodeStepsHierarchical 逻辑一致） */
-function buildTimelineFromSteps(steps: ParsedStep[]): TimelineItem[] {
-  if (steps.length === 0) return []
-  const items: TimelineItem[] = []
-  let i = 0
-
-  while (i < steps.length) {
-    const step = steps[i]
-    const loopId = step.loop_id != null ? String(step.loop_id) : undefined
-    const iterationId = step.iteration_id != null ? String(step.iteration_id) : (step.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((step.execution_metadata as Record<string, unknown>).iteration_id) : undefined
-
-    if (loopId) {
-      const block: ParsedStep[] = []
-      while (i < steps.length) {
-        const s = steps[i]
-        const inLoop = s.loop_id != null && String(s.loop_id) === loopId
-        const isLoopStep = (s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId
-        if (inLoop || isLoopStep) { block.push(s); i++ } else break
-      }
-      const loopStep = block.find((s) => (s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId)
-      const bodySteps = block.filter((s) => !((s.node_type || '').toLowerCase() === 'loop' && s.node_id === loopId))
-      const roundsMap = new Map<number, ParsedStep[]>()
-      for (const s of bodySteps) {
-        const idx = s.loop_index !== undefined ? Number(s.loop_index) : ((s.execution_metadata as Record<string, unknown>)?.loop_index != null ? Number((s.execution_metadata as Record<string, unknown>).loop_index) : 0)
-        const list = roundsMap.get(idx) ?? []; list.push(s); roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
-      const fallbackLoopStep: ParsedStep = loopStep ?? { ...bodySteps[0], node_id: loopId, node_type: 'loop', title: '循环' }
-      items.push({ type: 'loop', loopStep: loopStep ?? fallbackLoopStep, rounds })
-      continue
-    }
-
-    if (iterationId != null) {
-      const block: ParsedStep[] = []
-      while (i < steps.length) {
-        const s = steps[i]
-        const sIterId = s.iteration_id != null ? String(s.iteration_id) : (s.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((s.execution_metadata as Record<string, unknown>).iteration_id) : undefined
-        const isIterStep = (s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId
-        if (sIterId === iterationId || isIterStep) { block.push(s); i++ } else break
-      }
-      const iterationStep = block.find((s) => (s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId)
-      const bodySteps = block.filter((s) => !((s.node_type || '').toLowerCase() === 'iteration' && s.node_id === iterationId))
-      const roundsMap = new Map<number, ParsedStep[]>()
-      for (const s of bodySteps) {
-        const idx = s.iteration_index !== undefined ? Number(s.iteration_index) : ((s.execution_metadata as Record<string, unknown>)?.iteration_index != null ? Number((s.execution_metadata as Record<string, unknown>).iteration_index) : 0)
-        const list = roundsMap.get(idx) ?? []; list.push(s); roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
-      const fallbackIterationStep: ParsedStep = iterationStep ?? { ...bodySteps[0], node_id: iterationId, node_type: 'iteration', title: '迭代' }
-      items.push({ type: 'iteration', iterationStep: iterationStep ?? fallbackIterationStep, rounds })
-      continue
-    }
-
-    items.push({ type: 'step', step })
-    i++
-  }
-
-  return items
-}
 
 /** 扁平步骤列表（用于 RagStepCard 的 all-steps 等） */
 const flatStepsForRag = computed(() => {
@@ -361,14 +255,14 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 <style scoped>
 /* 实训系统风格：暖色中性 + 深青绿强调，与 StudentLayout / 实验进展一致 */
 .execution-detail-panel {
-  --edp-bg: var(--panel-bg, #f5f2ed);
-  --edp-surface: var(--panel-surface, #fdfcfa);
-  --edp-border: var(--panel-border, #e8e4dd);
-  --edp-text: var(--panel-text, #1c1917);
-  --edp-muted: var(--panel-muted, #57534e);
-  --edp-accent: var(--panel-accent, #0d5c54);
-  --edp-accent-light: var(--panel-accent-light, rgba(13, 92, 84, 0.12));
-  --edp-hover: var(--panel-hover, #ebe7e0);
+  --edp-bg: var(--panel-bg);
+  --edp-surface: var(--panel-surface);
+  --edp-border: var(--panel-border);
+  --edp-text: var(--panel-text);
+  --edp-muted: var(--panel-muted);
+  --edp-accent: var(--panel-accent);
+  --edp-accent-light: var(--panel-accent-light);
+  --edp-hover: var(--panel-hover);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -431,17 +325,6 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   display: flex;
   gap: 6px;
 }
-
-.edp-bad-case-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  background: var(--edp-surface);
-  border-bottom: 1px solid var(--edp-border);
-}
-.edp-bad-case-label { font-size: 12px; color: var(--edp-muted); }
-.edp-bad-case-select { min-width: 140px; }
 
 .edp-tabs {
   flex: 1;
@@ -618,7 +501,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 .edp-loop-tab--active {
   background: var(--edp-accent);
   border-color: var(--edp-accent);
-  color: #fff;
+  color: var(--el-color-white);
 }
 
 .edp-loop-round-content {

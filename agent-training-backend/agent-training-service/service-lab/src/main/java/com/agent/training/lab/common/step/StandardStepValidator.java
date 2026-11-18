@@ -27,26 +27,20 @@ public class StandardStepValidator {
     private final StandardStepValidatorEngine engine = new StandardStepValidatorEngine();
     private final StudentTaskProgressService progressService;
     private final ObjectMapper objectMapper;
+    private final StandardStepProtocolReader protocolReader;
 
     public StandardStepProtocolDTO parseProtocol(TaskDTO task, UUID taskId) {
-        Object raw = task == null ? null : task.getStandardStepProtocol();
-        if (raw == null) {
-            StandardStepProtocolDTO empty = new StandardStepProtocolDTO();
-            empty.setMode("STANDARD");
-            empty.setTaskId(taskId);
-            empty.setVersion("v1");
-            empty.setSteps(Collections.emptyList());
-            return empty;
-        }
-        try {
-            StandardStepProtocolDTO protocol = objectMapper.convertValue(raw, StandardStepProtocolDTO.class);
-            if (protocol.getMode() == null) protocol.setMode("STANDARD");
-            if (protocol.getTaskId() == null) protocol.setTaskId(taskId);
-            if (protocol.getVersion() == null) protocol.setVersion("v1");
-            if (protocol.getSteps() == null) protocol.setSteps(Collections.emptyList());
-            return protocol;
-        } catch (Exception e) {
-            throw new BusinessException("bad_step_protocol", "standardStepProtocol 解析失败: " + e.getMessage());
+        return protocolReader.read(task, taskId);
+    }
+
+    public boolean isProtocolCurrent(StudentTaskProgress progress, TaskDTO task) {
+        return progress != null && java.util.Objects.equals(progress.getTaskVersionId(), task.getPublishedVersionId()) && parseProtocol(task, progress.getTaskId()).getVersion()
+                .equals(progress.getProtocolVersion());
+    }
+
+    public void requireCurrentProtocol(StudentTaskProgress progress, TaskDTO task) {
+        if (!isProtocolCurrent(progress, task)) {
+            throw new BusinessException("protocol_changed", "教学步骤已更新，请先重置演练进度后再继续；原有运行记录仍可查看");
         }
     }
 
@@ -59,6 +53,7 @@ public class StandardStepValidator {
 
     /** 校验当前步骤，返回校验结果（不写库）。 */
     public StepValidationResultDTO validateCurrentStep(StudentTaskProgress progress, TaskDTO task) {
+        requireCurrentProtocol(progress, task);
         StandardStepProtocolDTO protocol = parseProtocol(task, progress.getTaskId());
         StandardStepProtocolDTO.StepDTO step = getCurrentStep(protocol, progress.getCurrentStepIndex());
         Map<String, Object> graphData = readMap(progress.getGraphData());
@@ -67,6 +62,8 @@ public class StandardStepValidator {
 
     /** 完成当前步骤：校验通过后更新 completed_steps、current_step_index。 */
     public void completeCurrentStep(StudentTaskProgress progress, TaskDTO task, StandardStepProtocolDTO.StepDTO step) {
+        requireCurrentProtocol(progress, task);
+        if (step == null) return;
         List<String> completed = readStringList(progress.getCompletedSteps());
         if (step != null && step.getStepId() != null && !completed.contains(step.getStepId())) {
             completed.add(step.getStepId());
@@ -79,11 +76,12 @@ public class StandardStepValidator {
 
     /** 是否允许执行：协议为空或全部步骤已完成。 */
     public boolean canRun(StudentTaskProgress progress, TaskDTO task) {
+        requireCurrentProtocol(progress, task);
         StandardStepProtocolDTO protocol = parseProtocol(task, progress.getTaskId());
         if (protocol == null || protocol.getSteps() == null || protocol.getSteps().isEmpty()) return true;
         int total = protocol.getSteps().size();
         int current = progress.getCurrentStepIndex() != null ? progress.getCurrentStepIndex() : 0;
-        if (current >= total) return true;
+        if (current < total) return false;
         List<String> completed = readStringList(progress.getCompletedSteps());
         long completedCount = protocol.getSteps().stream()
                 .filter(s -> s != null && s.getStepId() != null && completed.contains(s.getStepId()))

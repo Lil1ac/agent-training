@@ -5,15 +5,37 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.MDC;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import jakarta.servlet.http.HttpServletResponse;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ApiResponse<Void> handleMethodNotSupported(HttpRequestMethodNotSupportedException e,
+                                                      HttpServletResponse response) {
+        // 已退役的写接口不能被兜底异常处理包装成 HTTP 200。
+        response.setStatus(405);
+        if (e.getSupportedMethods() != null) {
+            response.setHeader("Allow", String.join(", ", e.getSupportedMethods()));
+        }
+        return ApiResponse.error(405, "该接口不支持此请求方法");
+    }
+
     @ExceptionHandler(BusinessException.class)
-    public ApiResponse<Void> handleBusinessException(BusinessException e) {
+    public ApiResponse<Void> handleBusinessException(BusinessException e, HttpServletResponse response) {
+        // 显式标识的写冲突要让调用方与网关都能识别，同时保留旧数字业务码的响应约定。
+        if (e.getCode() == 409 && e.getErrorCode() != null) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setHeader("Cache-Control", "no-store");
+            log.info("业务写入冲突 traceId={} errorCode={}", mdcTraceId(), e.getErrorCode());
+            return ApiResponse.businessError(e.getCode(), e.getErrorCode(), e.getMessage());
+        }
+        // 认证/授权失败必须保留 HTTP 语义，网关和客户端不能把拒绝当成成功请求。
+        if (e.getCode() == 401 || e.getCode() == 403) response.setStatus(e.getCode());
         log.error("业务异常 traceId={} httpCode={} errorCode={} msg={}",
                 mdcTraceId(), e.getCode(), e.getErrorCode(), e.getMessage());
         if (e.getErrorCode() != null) {

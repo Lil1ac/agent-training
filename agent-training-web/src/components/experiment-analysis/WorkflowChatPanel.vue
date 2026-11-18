@@ -166,7 +166,7 @@ import { extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText } f
 import { ElMessage } from 'element-plus'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
 
-export interface ChatInputParam {
+interface ChatInputParam {
   key: string
   value: any
   fixedKey?: boolean

@@ -56,7 +56,7 @@ spring:
       # 路由配置（继承 application.yml，此处可覆盖特定配置）
       discovery:
         locator:
-          enabled: true
+          enabled: false
           lower-case-service-id: true
       # 自定义路由（如需覆盖默认路由）
       routes:
@@ -95,6 +95,20 @@ spring:
           uri: lb://agent-service-lab
           predicates:
             - Path=/agent/api/lab/speech/**
+          filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
+        # 旧 Lab 模型路径保留兼容，必须排在通用 Lab 路由前面。
+        - id: model-management
+          uri: lb://agent-service-dify-admin
+          predicates:
+            - Path=/agent/api/models/**,/agent/api/lab/model-catalog/**,/agent/api/lab/model-providers/**
+        - id: generic-grading-preview
+          uri: lb://agent-service-lab
+          predicates:
+            - Path=/agent/api/lab/generic-grading/*/preview
+          metadata:
+            # 试判可先运行参考图，再运行独立的语义评分图。
+            response-timeout: 140000
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin,RETAIN_FIRST
         - id: lab-general
@@ -163,20 +177,3 @@ logging:
     reactor.netty: INFO
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
-
-# 管理端点配置
-management:
-  endpoints:
-    web:
-      exposure:
-        include: gateway,health,info,metrics
-      base-path: /actuator
-  endpoint:
-    gateway:
-      enabled: true
-    health:
-      show-details: when_authorized
-  metrics:
-    export:
-      simple:
-        enabled: true

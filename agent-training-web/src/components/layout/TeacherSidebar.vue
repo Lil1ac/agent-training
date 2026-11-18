@@ -96,19 +96,6 @@
       </div>
 
       <!-- 4. 系统：审计 - 仅管理员可见 -->
-      <div
-        v-if="false"
-        class="nav-item"
-        :class="{ active: currentRouteName === 'workspace-pool-monitor' }"
-        @click="navigateTo('/workspace/pool-monitor')"
-        @mouseenter="prefetchRoute('workspace-pool-monitor')"
-        @touchstart.passive="prefetchRoute('workspace-pool-monitor')"
-      >
-        <div class="nav-icon-wrapper">
-          <el-icon><Monitor /></el-icon>
-        </div>
-        <span class="nav-label">App池监控</span>
-      </div>
 
       <div
         v-if="false"

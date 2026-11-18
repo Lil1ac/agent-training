@@ -18,8 +18,9 @@ const ExecutionManage = () => import('@/views/teacher/ExecutionManage.vue')
 const StudentTaskProgress = () => import('@/views/teacher/StudentTaskProgress.vue')
 const UserManage = () => import('@/views/admin/UserManage.vue')
 const AuditLog = () => import('@/views/admin/AuditLog.vue')
-const PoolMonitorView = () => import('@/views/admin/PoolMonitorView.vue')
 const AdminOverview = () => import('@/views/admin/AdminOverview.vue')
+const WorkflowModelSettings = () => import('@/views/admin/WorkflowModelSettings.vue')
+const KnowledgeArchiveView = () => import('@/views/admin/KnowledgeArchiveView.vue')
 const AdminDataManage = () => import('@/views/admin/AdminDataManage.vue')
 
 const STORAGE_KEY_USER = 'custom_user'
@@ -143,9 +144,14 @@ const routes: Array<RouteRecordRaw> = [
         meta: { resource: 'executionSnapshots' }
       },
       {
-        path: 'workflow-app-pool',
-        name: 'admin-workflow-app-pool',
-        component: PoolMonitorView
+        path: 'workflow-models',
+        name: 'admin-workflow-models',
+        component: WorkflowModelSettings
+      },
+      {
+        path: 'knowledge-archive',
+        name: 'admin-knowledge-archive',
+        component: KnowledgeArchiveView
       },
       {
         path: 'audit',
@@ -197,11 +203,6 @@ const routes: Array<RouteRecordRaw> = [
         path: 'audit-log',
         name: 'workspace-audit-log',
         redirect: { name: 'admin-audit' }
-      },
-      {
-        path: 'pool-monitor',
-        name: 'workspace-pool-monitor',
-        redirect: { name: 'admin-workflow-app-pool' }
       }
     ]
   }

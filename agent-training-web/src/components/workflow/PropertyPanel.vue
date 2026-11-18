@@ -529,9 +529,43 @@ function updateField(path: string, value: any) {
 .panel-section-body :deep(.el-input),
 .panel-section-body :deep(.el-select),
 .panel-section-body :deep(.el-input-number),
-.panel-section-body :deep(.el-textarea) {
+.panel-section-body :deep(.el-textarea),
+.panel-section-body :deep(.variable-input-wrapper) {
   width: 100%;
   max-width: 100%;
+}
+
+.panel-section-body :deep(.el-input__wrapper),
+.panel-section-body :deep(.el-select__wrapper),
+.panel-section-body :deep(.el-input-number .el-input__wrapper),
+.panel-section-body :deep(.variable-input-wrapper) {
+  min-height: var(--config-control-height);
+}
+
+.panel-section-body :deep(.el-input__inner),
+.panel-section-body :deep(.el-select__selected-item),
+.panel-section-body :deep(.variable-input-wrapper) {
+  font-size: 12px;
+}
+
+.panel-section-body :deep(.el-input-group__prepend),
+.panel-section-body :deep(.el-input-group__append) {
+  padding: 0 var(--config-gap-sm);
+  font-size: var(--config-label-size);
+}
+
+.panel-section-body :deep(.el-button.is-link) {
+  min-height: var(--config-action-height);
+  padding: 0 var(--config-gap-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--config-gap-xs);
+  white-space: nowrap;
+}
+
+.panel-section-body :deep(.el-button.is-link .el-icon) {
+  margin-right: 0;
 }
 
 .panel-section-body :deep(.el-radio-group),

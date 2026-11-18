@@ -3,11 +3,14 @@
  */
 import type { ExecutionTrace } from '@/types'
 
-/** 状态 → 中文（SUCCEEDED/SUCCESS/COMPLETED→成功，FAILED/ERROR/STOPPED→失败，RUNNING/PROCESSING→运行中） */
+/** 停止是独立终态，不能归入执行失败，列表与详情共用此映射。 */
 export function traceStatusLabel(status: string): string {
   const s = (status || '').toUpperCase()
   if (s === 'SUCCEEDED' || s === 'SUCCESS' || s === 'COMPLETED') return '成功'
-  if (s === 'FAILED' || s === 'STOPPED' || s === 'ERROR') return '失败'
+  if (s === 'STOPPED') return '已停止'
+  if (s === 'QUEUED' || s === 'CLAIMED') return '排队中'
+  if (s === 'UNKNOWN') return '待核对'
+  if (s === 'FAILED' || s === 'ERROR') return '失败'
   if (s === 'RUNNING' || s === 'PROCESSING') return '运行中'
   return status || '—'
 }
@@ -16,7 +19,7 @@ export function traceStatusLabel(status: string): string {
 export function getStatusTagType(status: string): 'success' | 'danger' | 'primary' | 'info' {
   const s = (status || '').toUpperCase()
   if (s === 'SUCCEEDED' || s === 'SUCCESS' || s === 'COMPLETED') return 'success'
-  if (s === 'FAILED' || s === 'STOPPED' || s === 'ERROR') return 'danger'
+  if (s === 'FAILED' || s === 'ERROR') return 'danger'
   if (s === 'RUNNING' || s === 'PROCESSING') return 'primary'
   return 'info'
 }
@@ -77,7 +80,7 @@ function getOutputTextPreview(outputs: unknown, maxLen: number): string {
   return ''
 }
 
-export interface TraceInputPreviewOptions {
+interface TraceInputPreviewOptions {
   /** 聊天工作流：inputs 为空时用 outputs 或「对话」作为预览 */
   isChatWorkflow?: boolean
 }
@@ -118,7 +121,7 @@ export function traceInputPreview(
   return '—'
 }
 
-/** 详情/对比用完整预览（每项 key: value，单值超长截断）。聊天工作流无 inputs 时可传 isChatWorkflow 显示 outputs */
+/** 详情用完整预览（每项 key: value，单值超长截断）。聊天工作流无 inputs 时可传 isChatWorkflow 显示 outputs */
 export function traceInputPreviewFull(
   trace: ExecutionTrace,
   options?: { isChatWorkflow?: boolean }

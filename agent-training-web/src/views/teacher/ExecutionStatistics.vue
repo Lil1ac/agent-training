@@ -49,6 +49,8 @@
       </div>
     </header>
 
+    <TaskRuntimeMetricsPanel v-if="selectedTaskId" :key="selectedTaskId" :task-id="selectedTaskId" />
+
     <div v-loading="loading" class="exec-stats__body">
       <template v-if="!loading && filteredTaskRows.length > 0">
         <!-- Metrics -->
@@ -239,6 +241,7 @@ import { CircleCheck, DataAnalysis, PieChart, Refresh, Search, Timer, Top, Warni
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
+import TaskRuntimeMetricsPanel from '@/components/teacher/TaskRuntimeMetricsPanel.vue'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -255,7 +258,6 @@ interface TaskStats {
   failed: number
   stopped: number
   avgDurationMs?: number
-  satisfiedCount?: number
 }
 
 interface TaskRow extends TaskStats {
@@ -308,7 +310,6 @@ const taskRows = computed<TaskRow[]>(() => tasks.value.map(task => {
     failed: stats.failed,
     stopped: stats.stopped,
     avgDurationMs: stats.avgDurationMs,
-    satisfiedCount: stats.satisfiedCount,
     finished,
     successRate,
     healthText: health.text,

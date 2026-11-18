@@ -44,6 +44,7 @@
           :disabled="!canEdit('data.variables')"
           @click="addVariable"
         >
+          <el-icon><Plus /></el-icon>
           新增变量
         </el-button>
       </div>
@@ -81,6 +82,7 @@
               :disabled="!canEdit('data.variables')"
               @click="removeVariable(index)"
             >
+              <el-icon><Delete /></el-icon>
               删除
             </el-button>
           </div>
@@ -98,6 +100,7 @@
           :disabled="!canEdit('data.outputs')"
           @click="addOutput"
         >
+          <el-icon><Plus /></el-icon>
           新增输出变量
         </el-button>
       </div>
@@ -149,6 +152,7 @@
               :disabled="!canEdit('data.outputs')"
               @click="removeOutput(index)"
             >
+              <el-icon><Delete /></el-icon>
               删除
             </el-button>
           </div>
@@ -161,6 +165,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { Codemirror } from 'vue-codemirror'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import { EditorView } from '@codemirror/view'
 import { javascript } from '@codemirror/lang-javascript'
 import { python } from '@codemirror/lang-python'
@@ -322,6 +327,8 @@ function removeOutput(index: number) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
 }
 
 .section h4 {
@@ -389,7 +396,8 @@ function removeOutput(index: number) {
 }
 
 .code-editor-wrap {
-  max-width: 520px;
+  width: 100%;
+  max-width: 100%;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
   overflow: hidden;

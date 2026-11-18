@@ -1,6 +1,15 @@
 import axios, { type AxiosInstance, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { ElNotification } from 'element-plus'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 供应商凭据等请求禁止把请求对象写入浏览器日志。 */
+    sensitive?: boolean
+    /** 自动刷新的区域在页面内处理请求失败，避免重复通知。 */
+    silentError?: boolean
+  }
+}
+
 // ============================================================
 // Refresh Token 刷新机制
 // ============================================================
@@ -154,7 +163,7 @@ service.interceptors.request.use(
     return config
   },
   (error: any) => {
-    console.log('请求错误:', error)
+    if (!error.config?.sensitive) console.log('请求错误:', error)
     return Promise.reject(error)
   }
 )
@@ -175,12 +184,14 @@ service.interceptors.response.use(
 
     if (res.status === 'error' || res.code !== 200) {
       const semanticCode = res.error?.code
-      ElNotification({
-        title: '请求错误',
-        message: `[${semanticCode || res.code || 'Unknown'}] ${res.error?.message || res.message || 'Error'}`,
-        type: 'error',
-        duration: 5000
-      })
+      if (!response.config.silentError) {
+        ElNotification({
+          title: '请求错误',
+          message: `[${semanticCode || res.code || 'Unknown'}] ${res.error?.message || res.message || 'Error'}`,
+          type: 'error',
+          duration: 5000
+        })
+      }
       const err: any = new Error(res.error?.message || res.message || 'Error')
       err.code = semanticCode ?? String(res.code)
       err.response = { data: res }
@@ -190,6 +201,7 @@ service.interceptors.response.use(
     return res.data
   },
   (error: any) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
     if (error.response?.status === 401) {
       const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
 
@@ -211,13 +223,15 @@ service.interceptors.response.use(
       })
     }
 
-    console.log('响应错误:', error)
-    ElNotification({
-      title: '网络错误',
-      message: error.message,
-      type: 'error',
-      duration: 5000
-    })
+    if (!error.config?.silentError) {
+      if (!error.config?.sensitive) console.log('响应错误:', error)
+      ElNotification({
+        title: '网络错误',
+        message: error.message,
+        type: 'error',
+        duration: 5000
+      })
+    }
     return Promise.reject(error)
   }
 )
@@ -238,7 +252,9 @@ export const sseRequest = (
   const customToken = localStorage.getItem('custom_auth_token')
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    Accept: 'text/event-stream, application/json',
+    // 运行请求只协商 SSE，避免浏览器传输链路把混合 Accept 响应缓冲到结束。
+    // 非 2xx 响应仍在下方按 JSON 解析错误，不依赖 Accept 同时声明 JSON。
+    Accept: 'text/event-stream',
     'Cache-Control': 'no-cache',
     ...options.headers
   }
@@ -295,96 +311,33 @@ export const sseRequest = (
       const decoder = new TextDecoder('utf-8')
       let buffer = ''
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) {
-          onComplete?.()
-          break
-        }
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
 
-        buffer += decoder.decode(value, { stream: true })
-        const blocks = buffer.split(/\r?\n\r?\n/)
-        buffer = blocks.pop() || ''
+          buffer += decoder.decode(value, { stream: true })
+          const blocks = buffer.split(/\r?\n\r?\n/)
+          buffer = blocks.pop() || ''
 
-        for (const block of blocks) {
-          handleSseBlock(block, onMessage, onError, controller)
+          for (const block of blocks) {
+            handleSseBlock(block, onMessage)
+          }
         }
+      } catch (error) {
+        controller.abort()
+        throw error
+      } finally {
+        reader.releaseLock()
       }
+      onComplete?.()
     })
     .catch((err) => onError?.(err))
 
   return controller
 }
 
-export class FetchEventSource {
-  private controller: AbortController
-  public onopen: (() => void) | null = null
-  public onerror: ((e: Event) => void) | null = null
-  private listeners: Map<string, Array<(e: MessageEvent) => void>> = new Map()
-
-  constructor(url: string) {
-    this.controller = new AbortController()
-    const customToken = localStorage.getItem('custom_auth_token')
-    const headers: Record<string, string> = {
-      Accept: 'text/event-stream'
-    }
-    if (customToken) headers.Authorization = `Bearer ${customToken}`
-
-    fetch(url, {
-      headers,
-      signal: this.controller.signal,
-      credentials: 'include'
-    }).then(async (response) => {
-      if (!response.ok) {
-        this.onerror?.(new Event('error'))
-        return
-      }
-      this.onopen?.()
-      if (!response.body) throw new Error('ReadableStream not supported in this browser.')
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder('utf-8')
-      let buffer = ''
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const blocks = buffer.split(/\r?\n\r?\n/)
-        buffer = blocks.pop() || ''
-        for (const block of blocks) {
-          this.dispatchEventBlock(block)
-        }
-      }
-      if (buffer.trim()) this.dispatchEventBlock(buffer)
-    }).catch(() => {
-      if (!this.controller.signal.aborted) this.onerror?.(new Event('error'))
-    })
-  }
-
-  addEventListener(type: string, fn: (e: MessageEvent) => void) {
-    if (!this.listeners.has(type)) this.listeners.set(type, [])
-    this.listeners.get(type)!.push(fn)
-  }
-
-  close() {
-    this.controller.abort()
-  }
-
-  private dispatchEventBlock(block: string) {
-    const parsed = parseSseBlock(block)
-    if (!parsed) return
-    const event = new MessageEvent(parsed.eventName, { data: parsed.data })
-    this.listeners.get('message')?.forEach(fn => fn(event))
-    if (parsed.eventName !== 'message') this.listeners.get(parsed.eventName)?.forEach(fn => fn(event))
-  }
-}
-
-function handleSseBlock(
-  block: string,
-  onMessage?: (msg: string) => void,
-  onError?: (err: any) => void,
-  controller?: AbortController
-) {
+function handleSseBlock(block: string, onMessage?: (msg: string) => void) {
   const parsed = parseSseBlock(block)
   if (!parsed) return
   const { eventName, data } = parsed
@@ -398,9 +351,8 @@ function handleSseBlock(
     } catch {
       err.message = data
     }
-    controller?.abort()
-    onError?.(err)
-    return
+    // 命名错误是流的终止帧，直接退出读取循环，由请求层统一通知调用方。
+    throw err
   }
   onMessage?.(data)
 }

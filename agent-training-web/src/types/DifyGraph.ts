@@ -24,6 +24,8 @@ export interface DifyEdge {
   sourceHandle?: string
   targetHandle?: string
   type?: string
+  /** 连线层级由平台保存，并在加载画布时恢复。 */
+  zIndex?: number
   data?: {
     sourceType?: string
     targetType?: string

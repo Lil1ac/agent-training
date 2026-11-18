@@ -41,7 +41,6 @@ const currentPage = computed(() => {
     'workspace-student-task-progress': { title: '学生任务进度', subtitle: '查看每位学生在各项任务上的完成进度与执行情况' },
     'workspace-user-manage': { title: '用户管理' },
     'workspace-audit-log': { title: '操作审计' },
-    'workspace-pool-monitor': { title: 'App 池运维控制台', subtitle: '实时监控池容量、排队积压与槽位健康' }
   }
   return nameMap[route.name as string] || { title: route.name as string }
 })

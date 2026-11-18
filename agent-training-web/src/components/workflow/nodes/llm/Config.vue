@@ -2,12 +2,10 @@
   <div class="llm-node-config">
     <div class="model-select-and-config">
       <ModelSelectAndConfig
-        :model-id="formData.model?.name || ''"
-        :temperature="formData.model?.completion_params?.temperature ?? 0.7"
-        :model-meta="MODEL_META"
+        :selection="{ provider: formData.model?.provider, model: formData.model?.name }"
         :completion-params="formData.model?.completion_params"
         :disabled="!canEdit('data.model.name')"
-        @update:model-id="onModelIdChange"
+        @select="onModelChange"
         @update:temperature="onTemperatureChange"
         @update:completion-params="onCompletionParamsChange"
       />
@@ -151,7 +149,8 @@ import { Plus, Delete, CopyDocument, Operation, QuestionFilled } from '@element-
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
-import { MODEL_META } from '@/config/defaultModel'
+import { getModelPersonality } from '@/config/defaultModel'
+import type { WorkflowModel } from '@/api/modelCatalogApi'
 import type { VariableGroup, VariableOption } from '../../composables/usePromptVariableGroups'
 import { randomUUID } from '@/utils/uuid'
 
@@ -173,8 +172,8 @@ const formData = computed(() => props.formData ?? {})
 
 /** 模型性格卡片文案（引导非专业学生选型） */
 const modelPersonalityText = computed(() => {
-  const id = props.formData?.model?.name || ''
-  return (id && MODEL_META[id]?.personality) ? MODEL_META[id].personality : ''
+  const model = props.formData?.model
+  return getModelPersonality(model?.provider, model?.name)
 })
 
 const contextEnabled = computed({
@@ -275,17 +274,6 @@ const canAddPromptMessage = computed(() =>
   canEditPromptRole('assistant')
 )
 
-function normalizePromptItem(item: any): { role: string; text: string; id: string } {
-  if (item && typeof item === 'object' && item.role != null) {
-    return {
-      role: String(item.role),
-      text: item.text != null ? String(item.text) : '',
-      id: item.id && typeof item.id === 'string' ? item.id : randomUUID()
-    }
-  }
-  return { role: 'system', text: '', id: randomUUID() }
-}
-
 function getDefaultNewPromptRole(): 'system' | 'user' | 'assistant' {
   if (canEditPromptRole('system')) return 'system'
   if (canEditPromptRole('user')) return 'user'
@@ -372,10 +360,13 @@ function onPromptChipInput(idx: number, value: string) {
   }
 }
 
-function onModelIdChange(val: string) {
-  const data = props.formData
-  if (data?.model) data.model.name = val
-  props.updateField('data.model.name', val)
+function onModelChange(selection: WorkflowModel) {
+  props.updateField('data.model', {
+    ...props.formData.model,
+    provider: selection.provider,
+    name: selection.model,
+    mode: selection.mode
+  })
 }
 
 function onTemperatureChange(val: number) {

@@ -17,12 +17,21 @@ build/
 
 # --- 依赖 ---
 node_modules/
+.pnpm-store/
 
 # --- 环境与密钥 ---
 .env
-.env.local
-.env.*.local
-.env.backup
+.env.*
+!.env.example
+*.env
+*.env.*
+!*.env.example
+.mcp.json
+*.p12
+*.pfx
+*.jks
+*.key
+*.pem
 # 可选：各服务下的 application-dev-local.yml 仅本地覆盖 dev，勿提交
 **/application-dev-local.yml
 # 开发环境配置（含敏感信息），勿提交
@@ -56,6 +65,12 @@ logs/
 *.bak
 *~
 .cache/
+.worktrees/
+/output/
+*.private.csv
+*.private.json
+*.private.jsonl
+browser-session.json
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -107,11 +122,21 @@ dify-plugin.exe
 # --- Claude / Agent local settings ---
 .claude/
 .agents/
+!/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/training-task-builder/
+!/.agents/skills/dify-auto-create-workflow-skill/
+/.agents/skills/dify-auto-create-workflow-skill/*
+!/.agents/skills/dify-auto-create-workflow-skill/dify-dsl-app-builder/
 
 # --- Skills lock file ---
 skills-lock.json
 
 # --- JVM crash/replay logs ---
+# 浏览器原始快照可能包含登录表单值，只保留主动选择的脱敏验收证据。
+.playwright-cli/
 hs_err_pid*.log
 replay_pid*.log
 
@@ -131,4 +156,23 @@ docs/thesis/media/
 docs/thesis/毕业论文*.docx
 docs/thesis/参考模板/
 ~$*.docx
+
+# 个人写作、简历及含本机部署信息的验收记录。
+/docs/career/
+/docs/*面试*.md
+/docs/*简历*.md
+/docs/毕业设计文档*.md
+/docs/thesis/
+/docs/graduation-thesis-obsidian/
+/docs/superpowers/
+/docs/ops/20??-??-??-*.md
+
+# 验证目录仅发布文字总结、复测脚本和固定的合成课堂样例。
+/agent-training-backend/docs/verification/**/*
+!/agent-training-backend/docs/verification/**/
+!/agent-training-backend/docs/verification/**/*.md
+!/agent-training-backend/docs/verification/**/*.py
+!/agent-training-backend/docs/verification/**/*.sql
+!/agent-training-backend/docs/verification/**/*.jmx
+!/agent-training-backend/docs/verification/2026-11-18-classroom-release.json
 

@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { Task, CreateTaskRequest } from './types'
+import type { Task } from './types'
 
 const TASK_LIST_CACHE_KEY = 'agent-training:task-list:v1'
 const TASK_LIST_CACHE_TTL = 60 * 1000
@@ -12,8 +12,8 @@ interface TaskListCache {
 let taskListCache: TaskListCache | null = null
 let taskListRequest: Promise<Task[]> | null = null
 
-const isFresh = (cache: TaskListCache | null) => {
-  return !!cache && Date.now() - cache.cachedAt < TASK_LIST_CACHE_TTL
+const isFresh = (cache: TaskListCache) => {
+  return Date.now() - cache.cachedAt < TASK_LIST_CACHE_TTL
 }
 
 const readStoredTaskList = (): TaskListCache | null => {
@@ -78,10 +78,10 @@ const loadTaskList = async () => {
 const taskApi = {
   getAllTasks: async (options?: { forceRefresh?: boolean }) => {
     if (!options?.forceRefresh) {
-      if (isFresh(taskListCache)) return taskListCache.items
+      if (taskListCache && isFresh(taskListCache)) return taskListCache.items
 
       const stored = readStoredTaskList()
-      if (isFresh(stored)) {
+      if (stored && isFresh(stored)) {
         taskListCache = stored
         return stored.items
       }
@@ -114,39 +114,6 @@ const taskApi = {
       return res
     } catch (error) {
       console.error(`[taskApi] 获取任务详情失败 id=${id}:`, error)
-      throw error
-    }
-  },
-
-  createTask: async (task: CreateTaskRequest) => {
-    try {
-      const res = await request.post<any, Task>('/task/create', task)
-      clearTaskListCache()
-      return res
-    } catch (error) {
-      console.error('[taskApi] 创建任务失败:', error)
-      throw error
-    }
-  },
-
-  updateTask: async (id: string, task: Partial<CreateTaskRequest>) => {
-    try {
-      const res = await request.put<any, Task>(`/task/${id}`, task)
-      clearTaskListCache()
-      return res
-    } catch (error) {
-      console.error(`[taskApi] 更新任务失败 id=${id}:`, error)
-      throw error
-    }
-  },
-
-  deleteTask: async (id: string) => {
-    try {
-      const res = await request.delete<any, void>(`/task/${id}`)
-      clearTaskListCache()
-      return res
-    } catch (error) {
-      console.error(`[taskApi] 删除任务失败 id=${id}:`, error)
       throw error
     }
   }

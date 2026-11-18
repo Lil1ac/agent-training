@@ -46,8 +46,6 @@ const NODE_TYPE_CLASS_MAP: Record<string, string> = {
   answer: 'exec-node--type-answer'
 }
 
-const OUTPUT_TEXT_KEYS = ['text', 'result', 'answer', 'response', 'content', 'reasoning_content']
-
 export function isMinorExecutionNode(node: MergedNode): boolean {
   const type = (node.nodeType || node.title || '').toLowerCase()
   return type.includes('start') || type.includes('end') || type === '开始' || type === '结束'
@@ -97,20 +95,4 @@ export function executionNodeTypeClass(node: MergedNode): string {
   if (mapped) return mapped
   if (type.includes('llm')) return NODE_TYPE_CLASS_MAP.llm
   return 'exec-node--type-generic'
-}
-
-export function outputTextSummary(node: MergedNode): string {
-  const outputs = node.outputs
-  if (!outputs || typeof outputs !== 'object') return ''
-  const parts: string[] = []
-  for (const key of OUTPUT_TEXT_KEYS) {
-    const value = outputs[key]
-    if (value == null) continue
-    if (typeof value === 'string' && value.trim() !== '') parts.push(value.trim())
-    else if (Array.isArray(value) && value.length > 0) {
-      const first = value[0]
-      if (typeof first === 'string' && first.trim() !== '') parts.push(first.trim())
-    }
-  }
-  return parts.length ? parts.join('\n') : ''
 }

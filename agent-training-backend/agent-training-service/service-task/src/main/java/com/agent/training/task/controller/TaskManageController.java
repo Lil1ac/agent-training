@@ -1,6 +1,7 @@
 package com.agent.training.task.controller;
 
 import com.agent.training.common.annotation.Audited;
+import com.agent.training.common.auth.RequestIdentity;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.PageResult;
 import com.agent.training.task.converter.TaskConverter;
@@ -8,8 +9,12 @@ import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.dto.TaskVO;
 import com.agent.training.task.entity.TaskRepository;
 import com.agent.training.task.model.FromAppTaskRequest;
+import com.agent.training.task.model.FromGraphTaskRequest;
+import com.agent.training.task.service.TaskConfigExamples;
+import com.agent.training.task.service.TaskConfigImportService;
 import com.agent.training.task.service.TaskManageService;
 import com.agent.training.task.service.TaskService;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+@com.agent.training.common.annotation.RequireTeacher
 @RestController
 @RequestMapping("/api/task/manage")
 @RequiredArgsConstructor
@@ -30,6 +37,8 @@ public class TaskManageController {
     private final TaskService taskService;
     private final TaskManageService taskManageService;
     private final TaskConverter taskConverter;
+    private final TaskConfigImportService taskConfigs;
+    private final TaskConfigExamples taskConfigExamples;
 
     @Operation(summary = "获取所有任务")
     @GetMapping("/list")
@@ -72,8 +81,53 @@ public class TaskManageController {
             throw new BusinessException("bad_request", "difyAppId 不能为空");
         }
         log.info("基于 Dify App 创建/获取草稿任务: difyAppId={}", request.getDifyAppId().trim());
-        TaskRepository task = taskManageService.createOrGetDraftByApp(request);
+        TaskRepository task = taskManageService.createOrGetDraftByApp(request, RequestIdentity.current().self(null));
         return taskConverter.toVO(task);
+    }
+
+    @Audited(action = "task_from_graph", summary = "从工作流图创建教学任务")
+    @Operation(summary = "从工作流图创建教学任务")
+    @PostMapping("/from-graph")
+    public TaskVO createDraftTaskFromGraph(@RequestBody FromGraphTaskRequest request) {
+        if (request.name() == null || request.name().isBlank() || request.name().trim().length() > 255) {
+            throw new BusinessException("bad_request", "任务名称长度应为 1 到 255 个字符");
+        }
+        if (!"workflow".equals(request.mode()) && !"advanced-chat".equals(request.mode())) {
+            throw new BusinessException("bad_request", "请选择普通工作流或聊天工作流");
+        }
+        Map<String, Object> graph = request.graph();
+        if (graph == null || !(graph.get("nodes") instanceof List<?> nodes) || nodes.isEmpty()
+                || !(graph.get("edges") instanceof List<?>)) {
+            throw new BusinessException("bad_request", "工作流需要包含节点和连线");
+        }
+        TaskDTO draft = new TaskDTO();
+        draft.setName(request.name().trim());
+        draft.setDifyAppMode(request.mode());
+        draft.setTaskType("流程编排");
+        draft.setPublishStatus("DRAFT");
+        draft.setTemplateGraph(Map.of("graph", graph));
+        TaskRepository task = taskConverter.toEntity(draft);
+        task.setRuntimeMonitorTeacherId(RequestIdentity.current().self(null));
+        return taskConverter.toVO(taskService.createTask(task));
+    }
+
+    @Operation(summary = "获取会议纪要任务配置示例")
+    @GetMapping("/config/examples/meeting-notes")
+    public JsonNode meetingNotesExample() {
+        return taskConfigExamples.meetingNotes();
+    }
+
+    @Operation(summary = "预览任务配置")
+    @PostMapping("/config/preview")
+    public TaskConfigImportService.Preview previewTaskConfig(@RequestBody JsonNode request) {
+        return taskConfigs.preview(request);
+    }
+
+    @Audited(action = "task_from_config", summary = "从任务配置创建草稿")
+    @Operation(summary = "从任务配置创建草稿")
+    @PostMapping("/config")
+    public TaskVO createDraftTaskFromConfig(@RequestBody JsonNode request) {
+        return taskConverter.toVO(taskConfigs.create(request, RequestIdentity.current().self(null)));
     }
 
     @Audited(action = "update_task", targetIdParam = "id", summary = "更新任务")

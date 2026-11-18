@@ -41,6 +41,7 @@ export interface Task {
   difyAppId?: string
   /** 预期输出或参考答案说明 */
   expectedOutput?: string
+  publishedVersionId?: string | null
   publishStatus?: string
   publishedAt?: string
   difyAppName?: string
@@ -50,16 +51,4 @@ export interface Task {
   testCases?: TaskTestCase[]
   /** 多组建议测试：每组为「一组输入 + 一个预期输出」（优先于 testCases + expectedOutput） */
   testCaseGroups?: TaskTestCaseGroup[]
-}
-
-export interface CreateTaskRequest {
-  name: string
-  description: string
-  steps: string
-  answer?: string
-  /** 简单、中等、困难 */
-  difficulty?: string
-  /** 多选 tag：循环、对话、工具调用 等 */
-  tags?: string[]
-  sortOrder?: number
 }

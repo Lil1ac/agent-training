@@ -14,6 +14,18 @@ public class TaskDTO implements Serializable {
      */
     private UUID id;
 
+    /** 不可变发布版本；教师草稿通过发布操作才能变更此指针。 */
+    private UUID publishedVersionId;
+
+    /** 仅表示发布版本启用了会议纪要判题，隐藏用例由独立的内部契约提供。 */
+    private Boolean meetingNotesGradingEnabled;
+
+    /** 只公开当前发布版本的知识问答判题开关。 */
+    private Boolean knowledgeQaGradingEnabled;
+
+    /** 通用判题启用标记。隐藏规则与用例使用独立的内部契约。 */
+    private Boolean genericGradingEnabled;
+
     /**
      * 任务模板底图（给学生的初始图）
      */

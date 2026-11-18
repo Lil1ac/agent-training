@@ -1,5 +1,6 @@
 package com.agent.training.lab.common.progress.service.impl;
 
+import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.mapper.StudentTaskProgressMapper;
@@ -29,6 +30,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     private TaskClient taskClient;
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private com.agent.training.lab.common.step.StandardStepProtocolReader protocolReader;
 
     @Override
     public StudentTaskProgress getOrCreate(UUID userId, UUID taskId, TaskDTO task, String mode) {
@@ -40,9 +43,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
             task = taskClient.getTaskById(taskId);
         }
         String initialGraphData = buildInitialGraphData(task);
-        String protocolVersion = extractProtocolVersion(task);
-        boolean hasStandardProtocol = task != null && task.getStandardStepProtocol() != null
-                && (task.getStandardStepProtocol() instanceof Map ? !((Map<?, ?>) task.getStandardStepProtocol()).isEmpty() : true);
+        String protocolVersion = protocolReader.read(task, taskId).getVersion();
 
         StudentTaskProgress created = new StudentTaskProgress();
         created.setId(UUID.randomUUID());
@@ -54,20 +55,30 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         created.setName("学生工作流进度");
         created.setStatus(TaskProgressStatus.NOT_STARTED);
         created.setDeleted(0);
-        if (hasStandardProtocol) {
-            created.setCurrentStepIndex(0);
-            created.setProtocolVersion(protocolVersion != null ? protocolVersion : "v1");
+        created.setCurrentStepIndex(0);
+        created.setProtocolVersion(protocolVersion);
+        created.setTaskVersionId(task == null ? null : task.getPublishedVersionId());
+        if (baseMapper.insertIfAbsent(created) == 0) {
+            return get(userId, taskId, mode);
         }
-        save(created);
         log.info("创建统一进度: id={}, userId={}, taskId={}, mode={}", created.getId(), userId, taskId, mode);
         return created;
     }
 
     @Override
     public StudentTaskProgress get(UUID userId, UUID taskId, String mode) {
+        return getOne(progressQuery(userId, taskId, mode));
+    }
+
+    @Override
+    public StudentTaskProgress getForUpdate(UUID userId, UUID taskId, String mode) {
+        return getOne(progressQuery(userId, taskId, mode).last("FOR UPDATE"));
+    }
+
+    private QueryWrapper<StudentTaskProgress> progressQuery(UUID userId, UUID taskId, String mode) {
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
         qw.eq("user_id", userId).eq("task_id", taskId).eq("mode", mode).eq("deleted", 0);
-        return getOne(qw);
+        return qw;
     }
 
     @Override
@@ -106,19 +117,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     @Override
     public void saveGraph(StudentTaskProgress progress, String graphData) {
         if (progress != null) {
-            progress.setGraphData(graphData);
-            if (TaskProgressStatus.isNotStartedOrNull(progress.getStatus())) {
-                progress.setStatus(TaskProgressStatus.IN_PROGRESS);
-                baseMapper.updateGraphDataAndStatus(progress.getId(), graphData, TaskProgressStatus.IN_PROGRESS);
-            } else {
-                baseMapper.updateGraphData(progress.getId(), graphData);
-            }
+            baseMapper.saveActiveGraph(progress.getId(), graphData);
         }
-    }
-
-    @Override
-    public void updateProgress(StudentTaskProgress progress) {
-        if (progress != null) updateById(progress);
     }
 
     @Override
@@ -136,11 +136,10 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     }
 
     @Override
-    public void updateLastRunId(UUID progressId, String lastRunId) {
-        lambdaUpdate()
-                .eq(StudentTaskProgress::getId, progressId)
-                .set(StudentTaskProgress::getLastRunId, lastRunId)
-                .update();
+    public void markSubmitted(StudentTaskProgress progress, UUID runId) {
+        if (baseMapper.markSubmitted(progress.getId(), progress.getGraphRevision(), runId) == 0) {
+            throw new BusinessException("progress_changed", "演练进度已变化，请刷新后提交");
+        }
     }
 
     @Override
@@ -161,9 +160,9 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
             task = taskClient.getTaskById(taskId);
         }
         String initialGraphData = buildInitialGraphData(task);
-        String protocolVersion = extractProtocolVersion(task);
+        String protocolVersion = protocolReader.read(task, taskId).getVersion();
         baseMapper.resetForStandard(progress.getId(), initialGraphData, writeJson(new ArrayList<>()),
-                0, protocolVersion != null ? protocolVersion : "v1", TaskProgressStatus.NOT_STARTED);
+                0, protocolVersion, TaskProgressStatus.NOT_STARTED, task == null ? null : task.getPublishedVersionId());
     }
 
     @Override
@@ -187,24 +186,6 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         } catch (Exception e) {
             log.warn("Failed to serialize empty graph", e);
             return "{}";
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private String extractProtocolVersion(TaskDTO task) {
-        if (task == null || task.getStandardStepProtocol() == null) {
-            return null;
-        }
-        Object raw = task.getStandardStepProtocol();
-        if (raw instanceof Map) {
-            Object v = ((Map<String, Object>) raw).get("version");
-            return v != null ? v.toString() : null;
-        }
-        try {
-            JsonNode node = objectMapper.valueToTree(raw);
-            return node.has("version") ? node.get("version").asText(null) : null;
-        } catch (Exception e) {
-            return null;
         }
     }
 

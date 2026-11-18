@@ -68,18 +68,23 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  (e: 'fill', question: string): void
   (e: 'fillInputs', variableValues: Record<string, string>): void
 }>()
 
 const currentIndex = ref(0)
 
-const displayGroups = computed(() => {
+interface TestCaseRow {
+  question: string
+  hint: string
+  displayLabel?: string
+}
+
+const displayGroups = computed<{ rows: TestCaseRow[]; expectedOutput: string }[]>(() => {
   const groups = props.testCaseGroups
   if (Array.isArray(groups) && groups.length > 0) {
     return groups.map((g) => {
       const inputs = g?.inputs && typeof g.inputs === 'object' ? g.inputs : {}
-      const rows = Object.entries(inputs)
+      const rows: TestCaseRow[] = Object.entries(inputs)
         .filter(([k]) => k != null && String(k).trim() !== '')
         .map(([question, hint]) => ({ question: question.trim(), hint: String(hint ?? '').trim() }))
       if (g && Object.prototype.hasOwnProperty.call(g, 'query')) {
@@ -137,12 +142,12 @@ function fillGroupInputs(groupIndex: number) {
 <style scoped>
 /* 与实验进展面板同套变量，嵌入步骤区风格 */
 .suggested-input--guide {
-  --si-accent: var(--guide-accent, #0d9668);
-  --si-bg: var(--guide-bg, #faf9f7);
-  --si-surface: var(--guide-surface, #fff);
-  --si-border: var(--guide-border, #e8e6e2);
-  --si-text: var(--guide-text, #2c2a26);
-  --si-muted: var(--guide-text-muted, #6b6560);
+  --si-accent: var(--guide-accent);
+  --si-surface: var(--guide-surface);
+  --si-border: var(--guide-border);
+  --si-text: var(--guide-text);
+  --si-muted: var(--guide-text-muted);
+  --si-hover-bg: var(--guide-active-bg);
 }
 
 .suggested-input {
@@ -190,7 +195,7 @@ function fillGroupInputs(groupIndex: number) {
 .suggested-input__nav-btn:hover:not(:disabled) {
   color: var(--si-accent);
   border-color: var(--si-accent);
-  background: rgba(13, 150, 104, 0.06);
+  background: var(--si-hover-bg);
 }
 
 .suggested-input__nav-btn:disabled {
@@ -210,7 +215,7 @@ function fillGroupInputs(groupIndex: number) {
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 500;
-  color: #fff;
+  color: var(--el-color-white);
   background: var(--si-accent);
   border: none;
   border-radius: 6px;
@@ -219,7 +224,7 @@ function fillGroupInputs(groupIndex: number) {
 }
 
 .suggested-input__fill-btn:hover {
-  background: #0b7a54;
+  background: var(--el-color-primary-dark-2);
 }
 
 .suggested-input__fill-btn:active {

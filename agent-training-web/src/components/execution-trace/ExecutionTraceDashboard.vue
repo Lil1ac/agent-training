@@ -14,11 +14,6 @@
       <span class="dashboard-bar__value">{{ avgTokenTimeText }}</span>
       <span class="dashboard-bar__label">平均耗时</span>
     </div>
-    <div class="dashboard-bar__divider" />
-    <div class="dashboard-bar__item">
-      <span class="dashboard-bar__value">{{ stats?.satisfiedCount ?? '-' }}</span>
-      <span class="dashboard-bar__label">满意标记</span>
-    </div>
   </div>
 </template>
 

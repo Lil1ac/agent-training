@@ -1,3 +1,5 @@
+import { deepClone } from './workflowGraph.ts'
+
 /**
  * 聊天工作流（advanced-chat）内置输入变量：
  * - 在 Dify DSL 中为 sys.query、sys.files（Start 节点 id=sys 时的变量）
@@ -62,7 +64,7 @@ export function normalizeStartNodeIdToSys(graph: any): any {
   const startNode = graph.nodes.find((n: any) => n.data?.type === 'start')
   if (!startNode) return graph
   const oldId = startNode.id
-  let graphCopy = JSON.parse(JSON.stringify(graph))
+  let graphCopy = deepClone(graph)
   if (oldId !== CHAT_START_NODE_ID) graphCopy = replaceStartNodeRefsInGraph(graphCopy, oldId)
   const startInCopy = graphCopy.nodes.find((n: any) => n.id === oldId)
   if (!startInCopy) return graphCopy

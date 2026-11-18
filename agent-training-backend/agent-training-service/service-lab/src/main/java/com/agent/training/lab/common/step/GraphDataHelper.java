@@ -14,8 +14,7 @@ public final class GraphDataHelper {
     // ---------- 图与节点 ----------
 
     public static List<Map<String, Object>> getNodes(Map<String, Object> graphData) {
-        if (graphData == null) return Collections.emptyList();
-        Object nodes = graphData.get("nodes");
+        Object nodes = graphPayload(graphData).get("nodes");
         if (!(nodes instanceof List<?> list)) return Collections.emptyList();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Object o : list) {
@@ -25,14 +24,22 @@ public final class GraphDataHelper {
     }
 
     public static List<Map<String, Object>> getEdges(Map<String, Object> graphData) {
-        if (graphData == null) return Collections.emptyList();
-        Object edges = graphData.get("edges");
+        Object edges = graphPayload(graphData).get("edges");
         if (!(edges instanceof List<?> list)) return Collections.emptyList();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Object o : list) {
             if (o instanceof Map<?, ?> m) result.add((Map<String, Object>) m);
         }
         return result;
+    }
+
+    /** 导入和保存可能保留 DSL 外层，步骤规则只读取图本身。 */
+    private static Map<?, ?> graphPayload(Map<String, Object> graphData) {
+        if (graphData == null) return Collections.emptyMap();
+        if (graphData.get("graph") instanceof Map<?, ?> graph) return graph;
+        if (graphData.get("workflow") instanceof Map<?, ?> workflow
+                && workflow.get("graph") instanceof Map<?, ?> graph) return graph;
+        return graphData;
     }
 
     public static String getNodeId(Map<String, Object> node) {

@@ -5,10 +5,10 @@
 import { computed, ref, watch } from 'vue'
 import type { StandardStep, StandardStepProtocol } from '@/api/types'
 import type { Ref } from 'vue'
+import { deepClone } from '@/utils/workflowGraph'
 
 export function useStepActions(
   localProtocol: Ref<StandardStepProtocol>,
-  emitIfChanged: () => void,
   defaultPolicy: () => any,
   createId: () => string,
   options?: {
@@ -93,7 +93,7 @@ export function useStepActions(
     const next = [...localProtocol.value.steps]
     const base = next[idx]
     if (!base) return
-    const clone: StandardStep = JSON.parse(JSON.stringify(base))
+    const clone: StandardStep = deepClone(base)
     clone.stepId = `${base.stepId}_copy`
     next.splice(idx + 1, 0, clone)
     localProtocol.value = { ...localProtocol.value, steps: next.map((s, i) => ({ ...s, index: i + 1 })) }

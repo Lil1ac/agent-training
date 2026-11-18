@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/audit")
+
 @RequiredArgsConstructor
 @Tag(name = "审计日志", description = "操作审计记录查询与上报")
 public class AuditController {
@@ -27,7 +27,7 @@ public class AuditController {
      * 接收审计记录（供本服务 AOP 或其它服务经 Feign 上报）。
      */
     @Operation(summary = "上报审计记录")
-    @PostMapping("/record")
+    @PostMapping("/internal/audit/record")
     public void record(@RequestBody AuditRecordRequest body) {
         if (body == null) {
             return;
@@ -45,7 +45,8 @@ public class AuditController {
      * 教师端：分页查询操作审计日志。
      */
     @Operation(summary = "分页查询审计日志")
-    @GetMapping("/logs")
+    @com.agent.training.common.annotation.RequireTeacher
+    @GetMapping("/api/audit/logs")
     public PageResult<AuditLogDTO> getLogs(
             @RequestParam(value = "operatorId", required = false) UUID operatorId,
             @RequestParam(value = "action", required = false) String action,

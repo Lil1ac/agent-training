@@ -12,6 +12,7 @@
           :disabled="!canEdit('data.items')"
           @click="addItem"
         >
+          <el-icon><Plus /></el-icon>
           添加变量
         </el-button>
       </div>
@@ -28,6 +29,7 @@
             :disabled="!canEdit('data.items') || itemsList.length <= 1"
             @click="removeItem(idx)"
           >
+            <el-icon><Delete /></el-icon>
             删除
           </el-button>
         </div>
@@ -139,6 +141,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from 'vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
 import { getOutputVariables } from '../index'
 
@@ -335,12 +338,6 @@ function setItemValueSelector(idx: number, v: [string, string]) {
   updateItemAt(idx, { value: v })
 }
 
-function setItemValueFromGlobalVar(idx: number, varName: string) {
-  updateItemAt(idx, {
-    input_type: 'variable',
-    value: ['conversation', varName]
-  })
-}
 </script>
 
 <style scoped>
@@ -359,6 +356,8 @@ function setItemValueFromGlobalVar(idx: number, varName: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--config-gap-sm);
   margin-bottom: 8px;
 }
 .section h4 {
@@ -370,17 +369,18 @@ function setItemValueFromGlobalVar(idx: number, varName: string) {
 .empty-hint {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
-  padding: 8px 10px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 6px;
+  padding: var(--config-gap-md);
+  background: var(--config-empty-bg);
+  border: 1px dashed var(--config-empty-border);
+  border-radius: var(--config-section-radius);
   margin-bottom: 8px;
 }
 .item-card {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border: 1px solid var(--config-section-border);
+  border-radius: var(--config-section-radius);
+  padding: var(--config-gap-md);
   margin-bottom: 10px;
-  background: var(--el-fill-color-blank);
+  background: var(--config-section-bg);
 }
 .item-card__head {
   display: flex;
@@ -399,9 +399,11 @@ function setItemValueFromGlobalVar(idx: number, varName: string) {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
+  min-width: 0;
 }
 .item-row > :not(.item-label) {
   min-width: 0;
+  max-width: 100%;
 }
 .item-row:last-child {
   margin-bottom: 0;

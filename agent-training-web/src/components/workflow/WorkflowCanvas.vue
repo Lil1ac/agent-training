@@ -20,6 +20,7 @@
         :nodes-draggable="canMoveNodes"
         :nodes-connectable="canConnectNodes"
         :elements-selectable="true"
+        :delete-key-code="props.readOnly ? null : 'Backspace'"
         :default-zoom="1"
         :min-zoom="0.2"
         :max-zoom="4"
@@ -39,18 +40,18 @@
         @zoom-end="syncViewportToStore"
       >
         <Background variant="lines" :gap="20" :size="1" :pattern-color="gridColor" />
-        <Controls />
+        <Controls :show-interactive="!props.readOnly" />
         <template #node-custom="nodeProps">
-          <CustomNode v-bind="nodeProps" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
+          <CustomNode v-bind="nodeProps" :read-only="props.readOnly" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
         </template>
         <template #node-custom-loop="nodeProps">
-          <LoopContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" />
+          <LoopContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" :can-resize="!props.readOnly" />
         </template>
         <template #node-custom-loop-start="nodeProps">
           <LoopStartNode v-bind="nodeProps" />
         </template>
         <template #node-custom-iteration="nodeProps">
-          <IterationContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" />
+          <IterationContainerNode v-bind="nodeProps" :breakpoint-node-ids="props.breakpointNodeIds || []" :can-delete="canDeleteNodes" :can-resize="!props.readOnly" />
         </template>
         <template #node-custom-iteration-start="nodeProps">
           <IterationStartNode v-bind="nodeProps" />
@@ -126,7 +127,7 @@ const { project, fitView, getViewport, removeEdges } = useVueFlow()
 function syncViewportToStore() {
   try {
     const vp = getViewport?.()
-    if (vp && typeof vp.x === 'number' && typeof vp.y === 'number' && typeof vp.zoom === 'number') {
+    if (!isExternalGraph.value && vp && typeof vp.x === 'number' && typeof vp.y === 'number' && typeof vp.zoom === 'number') {
       taskStore.setViewport({ x: vp.x, y: vp.y, zoom: vp.zoom })
     }
     updateInspectorAnchor()
@@ -202,8 +203,8 @@ const effectiveStepPolicy = computed(() => {
 })
 
 const canMoveNodes = computed(() => {
-  if (isExternalGraph.value) return props.draggable
   if (props.readOnly) return false
+  if (isExternalGraph.value) return props.draggable
   if (props.stepPolicy && props.stepPolicy.allowMoveNode !== undefined) {
     return Boolean(props.stepPolicy.allowMoveNode)
   }
@@ -589,7 +590,7 @@ const onDrop = (event: DragEvent) => {
 
   const preferredId = resolveNodeIdForStep(nodeTypeInfo.type)
   const data: Record<string, any> = {
-    ...nodeTypeInfo.defaultData,
+    ...getDefaultDataForType(nodeTypeInfo.type),
     originalType: nodeTypeInfo.type,
     isNew: true
   }
@@ -725,7 +726,7 @@ function focusNodeById(nodeId: string) {
 defineExpose({ focusNodeById })
 
 const onNodeClick = (event: any) => {
-  if (taskStore.skipNextNodeSelect) {
+  if (!(isExternalGraph.value && props.readOnly) && taskStore.skipNextNodeSelect) {
     taskStore.setSkipNextNodeSelect(false)
     return
   }

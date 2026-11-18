@@ -152,8 +152,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { Codemirror } from 'vue-codemirror'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { Codemirror, type Events as CodemirrorEvents } from 'vue-codemirror'
 import { EditorView } from '@codemirror/view'
 import { ElMessageBox } from 'element-plus'
 import { renderMarkdown } from '@/utils/markdown'
@@ -174,7 +174,9 @@ const emit = defineEmits<{
 const localContent = ref('')
 const initialContent = ref('')
 const mode = ref<'split' | 'edit' | 'preview'>('split')
-const editorView = ref<EditorView | null>(null)
+// 使用编辑器组件实际发出的实例类型，并保持 CodeMirror 实例的身份。
+type EditorReadyPayload = Parameters<CodemirrorEvents['ready']>[0]
+const editorView = shallowRef<EditorReadyPayload['view'] | null>(null)
 
 const modeOptions = [
   { label: '分屏', value: 'split' },
@@ -204,8 +206,8 @@ function onOpen() {
   nextTick(() => editorView.value?.focus())
 }
 
-function onEditorReady(payload: { view?: EditorView }) {
-  editorView.value = payload.view ?? null
+function onEditorReady(payload: EditorReadyPayload) {
+  editorView.value = payload.view
 }
 
 function insertMarkdown(prefix: string, suffix = '', placeholder = '') {

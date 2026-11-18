@@ -1,7 +1,8 @@
 import type { StandardStep, StandardStepPolicy, StandardStepValidator, DifyGraph } from '@/types'
 import { randomUUID } from '@/utils/uuid'
+import { deepClone } from '@/utils/workflowGraph'
 
-export interface PreviewGraphResult {
+interface PreviewGraphResult {
   nodes: DifyGraph['nodes']
   edges: DifyGraph['edges']
   warnings: string[]
@@ -35,7 +36,7 @@ function findEdgeByEndpoints(edges: any[], source: string, target: string) {
  */
 function stripNodeContentForPreview(node: any): any {
   if (!node) return node
-  const clone = JSON.parse(JSON.stringify(node))
+  const clone = deepClone(node)
   const data = clone?.data
   if (data && typeof data === 'object') {
     data.variables = []
@@ -91,11 +92,11 @@ function fillConfiguredContent(
       const path = normalizeFieldPath(rawPath)
       if (path === 'variables') {
         if (Array.isArray(ansData.variables)) {
-          prevData.variables = JSON.parse(JSON.stringify(ansData.variables))
+          prevData.variables = deepClone(ansData.variables)
         }
       } else if (path === 'prompt_template') {
         if (Array.isArray(ansData.prompt_template)) {
-          prevData.prompt_template = JSON.parse(JSON.stringify(ansData.prompt_template))
+          prevData.prompt_template = deepClone(ansData.prompt_template)
         }
       } else if (path === 'prompt_template.system' || path === 'prompt_template.user' || path === 'prompt_template.assistant') {
         const role = path.split('.')[1]
@@ -138,7 +139,7 @@ export function generatePreview(
     if (!edge?.source || !edge?.target) return
     const key = `${edge.source}-${edge.target}`
     if (edgeByKey.has(key)) return
-    edgeByKey.set(key, JSON.parse(JSON.stringify(edge)))
+    edgeByKey.set(key, deepClone(edge))
   }
 
   // 1. 以模板图为起点

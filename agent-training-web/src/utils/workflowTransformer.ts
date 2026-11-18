@@ -47,7 +47,7 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
       label: node.data?.title || node.id
     }
 
-    const result: Record<string, unknown> = {
+    const result: Node = {
       id: node.id,
       position: node.position || { x: 0, y: 0 },
       type: vfType,
@@ -85,7 +85,7 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
       result.selectable = false
     }
 
-    return result as Node
+    return result
   })
 
   const edges: Edge[] = (graph.edges || []).map((edge) => ({

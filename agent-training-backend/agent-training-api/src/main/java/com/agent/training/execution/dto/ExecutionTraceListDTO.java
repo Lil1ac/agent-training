@@ -13,15 +13,14 @@ public class ExecutionTraceListDTO {
     private UUID id;
     private UUID userId;
     private UUID taskId;
+    /** 本次进度/运行使用的不可变任务发布版本；历史未知版本为 null。 */
+    private UUID taskVersionId;
     private UUID workflowId;
     private String runId;
     private String executionMode;
     private String status;
     private Long durationMs;
     private OffsetDateTime createdAt;
-    private String feedback;
-    private String badCaseTag;
-    private UUID comparisonGroupId;
     private String conversationId;
     /** 预计算的输入预览文本（用于列表展示） */
     private String inputPreview;

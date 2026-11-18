@@ -39,7 +39,8 @@ const currentPage = computed(() => {
     'admin-student-workflows': { title: '学生工作流管理', subtitle: '按用户、任务、模式维护工作流记录' },
     'admin-execution-traces': { title: '执行轨迹管理', subtitle: '查询轨迹并维护反馈、标签与状态' },
     'admin-execution-snapshots': { title: '执行快照查询', subtitle: '只读查看节点快照数据' },
-    'admin-workflow-app-pool': { title: 'App 池管理', subtitle: '维护池槽位、容量与运维审计' },
+    'admin-workflow-models': { title: '模型配置', subtitle: '' },
+    'admin-knowledge-archive': { title: '知识库归档', subtitle: '' },
     'admin-audit': { title: '审计日志', subtitle: '只读查询管理员与业务操作记录' }
   }
   return nameMap[route.name as string] || { title: '管理端' }

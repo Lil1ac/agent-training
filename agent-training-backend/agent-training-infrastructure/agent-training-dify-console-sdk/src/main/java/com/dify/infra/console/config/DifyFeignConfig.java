@@ -7,16 +7,15 @@ import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.core5.util.TimeValue;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.PropertySource;
 
-@Configuration
+// 仅由指定的 Feign 客户端子上下文加载，不能扫描进平台的父容器。
 @PropertySource("classpath:dify-defaults.properties")
 public class DifyFeignConfig {
 
     @Bean
-    public ErrorDecoder errorDecoder() {
-        return new DifyFeignErrorDecoder();
+    public ErrorDecoder errorDecoder(com.dify.infra.console.manager.DifyAuthManager authManager) {
+        return new DifyFeignErrorDecoder(authManager);
     }
 
     @Bean

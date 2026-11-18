@@ -1,13 +1,15 @@
 package com.dify.infra.console.api;
 
 import com.dify.infra.console.config.DifyFeignConfig;
+import com.dify.infra.console.config.DifyAuthenticatedFeignConfig;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
-@FeignClient(name = "dify-app-api", url = "${dify.api.base-url}", configuration = DifyFeignConfig.class)
+@FeignClient(name = "dify-app-api", url = "${dify.api.base-url}",
+        configuration = {DifyFeignConfig.class, DifyAuthenticatedFeignConfig.class})
 public interface DifyAppFeign {
     
     // 获取应用列表（Dify 分页：page, limit，响应含 total, has_more, data）

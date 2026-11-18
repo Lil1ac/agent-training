@@ -1,51 +1,31 @@
-# Lab 相关前后端对照（API 前缀与页面）
+# 实训联调路由
 
-便于论文「前后端设计」一节与联调对照：下列路径均经 **网关** `8080` 转发（见 `service-gateway/.../application.yml`）。
+页面路由由 [Vue Router](../../../agent-training-web/src/router/index.ts) 定义，浏览器路径还带有应用基路径 `/agent`。[网关配置](../../agent-training-service/service-gateway/src/main/resources/application.yml) 接收 `/agent/api/**`，使用 `StripPrefix=1` 转发到下游的 `/api/**`。
 
-## 1. service-lab 对外 API 前缀
+| 页面路由 | 功能 | 对外 API |
+| --- | --- | --- |
+| `/learning/training/:taskId/mode` | 选择实训模式 | `/agent/api/task/**` |
+| `/learning/training/:taskId/standard` | 标准演练、步骤推进与运行 | `/agent/api/lab/standard/**` |
+| `/learning/training/:taskId/experiment` | 自由实验与运行 | `/agent/api/lab/experiment/**` |
+| Chatflow 运行面板 | 语音输入与播报 | `/agent/api/lab/speech/**` |
+| `/learning/execution-trace` | 运行记录 | `/agent/api/executions/**`、`/agent/api/execution-trace/**` |
+| `/learning/my-statistics` | 学生实训统计 | `/agent/api/execution-trace/**` |
+| `/workspace/statistics` | 教师执行统计及单任务实时运行 | `/agent/api/execution-trace/**`、`GET /agent/api/lab/tasks/{taskId}/runtime-metrics` |
+| `/workspace/task-manage` | 教师任务和步骤协议 | `/agent/api/task/**` |
+| `/admin/execution-traces` | 管理员审计 | `/agent/api/admin/execution-traces/**` |
 
-| API 前缀 | Controller（包路径简写） | 网关 route id（备忘） |
-| :--- | :--- | :--- |
-| `/api/lab/{mode}/**` | `lab.core.controller.LabController` | `lab-core` / `lab-general`（SSE 相关响应头） |
-| `/api/lab/speech/**` | `lab.speech.controller.LabSpeechController` | `lab-speech` |
-| `/api/lab/pool/**` | `lab.pool.controller.WorkflowAppPoolQueueController` | `lab-general`（与下项同属 `/api/lab/**`） |
-| `/api/lab/admin/pool/**` | `lab.pool.controller.WorkflowAppPoolController` | `lab-general` |
+运行和步骤接口见[标准演练](standard-training.md)，运行时选择见[工作流保存与执行](workflow-architecture.md)。
 
-> 旧的 `/api/student-workflow/**`、`/api/standard-training/**`、`/api/workflow/**` 网关兼容路由已移除，统一走 `/api/lab/{mode}/**`。
+## 教师按任务查看实时运行
 
-## 2. 学生端前端路由 ↔ 主要调用的 API 形态
+在「执行统计」选择任务后，页面首次读取快照，随后每次请求完成约 2 秒后刷新。页面切到后台时暂停。Lab 用一个 PostgreSQL 快照统计该任务当前的学生人数，覆盖自由实验和标准演练。
 
-路由定义：`agent-training-web/src/router/index.ts`（前缀 `/learning`）。
+| 字段 | 口径 |
+| --- | --- |
+| `waiting` | 仍在等待执行位的学生人数，状态为 `QUEUED` |
+| `running` | 调度进入 `RUNNING` 的学生人数 |
+| `oldestWaitMs` | 最早排队运行单从创建到本次采样的毫秒数。队列为空时为 `null` |
 
-| 前端路径 | 路由 name | 典型后端领域 |
-| :--- | :--- | :--- |
-| `/learning/training/:taskId/mode` | `learning-training-mode` | 模式选择（可能拉任务详情，属 task API） |
-| `/learning/training/:taskId/standard` | `learning-training-standard` | `/api/lab/standard/**`、执行与池相关 |
-| `/learning/training/:taskId/experiment` | `learning-training-experiment` | `/api/lab/experiment/**`、执行与池相关 |
-| `/learning/execution-trace` | `learning-execution-trace` | `/api/execution-trace/**`、`/api/executions/**` |
-| `/learning/my-statistics` | `learning-my-statistics` | `/api/execution-trace/**`（统计类接口） |
+Lab 通过内部契约向 Task 核验当前登录教师是否获授权。响应使用 `Cache-Control: no-store`。授权教师和管理员能读取快照，其他教师和学生收到 403，匿名请求收到 401。
 
-标准演练画布实现入口：`WorkflowWorkbench.vue` 在 standard 模式下挂载 `StandardTraining.vue`。
-
-## 3. 教师端前端路由 ↔ 主要调用的 API 形态
-
-前缀 `/workspace`。
-
-| 前端路径 | 路由 name | 典型后端领域 |
-| :--- | :--- | :--- |
-| `/workspace/task-manage` | `workspace-task-manage` | `/api/task/**`、标准协议编辑等 |
-| `/workspace/pool-monitor` | `workspace-pool-monitor` | `/api/lab/admin/pool/**`、`/api/lab/pool/**` |
-| `/workspace/statistics` | `workspace-statistics` | `/api/execution-trace/**` |
-| `/workspace/execution-manage` | `workspace-execution-manage` | 执行管理、trace |
-| `/workspace/student-task-progress` | `workspace-student-task-progress` | 任务进度相关 API |
-
-## 4. 其它微服务（非 lab，常与前端正文同屏）
-
-| API 前缀 | 服务 | 说明 |
-| :--- | :--- | :--- |
-| `/api/task/**` | service-task | 任务仓库、Step Protocol |
-| `/api/executions/**`、`/api/execution-trace/**` | service-execution | 执行记录与统计 |
-| `/api/users/**`、`/api/audit/**` | service-user | 用户与审计 |
-| `/api/app/**`、`/api/knowledge/**` | service-dify-admin | Dify 应用与知识库管理 |
-
-更细的 STANDARD 接口列表见 [standard-training.md](standard-training.md)；保存/执行/App 池总览见 [workflow-architecture.md](workflow-architecture.md)。
+任务级监控授权保存在 Task 服务。教师创建任务时自动获得授权。已有任务的管理员可调用 `PUT /agent/api/admin/tasks/{taskId}/runtime-monitor-teacher`，请求体中的 `teacherId` 指定授予哪位教师，设为 `null` 撤销授权。升级现有库需执行 Task 的增量迁移。 [迁移文件](../../agent-training-service/service-task/src/main/resources/db/migration/V20261121_task_runtime_monitor_teacher.sql) · [角色型 Agent 实测](../verification/2026-11-15-teacher-task-monitor/README.md)

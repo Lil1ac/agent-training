@@ -7,7 +7,7 @@ import { useRouter, type RouteLocationRaw } from 'vue-router'
 import taskApi from '@/api/taskApi'
 import userApi from '@/api/userApi'
 import executionTraceApi from '@/api/executionTraceApi'
-import { useAppStore, type RecentVisit } from '@/stores/appStore'
+import { useAppStore } from '@/stores/appStore'
 
 // ---------- types ----------
 
@@ -49,7 +49,6 @@ const teacherPages: PageEntry[] = [
   { name: 'workspace-student-task-progress', title: '学生任务进度', description: '查看学生和任务完成情况', path: '/workspace/student-task-progress' },
   { name: 'workspace-statistics', title: '执行统计', description: '查看趋势、热力和成功率', path: '/workspace/statistics' },
   { name: 'workspace-user-manage', title: '用户管理', description: '筛选用户并调整角色', path: '/workspace/user-manage', adminOnly: true },
-  { name: 'workspace-pool-monitor', title: 'App 池监控', description: '查看池负载和槽位状态', path: '/workspace/pool-monitor', adminOnly: true },
   { name: 'workspace-audit-log', title: '操作审计', description: '查看关键操作记录', path: '/workspace/audit-log', adminOnly: true }
 ]
 
@@ -60,7 +59,6 @@ const adminPages: PageEntry[] = [
   { name: 'admin-student-workflows', title: '学生工作流', description: '维护学生工作流与进度数据', path: '/admin/student-workflows' },
   { name: 'admin-execution-traces', title: '执行轨迹', description: '查询和维护执行轨迹反馈标签', path: '/admin/execution-traces' },
   { name: 'admin-execution-snapshots', title: '执行快照', description: '只读查看节点快照数据', path: '/admin/execution-snapshots' },
-  { name: 'admin-workflow-app-pool', title: 'App 池', description: '维护池槽位和状态', path: '/admin/workflow-app-pool' },
   { name: 'admin-audit', title: '审计日志', description: '查询管理员和业务操作记录', path: '/admin/audit' }
 ]
 
@@ -126,7 +124,6 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
       )
       if (isAdmin.value) {
         all.push(
-          { id: 'act_pool', title: '检查 App 池', description: '查看槽位占用和排队情况', category: 'action', icon: 'Monitor', route: { name: 'workspace-pool-monitor' } },
           { id: 'act_audit', title: '查看审计日志', description: '检查关键操作记录', category: 'action', icon: 'Document', route: { name: 'workspace-audit-log' } }
         )
       }

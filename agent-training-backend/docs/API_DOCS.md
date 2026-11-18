@@ -1,86 +1,21 @@
-# DIFY 动态 Agent 构建 API 文档
+# Dify 应用管理 API
 
-本文档介绍用于动态构建 DIFY Agent 的 API 接口，允许在平台上创建自定义应用并生成 API Key。请求经 **Gateway（默认端口 8080）** 转发到 task 服务。
+请求通过网关 `http://localhost:8080/agent/api/app/` 进入 `service-dify-admin`。调用时使用平台登录的 Bearer Token。应用管理由 Console SDK 完成，生成的 Dify API Key 用于该应用的发布态接口。
 
-## API 列表
+| 方法和网关路径 | 请求 | 结果 |
+| --- | --- | --- |
+| `GET /agent/api/app/app-list-page` | `page`、`pageSize`、可选 `keyword` | 分页的应用列表 |
+| `POST /agent/api/app/create` | JSON，包含 `name`、`mode`、可选 `description` | 应用信息，含 `id` |
+| `POST /agent/api/app/api-key` | JSON，包含 `appId`、可选 `name` | API Key 信息，密钥字段为 `token` |
 
-### 1. 创建 DIFY 应用
+创建应用请求示例：
 
-**接口地址**: `POST /api/app/create`（经 Gateway 转发到 service-task）
-
-**功能**: 创建一个新的 DIFY 应用，用于承载自定义 Agent 的工作流。
-
-**请求参数**:
-| 参数名 | 类型 | 必填 | 默认值 | 说明 |
-|--------|------|------|--------|------|
-| name | string | 是 | - | 应用名称 |
-| mode | string | 否 | chat | 应用模式，可选值：chat, workflow |
-| description | string | 否 | 空字符串 | 应用描述 |
-
-**请求示例**:
 ```json
 {
-  "name": "我的自定义Agent",
-  "mode": "chat",
-  "description": "这是一个用户自定义的聊天Agent"
+  "name": "课程示例",
+  "mode": "workflow",
+  "description": "用于发布态接口联调"
 }
 ```
 
-**响应示例**:
-```json
-{
-  "id": "app_1234567890",
-  "name": "我的自定义Agent",
-  "mode": "chat",
-  "description": "这是一个用户自定义的聊天Agent",
-  "created_at": "2025-12-30T21:00:00Z"
-}
-```
-
-### 2. 生成应用 API 密钥
-
-**接口地址**: `POST /api/app/api-key`（Body 中传 `appId`，见下方请求示例）
-
-**功能**: 为指定的 DIFY 应用生成 API 密钥，用于后续的 API 调用。
-
-**路径参数**:
-| 参数名 | 类型 | 必填 | 说明 |
-|--------|------|------|------|
-| appId | string | 是 | 应用ID |
-
-**请求参数**:
-| 参数名 | 类型 | 必填 | 默认值 | 说明 |
-|--------|------|------|--------|------|
-| appId | string | 是 | - | 应用ID |
-| name | string | 否 | API Key for App: {appId} | API密钥名称 |
-
-**请求示例**:
-```json
-{
-  "appId": "应用ID",
-  "name": "我的Agent API密钥"
-}
-```
-
-**响应示例**:
-```json
-{
-  "id": "key_1234567890",
-  "name": "我的Agent API密钥",
-  "api_key": "app-1234567890abcdef1234567890abcdef",
-  "created_at": "2025-12-30T21:00:00Z"
-}
-```
-
-## 使用流程
-
-1. **创建应用**：调用 `POST /api/app/create` 创建新的 DIFY 应用
-2. **生成 API 密钥**：调用 `POST /api/app/api-key`，Body 传 `{"appId": "应用ID"}` 为应用生成 API 密钥
-3. **使用 API 密钥**：使用生成的 API 密钥调用 DIFY 发布态 API（如 workflow run）实现自定义 Agent
-
-## 注意事项
-
-1. 网关默认端口 **8080**，Nacos 默认 **127.0.0.1:8848**（可通过环境变量 `NACOS_SERVER` 覆盖）
-2. Console 侧管理/创建应用依赖 Dify 控制台登录态，由 `agent-training-dify-console-sdk` 管理认证
-3. 生成的应用 API 密钥仅用于该应用；请妥善保管，避免泄露
-4. 可根据需要创建多个应用和 API 密钥
+外部 JSON 响应由平台包装，成功时读取 `data`。教学图直调的启动和服务密钥见 [Dify 运行时配置](../../dify-snapshot-runtime/README.md)。

@@ -2,9 +2,24 @@
 server:
   port: 8081
 
+# DATABASE、CACHE_ASIDE、PROTECTED 分别用于直读、普通缓存、提交后预热并合并回源。
+task:
+  student-snapshot:
+    mode: ${TASK_STUDENT_SNAPSHOT_MODE:DATABASE}
+
 spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  cloud:
+    openfeign:
+      client:
+        config:
+          platformModelClient:
+            connectTimeout: 1500
+            readTimeout: 2500
+          taskAuthoringClient:
+            connectTimeout: 1500
+            readTimeout: 43500
 
 mybatis-plus:
   configuration:

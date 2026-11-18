@@ -1,6 +1,9 @@
 package com.agent.training.execution.controller;
 
 import com.agent.training.common.annotation.Audited;
+import com.agent.training.common.annotation.RequireTeacher;
+import com.agent.training.common.auth.RequestIdentity;
+import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.PageResult;
 import com.agent.training.execution.converter.ExecutionTraceConverter;
 import com.agent.training.execution.dto.DailyStatItem;
@@ -8,7 +11,6 @@ import com.agent.training.execution.dto.DashboardStatsBatchRequest;
 import com.agent.training.execution.dto.DashboardStatsResponse;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.execution.dto.ExecutionTraceListDTO;
-import com.agent.training.execution.dto.BadCaseStatItem;
 import com.agent.training.execution.dto.StatsByModeResponse;
 import com.agent.training.execution.dto.StudentTaskSummaryItem;
 import com.agent.training.execution.dto.TaskStatsResponse;
@@ -41,7 +43,7 @@ public class ExecutionTraceController {
     private final ExecutionTraceConverter executionTraceConverter;
 
     /**
-     * 分页查询执行记录。userId 必填；taskId、status、keyword、feedback、executionMode 可选。
+     * 分页查询执行记录。userId 必填；taskId、status、keyword、executionMode 可选。
      */
     @Operation(summary = "分页查询执行记录")
     @GetMapping("/list")
@@ -50,15 +52,14 @@ public class ExecutionTraceController {
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "feedback", required = false) String feedback,
             @RequestParam(value = "executionMode", required = false) String executionMode,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, executionMode, page, size);
+        return executionService.listByUserAndTask(RequestIdentity.current().readableUser(userId), taskId, status, keyword, executionMode, page, size);
     }
 
     /**
-     * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token、满意数）。
+     * 按用户维度的 Dashboard 统计（今日实验数、成功率、平均耗时、平均 Token）。
      * 可选 taskId 限定任务。
      */
     @Operation(summary = "获取Dashboard统计")
@@ -66,7 +67,7 @@ public class ExecutionTraceController {
     public DashboardStatsResponse getDashboardStats(
             @RequestParam("userId") UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId) {
-        return executionService.getDashboardStats(userId, taskId);
+        return executionService.getDashboardStats(RequestIdentity.current().readableUser(userId), taskId);
     }
 
     /**
@@ -76,19 +77,23 @@ public class ExecutionTraceController {
     @Operation(summary = "批量获取Dashboard统计")
     @PostMapping("/dashboard-stats/batch")
     public Map<UUID, DashboardStatsResponse> getDashboardStatsBatch(@RequestBody DashboardStatsBatchRequest request) {
-        return executionService.getDashboardStatsBatch(request.getUserId(), request.getTaskIds());
+        return executionService.getDashboardStatsBatch(RequestIdentity.current().readableUser(request.getUserId()), request.getTaskIds());
     }
 
     @Operation(summary = "根据ID获取执行记录")
     @GetMapping("/{id}")
     public ExecutionTraceDTO getExecutionTraceById(@PathVariable UUID id) {
-        return executionTraceConverter.toDTO(executionService.getById(id));
+        var trace = executionService.getById(id);
+        if (trace == null) throw new BusinessException("trace_not_found", "执行记录不存在");
+        RequestIdentity.current().requireReadable(trace.getUserId());
+        return executionTraceConverter.toDTO(trace);
     }
 
     /**
      * 按任务聚合执行统计（总次数、成功/失败/停止、平均耗时）
      */
     @Operation(summary = "获取任务执行统计")
+    @RequireTeacher
     @GetMapping("/stats")
     public TaskStatsResponse getStats(@RequestParam("taskId") UUID taskId) {
         return executionService.getTaskStats(taskId);
@@ -98,6 +103,7 @@ public class ExecutionTraceController {
      * 批量获取任务统计，用于解决前端 N+1 查询问题
      */
     @Operation(summary = "批量获取任务执行统计")
+    @RequireTeacher
     @PostMapping("/stats/batch")
     public Map<UUID, TaskStatsResponse> getStatsBatch(@RequestBody List<UUID> taskIds) {
         return executionService.getTaskStatsBatch(taskIds);
@@ -111,13 +117,14 @@ public class ExecutionTraceController {
     public StatsByModeResponse getStatsByMode(
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "userId", required = false) UUID userId) {
-        return executionService.getStatsByMode(taskId, userId);
+        return executionService.getStatsByMode(taskId, RequestIdentity.current().readableUser(userId));
     }
 
     /**
      * 教师端：按日执行次数统计。taskId 可选；from/to 格式 yyyy-MM-dd，默认近 14 天。
      */
     @Operation(summary = "按日获取执行统计")
+    @RequireTeacher
     @GetMapping("/stats/daily")
     public List<DailyStatItem> getStatsDaily(
             @RequestParam(value = "taskId", required = false) UUID taskId,
@@ -138,54 +145,24 @@ public class ExecutionTraceController {
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "days", defaultValue = "7") int days) {
         int safeDays = Math.min(Math.max(1, days), 90);
-        return executionService.getDashboardStatsDaily(userId, taskId, safeDays);
+        return executionService.getDashboardStatsDaily(RequestIdentity.current().readableUser(userId), taskId, safeDays);
     }
 
     /**
-     * 更新执行记录的结果评价（满意/不满意）
-     */
-    @Operation(summary = "更新执行评价")
-    @PatchMapping("/{id}/feedback")
-    public void updateFeedback(@PathVariable UUID id, @RequestParam(required = false) String feedback) {
-        String value = (feedback != null && ("satisfied".equals(feedback) || "unsatisfied".equals(feedback))) ? feedback : null;
-        executionService.updateFeedback(id, value);
-    }
-
-    /**
-     * 更新执行记录的 Bad Case 标记（逻辑幻觉/检索失败/格式错误/超时/其他）。传空则清除。
-     */
-    @Operation(summary = "更新Bad Case标记")
-    @PatchMapping("/{id}/bad-case-tag")
-    public void updateBadCaseTag(@PathVariable UUID id, @RequestParam(value = "badCaseTag", required = false) String badCaseTag) {
-        executionService.updateBadCaseTag(id, badCaseTag);
-    }
-
-    /**
-     * 学生端：按用户统计各 Bad Case 标签数量，用于「我的统计」薄弱环节。taskId 可选。
-     */
-    @Operation(summary = "获取Bad Case统计")
-    @GetMapping("/dashboard-stats/bad-case")
-    public List<BadCaseStatItem> getBadCaseStats(
-            @RequestParam("userId") UUID userId,
-            @RequestParam(value = "taskId", required = false) UUID taskId) {
-        return executionService.getBadCaseStatsByUser(userId, taskId);
-    }
-
-    /**
-     * 教师端：分页查询执行记录。userId 可选（不传则查全部）；taskId、status、keyword、feedback、executionMode 可选。
+     * 教师端：分页查询执行记录。userId 可选（不传则查全部）；taskId、status、keyword、executionMode 可选。
      */
     @Operation(summary = "教师端分页查询执行记录")
+    @RequireTeacher
     @GetMapping("/teacher/executions")
     public PageResult<ExecutionTraceListDTO> getTeacherExecutions(
             @RequestParam(value = "userId", required = false) UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "feedback", required = false) String feedback,
             @RequestParam(value = "executionMode", required = false) String executionMode,
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return executionService.listByUserAndTask(userId, taskId, status, keyword, feedback, executionMode, page, size);
+        return executionService.listByUserAndTask(RequestIdentity.current().readableUser(userId), taskId, status, keyword, executionMode, page, size);
     }
 
     /**
@@ -193,18 +170,17 @@ public class ExecutionTraceController {
      */
     @Audited(action = "export_report", summary = "导出执行记录报表")
     @Operation(summary = "导出执行记录报表")
+    @RequireTeacher
     @GetMapping("/teacher/report/export")
     public ResponseEntity<byte[]> exportReport(
             @RequestParam(value = "userId", required = false) UUID userId,
             @RequestParam(value = "taskId", required = false) UUID taskId,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "keyword", required = false) String keyword,
-            @RequestParam(value = "feedback", required = false) String feedback,
             @RequestParam(value = "executionMode", required = false) String executionMode) {
-        int maxExport = 5000;
-        PageResult<ExecutionTraceListDTO> data = executionService.listByUserAndTask(
-                userId, taskId, status, keyword, feedback, executionMode, 1, maxExport);
-        String csv = buildCsv(data.getItems());
+        List<ExecutionTraceListDTO> rows = executionService.listForReport(
+                RequestIdentity.current().readableUser(userId), taskId, status, keyword, executionMode);
+        String csv = buildCsv(rows);
         byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
         String filename = "execution-report-" + LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) + ".csv";
         return ResponseEntity.ok()
@@ -243,6 +219,7 @@ public class ExecutionTraceController {
      * 教师端：工作台概览。聚合任务数、已发布数、总执行、成功率、今日执行、近 N 日趋势、任务列表（含每任务统计）。
      */
     @Operation(summary = "获取教师端工作台概览")
+    @RequireTeacher
     @GetMapping("/teacher/overview")
     public TeacherOverviewResponse getTeacherOverview(
             @RequestParam(value = "days", defaultValue = "7") int days) {
@@ -254,6 +231,7 @@ public class ExecutionTraceController {
      * 教师端：按 (userId, taskId) 聚合执行汇总，用于「学生×任务」进度视图。taskId 可选。
      */
     @Operation(summary = "获取学生任务执行汇总")
+    @RequireTeacher
     @GetMapping("/teacher/student-task-summary")
     public List<StudentTaskSummaryItem> getStudentTaskSummary(
             @RequestParam(value = "taskId", required = false) UUID taskId) {

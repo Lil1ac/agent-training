@@ -1,0 +1,47 @@
+# 此覆盖层复用 model_quota 的隔离网络，Compose 挂载相对第一份配置文件解析。
+x-broker-env: &broker-env
+  WORKFLOW_AUDIT_TRANSPORT: ${PROBE_TRANSPORT:-rabbitmq}
+  SPRING_RABBITMQ_HOST: broker
+  SPRING_RABBITMQ_USERNAME: audit
+  SPRING_RABBITMQ_PASSWORD: ${PROBE_SECRET}
+services:
+  broker:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: audit
+      RABBITMQ_DEFAULT_PASS: ${PROBE_SECRET}
+  execution:
+    image: eclipse-temurin:17-jre-alpine
+    entrypoint: ["java", "-Xmx192m", "-XX:ActiveProcessorCount=2", "-jar", "/execution.jar"]
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-execution/target/service-execution-0.0.1-SNAPSHOT.jar:/execution.jar:ro
+    environment:
+      <<: *broker-env
+      SPRING_PROFILES_ACTIVE: verification
+      SPRING_SQL_INIT_MODE: never
+      SPRING_CLOUD_NACOS_CONFIG_ENABLED: "false"
+      SPRING_CLOUD_NACOS_CONFIG_IMPORT_CHECK_ENABLED: "false"
+      SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "false"
+      SPRING_CLOUD_DISCOVERY_ENABLED: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/execution
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${PROBE_SECRET}
+      JWT_SECRET: ${PROBE_SECRET}
+      INTERNAL_SERVICE_TOKEN: ${PROBE_SECRET}
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"labRunAuditClient":{"url":"http://receipt-proxy:47194"}}}'
+  lab-a:
+    environment:
+      <<: *broker-env
+      WORKFLOW_RUN_AUDIT_ROUTING_KEY: ${PROBE_ROUTE:-agent-training.run-audit.v1}
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://execution:8083"},"knowledgeAccessClient":{"url":"http://fixture:47193"}}}'
+  fixture:
+    environment:
+      PROBE_MODEL_REQUESTS: "100"
+    volumes:
+      - ../run_audit/driver.py:/bench/audit_driver.py:ro
+  receipt-proxy:
+    image: ${QUOTA_DIFY_IMAGE:-agent-training/dify-local-knowledge:console-scope-20261115}
+    entrypoint: ["/app/api/.venv/bin/python", "/bench/proxy.py"]
+    volumes:
+      - ../run_audit/proxy.py:/bench/proxy.py:ro
+      - ${PROBE_OUTPUT}:/results

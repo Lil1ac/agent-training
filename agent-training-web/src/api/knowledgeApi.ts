@@ -14,7 +14,14 @@ export interface DatasetItem {
   created_at?: number
   updated_at?: number
   visibility?: 'PRIVATE' | 'TEACHER_SHARED'
+  manageable?: boolean
   sourceTaskId?: string
+  syncStatus?: string
+  syncError?: string
+  generation?: number
+  rebuilding?: boolean
+  readyDocuments?: number
+  totalDocuments?: number
 }
 
 export interface DocumentItem {
@@ -61,7 +68,39 @@ export interface CreateStudentDatasetPayload {
   name: string
   description?: string
   sourceTaskId?: string
+  sharedForGrading?: boolean
+  settings: KnowledgeDatasetSettings
 }
+
+export interface KnowledgeDatasetSettings {
+  indexingTechnique: 'high_quality' | 'economy'
+  embeddingModelId?: string | null
+  searchMethod: 'semantic_search' | 'full_text_search' | 'hybrid_search' | 'keyword_search'
+  topK: number
+  scoreThresholdEnabled: boolean
+  scoreThreshold: number
+  rerankingEnable: boolean
+  rerankingModelId?: string | null
+  processing: StudentDocumentUploadOptions
+}
+
+export interface KnowledgeSettingsView {
+  settings: KnowledgeDatasetSettings
+  generation: number
+  rebuilding: boolean
+  totalDocuments: number
+  readyDocuments: number
+  failedDocuments: number
+}
+
+export const defaultKnowledgeSettings = (): KnowledgeDatasetSettings => ({
+  indexingTechnique: 'high_quality', searchMethod: 'semantic_search', topK: 4,
+  scoreThresholdEnabled: false, scoreThreshold: 0.5, rerankingEnable: false,
+  processing: { docForm: 'text_model', docLanguage: 'Chinese', processRuleMode: 'automatic',
+    separator: '\\n', maxTokens: 500, chunkOverlap: 50, removeExtraSpaces: true,
+    removeUrlsEmails: false, removeStopwords: false, parentMode: 'paragraph',
+    subchunkSeparator: '\\n', subchunkMaxTokens: 200, subchunkOverlap: 20 }
+})
 
 export interface StudentDatasetRecord {
   id?: string
@@ -71,6 +110,8 @@ export interface StudentDatasetRecord {
   description?: string
   sourceTaskId?: string
   visibility: 'PRIVATE' | 'TEACHER_SHARED'
+  syncStatus?: string
+  syncError?: string
 }
 
 export interface StudentDatasetDocumentRecord {
@@ -81,6 +122,8 @@ export interface StudentDatasetDocumentRecord {
   batch?: string
   fileName: string
   indexingStatus?: string
+  syncStatus?: string
+  syncError?: string
 }
 
 export interface StudentDocumentUploadOptions {
@@ -112,8 +155,14 @@ export interface IndexingStatusResponse {
   data?: IndexingStatusItem[]
 }
 
-/** 知识库接口使用后端统一配置的 API Key，与任务无关 */
+/** 平台保存资料和配置；Dify 仅接收后台运行副本。 */
 const knowledgeApi = {
+  getSettings: (userId: string, datasetId: string) => request.get<unknown, KnowledgeSettingsView>(
+    `/knowledge/student/datasets/${datasetId}/settings`, { params: { userId } }),
+  saveSettings: (userId: string, datasetId: string, settings: KnowledgeDatasetSettings) => request.put<unknown, void>(
+    `/knowledge/student/datasets/${datasetId}/settings`, settings, { params: { userId } }),
+  rebuild: (userId: string, datasetId: string) => request.post<unknown, void>(
+    `/knowledge/student/datasets/${datasetId}/rebuild`, null, { params: { userId } }),
   listDatasets: (params?: { keyword?: string; page?: number; limit?: number }) => {
     return request.get<any, DatasetItem[]>('/knowledge/datasets', {
       params: params ?? {}
@@ -160,6 +209,14 @@ const knowledgeApi = {
       params: { userId }
     })
   },
+
+  retryDataset: (userId: string, datasetId: string) => request.post<any, void>(
+    `/knowledge/student/datasets/${datasetId}/retry`, null, { params: { userId } }
+  ),
+
+  retryDocument: (userId: string, datasetId: string, documentId: string) => request.post<any, void>(
+    `/knowledge/student/datasets/${datasetId}/documents/${documentId}/retry`, null, { params: { userId } }
+  ),
 
   deleteStudentDocument: (userId: string, datasetId: string, documentId: string) => {
     return request.delete<any, void>(`/knowledge/student/datasets/${datasetId}/documents/${documentId}`, {

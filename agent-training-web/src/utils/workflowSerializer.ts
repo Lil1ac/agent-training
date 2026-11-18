@@ -7,7 +7,7 @@ import { isDifyNodeType } from '@/constants/difyNodeTypes'
 import { deepClone, setByPath } from '@/utils/workflowGraph'
 import { normalizeNodeDataForDify } from '@/components/workflow/nodes'
 
-export interface GenerateDiffResult {
+interface GenerateDiffResult {
   nodes: any[]
   edges: any[]
   viewport?: { x: number; y: number; zoom: number } | null
