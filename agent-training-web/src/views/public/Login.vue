@@ -1,137 +1,49 @@
 <template>
-  <div class="auth-page">
-    <div class="auth-panel auth-panel-brand">
-      <div class="auth-brand-inner">
-        <div class="auth-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2L2 7l10 5 10-5L12 2Z"/>
-            <path d="M2 17l10 5 10-5"/>
-            <path d="M2 12l10 5 10-5"/>
-          </svg>
-        </div>
-        <h1 class="auth-brand-title">Agent 实训平台</h1>
-        <p class="auth-brand-desc">登录以继续您的智能工作流与实验管理。</p>
-        <div class="auth-brand-line" aria-hidden="true"></div>
+  <main class="auth-page">
+    <section class="auth-story" aria-label="Agent 学习平台">
+      <div class="auth-wordmark"><el-icon><Collection /></el-icon><strong>Agent 学习平台</strong></div>
+      <div class="auth-intro">
+        <h1>工作流实训</h1>
+        <p>练习搭建工作流，参加公开测试，查看学习反馈。</p>
       </div>
-      <div class="auth-bg-pattern" aria-hidden="true"></div>
-    </div>
-
-    <div class="auth-panel auth-panel-form">
+      <figure class="auth-flow" aria-label="示例工作流：用户输入经大模型处理后生成回答">
+        <div class="flow-step"><el-icon><ChatDotRound /></el-icon>用户输入</div>
+        <div class="flow-link" aria-hidden="true"></div>
+        <div class="flow-step flow-step--model"><el-icon><Cpu /></el-icon>大模型</div>
+        <div class="flow-link" aria-hidden="true"></div>
+        <div class="flow-step"><el-icon><Promotion /></el-icon>生成回答</div>
+      </figure>
+    </section>
+    <section class="auth-panel" aria-labelledby="form-title">
       <div class="auth-card">
-        <header class="auth-header">
-          <h2 class="auth-title">欢迎回来</h2>
-          <p class="auth-desc">登录以继续</p>
-        </header>
-
-        <!-- 模式切换 Tab -->
-        <div class="auth-mode-tabs">
-          <button
-            type="button"
-            class="auth-mode-tab"
-            :class="{ active: mode === 'sso' }"
-            @click="mode = 'sso'"
-          >
-            水杉登录
-          </button>
-          <button
-            type="button"
-            class="auth-mode-tab"
-            :class="{ active: mode === 'local' }"
-            @click="mode = 'local'"
-          >
-            本地登录
-          </button>
+        <h2 id="form-title">{{ mode === 'local' && localMode === 'register' ? '注册本地账号' : '登录学习平台' }}</h2>
+        <div class="auth-methods" role="group" aria-label="登录方式">
+          <button type="button" :aria-pressed="mode === 'sso'" @click="mode = 'sso'">水杉账号</button>
+          <button type="button" :aria-pressed="mode === 'local'" @click="mode = 'local'">本地账号</button>
         </div>
-
-        <!-- 水杉 SSO 登录 -->
-        <el-form v-if="mode === 'sso'" :model="form" class="auth-form" label-position="top" @submit.prevent>
-          <div class="auth-fields">
-            <el-form-item label="用户名" class="auth-field">
-              <el-input
-                v-model="form.username"
-                placeholder="请输入账号"
-                class="auth-input"
-                autocomplete="username"
-              >
-                <template #prefix>
-                  <span class="input-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  </span>
-                </template>
-              </el-input>
-            </el-form-item>
-
-            <el-form-item label="密码" class="auth-field">
-              <el-input
-                v-model="form.password"
-                type="password"
-                placeholder="请输入密码"
-                show-password
-                class="auth-input"
-                autocomplete="current-password"
-              >
-                <template #prefix>
-                  <span class="input-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                  </span>
-                </template>
-              </el-input>
-            </el-form-item>
-          </div>
-
-          <div class="auth-actions">
-            <el-button
-              type="primary"
-              class="auth-submit"
-              :loading="loading"
-              @click="handleSubmit"
-            >
-              水杉登录
-            </el-button>
-          </div>
+        <el-form v-if="mode === 'sso'" :model="form" label-position="top" @submit.prevent="handleSubmit">
+          <el-form-item label="用户名"><el-input v-model="form.username" autocomplete="username" placeholder="请输入水杉账号" /></el-form-item>
+          <el-form-item label="密码"><el-input v-model="form.password" type="password" autocomplete="current-password" placeholder="请输入密码" show-password /></el-form-item>
+          <el-button class="auth-submit" type="primary" native-type="submit" :loading="loading">水杉登录</el-button>
         </el-form>
-
-        <!-- 本地登录/注册 -->
-        <el-form v-if="mode === 'local'" :model="localForm" class="auth-form" label-position="top" @submit.prevent>
-          <div class="auth-fields">
-            <el-form-item label="用户名" class="auth-field">
-              <el-input v-model="localForm.username" placeholder="请输入用户名" class="auth-input" />
-            </el-form-item>
-            <el-form-item v-if="localMode === 'register'" label="邮箱" class="auth-field">
-              <el-input v-model="localForm.email" placeholder="请输入邮箱（可选）" class="auth-input" />
-            </el-form-item>
-            <el-form-item label="密码" class="auth-field">
-              <el-input
-                v-model="localForm.password"
-                type="password"
-                placeholder="请输入密码"
-                show-password
-                class="auth-input"
-              />
-            </el-form-item>
-          </div>
-          <div class="auth-actions">
-            <el-button
-              type="primary"
-              class="auth-submit auth-submit--local"
-              :loading="localLoading"
-              @click="handleLocalSubmit"
-            >
-              {{ localMode === 'login' ? '本地登录' : '本地注册' }}
-            </el-button>
-            <p class="auth-switch">
-              <template v-if="localMode === 'login'">没有账号？<button type="button" class="auth-switch-btn" @click="localMode = 'register'">去注册</button></template>
-              <template v-else>已有账号？<button type="button" class="auth-switch-btn" @click="localMode = 'login'">去登录</button></template>
-            </p>
-          </div>
+        <el-form v-else :model="localForm" label-position="top" @submit.prevent="handleLocalSubmit">
+          <el-form-item label="用户名"><el-input v-model="localForm.username" autocomplete="username" placeholder="请输入本地用户名" /></el-form-item>
+          <el-form-item v-if="localMode === 'register'" label="邮箱（选填）"><el-input v-model="localForm.email" type="email" autocomplete="email" placeholder="请输入邮箱" /></el-form-item>
+          <el-form-item label="密码"><el-input v-model="localForm.password" type="password" :autocomplete="localMode === 'register' ? 'new-password' : 'current-password'" placeholder="请输入密码" show-password /></el-form-item>
+          <el-button class="auth-submit" type="primary" native-type="submit" :loading="localLoading">{{ localMode === 'login' ? '本地登录' : '注册账号' }}</el-button>
+          <p class="auth-switch">
+            {{ localMode === 'login' ? '没有本地账号？' : '已有本地账号？' }}
+            <button type="button" @click="localMode = localMode === 'login' ? 'register' : 'login'">{{ localMode === 'login' ? '注册账号' : '返回登录' }}</button>
+          </p>
         </el-form>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
+import { ChatDotRound, Collection, Cpu, Promotion } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
 import { register } from '@/api/userApi'
 import { ElMessage } from 'element-plus'
@@ -143,6 +55,7 @@ const loading = ref(false)
 const form = reactive({ username: '', password: '' })
 
 const handleSubmit = async () => {
+  if (loading.value) return
   if (!form.username || !form.password) {
     ElMessage.warning('请输入用户名和密码')
     return
@@ -162,6 +75,7 @@ const localLoading = ref(false)
 const localForm = reactive({ username: '', password: '', email: '' })
 
 const handleLocalSubmit = async () => {
+  if (localLoading.value) return
   if (!localForm.username || !localForm.password) {
     ElMessage.warning('请输入用户名和密码')
     return
@@ -183,337 +97,82 @@ const handleLocalSubmit = async () => {
 
 <style scoped>
 .auth-page {
-  --auth-bg: var(--student-shell-bg);
-  --auth-surface: var(--student-surface);
-  --auth-border: var(--student-border);
-  --auth-text: var(--student-text);
-  --auth-muted: var(--student-muted);
-  --auth-accent: var(--student-accent);
-  --auth-accent-hover: var(--student-accent-hover);
-  --auth-accent-local: var(--student-warning);
-  --auth-accent-local-hover: #92400e;
-  --auth-radius: 12px;
-  --auth-font-title: var(--font-display);
-  --auth-font-body: var(--font-body);
-
-  min-height: 100vh;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  font-family: var(--auth-font-body);
-  background: var(--auth-bg);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: clamp(14px, 2.2vw, 34px);
+  box-sizing: border-box;
+  background: var(--student-shell-bg);
+  font-family: var(--font-body);
 }
-
-.auth-panel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.auth-panel-brand {
+.auth-story {
   position: relative;
-  background: linear-gradient(165deg, var(--student-accent) 0%, var(--student-accent-hover) 52%, #083830 100%);
-  color: #faf8f5;
-}
-
-.auth-brand-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 360px;
-}
-
-.auth-panel-brand .auth-logo {
-  width: 48px;
-  height: 48px;
-  color: rgba(255, 255, 255, 0.9);
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  margin-bottom: 28px;
+  gap: clamp(36px, 8vh, 78px);
+  overflow: hidden;
+  border-radius: 20px;
+  padding: clamp(26px, 4vw, 72px);
+  color: var(--brand-on-solid);
+  background-color: var(--portal-ink);
+  background-image: radial-gradient(color-mix(in srgb, var(--portal-circuit) 18%, transparent) 1px, transparent 1.5px), linear-gradient(145deg, var(--portal-ink), var(--portal-ink-deep));
+  background-size: 18px 18px, auto;
 }
-
-.auth-panel-brand .auth-logo svg {
-  width: 28px;
-  height: 28px;
-}
-
-.auth-brand-title {
-  font-family: var(--auth-font-title);
-  font-size: 1.75rem;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  margin: 0 0 12px;
-  line-height: 1.25;
-}
-
-.auth-brand-desc {
-  font-size: 0.9375rem;
-  color: rgba(255, 255, 255, 0.78);
-  margin: 0;
-  line-height: 1.55;
-}
-
-.auth-brand-line {
-  margin-top: 32px;
-  width: 48px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.35);
-}
-
-.auth-bg-pattern {
-  position: absolute;
-  inset: 0;
-  opacity: 0.06;
-  background-image: linear-gradient(to right, #fff 1px, transparent 1px),
-    linear-gradient(to bottom, #fff 1px, transparent 1px);
-  background-size: 32px 32px;
-  pointer-events: none;
-}
-
-.auth-panel-form {
-  background: var(--auth-bg);
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 380px;
-  background: var(--auth-surface);
-  border: 1px solid var(--auth-border);
-  border-radius: var(--auth-radius);
-  box-shadow: 0 4px 24px rgba(28, 25, 23, 0.06);
-  padding: 40px 36px;
-  animation: authCardIn 0.35s ease-out;
-}
-
-@keyframes authCardIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.auth-header {
-  margin-bottom: 28px;
-}
-
-.auth-title {
-  font-family: var(--auth-font-title);
-  font-size: 1.5rem;
-  font-weight: 400;
-  color: var(--auth-text);
-  letter-spacing: 0.01em;
-  margin: 0 0 6px;
-}
-
-.auth-desc {
-  font-size: 0.9375rem;
-  color: var(--auth-muted);
-  margin: 0;
-  font-weight: 500;
-}
-
-.auth-form {
+.auth-wordmark { display: flex; align-items: center; gap: 10px; position: absolute; top: 32px; font-size: 17px; }
+.auth-wordmark .el-icon { font-size: 26px; }
+.auth-intro { margin-top: 36px; }
+.auth-intro h1 { margin: 0; font-size: clamp(38px, 4.6vw, 74px); line-height: 1.15; font-weight: 650; }
+.auth-intro p { max-width: 26em; margin: 18px 0 0; font-size: clamp(15px, 1.2vw, 18px); line-height: 1.8; color: var(--portal-ink-muted); }
+.auth-flow { display: grid; grid-template-columns: auto minmax(14px, 1fr) auto minmax(14px, 1fr) auto; align-items: center; width: 100%; max-width: 530px; margin: 0; }
+.flow-step {
   display: flex;
   flex-direction: column;
-  gap: 0;
-}
-
-.auth-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.auth-field :deep(.el-form-item__label) {
-  font-family: var(--auth-font-body);
-  font-size: 0.8125rem;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  min-width: 58px;
+  border: 1px solid color-mix(in srgb, var(--portal-circuit) 48%, transparent);
+  border-radius: 11px;
+  background: var(--portal-ink-deep);
+  font-size: 14px;
   font-weight: 600;
-  color: var(--auth-text);
-  margin-bottom: 6px;
 }
-
-.auth-field :deep(.el-form-item__content) {
-  margin-top: 0;
-}
-
-.auth-input :deep(.el-input__wrapper) {
-  background: var(--auth-surface);
-  border: 1px solid var(--auth-border);
-  border-radius: 10px;
-  box-shadow: none;
-  padding: 10px 14px 10px 40px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.auth-input :deep(.el-input__wrapper:hover) {
-  border-color: #c9c4bb;
-}
-
-.auth-input :deep(.el-input__wrapper.is-focus) {
-  border-color: var(--auth-accent);
-  box-shadow: 0 0 0 3px rgba(13, 92, 84, 0.12);
-}
-
-.auth-input :deep(.el-input__inner) {
-  font-family: var(--auth-font-body);
-  font-size: 0.9375rem;
-  color: var(--auth-text);
-}
-
-.auth-input :deep(.el-input__inner::placeholder) {
-  color: #a8a29e;
-}
-
-.input-icon {
-  display: flex;
-  align-items: center;
-  color: var(--auth-muted);
-}
-
-.input-icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.auth-actions {
-  margin-top: 28px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 20px;
-}
-
-.auth-submit {
-  width: 100%;
-  height: 48px;
-  font-family: var(--auth-font-body);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  border-radius: 10px;
-  background: var(--auth-accent);
-  border: none;
-  color: #fff;
-  transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.auth-submit:hover {
-  background: var(--auth-accent-hover);
-  box-shadow: 0 6px 20px rgba(13, 92, 84, 0.25);
-}
-
-.auth-submit:active {
-  box-shadow: 0 2px 10px rgba(13, 92, 84, 0.2);
-}
-
-.auth-switch {
-  text-align: center;
-  margin: 0;
-}
-
-.auth-switch-btn {
-  font-family: var(--auth-font-body);
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--auth-accent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  text-decoration: none;
-  transition: color 0.2s ease, text-decoration 0.2s ease;
-}
-
-.auth-switch-btn:hover {
-  color: var(--auth-accent-hover);
-  text-decoration: underline;
-}
-
-.auth-switch-btn:focus-visible {
-  outline: 2px solid var(--auth-accent);
-  outline-offset: 2px;
-}
-
-.auth-form :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-
-.auth-mode-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 24px;
-  background: var(--auth-bg);
-  border-radius: 10px;
-  padding: 4px;
-}
-
-.auth-mode-tab {
+.flow-step .el-icon { color: var(--portal-circuit); font-size: 23px; }
+.flow-step--model { background: var(--portal-circuit); color: var(--portal-ink-deep); }
+.flow-step--model .el-icon { color: var(--portal-ink-deep); }
+.flow-link { position: relative; height: 2px; background: var(--portal-circuit); }
+.flow-link::before, .flow-link::after { content: ''; position: absolute; top: 50%; height: 6px; width: 6px; transform: translateY(-50%); border-radius: 50%; background: var(--portal-circuit); }
+.flow-link::before { left: -3px; }
+.flow-link::after { right: -3px; }
+.auth-panel { display: grid; place-items: center; padding: 32px; }
+.auth-card { width: min(100%, 380px); color: var(--student-text); }
+.auth-card h2 { margin: 0 0 24px; font-size: clamp(26px, 2.3vw, 38px); line-height: 1.3; }
+.auth-methods { display: flex; padding: 4px; margin-bottom: 24px; background: var(--student-hover); border-radius: 10px; }
+.auth-methods button {
   flex: 1;
-  height: 38px;
-  border: none;
-  border-radius: 8px;
-  font-family: var(--auth-font-body);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
+  min-height: 38px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
-  color: var(--auth-muted);
-  transition: background-color 0.2s ease, color 0.2s ease;
+  color: var(--student-muted);
+  cursor: pointer;
+  font: 600 14px var(--font-body);
 }
-
-.auth-mode-tab.active {
-  background: var(--auth-surface);
-  color: var(--auth-accent);
-  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.08);
-}
-
-.auth-mode-tab:last-child.active {
-  color: var(--auth-accent-local);
-}
-
-.auth-card .auth-submit--local {
-  background: var(--auth-accent-local);
-}
-
-.auth-card .auth-submit--local:hover {
-  background: var(--auth-accent-local-hover);
-  box-shadow: 0 6px 20px rgba(180, 83, 9, 0.25);
-}
-
-@media (max-width: 768px) {
-  .auth-page {
-    grid-template-columns: 1fr;
-  }
-
-  .auth-panel-brand {
-    padding: 40px 24px;
-    min-height: 200px;
-  }
-
-  .auth-brand-inner {
-    max-width: 100%;
-    text-align: center;
-  }
-
-  .auth-panel-brand .auth-logo {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .auth-brand-line {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .auth-panel-form {
-    padding: 24px 20px;
-  }
-
-  .auth-card {
-    padding: 32px 24px;
-  }
+.auth-methods button[aria-pressed="true"] { background: var(--student-surface); color: var(--student-accent); box-shadow: var(--workbench-control-shadow); }
+.auth-card :deep(.el-form-item) { margin-bottom: 17px; }
+.auth-card :deep(.el-form-item__label) { color: var(--student-text); font-weight: 600; }
+.auth-card :deep(.el-input__wrapper) { min-height: 46px; padding: 0 13px; background: var(--student-surface); }
+.auth-submit { width: 100%; height: 46px; margin-top: 6px; font-weight: 650; }
+.auth-switch { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--student-muted); font-size: 13px; }
+.auth-switch button { padding: 5px; border: 0; background: transparent; color: var(--student-accent); font: inherit; font-weight: 650; cursor: pointer; }
+@media (max-width: 760px) {
+  .auth-page { display: block; padding: 0; }
+  .auth-story { border-radius: 0; padding: 20px max(22px, calc((100vw - 380px) / 2)); }
+  .auth-intro, .auth-flow { display: none; }
+  .auth-wordmark { position: static; }
+  .auth-panel { padding: clamp(36px, 8vh, 80px) 22px; }
+  .auth-card :deep(.el-input__inner) { font-size: 16px; }
 }
 </style>

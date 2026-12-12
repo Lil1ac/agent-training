@@ -79,12 +79,14 @@ class ExecutionTracePostgresTest {
             assertThatThrownBy(() -> transactions.execute(status -> service.saveTrace(trace)))
                     .hasMessage("snapshot write failed");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM execution_trace", Long.class)).isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM execution_notice_outbox", Long.class)).isZero();
 
             assertThat(transactions.execute(status -> service.saveTrace(trace)).getId()).isEqualTo(trace.getId());
             trace.setOutputs(Map.of("result", "late duplicate"));
             var existing = transactions.execute(status -> service.saveTrace(trace));
             assertThat(existing.getOutputs()).isEqualTo(Map.of("result", "original"));
             assertThat(jdbc.queryForObject("SELECT count(*) FROM execution_trace", Long.class)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM execution_notice_outbox", Long.class)).isZero();
             verify(snapshots, times(2)).saveSnapshots(anyList());
             var converter = new com.agent.training.execution.converter.ExecutionTraceConverter();
             assertThat(converter.toDTO(existing).getTaskVersionId()).isEqualTo(trace.getTaskVersionId());

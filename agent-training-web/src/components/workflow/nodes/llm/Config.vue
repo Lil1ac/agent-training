@@ -10,7 +10,7 @@
         @update:completion-params="onCompletionParamsChange"
       />
       <div v-if="modelPersonalityText" class="model-personality-card">
-        <span class="model-personality-label">💡 模型特点</span>
+        <span class="model-personality-label">模型特点</span>
         <p class="model-personality-text">{{ modelPersonalityText }}</p>
       </div>
     </div>
@@ -54,7 +54,6 @@
           @change="onContextEnabledChange"
         />
       </div>
-      <p class="form-tip">引用知识检索等节点的输出，在下方 Prompt 中通过「插入变量」使用 context/上下文。</p>
       <template v-if="contextEnabled">
         <el-form-item label="上下文来源" class="context-source-item">
           <el-select
@@ -78,12 +77,12 @@
     </div>
     <div class="prompt-section">
       <div class="section-header">
-        <h4>Prompt</h4>
+        <h4>提示词</h4>
         <el-button link type="primary" size="small" @click="addPromptMessage" :disabled="!canAddPromptMessage">
           <el-icon><Plus /></el-icon> 添加消息
         </el-button>
       </div>
-      <div class="form-tip" v-pre>支持变量引用。启用 context/上下文 后，可在「插入变量」中选择「context/上下文」或具体节点输出（如 知识检索.result）。</div>
+      <div class="form-tip" v-pre>用「插入变量」引用上游输出或已启用的上下文。</div>
       <div v-for="(msg, idx) in (formData.prompt_template || [])" :key="msg.id || idx" class="prompt-message-item">
         <div class="prompt-message-header">
           <el-select

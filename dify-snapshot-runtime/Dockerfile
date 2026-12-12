@@ -7,7 +7,6 @@ COPY knowledge_copy_bridge.py /app/api/knowledge_copy_bridge.py
 COPY knowledge_copy_indexing.py /app/api/knowledge_copy_indexing.py
 COPY knowledge_content_bridge.py /app/api/knowledge_content_bridge.py
 COPY engine_run_context.py /app/api/engine_run_context.py
-COPY model_quota.py reserve-model-quota.lua /app/api/
 COPY runtime_capacity.py /app/api/runtime_capacity.py
 COPY knowledge_index_aliases.py /app/api/knowledge_index_aliases.py
 COPY patch_dify.py /tmp/patch_dify.py

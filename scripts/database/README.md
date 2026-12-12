@@ -4,10 +4,10 @@
 
 | 服务 | 运行账号 | 数据归属 |
 | --- | --- | --- |
-| service-user | agent_user | users、audit_log |
-| service-task | agent_task | task_repository、task_publication |
-| service-lab | agent_lab | 学生进度、运行单、交卷记录和队列 |
-| service-execution | agent_execution | execution_trace、execution_snapshot |
+| service-user | agent_user | users、audit_log、个人收件箱 |
+| service-task | agent_task | 学习任务、发布快照、公开测试定义与题目、历史访问名单 |
+| service-lab | agent_lab | 学生进度、运行单、交卷记录、队列、考场成绩和变更事件 |
+| service-execution | agent_execution | execution_trace、execution_snapshot、待投递的归档通知 |
 | service-dify-admin | agent_dify_admin | 知识库归属、原件、配置、同步任务及平台模型配置 |
 
 完整表清单只有一份：[ownership.json](ownership.json)。Gateway 不需要数据库账号。跨服务数据通过已有 `/internal/**` 契约读取；账号隔离不替代用户、角色及资源拥有者授权。

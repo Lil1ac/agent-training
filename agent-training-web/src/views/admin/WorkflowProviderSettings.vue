@@ -2,10 +2,10 @@
   <section class="model-panel" aria-labelledby="model-providers-heading">
     <header class="model-panel__header">
       <div class="model-panel__heading">
-        <h2 id="model-providers-heading">模型供应商和凭据</h2>
-        <p>凭据加密保存到平台，同步完成后，新请求会使用更新后的配置。</p>
+        <h2 id="model-providers-heading">已安装的供应商</h2>
+        <p>凭据加密保存，同步完成后对新请求生效。</p>
       </div>
-      <el-button :icon="Refresh" :loading="discovering" :disabled="saving" @click="discover">更新供应商与模型目录</el-button>
+      <el-button :icon="Refresh" :loading="discovering" :disabled="saving" @click="discover">更新供应商目录</el-button>
     </header>
 
     <div v-loading="loading && !providers.length" class="model-panel__body provider-list">
@@ -20,7 +20,7 @@
       <el-empty
         v-if="!loading && !error && !providers.length"
         :image-size="72"
-        description="点击“更新供应商与模型目录”，获取已安装供应商的配置表单。"
+        description="点击“更新供应商目录”，获取已安装供应商的配置表单。"
       />
 
       <article v-for="provider in providers" :key="provider.configuration.id" class="provider">
@@ -269,7 +269,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); clear() })
 
 .provider {
   min-width: 0;
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--student-border);
   border-radius: 8px;
 }
 
@@ -285,7 +285,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); clear() })
 
 .provider__header {
   border-radius: 8px 8px 0 0;
-  background: var(--panel-bg);
+  background: var(--student-shell-bg);
 }
 
 .provider__identity,
@@ -310,8 +310,8 @@ onUnmounted(() => { if (timer) clearInterval(timer); clear() })
   height: 36px;
   place-items: center;
   border-radius: 8px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
   font-size: 18px;
 }
 
@@ -324,14 +324,14 @@ onUnmounted(() => { if (timer) clearInterval(timer); clear() })
 .provider__details h3,
 .credential__name {
   margin: 0;
-  color: var(--text-color);
+  color: var(--student-text);
   font-size: 14px;
   font-weight: 600;
 }
 
 .provider-note {
   margin: 2px 0 0;
-  color: var(--text-color-secondary);
+  color: var(--student-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -348,7 +348,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); clear() })
 
 .credential,
 .provider__empty {
-  border-top: 1px solid var(--card-border);
+  border-top: 1px solid var(--student-border);
 }
 
 .provider__empty {

@@ -12,7 +12,7 @@
       <div class="sm-meta">
         <div class="sm-meta-row">
           <el-icon><Monitor /></el-icon>
-          <span>当前：{{ props.audience === 'student' ? '学生端' : '教师端' }}</span>
+          <span>{{ { admin: '管理端', teacher: '教师端', student: '学生端' }[props.audience] }}</span>
         </div>
         <div class="sm-meta-row">
           <el-icon><Connection /></el-icon>
@@ -34,6 +34,7 @@
           :key="opt.value"
           class="sm-theme-card"
           :class="{ 'sm-theme-card--active': appStore.theme === opt.value }"
+          :aria-pressed="appStore.theme === opt.value"
           type="button"
           @click="appStore.theme = opt.value"
         >
@@ -49,6 +50,7 @@
           :key="opt.value"
           class="sm-radio-btn"
           :class="{ 'sm-radio-btn--active': appStore.density === opt.value }"
+          :aria-pressed="appStore.density === opt.value"
           type="button"
           @click="appStore.density = opt.value"
         >

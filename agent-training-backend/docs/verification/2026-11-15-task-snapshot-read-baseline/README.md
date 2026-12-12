@@ -2,7 +2,7 @@
 
 2026-11-15 14:27（北京时间），JMeter 5.6.3 用 30 个已通过真实 User 服务登录的独立学生，在 3 毫秒内通过 Gateway 发出 `GET /agent/api/task/{id}` 请求。每人只读一次发布详情。30 条均返回 HTTP 200，发布版本均为 `370ecb69-3d5c-4227-94b0-19b9b9294077`，工作流运行请求为 0。 [JMeter 计划](../../../../scripts/jmeter/agent-training-task-detail-read.jmx) · 登录准备（`student-setup.json`） · 逐请求结果（`requests.json`） · JTL（`task-details.jtl`）
 
-试验使用日常环境的 Gateway、Task 和 User 构建包，以及完整复制的任务表 30 行和快照表 32 行，课程目标任务及发布快照均已按指纹核对。隔离 PostgreSQL 15.15 启用 `pg_stat_statements`，Task 用只读角色连接。因 Windows JVM 启动受内存提交上限影响，正式测量在本机 Docker 的 Linux Temurin 21 进程完成。日常服务进程和发布数据在测量前后核对一致。 构建和数据库设置（`environment.json`） · 准备阶段记录（`setup-attempts.json`） · 日常环境核查（`source-check.json`）
+试验使用日常环境的 Gateway、Task 和 User 构建包，以及完整复制的任务表 30 行和快照表 32 行，本轮测试任务及发布快照均已按指纹核对。隔离 PostgreSQL 15.15 启用 `pg_stat_statements`，Task 用只读角色连接。因 Windows JVM 启动受内存提交上限影响，正式测量在本机 Docker 的 Linux Temurin 21 进程完成。日常服务进程和发布数据在测量前后核对一致。 构建和数据库设置（`environment.json`） · 准备阶段记录（`setup-attempts.json`） · 日常环境核查（`source-check.json`）
 
 ## HTTP 样本
 

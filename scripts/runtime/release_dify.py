@@ -1,4 +1,4 @@
-"""一次性 Dify 课堂验收引擎。依赖本机缓存的 Docker 镜像。"""
+"""用于实训流程验收的一次性 Dify 引擎。依赖本机缓存的 Docker 镜像。"""
 
 import json
 import os
@@ -95,13 +95,13 @@ def smoke(client):
     run_id = str(uuid4())
     with client.stream("POST", ENGINE_PATH + "/runs/stream", json={
         "mode": "workflow", "run_id": run_id, "task_id": str(uuid4()), "user": str(uuid4()),
-        "graph": {"nodes": nodes, "edges": edges}, "inputs": {"text": "isolated-classroom"},
+        "graph": {"nodes": nodes, "edges": edges}, "inputs": {"text": "isolated-workflow"},
     }) as response:
         response.raise_for_status()
         events = [json.loads(line[5:]) for line in response.iter_lines() if line.startswith("data:")]
     terminal = next((event["data"] for event in events if event.get("event") == "workflow_finished"), {})
     if (terminal.get("status"), terminal.get("workflow_id"), terminal.get("outputs")) != (
-            "succeeded", run_id, {"result": "# isolated-classroom"}):
+            "succeeded", run_id, {"result": "# isolated-workflow"}):
         error = next((event for event in events if event.get("event") == "error"), {})
         reason = terminal.get("error") or error.get("code") or terminal.get("status") or "缺少结束事件"
         raise RuntimeError(f"一次性 Dify 的原生模板转换冒烟失败：{str(reason)[:800]}")
@@ -179,7 +179,7 @@ def release_dify():
                 wait_until(api_ready, 120, "一次性 Dify API 未完成启动")
                 # 复用 Dify 原生迁移。最小工作区只需 tenant，不创建用户账号、应用或模型绑定。
                 docker("exec", pg, "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "dify", "-c",
-                       f"INSERT INTO tenants (id, name) VALUES ('{workspace}', 'Classroom verification')")
+                       f"INSERT INTO tenants (id, name) VALUES ('{workspace}', 'Workflow verification')")
                 smoke(client)
             except RuntimeError as error:
                 # 仅在失败时读独立容器的末端日志，并过滤本轮生成的凭据。

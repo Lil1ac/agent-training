@@ -2,21 +2,18 @@
 <template>
   <div class="execution-manage">
     <!-- Compact Header: stats inline + filter row + actions -->
+    <TeacherMetricStrip label="执行记录汇总" :items="[
+      { label: '匹配记录', value: total.toLocaleString() },
+      { label: '本页记录', value: list.length },
+      { label: '本页成功', value: currentPageSucceeded },
+      { label: '本页失败', value: currentPageFailed },
+      { label: '本页成功率', value: currentPageSuccessRateText }
+    ]" />
     <div class="manage-header">
       <div class="manage-header__top">
-        <div class="header-stats">
-          <span class="header-stat"><strong>{{ total.toLocaleString() }}</strong> 匹配</span>
-          <span class="header-stat-sep">|</span>
-          <span class="header-stat"><strong>{{ list.length }}</strong> 本页</span>
-          <span class="header-stat-sep">|</span>
-          <span class="header-stat header-stat--success"><strong>{{ currentPageSucceeded }}</strong> 成功</span>
-          <span class="header-stat-sep">|</span>
-          <span class="header-stat header-stat--danger"><strong>{{ currentPageFailed }}</strong> 失败</span>
-          <span class="header-stat-sep">|</span>
-          <span class="header-stat"><strong>{{ currentPageSuccessRateText }}</strong> 成功率</span>
-        </div>
+        <h2>筛选记录</h2>
         <div class="header-actions">
-          <el-button :loading="loading" size="small" text @click="loadList">
+          <el-button :loading="loading" size="small" text aria-label="刷新执行记录" title="刷新执行记录" @click="loadList">
             <el-icon><Refresh /></el-icon>
           </el-button>
           <el-button :loading="exporting" size="small" type="primary" @click="doExport">
@@ -62,25 +59,24 @@
           clearable
           size="small"
           class="header-filter header-filter--search"
-          @keyup.enter="loadList"
+          @keyup.enter="applyFilters"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-button size="small" @click="loadList" class="header-filter--query">查询</el-button>
+        <el-button size="small" type="primary" @click="applyFilters" class="header-filter--query">查询</el-button>
         <el-button size="small" @click="resetFilters" class="header-filter--reset">重置</el-button>
       </div>
     </div>
 
     <!-- Main Content -->
-    <div class="manage-main">
+    <div class="manage-main" :class="{ 'has-detail': detailTrace }">
       <!-- Left: Table -->
       <div class="manage-left">
         <div v-loading="loading" class="table-card">
           <div class="table-card__header">
-            <span class="table-card__summary">当前页 <strong>{{ list.length }}</strong> 条，共 <strong>{{ total }}</strong> 条</span>
-            <span class="table-card__summary">成功率 <strong>{{ currentPageSuccessRateText }}</strong></span>
+            <span class="table-card__summary">运行记录</span>
           </div>
           <el-table
             :data="list"
@@ -91,7 +87,7 @@
           >
             <el-table-column label="运行 ID" width="108">
               <template #default="{ row }">
-                <span class="mono-text">{{ shortId(row.runId || row.executionId || row.id) }}</span>
+                <button type="button" class="mono-text record-link" :aria-label="`查看运行 ${row.runId || row.executionId || row.id}`" @click.stop="openDetail(row)">{{ shortId(row.runId || row.executionId || row.id) }}</button>
               </template>
             </el-table-column>
             <el-table-column label="任务" min-width="140">
@@ -144,6 +140,7 @@
       <!-- Right: Detail Panel -->
       <aside class="detail-panel">
         <template v-if="detailTrace">
+          <button class="back-to-list" type="button" @click="detailTrace = null">‹ 返回记录列表</button>
           <div class="detail-panel__body">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(detailTrace)"
@@ -161,8 +158,7 @@
           <div class="empty-illustration">
             <el-icon :size="44"><View /></el-icon>
           </div>
-          <p class="empty-illustration__title">点击行查看详情</p>
-          <p class="empty-illustration__hint">选中一条记录即可查看任务、耗时、Token、步骤、输入输出等详细数据</p>
+          <p class="empty-illustration__title">选择运行记录查看详情</p>
         </div>
       </aside>
     </div>
@@ -170,6 +166,7 @@
 </template>
 
 <script setup lang="ts">
+import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -271,6 +268,11 @@ async function loadList() {
   }
 }
 
+function applyFilters() {
+  page.value = 1
+  loadList()
+}
+
 function resetFilters() {
   filters.userId = ''
   filters.taskId = ''
@@ -297,14 +299,16 @@ function userOptionLabel(user: UserDTO) {
   return user.email && user.email !== name ? `${name}（${user.email}）` : name
 }
 
+let detailRequest = 0
 async function openDetail(row: ExecutionTrace) {
-  detailTrace.value = null
+  const sequence = ++detailRequest
+  // 先呈现选中行。若已返回列表或切换记录，忽略旧请求的响应。
+  detailTrace.value = row
   try {
     const trace = await executionTraceApi.getExecutionTraceById(row.id)
-    detailTrace.value = trace
+    if (detailRequest === sequence && detailTrace.value?.id === row.id) detailTrace.value = trace
   } catch (e) {
     console.error('加载执行详情失败', e)
-    detailTrace.value = row
   }
 }
 
@@ -351,28 +355,28 @@ onMounted(() => {
 
 <style scoped>
 .execution-manage {
-  --em-text: var(--text-color);
-  --em-muted: var(--text-color-secondary);
-  --em-surface: var(--card-bg);
-  --em-border: var(--card-border);
-  --em-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --em-hover: var(--panel-hover);
-  --em-primary: var(--el-color-primary);
-  --em-primary-soft: var(--primary-light);
+  --em-text: var(--student-text);
+  --em-muted: var(--student-muted);
+  --em-surface: var(--student-surface);
+  --em-border: var(--student-border);
+  --em-shadow: var(--workbench-control-shadow);
+  --em-hover: var(--student-hover);
+  --em-primary: var(--student-accent);
+  --em-primary-soft: var(--student-accent-soft);
   --em-danger: var(--status-fail-color);
   --em-danger-soft: var(--status-fail-bg);
   --em-success: var(--status-success-color);
   --em-success-soft: var(--status-success-bg);
   --em-radius: 10px;
   --em-radius-sm: 8px;
-  padding: 0;
   max-width: 100%;
   height: 100%;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 0;
   gap: 14px;
+  box-sizing: border-box;
+  padding: min(24px, var(--portal-gutter));
 }
 
 /* ═══ Compact Header ═══ */
@@ -382,11 +386,11 @@ onMounted(() => {
   border: 1px solid var(--em-border);
   border-radius: var(--em-radius-sm);
   box-shadow: var(--em-shadow);
-  padding: 8px 14px;
+  padding: 12px 16px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
 }
 
 .manage-header__top {
@@ -396,33 +400,7 @@ onMounted(() => {
   gap: 12px;
 }
 
-.header-stats {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--em-muted);
-}
-
-.header-stats strong {
-  color: var(--em-text);
-  font-weight: 650;
-}
-
-.header-stat--success strong {
-  color: var(--em-success);
-}
-
-.header-stat--danger strong {
-  color: var(--em-danger);
-}
-
-.header-stat-sep {
-  color: var(--em-border);
-  font-size: 14px;
-}
-
+.manage-header__top h2 { margin: 0; font-size: 16px; }
 .header-actions {
   display: flex;
   align-items: center;
@@ -603,8 +581,8 @@ onMounted(() => {
 }
 
 .mode-badge--experiment {
-  color: #0d9488;
-  background: rgba(13, 148, 136, 0.1);
+  color: var(--student-text);
+  background: color-mix(in srgb, var(--node-type-loop) 15%, var(--student-surface));
 }
 
 /* Cell text */
@@ -714,27 +692,33 @@ onMounted(() => {
 
 /* ═══ Responsive ═══ */
 
+.back-to-list { display: none; }
 @media (max-width: 1180px) {
   .manage-main {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
   }
 
-  .manage-header__top {
-    flex-direction: column;
-    align-items: stretch;
-  }
+
 }
 
 @media (max-width: 860px) {
   .manage-main {
     grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
+    grid-template-rows: minmax(0, 1fr);
   }
 
+  .manage-main:not(.has-detail) .detail-panel, .manage-main.has-detail .manage-left { display: none; }
+  .manage-header__top { flex-direction: row; align-items: center; }
+  .manage-header__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .header-filter, .header-filter--short, .header-filter--search { width: 100%; min-width: 0; }
+  .header-filter--search { grid-column: 1 / -1; }
+  .pagination { overflow-x: auto; }
+  .back-to-list { display: block; align-self: start; border: 0; background: transparent; padding: 10px; font: inherit; color: var(--student-accent); cursor: pointer; }
+  .execution-manage { height: auto; }
   .detail-panel {
-    min-height: 380px;
-    max-height: 55vh;
+    min-height: 460px;
   }
 }
 
+.record-link { border: 0; background: transparent; min-height: 32px; color: var(--student-accent); cursor: pointer; text-align: left; padding: 0; }
 </style>

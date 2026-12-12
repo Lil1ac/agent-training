@@ -14,10 +14,7 @@ import com.agent.training.lab.core.WorkflowSubmissionService;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationStore;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Case;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.CaseReview;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Judgment;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.JudgmentReview;
+import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Kind;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Status;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationRunner;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationService;
@@ -335,17 +332,92 @@ class WorkflowRunPostgresTest {
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
                 .satisfies(submission -> assertThat(submission.evaluationStatus()).isEqualTo("PENDING"));
 
-        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.claim() != null))).isTrue();
+        var prepared = tx.execute(status -> evaluations.claim());
         assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.claim() == null))).isTrue();
+        // 尚未调用引擎的领取者掉线，另一实例可接手。旧令牌不能再次启动。
+        jdbc.update("UPDATE lab_workflow_evaluation SET claim_until=CURRENT_TIMESTAMP WHERE submitted_run_id=?", completed.id());
+        var reclaimed = tx.execute(status -> evaluations.claim());
+        assertThat(evaluations.startCase(prepared)).isFalse();
+        assertThat(evaluations.startCase(reclaimed)).isTrue();
         jdbc.update("UPDATE lab_workflow_evaluation SET claim_until=CURRENT_TIMESTAMP WHERE submitted_run_id=?",
                 completed.id());
         assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.claim() == null))).isTrue();
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
-                .satisfies(submission -> assertThat(submission.evaluationStatus()).isEqualTo("REVIEW_REQUIRED"));
+                .satisfies(submission -> assertThat(submission.evaluationStatus()).isEqualTo("ERROR"));
     }
 
     @Test
-    void knowledgeGradingContinuesAfterProvisionalCaseAndPreservesDefinitiveFailure() {
+    void failedCaseWriteCannotReplayStartedWorkOrOverwriteErrorAfterExpiry() throws Exception {
+        task.setMeetingNotesGradingEnabled(true);
+        var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "write failure")).run();
+        finish(run, WorkflowRun.Status.SUCCEEDED);
+        submit(graph);
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        var claim = tx.execute(status -> evaluations.claim());
+        assertThat(evaluations.startCase(claim)).isTrue();
+        var passed = evaluationCase("用例", Status.PASSED, "输出", null);
+        // 模拟写回事务在提交前断开：已算出的用例结果没有持久化。
+        tx.executeWithoutResult(status -> {
+            assertThat(evaluations.finishCase(claim, passed, 1)).isTrue();
+            status.setRollbackOnly();
+        });
+        jdbc.update("UPDATE lab_workflow_evaluation SET claim_until=now() WHERE submitted_run_id=?", run.id());
+        assertThat(tx.execute(status -> evaluations.claim()) == null).isTrue();
+        assertThat(evaluations.finishCase(claim, passed, 1)).isFalse();
+        assertThat(store.listSubmissions(taskId, userId)).singleElement().satisfies(row ->
+                assertThat(row.evaluationStatus()).isEqualTo("ERROR"));
+        String migration = "db/migration/V20261127_evaluation_slots.sql";
+        jdbc.update("UPDATE lab_evaluation_budget SET max_active=4");
+        applySql(migration);
+        applySql(migration);
+        assertThat(jdbc.queryForObject("SELECT max_active FROM lab_evaluation_budget", Integer.class)).isEqualTo(4);
+    }
+
+    @Test
+    void automaticGradingMigrationPreservesEvidenceAndStopsOldTeacherNotices() throws Exception {
+        task.setMeetingNotesGradingEnabled(true);
+        var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "old pending review")).run();
+        finish(run, WorkflowRun.Status.SUCCEEDED);
+        submit(graph);
+        jdbc.execute("ALTER TABLE lab_workflow_evaluation DROP CONSTRAINT lab_workflow_evaluation_status_check");
+        jdbc.execute("""
+                ALTER TABLE lab_workflow_evaluation ADD CONSTRAINT lab_workflow_evaluation_status_check
+                CHECK (status IN ('PENDING','RUNNING','PASSED','FAILED','REVIEW_REQUIRED'))
+                """);
+        applySql("db/migration/V20261130_submission_notifications.sql");
+        var oldCases = """
+                [{"name":"旧用例","status":"REVIEW_REQUIRED","inputs":{},"checks":[],"requiresReview":true}]
+                """;
+        jdbc.update("""
+                UPDATE lab_workflow_evaluation SET status='REVIEW_REQUIRED',case_results=CAST(? AS jsonb),total_cases=1
+                WHERE submitted_run_id=?
+                """, oldCases, run.id());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lab_submission_notice_outbox WHERE kind='REVIEW_REQUIRED'",
+                Integer.class)).isOne();
+
+        String migration = "db/migration/V20261201_automatic_grading.sql";
+        applySql(migration);
+        applySql(migration);
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        var service = new MeetingNotesEvaluationService(evaluations, store, progressService,
+                mock(TaskClient.class), mock(MeetingNotesEvaluationRunner.class));
+        var archived = service.teacher(run.id());
+        assertThat(archived.status()).isEqualTo(Status.ERROR);
+        assertThat(archived.cases()).singleElement().extracting(MeetingNotesEvaluation.Case::status).isEqualTo(Status.ERROR);
+        assertThat(mapper.readTree(evaluationCases(run.id()))).isEqualTo(mapper.readTree(oldCases));
+        assertThat(jdbc.queryForList("SELECT kind FROM lab_submission_notice_outbox", String.class))
+                .containsExactly("SUBMITTED");
+
+        jdbc.update("UPDATE lab_workflow_evaluation SET status='PENDING' WHERE submitted_run_id=?", run.id());
+        jdbc.update("UPDATE lab_workflow_evaluation SET status='ERROR' WHERE submitted_run_id=?", run.id());
+        assertThat(jdbc.queryForList("""
+                SELECT kind || ':' || verdict FROM lab_submission_notice_outbox
+                WHERE recipient_id=? AND kind='RESULT_READY'
+                """, String.class, userId)).containsExactly("RESULT_READY:ERROR");
+    }
+
+    @Test
+    void knowledgeGradingContinuesAndKeepsUnresolvedCasesOutOfFinalScoring() {
         task.setKnowledgeQaGradingEnabled(true);
         var completed = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "knowledge submission")).run();
         finish(completed, WorkflowRun.Status.SUCCEEDED);
@@ -354,7 +426,7 @@ class WorkflowRunPostgresTest {
         assertThat(jdbc.queryForObject("SELECT evaluation_type FROM lab_workflow_evaluation WHERE submitted_run_id=?",
                 String.class, completed.id())).isEqualTo("KNOWLEDGE_QA");
         var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
-        var pending = new MeetingNotesEvaluation.Case("语义待复核", MeetingNotesEvaluation.Status.REVIEW_REQUIRED,
+        var pending = new MeetingNotesEvaluation.Case("语义评分异常", MeetingNotesEvaluation.Status.ERROR,
                 Map.of(), "学生答案", java.util.List.of(), null);
         assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(evaluations.claim(), pending, 2)))).isTrue();
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
@@ -364,15 +436,13 @@ class WorkflowRunPostgresTest {
                 Map.of(), "伪造引用", java.util.List.of(), null);
         assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(evaluations.claim(), invalid, 2)))).isTrue();
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
-                .satisfies(submission -> assertThat(submission.evaluationStatus()).isEqualTo("FAILED"));
-        assertThat(evaluations.reviewKnowledgeQa(completed.id(), UUID.randomUUID(),
-                MeetingNotesEvaluation.Status.PASSED, "尝试覆盖失败", List.of(), evaluationCases(completed.id()))).isFalse();
+                .satisfies(submission -> assertThat(submission.evaluationStatus()).isEqualTo("ERROR"));
     }
 
     @Test
-    void singleCaseRetryPreservesOtherEvidenceAndRejectsStaleReview() throws Exception {
+    void singleCaseRetryPreservesOtherEvidenceAndRejectsStaleSnapshots() throws Exception {
         var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
-        UUID submission = createReviewableKnowledgeEvaluation(evaluations);
+        UUID submission = createKnowledgeEvaluationWithErrors(evaluations);
         String beforeRetry = evaluationCases(submission);
         jdbc.execute("ALTER TABLE lab_workflow_evaluation DROP COLUMN retry_case_index");
         String migration = "db/migration/V20261121_knowledge_qa_case_retry.sql";
@@ -380,11 +450,11 @@ class WorkflowRunPostgresTest {
         applySql(migration);
         assertThat(evaluationCases(submission)).isEqualTo(beforeRetry);
 
-        assertThat(evaluations.retryKnowledgeQaCase(submission, -1, beforeRetry)).isFalse();
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 2, beforeRetry)).isFalse();
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 1, "[]")).isFalse();
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 1, beforeRetry)).isTrue();
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 0, beforeRetry)).isFalse();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, -1, beforeRetry)).isFalse();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 2, beforeRetry)).isFalse();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 1, "[]")).isFalse();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 1, beforeRetry)).isTrue();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 0, beforeRetry)).isFalse();
         assertThat(evaluationCases(submission)).isEqualTo(beforeRetry);
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
                 .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("PENDING"));
@@ -406,107 +476,185 @@ class WorkflowRunPostgresTest {
         assertThat(jdbc.queryForObject("SELECT reason FROM lab_workflow_evaluation WHERE submitted_run_id=?",
                 String.class, submission)).isEqualTo("第一条判题原因");
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
-                .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("REVIEW_REQUIRED"));
-        assertThat(evaluations.reviewKnowledgeQa(submission, UUID.randomUUID(), MeetingNotesEvaluation.Status.FAILED,
-                "基于旧证据的复核", List.of(), beforeRetry)).isFalse();
+                .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("ERROR"));
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 0, beforeRetry)).isFalse();
     }
 
     @Test
     void failedOrExpiredCaseRetryLeavesEvidenceAndClearsItsClaim() {
         var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
-        UUID submission = createReviewableKnowledgeEvaluation(evaluations);
+        UUID submission = createKnowledgeEvaluationWithErrors(evaluations);
         String beforeRetry = evaluationCases(submission);
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 1, beforeRetry)).isTrue();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 1, beforeRetry)).isTrue();
         var conflicting = evaluationCase("第二条", MeetingNotesEvaluation.Status.FAILED, "失败的新回答", null);
         tx.executeWithoutResult(status -> {
             var expired = evaluations.claim();
+            assertThat(evaluations.startCase(expired)).isTrue();
             jdbc.update("UPDATE lab_workflow_evaluation SET claim_until=CURRENT_TIMESTAMP WHERE submitted_run_id=?", submission);
             assertThat(evaluations.claim() == null).isTrue();
             assertThat(evaluations.finishCase(expired, conflicting, 2)).isFalse();
         });
         assertThat(evaluationCases(submission)).isEqualTo(beforeRetry);
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 1, beforeRetry)).isTrue();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 1, beforeRetry)).isTrue();
         tx.executeWithoutResult(status -> evaluations.finish(evaluations.claim(),
-                MeetingNotesEvaluation.Status.REVIEW_REQUIRED, "重判运行暂时不可用"));
+                MeetingNotesEvaluation.Status.ERROR, "重判运行暂时不可用"));
         assertThat(evaluationCases(submission)).isEqualTo(beforeRetry);
-        assertThat(evaluations.retryKnowledgeQaCase(submission, 1, beforeRetry)).isTrue();
+        assertThat(evaluations.retryCase(submission, Kind.KNOWLEDGE_QA, 1, beforeRetry)).isTrue();
         assertThat(Boolean.TRUE.equals(tx.execute(status ->
                 evaluations.finishCase(evaluations.claim(), conflicting, 2)))).isTrue();
         assertThat(store.listSubmissions(taskId, userId)).singleElement()
-                .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("FAILED"));
+                .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("ERROR"));
         assertThat(jdbc.queryForObject("SELECT retry_case_index FROM lab_workflow_evaluation WHERE submitted_run_id=?",
                 Integer.class, submission)).isNull();
     }
 
-    private UUID createReviewableKnowledgeEvaluation(MeetingNotesEvaluationStore evaluations) {
+    @Test
+    void freeEvaluationSlotsAreSharedBetweenAnswersBeforeAnAnswerGetsAnotherCase() throws Exception {
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        jdbc.update("UPDATE lab_evaluation_budget SET max_active=2 WHERE id=1");
+        UUID first = submitIndependentAnswer(userId);
+        var firstCase = claimAndStart(evaluations, 3);
+        var secondCase = claimAndStart(evaluations, 3);
+        assertThat(firstCase.id()).isEqualTo(first);
+        assertThat(secondCase.id()).isEqualTo(first);
+        assertThat(List.of(firstCase.caseIndex(), secondCase.caseIndex())).containsExactly(0, 1);
+
+        UUID other = submitIndependentAnswer(UUID.randomUUID());
+        assertThat(tx.execute(status -> evaluations.claim()) == null).isTrue();
+        // 第二例先返回。另一个学生此时还没拿到过位置，应先于第一份答卷的第三例。
+        finishIndependentCase(evaluations, secondCase, Status.FAILED, 3);
+        var peerCase = claimAndStart(evaluations, 3);
+        assertThat(peerCase.id()).isEqualTo(other);
+        assertThat(peerCase.caseIndex()).isZero();
+        finishIndependentCase(evaluations, firstCase, Status.PASSED, 3);
+        var thirdCase = claimAndStart(evaluations, 3);
+        assertThat(thirdCase.id()).isEqualTo(first);
+        assertThat(thirdCase.caseIndex()).isEqualTo(2);
+        finishIndependentCase(evaluations, thirdCase, Status.PASSED, 3);
+        var cases = mapper.readTree(evaluationCases(first));
+        assertThat(cases.size()).isEqualTo(3);
+        assertThat(cases.get(0).path("status").asText()).isEqualTo("PASSED");
+        assertThat(cases.get(1).path("status").asText()).isEqualTo("FAILED");
+        assertThat(cases.get(2).path("status").asText()).isEqualTo("PASSED");
+        assertThat(store.listSubmissions(taskId, userId)).singleElement()
+                .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("FAILED"));
+        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(secondCase,
+                evaluationCase("过期回写", Status.PASSED, "迟到", null), 3)))).isFalse();
+    }
+
+    @Test
+    void concurrentCaseCompletionsPreserveBothResultsAndOneFinalVerdict() throws Exception {
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        jdbc.update("UPDATE lab_evaluation_budget SET max_active=2 WHERE id=1");
+        UUID answer = submitIndependentAnswer(userId);
+        var claims = List.of(claimAndStart(evaluations, 2), claimAndStart(evaluations, 2));
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var threads = Executors.newFixedThreadPool(2);
+        try {
+            var completions = claims.stream().map(claim -> threads.submit(() -> {
+                ready.countDown();
+                start.await();
+                finishIndependentCase(evaluations, claim, Status.PASSED, 2);
+                return claim.caseIndex();
+            })).toList();
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (var completion : completions) completion.get(10, TimeUnit.SECONDS);
+            assertThat(mapper.readTree(evaluationCases(answer)).size()).isEqualTo(2);
+            assertThat(store.listSubmissions(taskId, userId)).singleElement()
+                    .satisfies(item -> assertThat(item.evaluationStatus()).isEqualTo("PASSED"));
+            assertThat(tx.execute(status -> evaluations.claim()) == null).isTrue();
+        } finally {
+            start.countDown();
+            threads.shutdownNow();
+        }
+    }
+
+    @Test
+    void expiredCaseWaitsForStartedSiblingAndKeepsEvidenceForExplicitRetry() throws Exception {
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        jdbc.update("UPDATE lab_evaluation_budget SET max_active=3 WHERE id=1");
+        UUID answer = submitIndependentAnswer(userId);
+        var unknown = claimAndStart(evaluations, 3);
+        var sibling = claimAndStart(evaluations, 3);
+        var notStarted = tx.execute(status -> evaluations.claim());
+        jdbc.update("UPDATE lab_workflow_evaluation_case SET claim_until=now() WHERE claim_token=?", unknown.token());
+        assertThat(tx.execute(status -> evaluations.claim()) == null).isTrue();
+        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.startCase(notStarted, 3)))).isFalse();
+        finishIndependentCase(evaluations, sibling, Status.PASSED, 3);
+        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(unknown,
+                evaluationCase("迟到", Status.PASSED, "迟到", null), 3)))).isFalse();
+        var detail = mapper.readTree(evaluationCases(answer));
+        assertThat(detail.size()).isEqualTo(3);
+        assertThat(detail.get(0).path("status").asText()).isEqualTo("ERROR");
+        assertThat(detail.get(1).path("status").asText()).isEqualTo("PASSED");
+        assertThat(detail.get(2).path("status").asText()).isEqualTo("ERROR");
+        var service = new MeetingNotesEvaluationService(evaluations, store, progressService,
+                mock(TaskClient.class), mock(MeetingNotesEvaluationRunner.class));
+        assertThat(service.retryCase(answer, 2).status()).isEqualTo(Status.PENDING);
+        var retry = claimAndStart(evaluations, 3);
+        assertThat(retry.caseIndex()).isEqualTo(2);
+        assertThat(retry.retry()).isTrue();
+        finishIndependentCase(evaluations, retry, Status.PASSED, 3);
+        assertThat(mapper.readTree(evaluationCases(answer)).get(1)).isEqualTo(detail.get(1));
+    }
+
+    @Test
+    void upgradeContinuesPartiallyEvaluatedAnswerWithoutReplayingSavedCases() throws Exception {
+        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
+        jdbc.update("UPDATE lab_evaluation_budget SET max_active=2 WHERE id=1");
+        UUID answer = submitIndependentAnswer(userId);
+        var saved = evaluationCase("旧版已判用例", Status.PASSED, "历史证据", null);
+        jdbc.update("UPDATE lab_workflow_evaluation SET total_cases=3, case_results=CAST(? AS jsonb) WHERE submitted_run_id=?",
+                mapper.writeValueAsString(List.of(saved)), answer);
+        String migration = "db/migration/V20261129_parallel_evaluation_cases.sql";
+        applySql(migration);
+        applySql(migration);
+        var second = claimAndStart(evaluations, 3);
+        var third = claimAndStart(evaluations, 3);
+        assertThat(List.of(second.caseIndex(), third.caseIndex())).containsExactly(1, 2);
+        finishIndependentCase(evaluations, third, Status.PASSED, 3);
+        finishIndependentCase(evaluations, second, Status.PASSED, 3);
+        var cases = mapper.readTree(evaluationCases(answer));
+        assertThat(cases.size()).isEqualTo(3);
+        assertThat(cases.get(0).path("output").asText()).isEqualTo("历史证据");
+    }
+
+    private UUID submitIndependentAnswer(UUID student) {
+        task.setGenericGradingEnabled(true);
+        var key = new WorkflowRunKey(UUID.randomUUID(), "independent cases");
+        var run = admissionService.admit(student, taskId, "standard", task, graph, key).run();
+        finish(run, WorkflowRun.Status.SUCCEEDED);
+        tx.executeWithoutResult(status -> lab.submitTask(student, taskId, "standard", graph));
+        return run.id();
+    }
+
+    private MeetingNotesEvaluationStore.Claim claimAndStart(MeetingNotesEvaluationStore evaluations, int total) {
+        var claim = tx.execute(status -> evaluations.claim());
+        assertThat(claim).isNotNull();
+        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.startCase(claim, total)))).isTrue();
+        return claim;
+    }
+
+    private void finishIndependentCase(MeetingNotesEvaluationStore evaluations, MeetingNotesEvaluationStore.Claim claim,
+                                       Status verdict, int total) {
+        var result = evaluationCase("用例 " + claim.caseIndex(), verdict, "回答 " + claim.caseIndex(), null);
+        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(claim, result, total)))).isTrue();
+    }
+
+    private UUID createKnowledgeEvaluationWithErrors(MeetingNotesEvaluationStore evaluations) {
         task.setKnowledgeQaGradingEnabled(true);
         var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "retry knowledge submission")).run();
         finish(run, WorkflowRun.Status.SUCCEEDED);
         submit(graph);
-        var first = evaluationCase("第一条", MeetingNotesEvaluation.Status.REVIEW_REQUIRED, "原始回答一", "第一条判题原因");
-        var second = evaluationCase("第二条", MeetingNotesEvaluation.Status.REVIEW_REQUIRED, "原始回答二", "第二条判题原因");
+        var first = evaluationCase("第一条", MeetingNotesEvaluation.Status.ERROR, "原始回答一", "第一条判题原因");
+        var second = evaluationCase("第二条", MeetingNotesEvaluation.Status.ERROR, "原始回答二", "第二条判题原因");
         assertThat(Boolean.TRUE.equals(tx.execute(status ->
                 evaluations.finishCase(evaluations.claim(), first, 2)))).isTrue();
         assertThat(Boolean.TRUE.equals(tx.execute(status ->
                 evaluations.finishCase(evaluations.claim(), second, 2)))).isTrue();
         return run.id();
-    }
-
-    @Test
-    void competingReviewsPersistOnlyOneTeachersVerdictReasonsAndFeedback() throws Exception {
-        task.setGenericGradingEnabled(true);
-        var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "review race")).run();
-        finish(run, WorkflowRun.Status.SUCCEEDED);
-        submit(graph);
-        var evaluations = new MeetingNotesEvaluationStore(jdbc, mapper);
-        var original = List.of(new Judgment("time", Status.PASSED, "时间有条件", "核验后", null),
-                new Judgment("desk", Status.PASSED, "可到服务台", "服务台", null));
-        var pending = new Case("认领流程", Status.REVIEW_REQUIRED, Map.of(), "服务台核验后", List.of(), null,
-                List.of(), original, true, null, null, null);
-        assertThat(Boolean.TRUE.equals(tx.execute(status -> evaluations.finishCase(evaluations.claim(), pending, 1)))).isTrue();
-        var service = new MeetingNotesEvaluationService(evaluations, store, progressService,
-                mock(TaskClient.class), mock(MeetingNotesEvaluationRunner.class));
-        record Ballot(UUID teacher, boolean passed, String note, String feedback, List<JudgmentReview> items) {}
-        var ballots = List.of(new Ballot(UUID.randomUUID(), false, "甲的整卷意见", "补充办理条件",
-                        List.of(new JudgmentReview("time", false, "时限缺依据"), new JudgmentReview("desk", false, "未说明核验人"))),
-                new Ballot(UUID.randomUUID(), true, "乙的整卷意见", "流程清晰",
-                        List.of(new JudgmentReview("time", true, null), new JudgmentReview("desk", true, null))));
-        var ready = new CountDownLatch(2);
-        var start = new CountDownLatch(1);
-        var threads = Executors.newFixedThreadPool(2);
-        try {
-            var writes = ballots.stream().map(ballot -> threads.submit(() -> {
-                ready.countDown();
-                start.await();
-                try {
-                    service.review(run.id(), ballot.teacher(), ballot.passed(), ballot.note(),
-                            List.of(new CaseReview(0, ballot.items())), ballot.feedback());
-                    return true;
-                } catch (BusinessException rejected) {
-                    assertThat(rejected.getErrorCode()).isEqualTo("evaluation_review_conflict");
-                    return false;
-                }
-            })).toList();
-            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            start.countDown();
-            var first = writes.get(0).get(10, TimeUnit.SECONDS);
-            assertThat(writes.get(1).get(10, TimeUnit.SECONDS)).isNotEqualTo(first);
-            var winner = ballots.get(first ? 0 : 1);
-            var saved = service.teacher(run.id());
-            assertThat(saved.reviewerId()).isEqualTo(winner.teacher());
-            assertThat(saved.reviewReason()).isEqualTo(winner.note());
-            assertThat(saved.status()).isEqualTo(winner.passed() ? Status.PASSED : Status.FAILED);
-            assertThat(saved.cases().get(0).judgments()).zipSatisfy(winner.items(), (item, decision) -> {
-                assertThat(item.status()).isEqualTo(Status.PASSED);
-                assertThat(item.code()).isEqualTo(decision.code());
-                assertThat(item.confirmedStatus()).isEqualTo(saved.status());
-                assertThat(item.overrideReason()).isEqualTo(decision.overrideReason());
-            });
-            assertThat(service.student(userId, taskId).studentFeedback()).isEqualTo(winner.feedback());
-        } finally {
-            start.countDown();
-            threads.shutdownNow();
-        }
     }
 
     private String evaluationCases(UUID submission) {
@@ -610,12 +758,17 @@ class WorkflowRunPostgresTest {
         finish(submitted, WorkflowRun.Status.SUCCEEDED);
         var progress = progressService.get(userId, taskId, "standard");
         progressService.markSubmitted(progress, submitted.id());
+        // 此用例把独立 schema 回退到引入交卷表之前，先移除后来引用它的考试答卷。
+        jdbc.execute("DROP TABLE lab_exam_answer");
+        jdbc.execute("DROP TABLE lab_workflow_evaluation_case");
         jdbc.execute("DROP TABLE lab_workflow_evaluation");
         jdbc.execute("DROP TABLE lab_workflow_submission");
 
         String migration = "db/migration/V20261118_preserve_workflow_submissions.sql";
         applySql(migration);
         applySql("db/migration/V20261119_meeting_notes_evaluation.sql");
+        applySql("db/migration/V20261125_exam.sql");
+        applySql("db/migration/V20261126_public_tests.sql");
         var historic = store.listSubmissions(taskId, userId);
         assertThat(historic).extracting(WorkflowRunStore.Submission::submittedRunId).containsExactly(submitted.id());
         assertThat(store.findSubmission(older.id())).isNull();

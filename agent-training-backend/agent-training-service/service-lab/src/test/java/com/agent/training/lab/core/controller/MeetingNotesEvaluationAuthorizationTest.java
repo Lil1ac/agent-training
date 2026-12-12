@@ -4,14 +4,9 @@ import com.agent.training.common.exception.GlobalExceptionHandler;
 import com.agent.training.common.interceptor.AdminAuthInterceptor;
 import com.agent.training.common.interceptor.RequestAuthenticationInterceptor;
 import com.agent.training.common.utils.JwtUtils;
-import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
-import com.agent.training.lab.common.runtime.WorkflowRunStore;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationRunner;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationService;
-import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationStore;
 import com.agent.training.lab.core.validation.LabTaskAuthorization;
-import com.agent.training.task.client.TaskClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -25,29 +20,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class MeetingNotesEvaluationAuthorizationTest {
     @Test
-    void staleTeacherFormReceivesANonCacheableHttpConflict() throws Exception {
+    void oldManualGradingEndpointCannotChangeAnAnswer() throws Exception {
         var jwt = new JwtUtils(UUID.randomUUID().toString(), 60_000, 120_000);
-        UUID run = UUID.randomUUID();
-        var runs = mock(WorkflowRunStore.class);
-        when(runs.findSubmission(run)).thenReturn(mock(WorkflowRunStore.SubmissionEvidence.class));
-        var evaluations = new MeetingNotesEvaluationService(mock(MeetingNotesEvaluationStore.class), runs,
-                mock(StudentTaskProgressService.class), mock(TaskClient.class), mock(MeetingNotesEvaluationRunner.class));
-        var mvc = MockMvcBuilders.standaloneSetup(new MeetingNotesEvaluationController(evaluations, mock(LabTaskAuthorization.class)))
-                .addInterceptors(new RequestAuthenticationInterceptor(jwt), new AdminAuthInterceptor())
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+        var service = mock(MeetingNotesEvaluationService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new MeetingNotesEvaluationController(service, mock(LabTaskAuthorization.class)))
+                .addInterceptors(new RequestAuthenticationInterceptor(jwt), new AdminAuthInterceptor()).build();
         String token = "Bearer " + jwt.generateAccessToken(UUID.randomUUID(), "teacher", "teacher");
-        mvc.perform(post("/api/lab/submissions/" + run + "/evaluation/review").header("Authorization", token)
-                        .contentType("application/json").content("""
+        mvc.perform(post("/api/lab/submissions/" + UUID.randomUUID() + "/evaluation/review")
+                        .header("Authorization", token).contentType("application/json")
+                        .content("""
                                 {"passed":true,"reason":"旧页面的意见"}
                                 """))
-                .andExpect(status().isConflict())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.code").value(409))
-                .andExpect(jsonPath("$.error.code").value("evaluation_review_conflict"));
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(service);
     }
 
     @Test
-    void studentUsesVerifiedIdentityAndCannotReadReviewOrRetryHiddenCases() throws Exception {
+    void studentUsesVerifiedIdentityAndCannotReadOrRetryHiddenCases() throws Exception {
         var jwt = new JwtUtils(UUID.randomUUID().toString(), 60_000, 120_000);
         var service = mock(MeetingNotesEvaluationService.class);
         var authorization = mock(LabTaskAuthorization.class);
@@ -63,8 +52,6 @@ class MeetingNotesEvaluationAuthorizationTest {
         when(service.student(user, task)).thenReturn(result);
 
         mvc.perform(get(teacherEndpoint).header("Authorization", token).header("X-User-Role", "teacher"))
-                .andExpect(status().isForbidden());
-        mvc.perform(post(teacherEndpoint + "/review").header("Authorization", token))
                 .andExpect(status().isForbidden());
         mvc.perform(post(teacherEndpoint + "/cases/1/retry").header("Authorization", token))
                 .andExpect(status().isForbidden());
@@ -99,7 +86,7 @@ class MeetingNotesEvaluationAuthorizationTest {
         String endpoint = "/api/lab/submissions/" + run + "/evaluation/cases/1/retry";
         var queued = new MeetingNotesEvaluation.Detail(MeetingNotesEvaluation.Status.PENDING, run, List.of(), null, null,
                 List.of(), null, null, null, MeetingNotesEvaluation.Kind.KNOWLEDGE_QA, null);
-        when(service.retryKnowledgeQaCase(run, 1)).thenReturn(queued);
+        when(service.retryCase(run, 1)).thenReturn(queued);
 
         mvc.perform(post(endpoint).header("Authorization", token).header("X-User-Id", UUID.randomUUID().toString()))
                 .andExpect(status().isForbidden());
@@ -109,6 +96,6 @@ class MeetingNotesEvaluationAuthorizationTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.kind").value("KNOWLEDGE_QA"));
-        verify(service).retryKnowledgeQaCase(run, 1);
+        verify(service).retryCase(run, 1);
     }
 }

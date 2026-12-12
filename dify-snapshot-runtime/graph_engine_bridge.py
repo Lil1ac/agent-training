@@ -22,7 +22,6 @@ from core.workflow.graph_engine.manager import GraphEngineManager
 from core.workflow.graph_engine.command_channels.redis_channel import RedisChannel
 from core.workflow.graph_engine.entities.commands import AbortCommand
 from engine_run_context import EngineRunContext, EngineRunStream, engine_run_context
-from model_quota import RunModelQuota, graph_owner_value, stop_key
 from runtime_capacity import RunCapacity
 from extensions.ext_database import db
 from extensions.ext_redis import redis_client
@@ -180,8 +179,7 @@ def graph_run(workspace: str, snapshot: RunSnapshot) -> EngineRunContext:
         rag_pipeline_variables=[],
     )
     workflow.id = str(snapshot.run_id)
-    quota = RunModelQuota(snapshot.run_id, snapshot.model_quota, redis_client) if snapshot.model_quota else None
-    return EngineRunContext(app, workflow, aliases_for_graph(workspace, graph), quota=quota)
+    return EngineRunContext(app, workflow, aliases_for_graph(workspace, graph))
 
 
 def user_run_key(workspace: str, user_id: UUID) -> str:
@@ -216,8 +214,6 @@ def stop_graph(task_id: UUID) -> Response:
                 RedisChannel(redis_client, f"workflow:{task_id}:commands").send_command(
                     AbortCommand(reason="User requested stop")
                 )
-                # 停止请求可以落在其他 worker。让正在等待配额的模型调用也能观察到停止。
-                redis_client.set(stop_key(task_id), "1", ex=int(dify_config.APP_MAX_EXECUTION_TIME) + 60)
                 return jsonify(accepted=True), 202
     # 可能尚在启动，调用方不能把找不到归属当成停止成功。
     return jsonify(accepted=False), 404
@@ -302,15 +298,15 @@ def audio_to_text() -> Response:
     return jsonify(text=model.invoke_speech2text(file=buffer, user=user_id))
 
 
-def run_graph() -> Response:
+def run_graph(submission_id: UUID | None = None, case_index: int | None = None) -> Response:
     try:
         snapshot = RunSnapshot.model_validate(request.get_json())
     except ValidationError:
         return stream_error("invalid_snapshot", "工作流请求格式无效")
     if snapshot.mode == "advanced-chat" and not (snapshot.query or "").strip():
         return stream_error("invalid_snapshot", "聊天工作流需要输入问题")
-    if request.path.endswith("/quota-v1/stream") and snapshot.model_quota is None:
-        return stream_error("invalid_snapshot", "配额运行缺少模型策略")
+    if submission_id is not None and (snapshot.mode != "workflow" or snapshot.conversation_id or snapshot.parent_message_id):
+        return stream_error("invalid_snapshot", "独立评测用例只支持无会话的工作流")
 
     workspace = configured_workspace()
     if not workspace or not db.session.get(Tenant, workspace):
@@ -322,9 +318,14 @@ def run_graph() -> Response:
 
     if not RUN_SLOTS.acquire(blocking=False):
         return stream_error("runtime_busy", "图引擎当前并发已满")
-    lock_key = user_run_key(workspace, snapshot.user)
-    _, end_user_id = end_user_identity(run.app.id, snapshot.task_id, snapshot.user)
-    lock_value = graph_owner_value(snapshot, end_user_id)
+    # 只有带内网令牌的用例路由提供提交号和例号。身份继续用于资源授权；
+    # 回放和后续语义评审分别使用学员和平台评分身份，不持有学生试跑锁。
+    if submission_id is None:
+        lock_key = user_run_key(workspace, snapshot.user)
+    else:
+        lock_key = f"agent-training:graph-evaluation:{workspace}:{submission_id}:{case_index}:{snapshot.user}"
+    # 每次领取使用独立标识，旧运行收尾时只能删除自己的锁。
+    lock_value = uuid4().hex
     try:
         acquired = redis_client.set(lock_key, lock_value, nx=True, ex=int(dify_config.APP_MAX_EXECUTION_TIME) + 60)
     except Exception:
@@ -332,7 +333,7 @@ def run_graph() -> Response:
         raise
     if not acquired:
         RUN_SLOTS.release()
-        return stream_error("workflow_running", "该学生已有工作流正在运行")
+        return stream_error("workflow_running", "该用例正在执行" if submission_id else "该学生已有工作流正在运行")
 
     def release():
         try:
@@ -388,8 +389,6 @@ def start_generation(run: EngineRunContext, snapshot: RunSnapshot, cleanup: Exit
             generation.close()
 
     def stop_active_worker():
-        if run.quota is not None:
-            run.quota.closed.set()
         worker = run.lifecycle.worker
         if worker is not None and worker.is_alive():
             GraphEngineManager.send_stop_command(run.workflow.id)

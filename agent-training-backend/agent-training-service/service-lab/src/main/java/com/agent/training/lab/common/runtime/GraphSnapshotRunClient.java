@@ -33,13 +33,12 @@ public class GraphSnapshotRunClient {
     private final Duration timeout;
     private final DifyWorkflowConverter converter;
     private final ObjectMapper mapper;
-    private final ModelQuotaProperties quota;
 
     public GraphSnapshotRunClient(
             @Value("${workflow.runtime.dify-snapshot-url:http://127.0.0.1:5001}") String snapshotUrl,
             @Value("${workflow.runtime.dify-snapshot-token:}") String snapshotToken,
             @Value("${workflow.runtime.timeout-seconds:180}") long timeoutSeconds,
-            DifyWorkflowConverter converter, ObjectMapper mapper, ModelQuotaProperties quota) {
+            DifyWorkflowConverter converter, ObjectMapper mapper) {
         if (snapshotToken.isBlank()) {
             throw new IllegalArgumentException("DIFY_SNAPSHOT_RUNTIME_TOKEN is required for the Dify engine");
         }
@@ -50,7 +49,6 @@ public class GraphSnapshotRunClient {
         this.timeout = Duration.ofSeconds(timeoutSeconds);
         this.converter = converter;
         this.mapper = mapper;
-        this.quota = quota;
     }
 
     public boolean isRunning(UUID userId) {
@@ -126,6 +124,18 @@ public class GraphSnapshotRunClient {
 
     public Flux<ServerSentEvent<String>> stream(Map<String, Object> source, String mode,
                                                DifyWorkflowRunRequest request, UUID userId, UUID taskId, UUID runId) {
+        return stream("/runs/stream", source, mode, request, userId, taskId, runId);
+    }
+
+    public Flux<ServerSentEvent<String>> streamEvaluationCase(Map<String, Object> source, DifyWorkflowRunRequest request,
+            UUID userId, UUID taskId, UUID runId, UUID submissionId, int caseIndex) {
+        // 仅评测 worker 从已领取的明细生成路由。学生请求的图和输入不能切换互斥范围。
+        String path = "/evaluations/" + submissionId + "/cases/" + caseIndex + "/stream";
+        return stream(path, source, APP_MODE_WORKFLOW, request, userId, taskId, runId);
+    }
+
+    private Flux<ServerSentEvent<String>> stream(String path, Map<String, Object> source, String mode,
+            DifyWorkflowRunRequest request, UUID userId, UUID taskId, UUID runId) {
         // 转换器会补全边的 handle，因此只交给它本次运行的深拷贝。
         Map<String, Object> copy = mapper.convertValue(source, new TypeReference<>() {});
         Map<String, Object> body = new LinkedHashMap<>();
@@ -136,12 +146,6 @@ public class GraphSnapshotRunClient {
         putGraphMetadata(body, copy, "conversation_variables");
         body.put("run_id", runId);
         body.put("task_id", taskId);
-        if (quota.isEnabled()) {
-            body.put("model_quota", Map.of("provider", quota.getProvider(), "model", quota.getModel(),
-                    "window_ms", quota.getWindowSeconds() * 1000L, "max_requests", quota.getMaxRequests(),
-                    "max_tokens", quota.getMaxTokens(), "estimated_tokens", quota.getEstimatedTokens(),
-                    "timeout_seconds", timeout.toSeconds()));
-        }
         putGraphMetadata(body, copy, "features");
         if (request != null) {
             if (request.getInputs() != null) body.put("inputs", request.getInputs());
@@ -155,8 +159,7 @@ public class GraphSnapshotRunClient {
             }
         }
         JsonNode snapshot = mapper.valueToTree(body);
-        // 已启用配额的请求只发给支持逐调用核销的引擎，旧镜像会在启动工作流前返回 404。
-        return client.post().uri(ENGINE_API + (quota.isEnabled() ? "/runs/quota-v1/stream" : "/runs/stream"))
+        return client.post().uri(ENGINE_API + path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM)
                 .bodyValue(snapshot)

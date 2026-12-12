@@ -14,6 +14,9 @@
           :key="s.stepId"
           class="step-item"
           :class="{ active: idx === activeIndex }"
+          role="button" tabindex="0" :aria-pressed="idx === activeIndex"
+          @keydown.enter.self.prevent="$emit('selectStep', idx)"
+          @keydown.space.self.prevent="$emit('selectStep', idx)"
           draggable="true"
           @dragstart="$emit('dragStart', idx)"
           @dragover.prevent
@@ -175,14 +178,14 @@ defineEmits<{
 }
 
 .step-item:hover {
-  border-color: var(--tm-primary, #00b578);
-  box-shadow: 0 2px 8px rgba(0, 181, 120, 0.08);
+  border-color: var(--student-accent);
+  box-shadow: var(--workbench-control-shadow);
 }
 
 .step-item.active {
-  border-color: var(--tm-primary, #00b578);
-  background: rgba(0, 181, 120, 0.03);
-  box-shadow: 0 0 0 2px rgba(0, 181, 120, 0.15);
+  border-color: var(--student-accent);
+  background: var(--student-accent-soft);
+  box-shadow: inset 3px 0 var(--student-accent);
 }
 
 /* Drag grip */
@@ -222,15 +225,15 @@ defineEmits<{
   justify-content: center;
   font-size: 11px;
   font-weight: 700;
-  color: var(--tm-primary, #00b578);
-  background: rgba(0, 181, 120, 0.08);
+  color: var(--student-accent);
+  background: var(--student-accent-soft);
   border-radius: 6px;
   flex-shrink: 0;
 }
 
 .step-item.active .step-item-badge {
-  background: var(--tm-primary, #00b578);
-  color: #fff;
+  background: var(--student-accent);
+  color: var(--student-surface);
 }
 
 /* Body */

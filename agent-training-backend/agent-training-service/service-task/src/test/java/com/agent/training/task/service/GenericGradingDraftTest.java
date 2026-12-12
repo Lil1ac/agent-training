@@ -63,7 +63,7 @@ class GenericGradingDraftTest {
                 """)).hasMessageContaining("判题模型");
         assertThatThrownBy(() -> rule("""
                 {"id":"source","label":"资料","type":"RETRIEVED","retrievalNodeId":"retrieve"}
-                """)).hasMessageContaining("课程知识库");
+                """)).hasMessageContaining("判题共享知识库");
         assertThat(rule("""
                 {"id":"text","label":"输出","type":"CONTAINS","output":"analysis","expected":"会议"}
                 """).judgeModelId()).isNull();

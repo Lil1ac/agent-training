@@ -18,8 +18,12 @@ RETIRED = json.loads((DIRECTORY / "retired-tables.json").read_text(encoding="utf
 
 
 def privileges(table: str) -> str:
-    # 发布快照和交卷引用只追加，运行账号不能修改或删除历史。
-    return "SELECT,INSERT" if table in ("task_publication", "lab_workflow_submission") else "SELECT,INSERT,UPDATE,DELETE"
+    if table == "lab_evaluation_budget":
+        return "SELECT"
+    # 已发布的试卷、任务快照、交卷引用和成绩事件只追加。运行账号仅维护可变的成绩汇总。
+    append_only = {"task_publication", "lab_workflow_submission", "task_exam", "task_exam_question",
+                   "task_exam_candidate", "lab_exam_score_event"}
+    return "SELECT,INSERT" if table in append_only else "SELECT,INSERT,UPDATE,DELETE"
 
 
 def build_sql(mode: str) -> str:

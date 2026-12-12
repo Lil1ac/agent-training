@@ -126,4 +126,4 @@ if (postgres) {
 complete &= summary.raw_response_save_failures == 0
 SampleResult.setSuccessful(complete)
 SampleResult.setResponseCode(complete ? '200' : 'INCOMPLETE_BATCH')
-SampleResult.setResponseMessage('Classroom summary: ' + output)
+SampleResult.setResponseMessage('Workflow run summary: ' + output)

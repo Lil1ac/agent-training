@@ -8,7 +8,6 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from flask import Blueprint, Response, abort, request
 from pydantic import BaseModel, Field
-from model_quota import QuotaPolicy
 from sqlalchemy.dialects.postgresql import insert
 from core.app.entities.app_invoke_entities import InvokeFrom
 from extensions.ext_database import db
@@ -31,7 +30,6 @@ class RunSnapshot(BaseModel):
     user: UUID
     mode: Literal["workflow", "advanced-chat"]
     graph: Graph
-    model_quota: QuotaPolicy | None = None
     features: dict[str, Any] = Field(default_factory=dict)
     environment_variables: list[dict[str, Any]] = Field(default_factory=list)
     conversation_variables: list[dict[str, Any]] = Field(default_factory=list)

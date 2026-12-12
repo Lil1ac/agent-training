@@ -1,4 +1,4 @@
-"""使用候选发布 JAR 和一次性 Dify 工作区验证会议纪要课堂。"""
+"""使用候选发布 JAR 和一次性 Dify 工作区验证会议纪要练习的发布和评分。"""
 
 import argparse
 import hashlib
@@ -40,7 +40,7 @@ def main():
                         help="已经完成 Maven verify 的后端目录")
     args = parser.parse_args()
     if not __debug__:
-        parser.error("课堂验收需启用 Python 断言，请移除 -O 或 PYTHONOPTIMIZE")
+        parser.error("实训验收需启用 Python 断言，请移除 -O 或 PYTHONOPTIMIZE")
     backend = args.backend.resolve()
     cache = ROOT / ".cache"
     cache.mkdir(exist_ok=True)
@@ -49,7 +49,7 @@ def main():
         jars, packages = snapshot_packages(backend, Path(directory))
         print("正在准备独立 Dify 工作区并运行模板探针", file=sys.stderr, flush=True)
         engine = resources.enter_context(release_dify())
-        print("正在启动课堂发布包和平台数据库", file=sys.stderr, flush=True)
+        print("正在启动候选发布包和测试数据库", file=sys.stderr, flush=True)
         platform = resources.enter_context(classroom_platform(jars, engine.url, engine.token))
         with httpx.Client(base_url=platform.gateway_url + "/agent/api", timeout=60, trust_env=False) as client:
             print("正在验证发布、两份交卷的评分和重置后的证据", file=sys.stderr, flush=True)

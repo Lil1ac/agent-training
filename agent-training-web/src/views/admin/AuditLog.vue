@@ -1,51 +1,34 @@
 <!-- 管理端：操作审计。列表、筛选（操作人、操作类型、时间）、分页。 -->
 <template>
   <div class="audit-log-page">
-    <div class="filter-card">
-      <div class="filter-bar">
-        <div class="filter-bar__fields">
-          <el-select v-model="filters.action" placeholder="全部操作类型" clearable class="filter-select">
-            <el-option label="更新用户角色" value="update_user_role" />
-            <el-option label="发布任务" value="publish_task" />
-            <el-option label="下架任务" value="unpublish_task" />
-            <el-option label="导出报表" value="export_report" />
-          </el-select>
-          <el-date-picker
-            v-model="filters.from"
-            type="date"
-            placeholder="开始日期"
-            value-format="YYYY-MM-DD"
-            clearable
-            class="filter-date"
-          />
-          <el-date-picker
-            v-model="filters.to"
-            type="date"
-            placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            clearable
-            class="filter-date"
-          />
-        </div>
-        <div class="filter-bar__actions">
-          <el-button type="primary" :icon="Search" @click="loadList">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-        </div>
-      </div>
-    </div>
-
-    <div v-loading="loading" class="table-card">
-      <div class="table-head">
-        <div class="table-head__left">
-          <span class="head-accent"></span>
-          <div>
-            <h2>审计记录</h2>
-            <p>审计日志为只读数据，用于追踪管理员与关键业务操作。</p>
-          </div>
-        </div>
-        <span class="table-meta">共 <strong>{{ total }}</strong> 条</span>
-      </div>
-      <el-table :data="list" stripe class="data-table">
+    <AdminCollection title="操作记录" :total="total" :loading="loading" @search="applyFilters">
+      <template #filters>
+        <el-select v-model="filters.action" placeholder="全部操作类型" clearable aria-label="按操作类型筛选">
+          <el-option label="更新用户角色" value="update_user_role" />
+          <el-option label="发布任务" value="publish_task" />
+          <el-option label="下架任务" value="unpublish_task" />
+          <el-option label="导出报表" value="export_report" />
+        </el-select>
+        <el-date-picker
+          v-model="filters.from"
+          type="date"
+          placeholder="开始日期"
+          aria-label="开始日期"
+          value-format="YYYY-MM-DD"
+          clearable
+        />
+        <el-date-picker
+          v-model="filters.to"
+          type="date"
+          placeholder="结束日期"
+          aria-label="结束日期"
+          value-format="YYYY-MM-DD"
+          clearable
+        />
+        <el-button native-type="submit">查询</el-button>
+        <el-button text @click="resetFilters">重置</el-button>
+      </template>
+      <el-table :data="list" empty-text="暂无匹配的审计记录">
         <el-table-column label="时间" width="190" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="time-cell">{{ formatDateTime(row.createdAt) }}</span>
@@ -74,23 +57,26 @@
           <template #default="{ row }">{{ formatEmpty(row.ip) }}</template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        class="pagination"
-        @current-change="loadList"
-        @size-change="loadList"
-      />
-    </div>
+      <template #pagination>
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="sizes, prev, pager, next"
+          :pager-count="5"
+          class="pagination"
+          @current-change="loadList"
+          @size-change="loadList"
+        />
+      </template>
+    </AdminCollection>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
-import { Search } from '@element-plus/icons-vue'
+import AdminCollection from '@/components/admin/AdminCollection.vue'
 import auditApi from '@/api/auditApi'
 import type { AuditLogItem } from '@/api/auditApi'
 import userApi from '@/api/userApi'
@@ -191,6 +177,11 @@ async function loadList() {
   }
 }
 
+function applyFilters() {
+  page.value = 1
+  void loadList()
+}
+
 function resetFilters() {
   filters.action = ''
   filters.from = ''
@@ -206,133 +197,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.audit-log-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  animation: fade-in 0.3s ease-out;
-}
-
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* ===== Filter Card ===== */
-.filter-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  padding: 14px 18px;
-  box-shadow: var(--card-shadow);
-}
-
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.filter-bar__fields {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.filter-bar__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.filter-select {
-  width: 170px;
-}
-
-.filter-date {
-  width: 160px;
-}
-
-/* ===== Table Card ===== */
-.table-card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-
-.table-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--panel-bg);
-}
-
-.table-head__left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.head-accent {
-  width: 3px;
-  height: 32px;
-  border-radius: 2px;
-  background: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.table-head h2 {
-  margin: 0 0 2px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-color);
-}
-
-.table-head p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-color-secondary);
-}
-
-.table-meta {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  font-size: 12.5px;
-  color: var(--text-color-secondary);
-  white-space: nowrap;
-}
-
-.table-meta strong {
-  color: var(--text-color);
-  font-weight: 700;
-}
-
-.data-table {
-  width: 100%;
-}
-
-.table-card :deep(.el-table th.el-table__cell) {
-  font-weight: 600;
-  color: var(--text-color);
-  background: var(--surface-muted);
-}
-
-.table-card :deep(.el-table__body tr:hover > td) {
-  background: var(--admin-table-row-hover);
-}
-
-/* ===== Time cell ===== */
 .time-cell {
   font-variant-numeric: tabular-nums;
   font-size: 13px;
@@ -363,52 +227,29 @@ onMounted(() => {
 .action-tag {
   display: inline-block;
   padding: 2px 10px;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
 }
 
 .action-tag--publish {
-  background: rgba(0,181,120,0.1);
-  color: #00B578;
+  background: var(--status-success-bg);
+  color: var(--status-success-color);
 }
 
 .action-tag--unpublish {
-  background: rgba(239,68,68,0.08);
-  color: #ef4444;
+  background: var(--status-fail-bg);
+  color: var(--status-fail-color);
 }
 
 .action-tag--user {
-  background: rgba(59,130,246,0.1);
-  color: #3b82f6;
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
 }
 
 .action-tag--export {
-  background: rgba(139,92,246,0.1);
-  color: #8b5cf6;
+  background: var(--status-running-bg);
+  color: var(--status-running-color);
 }
 
-/* ===== Pagination ===== */
-.pagination {
-  padding: 14px 18px 16px;
-  justify-content: flex-end;
-}
-
-/* ===== Responsive ===== */
-@media (max-width: 720px) {
-  .filter-bar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .filter-bar__fields {
-    flex-direction: column;
-  }
-  .filter-select,
-  .filter-date {
-    width: 100%;
-  }
-  .filter-bar__actions {
-    flex-wrap: wrap;
-  }
-}
 </style>

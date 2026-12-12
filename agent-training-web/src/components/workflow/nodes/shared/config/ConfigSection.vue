@@ -27,7 +27,7 @@ defineProps<{
   background: var(--config-section-bg);
   border: 1px solid var(--config-section-border);
   border-radius: var(--config-section-radius);
-  padding: var(--config-gap-lg);
+  padding: 12px 14px;
   margin-bottom: var(--config-gap-md);
   min-width: 0;
   max-width: 100%;
@@ -39,7 +39,9 @@ defineProps<{
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--config-gap-md);
-  margin-bottom: var(--config-gap-md);
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--config-section-border);
 }
 
 .config-section__title-wrap {

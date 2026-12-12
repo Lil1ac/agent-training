@@ -36,7 +36,7 @@
             </el-select>
           </div>
           <div class="filter-field filter-field--actions">
-            <label class="filter-field__label">&nbsp;</label>
+
             <div class="filter-actions">
               <span v-if="lastLoadedAt" class="exec-stats__updated">更新于 {{ lastLoadedAt }}</span>
               <el-button :loading="loading" size="small" @click="loadTasksAndStats">
@@ -53,56 +53,18 @@
 
     <div v-loading="loading" class="exec-stats__body">
       <template v-if="!loading && filteredTaskRows.length > 0">
-        <!-- Metrics -->
-        <div class="metrics-row">
-          <article class="metric-card">
-            <div class="metric-card__icon metric-card__icon--primary">
-              <el-icon :size="18"><DataAnalysis /></el-icon>
-            </div>
-            <div class="metric-card__info">
-              <span class="metric-card__value">{{ aggregate.total.toLocaleString() }}</span>
-              <span class="metric-card__label">总演练次数</span>
-            </div>
-            <span class="metric-card__hint">覆盖 {{ aggregate.activeTaskCount }} 个有数据任务</span>
-          </article>
-          <article class="metric-card metric-card--success">
-            <div class="metric-card__icon metric-card__icon--success">
-              <el-icon :size="18"><CircleCheck /></el-icon>
-            </div>
-            <div class="metric-card__info">
-              <span class="metric-card__value">{{ aggregate.successRateText }}</span>
-              <span class="metric-card__label">整体成功率</span>
-            </div>
-            <el-progress :percentage="aggregate.successRate" :show-text="false" :stroke-width="3" class="metric-card__bar" />
-          </article>
-          <article class="metric-card">
-            <div class="metric-card__icon metric-card__icon--time">
-              <el-icon :size="18"><Timer /></el-icon>
-            </div>
-            <div class="metric-card__info">
-              <span class="metric-card__value">{{ aggregate.avgDurationText }}</span>
-              <span class="metric-card__label">平均耗时</span>
-            </div>
-            <span class="metric-card__hint">按任务执行量加权</span>
-          </article>
-          <article class="metric-card metric-card--warning">
-            <div class="metric-card__icon metric-card__icon--warning">
-              <el-icon :size="18"><Warning /></el-icon>
-            </div>
-            <div class="metric-card__info">
-              <span class="metric-card__value">{{ aggregate.attentionCount }}</span>
-              <span class="metric-card__label">待关注任务</span>
-            </div>
-            <span class="metric-card__hint">成功率低于 60%</span>
-          </article>
-        </div>
+        <TeacherMetricStrip label="演练指标" :items="[
+          { label: '总演练次数', value: aggregate.total.toLocaleString(), note: '覆盖 ' + aggregate.activeTaskCount + ' 个有数据任务' },
+          { label: '整体成功率', value: aggregate.successRateText },
+          { label: '平均耗时', value: aggregate.avgDurationText, note: '按任务执行量加权' },
+          { label: '待关注任务', value: aggregate.attentionCount, note: '成功率低于 60%' }
+        ]" />
 
         <!-- Charts Grid -->
         <div class="charts-grid">
           <article class="panel panel--trend">
             <div class="panel__head">
               <h3 class="panel__title">近 14 天演练趋势</h3>
-              <p class="panel__desc">判断班级练习节奏和任务发布后的参与变化</p>
             </div>
             <div class="panel__chart">
               <v-chart v-if="dailyStats.length" class="chart" :option="trendOption" autoresize />
@@ -235,12 +197,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleCheck, DataAnalysis, PieChart, Refresh, Search, Timer, Top, Warning, WarningFilled } from '@element-plus/icons-vue'
+import { PieChart, Refresh, Search, Top, WarningFilled } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
+import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import TaskRuntimeMetricsPanel from '@/components/teacher/TaskRuntimeMetricsPanel.vue'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { use } from 'echarts/core'
@@ -287,7 +250,7 @@ const chartPalette = ref({
   success: 'var(--status-success-color)',
   danger: 'var(--status-fail-color)',
   muted: 'var(--panel-muted)',
-  accent: 'var(--panel-accent)',
+  accent: 'var(--node-type-loop)',
   warning: 'var(--el-color-warning)',
   text: 'var(--panel-text)',
   grid: 'var(--panel-border)',
@@ -399,14 +362,14 @@ const trendOption = computed(() => {
     color: [chartPalette.value.primary, chartPalette.value.success, chartPalette.value.danger],
     tooltip: { trigger: 'axis' },
     legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: chartPalette.value.muted } },
-    grid: { left: 12, right: 16, bottom: 12, top: 38, containLabel: true },
+    grid: { left: 12, right: 22, bottom: 12, top: 38, containLabel: true },
     xAxis: {
       type: 'category',
       data: dates,
       boundaryGap: false,
       axisLine: { lineStyle: { color: chartPalette.value.grid } },
       axisTick: { show: false },
-      axisLabel: { color: chartPalette.value.muted }
+      axisLabel: { color: chartPalette.value.muted, hideOverlap: true, showMaxLabel: true }
     },
     yAxis: {
       type: 'value',
@@ -558,11 +521,11 @@ function syncPaletteFromCss() {
   const styles = getComputedStyle(document.documentElement)
   const read = (name: string) => styles.getPropertyValue(name).trim()
   chartPalette.value = {
-    primary: read('--el-color-primary') || chartPalette.value.primary,
+    primary: read('--student-accent') || chartPalette.value.primary,
     success: read('--status-success-color') || chartPalette.value.success,
     danger: read('--status-fail-color') || chartPalette.value.danger,
     muted: read('--panel-muted') || chartPalette.value.muted,
-    accent: read('--panel-accent') || chartPalette.value.accent,
+    accent: read('--node-type-loop') || chartPalette.value.accent,
     warning: read('--el-color-warning') || chartPalette.value.warning,
     text: read('--panel-text') || chartPalette.value.text,
     grid: read('--panel-border') || chartPalette.value.grid,
@@ -623,28 +586,33 @@ async function loadTasksAndStats() {
   }
 }
 
+let themeObserver: MutationObserver | undefined
 onMounted(() => {
+  // ECharts 绘制到 Canvas，主题切换后需重新读取样式变量。
   syncPaletteFromCss()
+  themeObserver = new MutationObserver(syncPaletteFromCss)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
   loadTasksAndStats()
 })
+onUnmounted(() => themeObserver?.disconnect())
 </script>
 
 <style scoped>
 .exec-stats {
-  --es-text: var(--text-color);
-  --es-muted: var(--text-color-secondary);
-  --es-surface: var(--card-bg);
-  --es-border: var(--card-border);
-  --es-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --es-hover: var(--panel-hover);
-  --es-primary: var(--el-color-primary);
-  --es-primary-soft: var(--primary-light);
+  --es-text: var(--student-text);
+  --es-muted: var(--student-muted);
+  --es-surface: var(--student-surface);
+  --es-border: var(--student-border);
+  --es-shadow: var(--workbench-control-shadow);
+  --es-hover: var(--student-hover);
+  --es-primary: var(--student-accent);
+  --es-primary-soft: var(--student-accent-soft);
   --es-danger: var(--status-fail-color);
   --es-danger-soft: var(--status-fail-bg);
   --es-success: var(--status-success-color);
   --es-success-soft: var(--status-success-bg);
   --es-warning: var(--el-color-warning);
-  --es-warning-soft: rgba(255, 153, 0, 0.1);
+  --es-warning-soft: color-mix(in srgb, var(--student-warning) 10%, var(--student-surface));
   --es-radius: 10px;
   --es-radius-sm: 8px;
   height: 100%;
@@ -652,6 +620,8 @@ onMounted(() => {
   flex-direction: column;
   min-height: 0;
   gap: 14px;
+  box-sizing: border-box;
+  padding: min(24px, var(--portal-gutter));
 }
 
 /* ═══ Header ═══ */
@@ -673,7 +643,7 @@ onMounted(() => {
   border: 1px solid var(--es-border);
   border-radius: var(--es-radius);
   box-shadow: var(--es-shadow);
-  padding: 14px 18px;
+  padding: 12px 16px;
 }
 
 .filter-panel__fields {
@@ -723,113 +693,6 @@ onMounted(() => {
 .exec-stats__empty {
   padding: 56px 0;
 }
-
-/* ═══ Metrics Row ═══ */
-
-.metrics-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.metric-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-  padding: 16px 18px;
-  background: var(--es-surface);
-  border: 1px solid var(--es-border);
-  border-radius: var(--es-radius);
-  box-shadow: var(--es-shadow);
-  overflow: hidden;
-}
-
-.metric-card--success {
-  border-left: 3px solid var(--es-success);
-}
-
-.metric-card--warning {
-  border-left: 3px solid var(--es-warning);
-}
-
-.metric-card__icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.metric-card__icon--primary {
-  background: var(--es-primary-soft);
-  color: var(--es-primary);
-}
-
-.metric-card__icon--success {
-  background: var(--es-success-soft);
-  color: var(--es-success);
-}
-
-.metric-card__icon--time {
-  background: var(--panel-accent-light);
-  color: var(--panel-accent);
-}
-
-.metric-card__icon--warning {
-  background: var(--es-warning-soft);
-  color: var(--es-warning);
-}
-
-.metric-card__info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.metric-card__value {
-  color: var(--es-text);
-  font-size: 24px;
-  font-weight: 750;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-}
-
-.metric-card__label {
-  color: var(--es-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.metric-card__hint {
-  grid-column: 2;
-  color: var(--es-muted);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.metric-card__bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-}
-
-.metric-card__bar :deep(.el-progress-bar__outer) {
-  border-radius: 0;
-  background: transparent;
-}
-
-.metric-card__bar :deep(.el-progress-bar__inner) {
-  border-radius: 0;
-}
-
-/* ═══ Charts Grid ═══ */
 
 .charts-grid {
   display: grid;
@@ -1109,9 +972,6 @@ onMounted(() => {
 /* ═══ Responsive ═══ */
 
 @media (max-width: 1180px) {
-  .metrics-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   .charts-grid {
     grid-template-columns: 1fr;
@@ -1119,8 +979,10 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .filter-panel__fields,
-  .metrics-row,
+  .filter-panel__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-actions { flex-wrap: wrap; }
+  .exec-stats { height: auto; }
+  .exec-stats__body { overflow: visible; }
   .insight-row {
     grid-template-columns: 1fr;
   }

@@ -1,7 +1,7 @@
 <template>
   <div class="workflow-workbench">
     <!-- 标准模式：有 taskId 时用标准视图 -->
-    <component :is="currentWorkbenchView" :task-id="taskId" :mode="currentMode" />
+    <component :is="currentWorkbenchView" :key="route.fullPath" :task-id="taskId" :exam-id="examId" :mode="currentMode" />
     <!-- 自由模式：有 taskId 时用自由实验视图 -->
   </div>
 </template>
@@ -26,6 +26,7 @@ const { user } = useAuth()
 
 const taskId = computed(() => (route.params.taskId as string) || '')
 /** 根据路径区分标准演练 / 自由实验 */
+const examId = computed(() => route.params.examId as string | undefined)
 const isStandardMode = computed(() => route.path.includes('/standard'))
 const currentWorkbenchView = computed(() => StandardTrainingAsync)
 const currentMode = computed(() => isStandardMode.value ? 'standard' : 'experiment')
@@ -36,14 +37,14 @@ const currentUserId = computed(() => user.value?.id || '')
 const workbenchTask = ref<Task | null>(null)
 
 watch(
-  taskId,
-  async (id) => {
+  [taskId, examId],
+  async ([id, exam]) => {
     if (!id) {
       workbenchTask.value = null
       return
     }
     try {
-      workbenchTask.value = await taskApi.getTaskById(id)
+      workbenchTask.value = await taskApi.getTaskById(id, exam)
     } catch (e) {
       console.error('获取任务详情失败', e)
       workbenchTask.value = null

@@ -19,8 +19,8 @@
       <p v-if="unavailable" role="status">{{ unavailable }}</p>
       <template v-if="model.enabled || model.cases.length">
         <el-form v-if="needsResources" label-position="top" size="small" class="generic-grading__grid">
-          <el-form-item v-if="showDataset" label="课程共享知识库">
-            <el-select v-model="model.datasetId" aria-label="通用判题课程共享知识库" filterable clearable :value-on-clear="null"
+          <el-form-item v-if="showDataset" label="判题共享知识库">
+            <el-select v-model="model.datasetId" aria-label="判题共享知识库" filterable clearable :value-on-clear="null"
               :loading="resourcesLoading" :disabled="disabled">
               <el-option v-if="model.datasetId && !datasets.some(item => item.id === model?.datasetId)"
                 :label="model.datasetId" :value="model.datasetId" disabled />
@@ -109,13 +109,13 @@
                 </ul>
               </template>
               <template v-if="previewResult.judgments?.length">
-                <h5>模型建议</h5>
+                <h5>语义评分</h5>
                 <ul class="generic-preview__list">
                   <li v-for="judgment in previewResult.judgments" :key="judgment.code">
                     <div class="generic-grading__actions">
                       <strong>{{ judgment.label }}</strong>
                       <el-tag size="small" :type="evaluationTagType(judgment.status)" effect="plain">
-                        {{ modelAdviceLabels[judgment.status] }}
+                        {{ judgmentStatusLabels[judgment.status] }}
                       </el-tag>
                     </div>
                     <p v-if="judgment.criterion">{{ judgment.criterion }}</p>
@@ -218,8 +218,8 @@ const previewRules = computed(() => (previewResult.value?.checks ?? []).map(resu
   const check = previewedCase.value?.checks.find(item => item.id === result.code)
   return { ...result, label: result.label || check?.label, condition: check && previewCondition(check) }
 }))
-const checkStatusLabels = { PASSED: '通过', FAILED: '未通过', REVIEW_REQUIRED: '待核验' }
-const modelAdviceLabels = { PASSED: '建议通过', FAILED: '建议不通过', REVIEW_REQUIRED: '暂无可靠建议' }
+const checkStatusLabels = { PASSED: '通过', FAILED: '未通过', ERROR: '核验异常' }
+const judgmentStatusLabels = { PASSED: '通过', FAILED: '未通过', ERROR: '评分异常' }
 let previewRequest: AbortController | undefined
 let previewSignature = ''
 

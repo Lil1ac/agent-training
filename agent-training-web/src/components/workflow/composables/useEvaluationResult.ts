@@ -8,13 +8,13 @@ export const evaluationStatusLabels: Record<EvaluationStatus, string> = {
   RUNNING: '判题中',
   PASSED: '评测通过',
   FAILED: '评测未通过',
-  REVIEW_REQUIRED: '待复核'
+  ERROR: '评测异常'
 }
 
 export function evaluationTagType(status: EvaluationStatus) {
   if (status === 'PASSED') return 'success'
   if (status === 'FAILED') return 'danger'
-  if (status === 'REVIEW_REQUIRED') return 'warning'
+  if (status === 'ERROR') return 'warning'
   return 'info'
 }
 

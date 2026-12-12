@@ -1,54 +1,40 @@
 <template>
   <div class="admin-data-page">
-    <section class="data-toolbar">
-      <div class="toolbar-main">
-        <el-input v-model="filters.keyword" clearable placeholder="关键词搜索" :prefix-icon="Search" class="filter-input" @keyup.enter="loadList" />
+    <AdminCollection :title="config.title" :description="config.description" :total="total" :loading="loading" @search="applyFilters">
+      <template v-if="config.canCreate || config.canDelete" #actions>
+        <el-button v-if="config.canDelete && selectedIds.length" type="danger" plain :icon="Delete" @click="confirmBatchDelete">
+          删除所选（{{ selectedIds.length }}）
+        </el-button>
+        <el-button v-if="config.canCreate" type="primary" :icon="Plus" @click="openCreate">新增{{ config.title }}</el-button>
+      </template>
+      <template #filters>
+        <el-input v-if="config.keyword" v-model="filters.keyword" clearable placeholder="关键词搜索" :prefix-icon="Search" class="collection-keyword" aria-label="关键词搜索" />
         <template v-for="filter in config.filters" :key="filter.key">
-          <el-select v-if="filter.key === 'userId'" v-model="filters[filter.key]" clearable filterable placeholder="用户" class="filter-input filter-input--aux">
+          <el-select v-if="filter.key === 'userId'" v-model="filters[filter.key]" clearable filterable placeholder="用户" :aria-label="filter.label">
             <el-option v-for="option in userOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
-          <el-select v-else-if="filter.key === 'taskId'" v-model="filters[filter.key]" clearable filterable placeholder="任务" class="filter-input filter-input--aux">
+          <el-select v-else-if="filter.key === 'taskId'" v-model="filters[filter.key]" clearable filterable placeholder="任务" :aria-label="filter.label">
             <el-option v-for="option in taskOptions" :key="option.value" :label="option.label" :value="option.value" />
           </el-select>
+          <el-select v-else-if="filter.key === 'mode' || filter.key === 'executionMode'" v-model="filters[filter.key]" clearable placeholder="模式" :aria-label="filter.label">
+            <el-option v-for="option in config.fields.find(field => field.key === filter.key)?.options" :key="option" :label="displayValue(filter.key, option)" :value="option" />
+          </el-select>
+          <el-input v-else-if="filter.key === 'executionTraceId'" v-model="filters.executionTraceId" clearable aria-label="轨迹 ID" placeholder="输入轨迹 ID" class="trace-filter">
+            <template #prefix>轨迹</template>
+          </el-input>
           <el-input
             v-else
             v-model="filters[filter.key]"
             clearable
             :placeholder="filter.label"
-            class="filter-input filter-input--aux"
-            @keyup.enter="loadList"
+            :aria-label="filter.label"
           />
         </template>
-      </div>
-      <div class="toolbar-actions">
-        <el-button type="primary" :icon="Search" @click="loadList">查询</el-button>
-        <el-button @click="resetFilters">重置</el-button>
-        <el-button v-if="config.canCreate" type="success" :icon="Plus" @click="openCreate">新增</el-button>
-        <el-button
-          v-if="config.canDelete"
-          type="danger"
-          plain
-          :icon="Delete"
-          :disabled="selectedIds.length === 0"
-          @click="confirmBatchDelete"
-        >
-          批量删除
-        </el-button>
-      </div>
-    </section>
 
-    <section v-loading="loading" class="data-panel">
-      <div class="panel-head">
-        <div class="panel-head__left">
-          <span class="head-accent"></span>
-          <div>
-            <h2>{{ config.title }}</h2>
-            <p>{{ config.description }}</p>
-          </div>
-        </div>
-        <span class="panel-count">共 <strong>{{ total }}</strong> 条</span>
-      </div>
-      <el-table :data="list" stripe class="data-table" empty-text="暂无数据" @selection-change="handleSelectionChange">
+        <el-button native-type="submit">查询</el-button>
+        <el-button text @click="resetFilters">重置</el-button>
+      </template>
+      <el-table :data="list" empty-text="暂无数据" @selection-change="handleSelectionChange">
         <el-table-column v-if="config.canDelete" type="selection" width="48" />
         <el-table-column
           v-for="col in config.columns"
@@ -62,31 +48,39 @@
             <span :class="cellClass(col.key, row[col.key])">{{ displayCell(row, col.key) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="190" align="center">
+        <el-table-column label="操作" fixed="right" :width="resource === 'executionTraces' ? 222 : config.canDelete ? 146 : 88" align="center">
           <template #default="{ row }">
+            <RouterLink
+              v-if="resource === 'executionTraces' && row.id"
+              class="snapshot-link"
+              :to="{ name: 'admin-execution-snapshots', query: { executionTraceId: row.id } }"
+            >查看快照</RouterLink>
             <el-button link type="primary" size="small" :icon="config.readonly ? View : Edit" @click="openEdit(row)">
-              {{ config.readonly ? '查看' : '查看/编辑' }}
+              {{ config.readonly ? '查看' : '编辑' }}
             </el-button>
             <el-button v-if="config.canDelete" link type="danger" size="small" :icon="Delete" @click="confirmDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        class="pagination"
-        @current-change="loadList"
-        @size-change="handleSizeChange"
-      />
-    </section>
+      <template #pagination>
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          layout="sizes, prev, pager, next"
+          :pager-count="5"
+          class="pagination"
+          @current-change="loadList"
+          @size-change="handleSizeChange"
+        />
+      </template>
+    </AdminCollection>
 
-    <el-drawer v-model="drawerVisible" :title="drawerTitle" size="560px" destroy-on-close class="data-drawer">
+    <el-drawer v-model="drawerVisible" :title="drawerTitle" size="min(560px, 100vw)" destroy-on-close class="data-drawer">
       <div v-if="config.readonly" class="readonly-banner">
         <el-icon><InfoFilled /></el-icon>
-        <span>该数据类型为只读策略，管理端仅允许查询和查看详情。</span>
+        <span>执行快照为只读记录。</span>
       </div>
       <el-form label-position="top" class="edit-form">
         <el-form-item v-for="field in config.fields" :key="field.key" :label="field.label">
@@ -99,7 +93,7 @@
           <el-input v-else-if="field.type === 'json'" v-model="form[field.key]" type="textarea" :rows="9" :readonly="config.readonly" class="json-editor" />
           <el-input-number v-else-if="field.type === 'number'" v-model="form[field.key]" :disabled="config.readonly" controls-position="right" class="number-input" />
           <el-select v-else-if="field.options" v-model="form[field.key]" clearable :disabled="config.readonly" class="full-control">
-            <el-option v-for="option in field.options" :key="option" :label="option" :value="option" />
+            <el-option v-for="option in field.options" :key="option" :label="displayValue(field.key, option)" :value="option" />
           </el-select>
           <el-input v-else v-model="form[field.key]" :readonly="config.readonly" />
         </el-form-item>
@@ -113,12 +107,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import AdminCollection from '@/components/admin/AdminCollection.vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, InfoFilled, Plus, Search, View } from '@element-plus/icons-vue'
 import adminApi from '@/api/adminApi'
-import { formatDateTime } from '@/utils/executionTraceFormat'
+import { formatDateTime, traceStatusLabel } from '@/utils/executionTraceFormat'
 
 type FieldType = 'text' | 'json' | 'number'
 
@@ -140,9 +135,11 @@ interface ResourceConfig {
   readonly?: boolean
   canCreate?: boolean
   canDelete?: boolean
+  keyword?: boolean
 }
 
 const route = useRoute()
+const router = useRouter()
 const resource = computed(() => route.meta.resource as string)
 
 const configs: Record<string, ResourceConfig> = {
@@ -150,6 +147,7 @@ const configs: Record<string, ResourceConfig> = {
     title: '任务数据',
     description: '维护任务仓库、发布状态、测试用例和模板图配置。',
     api: adminApi.tasks,
+    keyword: true,
     columns: [
       { key: 'name', label: '任务名称' },
       { key: 'taskType', label: '类型', width: 120 },
@@ -177,6 +175,7 @@ const configs: Record<string, ResourceConfig> = {
     title: '学生工作流',
     description: '按用户、任务和模式查询，维护学生工作流 JSON 与进度状态。',
     api: adminApi.studentWorkflows,
+    keyword: true,
     columns: [
       { key: 'userId', label: '用户' },
       { key: 'taskId', label: '任务' },
@@ -272,6 +271,11 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const filters = reactive<Record<string, string>>({ keyword: '' })
+const filterKeys = computed(() => {
+  const keys = config.value.filters.map(field => field.key)
+  return config.value.keyword ? ['keyword', ...keys] : keys
+})
+let listRequest = 0
 const drawerVisible = ref(false)
 const editingId = ref('')
 const form = reactive<Record<string, any>>({})
@@ -295,7 +299,21 @@ function displayCell(row: any, key: string) {
   if (key === 'userId') return value ? (userNameMap.value.get(String(value)) || '未知用户') : '-'
   if (key === 'taskId') return value ? (taskNameMap.value.get(String(value)) || '未知任务') : '-'
   if (key === 'createdAt' || key === 'updatedAt' || key === 'lockedAt') return formatDateTime(value)
-  return formatCell(value)
+  return displayValue(key, value)
+}
+
+const modeNames: Record<string, string> = { STANDARD: '标准演练', EXPERIMENT: '自由实验' }
+const progressNames: Record<string, string> = { NOT_STARTED: '未开始', IN_PROGRESS: '进行中', SUBMITTED: '已提交' }
+const publishNames: Record<string, string> = { PUBLISHED: '已发布', DRAFT: '草稿' }
+
+function displayValue(key: string, value: unknown) {
+  const original = formatCell(value)
+  const code = original.toUpperCase()
+  if (key === 'mode' || key === 'executionMode') return modeNames[code] ?? original
+  if (key === 'publishStatus') return publishNames[code] ?? original
+  if (key === 'status' && resource.value === 'studentWorkflows') return progressNames[code] ?? original
+  if (key === 'status' && resource.value === 'executionTraces') return traceStatusLabel(original)
+  return original
 }
 
 function cellClass(key: string, value: any) {
@@ -315,18 +333,22 @@ function resetForm(row: any = {}) {
 }
 
 async function loadList() {
+  const requestId = ++listRequest
   loading.value = true
   try {
     const params: Record<string, any> = { page: page.value, size: pageSize.value }
-    for (const [key, value] of Object.entries(filters)) {
-      if (value && value.trim()) params[key] = value.trim()
+    for (const key of filterKeys.value) {
+      const value = route.query[key]
+      if (typeof value === 'string' && value.trim()) params[key] = value.trim()
     }
     const res = await config.value.api.list(params)
+    // 四个管理路由复用本组件，慢响应不能改写后续页面的结果。
+    if (requestId !== listRequest) return
     list.value = res?.items ?? []
     total.value = res?.total ?? 0
     selectedRows.value = []
   } finally {
-    loading.value = false
+    if (requestId === listRequest) loading.value = false
   }
 }
 
@@ -355,10 +377,25 @@ async function loadAllPages(listApi: (params: any) => Promise<any>, size = 500) 
   return items
 }
 
+function applyFilters() {
+  const query = { ...route.query }
+  for (const key of filterKeys.value) {
+    const value = filters[key]?.trim()
+    if (value) query[key] = value
+    else delete query[key]
+  }
+  const target = { path: route.path, query, hash: route.hash }
+  if (router.resolve(target).fullPath !== route.fullPath) {
+    void router.push(target)
+  } else {
+    page.value = 1
+    void loadList()
+  }
+}
+
 function resetFilters() {
   for (const key of Object.keys(filters)) filters[key] = ''
-  page.value = 1
-  loadList()
+  applyFilters()
 }
 
 function handleSizeChange() {
@@ -457,156 +494,69 @@ async function confirmBatchDelete() {
   }
 }
 
-watch(resource, () => {
+watch([resource, () => route.query], () => {
+  if (!configs[resource.value]) return
+  for (const key of Object.keys(filters)) delete filters[key]
+  for (const key of filterKeys.value) {
+    const value = route.query[key]
+    filters[key] = typeof value === 'string' ? value : ''
+  }
+  drawerVisible.value = false
+  selectedRows.value = []
+  list.value = []
+  total.value = 0
   page.value = 1
-  resetFilters()
-})
+  void loadList()
+}, { immediate: true })
 
-onMounted(async () => {
-  await Promise.all([loadList(), loadLookups()])
-})
+onMounted(loadLookups)
+onBeforeUnmount(() => { listRequest++ })
 </script>
 
 <style scoped>
-.admin-data-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  animation: fade-in 0.3s ease-out;
+.admin-data-page :deep(.collection-filters .trace-filter) {
+  width: min(100%, 370px);
+  font-variant-numeric: tabular-nums;
 }
-
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+.trace-filter :deep(.el-input__prefix) {
+  margin-inline-end: 8px;
+  color: var(--student-muted);
 }
-
-.data-toolbar {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
+@container admin-collection (max-width: 600px) {
+  .admin-data-page :deep(.collection-filters .trace-filter) { flex-basis: 100%; }
+}
+.snapshot-link {
+  display: inline-flex;
   align-items: center;
-  padding: 14px 18px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  box-shadow: var(--card-shadow);
-}
-
-.toolbar-main,
-.toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.filter-input {
-  width: 220px;
-}
-
-.filter-input--aux {
-  width: 180px;
-}
-
-.data-panel {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-
-.panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--panel-bg);
-}
-
-.panel-head__left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.head-accent {
-  width: 3px;
-  height: 32px;
-  border-radius: 2px;
-  background: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.panel-head h2 {
-  margin: 0 0 2px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-color);
-}
-
-.panel-head p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-color-secondary);
-}
-
-.panel-count {
-  padding: 4px 12px;
-  border-radius: 999px;
-  color: var(--text-color-secondary);
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.panel-count strong {
-  color: var(--text-color);
-  font-weight: 700;
-}
-
-.data-table {
-  width: 100%;
-}
-
-.data-table :deep(.el-table__header th) {
+  margin-inline-end: 12px;
+  padding-block: 3px;
+  color: var(--student-accent);
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-color);
-  background: var(--surface-muted);
+  text-decoration: none;
 }
-
-.data-table :deep(.el-table__body tr:hover > td) {
-  background: var(--admin-table-row-hover);
-}
-
+.snapshot-link:hover, .snapshot-link:focus-visible { text-decoration: underline; }
 .status-text {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--status-default-bg);
+  color: var(--student-muted);
+  font-size: 12px;
   font-weight: 600;
 }
-
-.status-text--published,
-.status-text--success,
-.status-text--completed {
+.status-text--published, .status-text--success, .status-text--succeeded, .status-text--completed {
+  background: var(--status-success-bg);
   color: var(--status-success-color);
 }
-
-.status-text--draft,
-.status-text--running {
+.status-text--running, .status-text--in_progress, .status-text--queued {
+  background: var(--status-running-bg);
   color: var(--status-running-color);
 }
-
-.status-text--failed,
-.status-text--error {
+.status-text--failed, .status-text--error {
+  background: var(--status-fail-bg);
   color: var(--status-fail-color);
 }
-
-.pagination {
-  padding: 14px 18px 16px;
-  justify-content: flex-end;
-}
-
 .readonly-banner {
   display: flex;
   align-items: center;
@@ -618,7 +568,7 @@ onMounted(async () => {
   color: var(--status-running-color);
   font-size: 13px;
   line-height: 1.5;
-  border: 1px solid var(--status-running-color);
+
 }
 
 .readonly-banner .el-icon {
@@ -650,17 +600,4 @@ onMounted(async () => {
   border-radius: 8px;
 }
 
-@media (max-width: 760px) {
-  .data-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .toolbar-main,
-  .toolbar-actions,
-  .filter-input,
-  .filter-input--aux {
-    width: 100%;
-  }
-}
 </style>

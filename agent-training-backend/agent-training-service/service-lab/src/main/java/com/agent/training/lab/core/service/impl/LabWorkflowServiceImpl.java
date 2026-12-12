@@ -19,6 +19,7 @@ import com.agent.training.lab.core.dto.StandardStepProtocolDTO;
 import com.agent.training.lab.core.dto.StandardTrainingViewDTO;
 import com.agent.training.lab.core.dto.StandardViewBatchItemDTO;
 import com.agent.training.lab.core.dto.StepValidationResultDTO;
+import com.agent.training.lab.exam.ExamWorkspace;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.dify.infra.console.request.DifyWorkflowRunRequest;
@@ -212,11 +213,12 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     public Flux<ServerSentEvent<String>> runStream(UUID userId, UUID taskId, LabRunRequest request,
                                                     String mode, WorkflowRunKey key) {
         // 每次订阅都经过受理事务，重复订阅也不能重新分发已存在的运行单。
-        return Mono.fromCallable(() -> {
+        var exam = ExamWorkspace.current();
+        return Mono.fromCallable(() -> ExamWorkspace.call(exam, () -> {
             PreparedRun prepared = prepareAndAdmit(userId, taskId, request, mode, key);
             return labWorkflowExecutionService.runStream(
                     prepared.admission(), prepared.appMode(), prepared.graph(), prepared.request(), prepared.traceInputs());
-        }).subscribeOn(Schedulers.boundedElastic()).flatMapMany(stream -> stream);
+        })).subscribeOn(Schedulers.boundedElastic()).flatMapMany(stream -> stream);
     }
 
     @Override
@@ -318,7 +320,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
     }
 
     private TaskDTO getTaskOrThrow(UUID taskId) {
-        TaskDTO task = taskClient.getTaskById(taskId);
+        TaskDTO task = ExamWorkspace.resolve(taskId, () -> taskClient.getTaskById(taskId));
         if (task == null) throw new BusinessException("task_not_found", "未找到任务: " + taskId);
         return task;
     }

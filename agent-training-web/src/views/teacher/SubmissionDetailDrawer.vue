@@ -2,6 +2,7 @@
   <el-drawer
     v-model="visible"
     title="提交详情"
+    class="teacher-submission-drawer"
     size="min(960px, 100vw)"
     append-to-body
     destroy-on-close
@@ -19,7 +20,7 @@
               <span>{{ studentName }}</span>
               <span>{{ detail.mode === 'standard' ? '标准演练' : '自由实验' }}</span>
               <span v-if="detail.submittedAt">交卷于 {{ formatDateTime(detail.submittedAt) }}</span>
-              <el-button v-if="detail.previousSubmittedRunId" link type="primary" :disabled="reviewLoading || retryingCaseIndex !== null"
+              <el-button v-if="detail.previousSubmittedRunId" link type="primary" :disabled="retryingCaseIndex !== null"
                 @click="submittedRunId = detail.previousSubmittedRunId">上一份交卷</el-button>
             </div>
             <div class="submission-summary__run-id">交卷运行 ID <code>{{ detail.submittedRunId }}</code></div>
@@ -75,38 +76,28 @@
 
           <el-tab-pane v-if="detail.mode === 'standard' && (evaluation?.status !== 'DISABLED' || activeTab === 'evaluation')"
             label="判题" name="evaluation" lazy>
-            <div v-loading="evaluationLoading" class="submission-evaluation">
-              <el-alert v-if="reviewConflict" :closable="false" type="warning" show-icon
-                :title="hasFinalVerdict ? '这份答卷已完成复核。你的修改未保存，当前显示已保存的结论和反馈。' : '判题状态已更新，本次复核未保存。'" />
-              <header v-if="evaluation" class="submission-evaluation__header">
-                <el-tag :type="evaluationTagType(evaluation.status)">{{ evaluationStatusLabels[evaluation.status] }}</el-tag>
-                <span v-if="evaluation.status === 'REVIEW_REQUIRED' && evaluation.totalCases != null">
-                  共 {{ evaluation.totalCases }} 个用例
-                </span>
-                <span v-else-if="evaluation.passedCases != null && evaluation.totalCases != null">
-                  {{ evaluation.passedCases }} / {{ evaluation.totalCases }} 个用例通过
-                </span>
-                <el-button v-if="evaluation.status === 'PENDING' || evaluation.status === 'RUNNING'" size="small"
-                  @click="refreshEvaluation">刷新结果</el-button>
-              </header>
+            <div class="submission-evaluation">
+              <EvaluationSummary :result="evaluation" :loading="evaluationLoading"
+                :failed="evaluationLoadFailed" verdict-only @refresh="refreshEvaluation" />
               <p v-if="evaluation?.reason">{{ evaluation.reason }}</p>
-              <p v-if="evaluation?.reviewReason" class="submission-evaluation__note"><strong>复核意见（仅教师可见）</strong>{{ evaluation.reviewReason }}</p>
-              <p v-if="evaluation?.studentFeedback" class="submission-evaluation__note"><strong>已给学生的反馈</strong>{{ evaluation.studentFeedback }}</p>
-              <el-empty v-if="evaluationLoadFailed" description="判题详情加载失败" :image-size="84">
-                <el-button @click="refreshEvaluation">重试</el-button>
-              </el-empty>
-
+              <p v-if="evaluation?.reviewReason" class="submission-evaluation__note"><strong>历史批改意见（仅教师可见）</strong>{{ evaluation.reviewReason }}</p>
+              <p v-if="evaluation?.studentFeedback" class="submission-evaluation__note"><strong>历史反馈（学生可见）</strong>{{ evaluation.studentFeedback }}</p>
+              <div v-if="evaluation?.cases?.length" class="submission-evaluation__list-heading">
+                <h3>用例结果</h3>
+                <span>共 {{ evaluation.totalCases ?? evaluation.cases.length }} 个用例</span>
+              </div>
               <section v-for="(item, index) in evaluation?.cases" :key="index" class="submission-evaluation__case">
-                <header class="submission-evaluation__header">
-                  <h3>{{ item.name }}</h3>
+                <header class="submission-evaluation__header submission-evaluation__case-heading">
+                  <span class="submission-evaluation__index" aria-hidden="true">{{ index + 1 }}</span>
+                  <h4>{{ item.name }}</h4>
                   <el-tag size="small" :type="evaluationTagType(item.status)" effect="plain">{{ evaluationStatusLabels[item.status] }}</el-tag>
                   <el-button v-if="canRetryCase(index)" size="small" data-testid="retry-evaluation-case"
                     :data-case-index="index" :loading="retryingCaseIndex === index"
-                    :disabled="reviewLoading || retryingCaseIndex !== null" @click="retryCase(index)">
+                    :disabled="retryingCaseIndex !== null" @click="retryCase(index)">
                     重跑该用例
                   </el-button>
                 </header>
-                <dl class="submission-data__fields">
+                <dl class="submission-data__fields submission-evaluation__fields">
                   <div v-for="(value, label) in item.inputs" :key="label">
                     <dt>{{ isGenericEvaluation ? label : inputLabels[label] ?? label }}</dt>
                     <dd><pre>{{ formatFieldValue(value) }}</pre></dd>
@@ -124,12 +115,12 @@
                     <dd><pre>{{ item.referenceText }}</pre></dd>
                   </div>
                 </dl>
-                <p v-if="item.reason">{{ item.reason }}</p>
-                <h4 v-if="hasSemanticReview && item.checks?.length">规则检查</h4>
+                <p v-if="item.reason" class="submission-evaluation__issue">{{ item.reason }}</p>
+                <h4 v-if="item.checks?.length">规则检查</h4>
                 <ul v-if="item.checks?.length" class="submission-evaluation__checks">
                   <li v-for="check in item.checks" :key="check.code">
                     <el-tag size="small" :type="evaluationTagType(check.status)" effect="plain">
-                      {{ check.status === 'PASSED' ? '通过' : check.status === 'REVIEW_REQUIRED' ? '待核验' : '未通过' }}
+                      {{ check.status === 'PASSED' ? '通过' : check.status === 'ERROR' ? '核验异常' : '未通过' }}
                     </el-tag>
                     <span><strong v-if="check.label">{{ check.label }}　</strong>{{ check.message }}</span>
                   </li>
@@ -144,13 +135,13 @@
                   </ul>
                 </template>
                 <template v-if="item.judgments?.length">
-                  <h4>模型建议与教师确认</h4>
+                  <h4>语义评分</h4>
                   <ul class="submission-evaluation__judgments">
-                    <li v-for="(judgment, judgmentIndex) in item.judgments" :key="judgment.code">
+                    <li v-for="judgment in item.judgments" :key="judgment.code">
                       <div class="submission-evaluation__header">
                         <strong>{{ judgmentLabel(judgment) }}</strong>
                         <el-tag size="small" :type="evaluationTagType(judgment.status)" effect="plain">
-                          {{ modelAdviceLabel[judgment.status] }}
+                          {{ judgmentStatusLabels[judgment.status] }}
                         </el-tag>
                         <el-tag v-if="judgment.confirmedStatus" size="small" :type="evaluationTagType(judgment.confirmedStatus)">
                           {{ isOverride(judgment, judgment.confirmedStatus) ? '教师改判' : '教师确认' }}{{ judgment.confirmedStatus === 'PASSED' ? '通过' : '未通过' }}
@@ -159,7 +150,7 @@
                       <p v-if="judgment.criterion">评审要求　{{ judgment.criterion }}</p>
                       <pre v-if="judgment.referenceText">{{ judgment.referenceText }}</pre>
                       <div v-if="judgment.message">
-                        <strong>{{ judgment.status === 'REVIEW_REQUIRED' ? '待核验说明' : '模型理由' }}</strong>
+                        <strong>{{ judgment.status === 'ERROR' ? '异常说明' : '模型理由' }}</strong>
                         <p>{{ judgment.message }}</p>
                       </div>
                       <div v-if="judgment.evidence">
@@ -170,49 +161,11 @@
                         <strong>改判理由（仅教师可见）</strong>
                         <p>{{ judgment.overrideReason || '这份历史答卷未记录分项理由，可查看整卷复核意见。' }}</p>
                       </div>
-                      <el-radio-group v-if="item.requiresReview && evaluation?.status === 'REVIEW_REQUIRED'"
-                        :model-value="reviewedJudgments[index]?.[judgment.code]?.verdict"
-                        :disabled="reviewLoading || retryingCaseIndex !== null"
-                        :aria-label="`${item.name}·${judgmentLabel(judgment)}`"
-                        @update:model-value="chooseJudgment(index, judgment.code, $event === 'PASSED' ? 'PASSED' : 'FAILED')">
-                        <el-radio value="PASSED">通过</el-radio>
-                        <el-radio value="FAILED">未通过</el-radio>
-                      </el-radio-group>
-                      <template v-if="item.requiresReview && evaluation?.status === 'REVIEW_REQUIRED' && isOverride(judgment, reviewedJudgments[index]?.[judgment.code]?.verdict)">
-                        <label :for="`override-reason-${index}-${judgmentIndex}`">改判理由（仅教师可见）</label>
-                        <el-input :id="`override-reason-${index}-${judgmentIndex}`" v-model="reviewedJudgments[index][judgment.code].overrideReason"
-                          type="textarea" :rows="2" maxlength="1000" required
-                          :disabled="reviewLoading || retryingCaseIndex !== null" />
-                      </template>
                     </li>
                   </ul>
                 </template>
               </section>
 
-              <el-form v-if="evaluation?.status === 'REVIEW_REQUIRED'" label-position="top">
-                <p v-if="hasSemanticReview && !semanticReviewsReady">请逐项确认语义判断后再提交复核。</p>
-                <p v-else-if="!overrideReasonsReady">请填写每个改判项的理由。</p>
-                <p v-else-if="hasSemanticReview && !canPassEvaluation && !canFailEvaluation">
-                  {{ evaluation?.cases?.some((_, index) => canRetryCase(index))
-                    ? '尚有用例缺少可核验的证据，请重跑待复核的用例。'
-                    : '尚有用例缺少可核验的证据，暂不能确认评测结论。' }}
-                </p>
-                <el-form-item label="复核意见（仅教师可见）" for="grading-review-reason">
-                  <el-input id="grading-review-reason" v-model="reviewReason" type="textarea" :rows="3" maxlength="1000" />
-                </el-form-item>
-                <el-form-item label="给学生的反馈（选填，学生可见）" for="grading-student-feedback">
-                  <el-input id="grading-student-feedback" v-model="studentFeedback" type="textarea" :rows="2" maxlength="1000" />
-                </el-form-item>
-                <el-button v-if="!hasSemanticReview || canPassEvaluation"
-                  type="primary" :loading="reviewLoading"
-                  :disabled="!reviewReason.trim() || !overrideReasonsReady || !semanticReviewsReady || retryingCaseIndex !== null"
-                  @click="reviewEvaluation(true)">
-                  确认为通过
-                </el-button>
-                <el-button v-if="!hasSemanticReview || canFailEvaluation"
-                  :disabled="!reviewReason.trim() || reviewLoading || !overrideReasonsReady || !semanticReviewsReady || retryingCaseIndex !== null"
-                  @click="reviewEvaluation(false)">确认为未通过</el-button>
-              </el-form>
             </div>
           </el-tab-pane>
         </el-tabs>
@@ -224,18 +177,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { isAxiosError } from 'axios'
-import type { ApiResponse } from '@/utils/request'
-import labApi, { type EvaluationCaseReview, type EvaluationJudgment, type EvaluationStatus, type TeacherSubmissionDetail } from '@/api/labApi'
+import labApi, { type EvaluationJudgment, type EvaluationStatus, type TeacherSubmissionDetail } from '@/api/labApi'
 import ExecutionDetailPanel from '@/components/experiment-analysis/ExecutionDetailPanel.vue'
 import { getGraphPayload } from '@/components/task-manage/graph/taskTemplateGraph'
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
+import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
 import { evaluationStatusLabels, evaluationTagType, useEvaluationResult } from '@/components/workflow/composables/useEvaluationResult'
 import { formatDateTime, formatJsonSafe, getStatusTagType, traceStatusLabel } from '@/utils/executionTraceFormat'
 
 const visible = defineModel<boolean>({ required: true })
 const submittedRunId = defineModel<string>('submittedRunId', { required: true })
-defineProps<{
+const props = defineProps<{
+  initialTab?: "graph" | "evaluation"
   taskName: string
   studentName: string
 }>()
@@ -247,18 +200,12 @@ const selectedNodeId = ref<string | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
 let activeRequest: AbortController | undefined
-let reviewRequest: AbortController | undefined
 let retryRequest: AbortController | undefined
-const reviewReason = ref('')
-const studentFeedback = ref('')
-const reviewLoading = ref(false)
-const reviewConflict = ref(false)
 const retryingCaseIndex = ref<number | null>(null)
 const inputLabels: Record<string, string> = { topic: '会议主题', decisions: '会议决定', actions: '后续待办', question: '测试问题' }
 const judgmentLabels: Record<string, string> = { CORRECTNESS: '答案正确', COMPLETENESS: '要点完整', GROUNDEDNESS: '依据充分' }
-const modelAdviceLabel = { PASSED: '建议通过', FAILED: '建议不通过', REVIEW_REQUIRED: '暂无可靠建议' }
+const judgmentStatusLabels = { PASSED: '通过', FAILED: '未通过', ERROR: '评分异常' }
 type Verdict = NonNullable<EvaluationJudgment['confirmedStatus']>
-const reviewedJudgments = ref<Record<number, Record<string, { verdict: Verdict; overrideReason: string }>>>({})
 const evaluationRunId = computed(() => visible.value && detail.value?.mode === 'standard' ? detail.value.submittedRunId : '')
 const {
   result: evaluation,
@@ -266,60 +213,31 @@ const {
   loadFailed: evaluationLoadFailed,
   refresh: refreshEvaluation
 } = useEvaluationResult(evaluationRunId, labApi.getTeacherEvaluation)
-const hasFinalVerdict = computed(() => evaluation.value?.status === 'PASSED' || evaluation.value?.status === 'FAILED')
 
 const isKnowledgeEvaluation = computed(() => evaluation.value?.kind === 'KNOWLEDGE_QA')
 const isGenericEvaluation = computed(() => evaluation.value?.kind === 'GENERIC')
-const hasSemanticReview = computed(() => isKnowledgeEvaluation.value || isGenericEvaluation.value)
+const hasCaseRetry = computed(() => isKnowledgeEvaluation.value || isGenericEvaluation.value)
 function judgmentLabel(judgment: EvaluationJudgment) {
   return judgment.label || (isKnowledgeEvaluation.value ? judgmentLabels[judgment.code] : undefined) || judgment.code
 }
 function isOverride(judgment: EvaluationJudgment, verdict?: Verdict) {
   return !!verdict && (judgment.status === 'PASSED' || judgment.status === 'FAILED') && verdict !== judgment.status
 }
-const semanticReviews = computed(() => (evaluation.value?.cases ?? []).flatMap((item, index) =>
-  item.requiresReview ? [{ caseIndex: index, judgments: item.judgments ?? [] }] : []))
-const semanticReviewsReady = computed(() => !hasSemanticReview.value || semanticReviews.value.every(item =>
-  item.judgments.length > 0 && item.judgments.every(judgment => reviewedJudgments.value[item.caseIndex]?.[judgment.code])))
-const overrideReasonsReady = computed(() => semanticReviews.value.every(item => item.judgments.every(judgment => {
-  const decision = reviewedJudgments.value[item.caseIndex]?.[judgment.code]
-  return !isOverride(judgment, decision?.verdict) || !!decision?.overrideReason.trim()
-})))
-const canPassEvaluation = computed(() => {
-  const cases = evaluation.value?.cases ?? []
-  return semanticReviewsReady.value && semanticReviews.value.length > 0 &&
-    cases.length === evaluation.value?.totalCases &&
-    cases.every(item => item.status === 'PASSED' || item.requiresReview) &&
-    semanticReviews.value.every(item => item.judgments.every(judgment =>
-      reviewedJudgments.value[item.caseIndex]?.[judgment.code]?.verdict === 'PASSED'))
-})
-const canFailEvaluation = computed(() => semanticReviewsReady.value &&
-  semanticReviews.value.some(item => item.judgments.some(judgment =>
-    reviewedJudgments.value[item.caseIndex]?.[judgment.code]?.verdict === 'FAILED')))
-
 watch(evaluation, (result) => {
   if (result?.submittedRunId) emit('evaluationChange', result.submittedRunId, result.status)
 })
-
-function chooseJudgment(caseIndex: number, code: string, verdict: Verdict) {
-  reviewedJudgments.value[caseIndex] ??= {}
-  // 结论发生变化时，原来针对另一结论的理由不能随之提交。
-  if (reviewedJudgments.value[caseIndex][code]?.verdict !== verdict) {
-    reviewedJudgments.value[caseIndex][code] = { verdict, overrideReason: '' }
-  }
-}
 
 function canRetryCase(caseIndex: number) {
   const current = evaluation.value
   const cases = current?.cases
   const item = cases?.[caseIndex]
-  return hasSemanticReview.value && current?.status === 'REVIEW_REQUIRED' &&
-    cases?.length === current.totalCases && item?.status === 'REVIEW_REQUIRED' && !item.requiresReview
+  return hasCaseRetry.value && current?.status === 'ERROR' &&
+    cases?.length === current.totalCases && item?.status === 'ERROR'
 }
 
 async function retryCase(caseIndex: number) {
   const id = evaluationRunId.value
-  if (!id || reviewLoading.value || retryingCaseIndex.value !== null || !canRetryCase(caseIndex)) return
+  if (!id || retryingCaseIndex.value !== null || !canRetryCase(caseIndex)) return
   const request = new AbortController()
   retryRequest = request
   retryingCaseIndex.value = caseIndex
@@ -327,8 +245,6 @@ async function retryCase(caseIndex: number) {
   try {
     const updated = await labApi.retryEvaluationCase(id, caseIndex, request.signal)
     if (!isCurrent()) return
-    // 只清理重跑用例自己的选择，其他用例和复核意见可以继续使用。
-    delete reviewedJudgments.value[caseIndex]
     evaluation.value = updated
     void refreshEvaluation()
     ElMessage.success('已安排重跑该用例')
@@ -342,75 +258,6 @@ async function retryCase(caseIndex: number) {
       retryingCaseIndex.value = null
     }
   }
-}
-
-async function reviewEvaluation(passed: boolean) {
-  const reason = reviewReason.value.trim()
-  const id = evaluationRunId.value
-  if (!id || !reason || reviewLoading.value || retryingCaseIndex.value !== null ||
-    evaluation.value?.status !== 'REVIEW_REQUIRED' || !semanticReviewsReady.value || !overrideReasonsReady.value) return
-  const request = new AbortController()
-  reviewRequest = request
-  reviewLoading.value = true
-  const isCurrent = () => !request.signal.aborted && evaluationRunId.value === id && submittedRunId.value === id
-  try {
-    const caseReviews: EvaluationCaseReview[] = semanticReviews.value.map(item => ({
-      caseIndex: item.caseIndex,
-      judgments: item.judgments.map(judgment => {
-        const decision = reviewedJudgments.value[item.caseIndex][judgment.code]
-        return {
-          code: judgment.code,
-          passed: decision.verdict === 'PASSED',
-          overrideReason: isOverride(judgment, decision.verdict) ? decision.overrideReason.trim() : undefined
-        }
-      })
-    }))
-    const saved = await labApi.reviewEvaluation(id, {
-      passed, reason, studentFeedback: studentFeedback.value.trim() || undefined,
-      ...(hasSemanticReview.value ? { caseReviews } : {})
-    }, request.signal)
-    if (!isCurrent()) return
-    clearReviewDraft()
-    reviewConflict.value = false
-    evaluation.value = saved
-    ElMessage.success('已保存复核结果')
-  } catch (error) {
-    if (!isCurrent()) return
-    const response = isAxiosError<ApiResponse>(error) ? error.response : undefined
-    const code = response?.data?.error?.code ?? (error instanceof Error && 'code' in error ? error.code : undefined)
-    if (code === 'evaluation_review_conflict') {
-      // 只重新读卷。回读失败时保留“重试”入口，旧表单不能再次写入。
-      reviewConflict.value = true
-      clearReviewDraft()
-      evaluation.value = null
-      await refreshEvaluation()
-      return
-    }
-    if (code === '409' || response?.status === 409) {
-      // 旧版 Lab 的数字业务码也用于证据不足，只有读到终判才丢弃教师的选择。
-      evaluation.value = null
-      await refreshEvaluation()
-      if (!isCurrent()) return
-      if (evaluationLoadFailed.value) {
-        reviewConflict.value = true
-        return
-      }
-      if (hasFinalVerdict.value) {
-        clearReviewDraft()
-        reviewConflict.value = true
-        return
-      }
-    }
-    ElMessage.error(error instanceof Error ? error.message : '复核失败')
-  } finally {
-    if (!request.signal.aborted) reviewLoading.value = false
-  }
-}
-
-function clearReviewDraft() {
-  reviewedJudgments.value = {}
-  reviewReason.value = ''
-  studentFeedback.value = ''
 }
 
 const graph = computed(() => {
@@ -452,7 +299,10 @@ async function loadDetail() {
   try {
     // 使用列表中的交卷运行 ID，详情不读取学生当前的 graph 或 lastRunId。
     const result = await labApi.getTeacherSubmissionDetail(submittedRunId.value, request.signal)
-    if (!request.signal.aborted) detail.value = result
+    if (!request.signal.aborted) {
+      detail.value = result
+      if (result.mode !== 'standard' && activeTab.value === 'evaluation') activeTab.value = 'graph'
+    }
   } catch {
     if (!request.signal.aborted) loadFailed.value = true
   } finally {
@@ -461,15 +311,11 @@ async function loadDetail() {
 }
 
 watch([visible, submittedRunId], ([open], previous) => {
-  reviewRequest?.abort()
   retryRequest?.abort()
   retryRequest = undefined
   retryingCaseIndex.value = null
-  clearReviewDraft()
-  reviewConflict.value = false
-  reviewLoading.value = false
   if (open) {
-    if (!previous?.[0]) activeTab.value = 'graph'
+    if (!previous?.[0]) activeTab.value = props.initialTab ?? 'graph'
     selectedNodeId.value = null
     loadDetail()
   } else {
@@ -479,7 +325,6 @@ watch([visible, submittedRunId], ([open], previous) => {
 
 onBeforeUnmount(() => {
   activeRequest?.abort()
-  reviewRequest?.abort()
   retryRequest?.abort()
 })
 </script>
@@ -493,6 +338,47 @@ onBeforeUnmount(() => {
   height: 100%;
   overflow: auto;
   padding-bottom: 12px;
+  padding-inline-end: 4px;
+  scrollbar-gutter: stable;
+}
+
+.submission-evaluation__list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px;
+}
+
+.submission-evaluation__list-heading span {
+  color: var(--text-color-secondary);
+  font-size: 13px;
+}
+
+.submission-evaluation__case-heading {
+  margin: -14px -14px 0;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--card-border);
+  background: var(--surface-muted);
+}
+
+.submission-evaluation__case-heading h4 {
+  flex: 1;
+  min-width: 120px;
+  overflow-wrap: anywhere;
+}
+
+.submission-evaluation__index {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding-inline: 3px;
+  border-radius: 6px;
+  color: var(--exam-accent);
+  background: var(--exam-tint);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .submission-evaluation__header,
@@ -524,8 +410,26 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 12px;
   border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 14px;
+  overflow: hidden;
+}
+
+.submission-evaluation .submission-evaluation__fields {
+  margin-top: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+
+.submission-evaluation__fields pre {
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.submission-evaluation__issue {
+  color: var(--text-color-secondary);
+  background: var(--surface-muted);
+  padding: 8px 12px;
   border-radius: 8px;
-  padding: 12px;
 }
 
 .submission-evaluation__checks {
@@ -534,6 +438,17 @@ onBeforeUnmount(() => {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.submission-evaluation__checks li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.submission-evaluation__checks li .el-tag {
+  justify-self: start;
 }
 
 .submission-evaluation__evidence,
@@ -713,4 +628,11 @@ onBeforeUnmount(() => {
     border-top: 1px solid var(--panel-border);
   }
 }
+ :global(.teacher-submission-drawer .el-drawer__header) {
+  margin: 0; padding: 14px 20px; border-bottom: 1px solid var(--student-border); color: var(--student-text);
+}
+:global(.teacher-submission-drawer .el-drawer__body) { padding: clamp(12px, 2vw, 24px); }
+.submission-summary { border-bottom: 1px solid var(--student-border); }
+.submission-summary__run-id code { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.submission-tabs :deep(.el-tabs__item) { font-size: 14px; }
 </style>

@@ -83,7 +83,7 @@ final class GenericEvaluationRules {
     private static MeetingNotesEvaluation.Check retrieval(GenericGradingConfig.Check rule, JsonNode outputs,
                                                           Map<String, JsonNode> sources, UUID dataset, ObjectMapper mapper) {
         var hits = sourceHits(sources.get(rule.retrievalNodeId()), dataset);
-        if (hits == null) return check(rule, Status.REVIEW_REQUIRED, "检索证据暂不可核验");
+        if (hits == null) return check(rule, Status.ERROR, "检索证据暂不可核验");
         if (rule.type() == CheckType.RETRIEVED) {
             boolean found = rule.referenceText() == null || rule.referenceText().isBlank()
                     ? !hits.isEmpty() : hits.stream().anyMatch(hit -> hasReference(rule.referenceText(), hit));

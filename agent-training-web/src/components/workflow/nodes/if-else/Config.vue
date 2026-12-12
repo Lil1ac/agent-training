@@ -1,6 +1,6 @@
 <template>
   <div class="if-else-node-config">
-    <p class="form-tip">与 Dify 一致：IF 为第一个分支（case_id: true），可添加 ELIF 分支；不满足任何分支时走 ELSE。</p>
+    <p class="form-tip">按顺序匹配 IF 和 ELIF 分支，均未命中时走 ELSE。</p>
     <div v-for="(caseItem, caseIndex) in casesList" :key="caseItem._caseId" class="case-block">
       <div class="case-header">
         <span class="case-label">{{ caseIndex === 0 ? 'IF' : `ELIF ${caseIndex}` }}</span>

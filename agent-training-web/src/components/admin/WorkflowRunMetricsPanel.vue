@@ -2,12 +2,12 @@
   <section class="run-metrics" aria-labelledby="run-metrics-heading">
     <div class="run-metrics-header">
       <div>
-        <h3 id="run-metrics-heading">工作流运行监控</h3>
+        <h2 id="run-metrics-heading">工作流运行监控</h2>
         <p v-if="failed" role="status">暂时无法读取指标，请稍后重试。</p>
         <p v-else-if="updatedAt">自动刷新 · 最后更新 {{ updatedAt }}</p>
         <p v-else>正在读取指标…</p>
       </div>
-      <el-button size="small" :icon="Refresh" :disabled="loading" @click="refresh">刷新</el-button>
+      <el-button class="metrics-refresh" :icon="Refresh" :disabled="loading" @click="refresh">刷新</el-button>
     </div>
     <dl class="run-metrics-grid">
       <div v-for="metric in items" :key="metric.label" class="run-metric">
@@ -98,64 +98,46 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .run-metrics {
-  overflow: hidden;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: var(--card-bg);
-  box-shadow: var(--card-shadow);
+  padding: clamp(18px, 2.3vw, 28px);
+  border-radius: 16px;
+  color: var(--workbench-on-accent);
+  background: var(--student-accent);
 }
-
 .run-metrics-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 22px;
-  background: var(--panel-bg);
-  border-bottom: 1px solid var(--card-border);
 }
-
-.run-metrics-header h3 {
-  margin: 0 0 4px;
-  color: var(--text-color);
-  font-size: 15px;
-  font-weight: 700;
+.run-metrics-header h2 { margin: 0; font-size: clamp(19px, 2vw, 24px); font-weight: 650; }
+.run-metrics-header p { margin: 5px 0 0; font-size: 13px; line-height: 1.5; }
+.metrics-refresh {
+  --el-button-bg-color: transparent;
+  --el-button-text-color: var(--workbench-on-accent);
+  --el-button-border-color: color-mix(in srgb, currentColor 50%, transparent);
+  --el-button-hover-bg-color: var(--workbench-on-accent);
+  --el-button-hover-text-color: var(--student-accent);
+  --el-button-hover-border-color: transparent;
 }
-
-.run-metrics-header p {
-  margin: 0;
-  color: var(--text-color-secondary);
-  font-size: 13px;
-}
-
 .run-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0;
-  background: var(--card-border);
+  gap: 22px 18px;
+  margin: 22px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid color-mix(in srgb, currentColor 27%, transparent);
 }
-
-.run-metric {
-  min-width: 0;
-  padding: 16px 22px;
-  background: var(--card-bg);
-}
-
-.run-metric dt {
-  color: var(--text-color-secondary);
-  font-size: 13px;
-}
-
+.run-metric { min-width: 0; }
+.run-metric dt { font-size: 13px; }
 .run-metric dd {
-  margin: 6px 0 0;
-  color: var(--text-color);
-  font-size: 22px;
-  font-weight: 650;
+  margin: 5px 0 0;
+  font-size: clamp(23px, 2.7vw, 34px);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
-
-@media (max-width: 920px) {
+@media (max-width: 690px) {
   .run-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

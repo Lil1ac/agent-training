@@ -3,7 +3,7 @@
 
     <!-- 聊天工作流视图：会话列表 + 对话记录（含执行详情覆盖层） -->
     <template v-if="isChatMode">
-      <div class="eaw-chat-layout">
+      <div class="eaw-chat-layout" :class="{ 'has-detail': selectedChatGroup }">
         <!-- 左栏：会话列表 -->
         <div class="eaw-chat-sidebar">
           <div class="eaw-chat-sidebar-header">
@@ -13,11 +13,12 @@
             <p>暂无会话</p>
           </div>
           <div v-else class="eaw-chat-session-list">
-            <div
+            <button type="button"
               v-for="group in chatConversationGroups"
               :key="group.key"
               class="eaw-chat-session-item"
               :class="{ selected: selectedChatGroupKey === group.key }"
+              :aria-pressed="selectedChatGroupKey === group.key"
               @click="selectChatGroup(group)"
             >
               <div class="eaw-chat-session-avatar">
@@ -35,7 +36,7 @@
                   </span>
                 </div>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -63,11 +64,11 @@
 
     <!-- 普通工作流视图：版本轴 + 执行详情 -->
     <template v-else>
-      <div class="eaw-history-layout">
+      <div class="eaw-history-layout" :class="{ 'has-detail': detailTrace }">
         <div class="eaw-history-left">
           <div class="eaw-version-strip-header">
-            <span class="eaw-version-strip-title">版本轴</span>
-            <span class="eaw-version-strip-hint">点击查看详情</span>
+            <span class="eaw-version-strip-title">运行列表</span>
+            <span class="eaw-pagination-info">{{ traceTotal }} 条</span>
           </div>
           <div v-if="!traceListLoading && traceList.length === 0" class="eaw-empty-state">
             <div class="eaw-empty-icon">
@@ -79,37 +80,42 @@
             <p class="eaw-empty-desc">执行实验后，运行记录将显示在此处</p>
           </div>
           <div v-else class="eaw-trace-list-compact">
-            <div
+            <button
               v-for="(t, idx) in traceList"
               :key="t.id"
+              type="button"
               class="eaw-trace-row"
-              :class="[
-                { selected: selectedTraceId === t.id },
-                `eaw-trace-status--${(t.status || '').toLowerCase()}`
-              ]"
+              :class="{ selected: selectedTraceId === t.id }"
+              :aria-pressed="selectedTraceId === t.id"
               @click="$emit('openRunDetail', t)"
             >
-              <span class="eaw-trace-index">#{{ (tracePage - 1) * tracePageSize + idx + 1 }}</span>
-              <span class="eaw-trace-dot" :class="`eaw-dot--${(t.status || '').toLowerCase()}`" :title="traceStatusLabel(t.status)"></span>
-              <span class="eaw-trace-preview" :title="tracePreviewFull(t)">{{ tracePreview(t) }}</span>
-              <span class="eaw-trace-duration">{{ t.durationMs ?? 0 }} ms</span>
-            </div>
+              <span class="trace-row-heading">
+                <span class="trace-ordinal">#{{ (tracePage - 1) * tracePageSize + idx + 1 }}</span>
+                <span class="trace-outcome" :class="'trace-outcome--' + getStatusTagType(t.status)">{{ traceStatusLabel(t.status) }}</span>
+              </span>
+              <span class="eaw-trace-preview" :title="tracePreviewFull(t)">{{ tracePreviewFull(t) || '无输入摘要' }}</span>
+              <span class="trace-row-meta">
+                <time :datetime="t.createdAt" :title="t.createdAt">{{ formatRelativeTime(t.createdAt) }}</time>
+                <span>{{ formatDurationMs(t.durationMs) }}</span>
+              </span>
+            </button>
           </div>
           <div v-if="traceTotal > 0" class="eaw-history-footer">
             <el-pagination
               size="small"
-              layout="prev, pager, next, jumper"
+              layout="prev, pager, next"
+              :pager-count="5"
               :total="traceTotal"
               :page-size="tracePageSize"
               :current-page="tracePage"
               class="eaw-pagination"
               @current-change="$emit('tracePageChange', $event)"
             />
-            <span class="eaw-pagination-info">共 {{ traceTotal }} 条</span>
           </div>
         </div>
         <div class="eaw-history-right">
           <template v-if="detailTrace">
+            <button type="button" class="trace-list-back" @click="$emit('clearDetailTrace')">‹ 返回运行列表</button>
             <ExecutionDetailPanel
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
@@ -123,7 +129,8 @@
             />
           </template>
           <div v-else class="eaw-detail-placeholder">
-            <p>点击左侧记录查看详情</p>
+            <el-icon :size="28"><Tickets /></el-icon>
+            <p>选择一条运行记录查看详情</p>
           </div>
         </div>
       </div>
@@ -133,8 +140,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ChatDotRound, ChatLineRound } from '@element-plus/icons-vue'
-import { traceStatusLabel, traceInputPreview, traceInputPreviewFull } from '@/utils/executionTraceFormat'
+import { ChatDotRound, ChatLineRound, Tickets } from '@element-plus/icons-vue'
+import { traceStatusLabel, getStatusTagType, formatDurationMs, traceInputPreviewFull } from '@/utils/executionTraceFormat'
 import { formatRelativeTime } from '@/utils/timeFormat'
 import { hasNodeSteps } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
@@ -169,14 +176,6 @@ const props = defineProps<{
 const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.difyAppMode) }))
 
 const taskNameForDetail = computed(() => props.taskName?.trim() || '')
-
-function tracePreview(trace: ExecutionTrace) {
-  if (trace.inputPreview) {
-    const p = trace.inputPreview
-    return p.length <= 15 ? p : p.slice(0, 15) + '…'
-  }
-  return traceInputPreview(trace, 15, chatPreviewOptions.value)
-}
 
 function tracePreviewFull(trace: ExecutionTrace) {
   if (trace.inputPreview) return trace.inputPreview
@@ -273,123 +272,28 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 }
 
 .eaw-history-layout {
-  display: grid;
-  grid-template-columns: 35% 1fr;
-  grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
-  flex: 1;
-  min-height: 400px;
-  overflow: hidden;
+  display: grid; grid-template-columns: minmax(200px, 25%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0;
 }
-
-.eaw-history-left {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.eaw-version-strip-header {
-  flex-shrink: 0;
-  padding: 8px 10px 10px;
-  border-bottom: 1px solid var(--eaw-border);
-  margin-bottom: 6px;
-}
-
-.eaw-version-strip-title {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--eaw-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.eaw-version-strip-hint {
-  display: block;
-  font-size: 11px;
-  color: var(--eaw-muted);
-  margin-top: 2px;
-}
-
-.eaw-trace-list-compact {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
+.eaw-history-left { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.eaw-version-strip-header { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 5px 12px; }
+.eaw-version-strip-title { color: var(--student-text); font-weight: 650; font-size: 14px; }
+.eaw-trace-list-compact { flex: 1; overflow-y: auto; padding: 2px; }
 .eaw-trace-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  cursor: pointer;
-  border-radius: 8px;
-  transition: background 0.15s ease;
-  font-size: 12px;
+  display: grid; width: 100%; gap: 6px; margin-bottom: 6px; padding: 11px 12px;
+  border: 1px solid var(--student-border); border-radius: 9px; cursor: pointer;
+  text-align: start; font: inherit; background: var(--student-surface); color: var(--student-text);
 }
-
-.eaw-trace-row:hover {
-  background: var(--eaw-card-solid);
-}
-
-.eaw-trace-row.selected {
-  background: var(--eaw-accent-light);
-}
-
-.eaw-trace-row .eaw-trace-index {
-  font-variant-numeric: tabular-nums;
-  min-width: 28px;
-  color: var(--eaw-muted);
-  font-weight: 600;
-}
-
-.eaw-trace-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.eaw-trace-dot.eaw-dot--inline {
-  margin-left: 4px;
-}
-
-.eaw-dot--succeeded {
-  background: var(--eaw-accent);
-}
-
-.eaw-dot--failed {
-  background: var(--status-fail-color);
-}
-
-.eaw-dot--stopped {
-  background: var(--status-default-color);
-}
-
-.eaw-dot--running {
-  background: var(--el-color-warning);
-}
-
-.eaw-trace-preview {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--eaw-text);
-  font-size: 12px;
-}
-
-.eaw-trace-duration {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  color: var(--eaw-muted);
-  font-size: 11px;
-}
-
+.eaw-trace-row:hover { border-color: var(--workbench-node-border); }
+.eaw-trace-row.selected { border-color: var(--student-accent); background: color-mix(in srgb, var(--student-accent) 5%, var(--student-surface)); }
+.trace-row-heading, .trace-row-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trace-ordinal, .trace-row-meta { font-variant-numeric: tabular-nums; color: var(--student-muted); font-size: 12px; }
+.trace-outcome { padding: 2px 7px; border-radius: 5px; background: var(--status-default-bg); color: var(--student-muted); font-size: 11px; }
+.trace-outcome--success { background: var(--status-success-bg); color: var(--status-success-color); }
+.trace-outcome--danger { background: var(--status-fail-bg); color: var(--status-fail-color); }
+.trace-outcome--primary { background: var(--status-running-bg); color: var(--status-running-color); }
+.eaw-trace-preview { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trace-list-back { display: none; }
 .eaw-empty-state {
   flex: 1;
   display: flex;
@@ -756,6 +660,7 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 }
 
 .eaw-chat-session-item {
+  border: 0; width: 100%; background: transparent; font: inherit; text-align: start;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1046,4 +951,18 @@ function sessionLastMessage(group: ChatConversationGroup): string {
 }
 
 .eaw-chat-detail-placeholder p { margin: 0; font-size: 13px; }
+@media (max-width: 700px) {
+  .eaw-history-layout { grid-template-columns: minmax(0, 1fr); }
+  .eaw-history-layout:not(.has-detail) .eaw-history-right, .eaw-history-layout.has-detail .eaw-history-left,
+  .eaw-chat-layout:not(.has-detail) .eaw-chat-main, .eaw-chat-layout.has-detail .eaw-chat-sidebar { display: none; }
+  .eaw-chat-sidebar { width: 100%; }
+  .trace-list-back { display: block; align-self: flex-start; margin: 6px; padding: 7px 10px; background: transparent; border: 0; font: inherit; color: var(--student-accent); cursor: pointer; }
+}
+</style>
+
+<style>
+.run-history-drawer.el-drawer { background: var(--student-shell-bg); }
+.run-history-drawer .el-drawer__header { padding: 16px 22px; margin: 0; border-bottom: 1px solid var(--student-border); color: var(--student-text); background: var(--student-surface); }
+.run-history-drawer .el-drawer__title { font-size: 18px; font-weight: 650; }
+.run-history-drawer .el-drawer__body { padding: clamp(8px, 1.3vw, 18px); min-height: 0; }
 </style>

@@ -41,7 +41,7 @@ public record GenericGradingDraft(boolean enabled, UUID datasetId, UUID judgeMod
         fields(body, Set.of("enabled", "datasetId", "judgeModelId", "cases"), "通用判题配置");
         require(body.path("enabled").isBoolean(), "判题开关须为布尔值");
         boolean enabled = body.path("enabled").booleanValue();
-        UUID dataset = optionalUuid(body.path("datasetId"), "课程知识库");
+        UUID dataset = optionalUuid(body.path("datasetId"), "判题共享知识库");
         UUID judge = optionalUuid(body.path("judgeModelId"), "判题模型");
         JsonNode rawCases = body.path("cases");
         require(rawCases.isArray() && rawCases.size() <= MAX_CASES && (!enabled || !rawCases.isEmpty()),
@@ -56,7 +56,7 @@ public record GenericGradingDraft(boolean enabled, UUID datasetId, UUID judgeMod
         var draft = new GenericGradingDraft(enabled, dataset, judge, List.copyOf(cases));
         boolean retrieval = cases.stream().flatMap(item -> item.checks().stream()).anyMatch(check -> check.retrievalNodeId() != null);
         require(!enabled || !draft.usesJudge() || judge != null, "有语义评审项时须选择判题模型");
-        require(!enabled || !retrieval || dataset != null, "有检索或引用检查时须选择课程知识库");
+        require(!enabled || !retrieval || dataset != null, "有检索或引用检查时须选择判题共享知识库");
         return draft;
     }
 

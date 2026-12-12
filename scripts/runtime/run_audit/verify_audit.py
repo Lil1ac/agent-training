@@ -1,14 +1,10 @@
 """隔离 RabbitMQ 故障验收；按真实阻塞运行的 runId 对账，恢复操作始终只重放审计。"""
 import hashlib
 import json
-from pathlib import Path
-import sys
 import time
 from uuid import UUID
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "model_quota"))
-import verify as env
+import environment as env
 
 compose, query, ready = env.compose, env.query, env.ready
 OUT = env.OUT
@@ -47,7 +43,6 @@ def complete(run_id):
 
 
 def setup():
-    env.COMPOSE_FILES.append(HERE / "compose.yml")
     compose("up", "-d", "--pull", "never", "postgres", "redis", "fixture", "broker", "receipt-proxy")
     ready(lambda: query("SELECT to_regclass('lab_workflow_run')") == "lab_workflow_run", "Lab 数据库")
     query("CREATE DATABASE dify")
@@ -114,10 +109,12 @@ def verify():
     driver("replay", dead)
     report["dead_letter"] = dict(before=parked, after=complete(dead))
 
-    # 停消费者后删除本轮的空业务队列，让默认交换机真实退回不可路由消息。
+    # 落库回执可以早于消费确认。等 Broker 排空消息并观察到消费者退出，再删除本轮队列。
+    ready(lambda: QUEUE + "\t0" in compose("exec", "-T", "broker", "rabbitmqctl", "-q", "list_queues",
+                                           "name", "messages").splitlines(), "业务队列消费完成")
     compose("stop", "execution")
-    inventory = compose("exec", "-T", "broker", "rabbitmqctl", "-q", "list_queues", "name", "messages", "consumers")
-    assert QUEUE + "\t0\t0" in inventory.splitlines()
+    ready(lambda: QUEUE + "\t0\t0" in compose("exec", "-T", "broker", "rabbitmqctl", "-q", "list_queues",
+                                              "name", "messages", "consumers").splitlines(), "空队列的消费者已退出")
     compose("exec", "-T", "broker", "rabbitmqctl", "delete_queue", QUEUE)
     unrouted = run("unroutable")[0]["id"]
     ready(lambda: counts(unrouted)["sends"] >= 2, "不可路由退回重试")

@@ -21,6 +21,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.List;
 import java.util.Map;
+import com.agent.training.lab.exam.ExamWorkspace;
 import java.util.UUID;
 
 /**
@@ -28,7 +29,7 @@ import java.util.UUID;
  * 路由：/api/lab/{mode}/*
  */
 @RestController
-@RequestMapping("/api/lab")
+@RequestMapping({"/api/lab", "/api/lab/tests/{examId}/work/{examTaskId}", "/api/lab/exams/{examId}/work/{examTaskId}"})
 @RequiredArgsConstructor
 @Slf4j
 @Tag(name = "实训", description = "学生实验Workflow执行")
@@ -171,7 +172,8 @@ public class LabController {
                                                                        @RequestBody LabRunRequest request) {
         // 运行身份由网关验证 JWT 后注入，避免客户端替换请求体中的学生 ID。
         taskAuthorization.authorize(request.getTaskId());
-        return sseResponse(Flux.defer(() -> labService.runStream(userId, request.getTaskId(), request, mode)));
+        var exam = ExamWorkspace.current();
+        return sseResponse(Flux.defer(() -> ExamWorkspace.call(exam, () -> labService.runStream(userId, request.getTaskId(), request, mode))));
     }
 
     /**
@@ -183,7 +185,8 @@ public class LabController {
                                                                            @RequestHeader("X-User-Id") UUID userId,
                                                                            @RequestBody LabRunRequest request) {
         taskAuthorization.authorize(request.getTaskId());
-        return sseResponse(Flux.defer(() -> labService.runChatStream(userId, request.getTaskId(), request, mode)));
+        var exam = ExamWorkspace.current();
+        return sseResponse(Flux.defer(() -> ExamWorkspace.call(exam, () -> labService.runChatStream(userId, request.getTaskId(), request, mode))));
     }
 
     /**

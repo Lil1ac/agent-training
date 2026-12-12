@@ -22,7 +22,8 @@ replace_once(
     "        audio_to_text, graph_running, run_graph, stop_graph, text_to_audio, upload_graph_file, workspace_knowledge_documents,\n"
     "        workspace_knowledge_original, workspace_knowledge_segments, runtime_capacity)\n\n"
     "    blueprint.add_url_rule('/engine/runs/stream', view_func=run_graph, methods=['POST'])\n"
-    "    blueprint.add_url_rule('/engine/runs/quota-v1/stream', view_func=run_graph, methods=['POST'])\n"
+    "    blueprint.add_url_rule('/engine/evaluations/<uuid:submission_id>/cases/<int:case_index>/stream',\n"
+    "        view_func=run_graph, methods=['POST'])\n"
     "    blueprint.add_url_rule('/engine/capacity', view_func=runtime_capacity)\n"
     "    blueprint.add_url_rule('/engine/users/<uuid:user_id>/running', view_func=graph_running)\n"
     "    blueprint.add_url_rule('/engine/runs/<uuid:task_id>/stop', view_func=stop_graph, methods=['POST'])\n"
@@ -41,19 +42,6 @@ replace_once(
 
 # The private runtime needs node I/O for the training audit. Public web apps keep
 # Dify's reduced event payloads, and execution still uses its regular EndUser scope.
-invoke_anchor = '        response = self._request_with_plugin_daemon_response_stream(\n            method="POST",\n            path=f"plugin/{tenant_id}/dispatch/llm/invoke",'
-replace_once(
-    "core/plugin/impl/model.py", invoke_anchor,
-    '        from model_quota import before_llm_call\n'
-    '        before_llm_call(plugin_id, provider, model)\n' + invoke_anchor,
-)
-replace_once(
-    "controllers/inner_api/plugin/wraps.py", '            kwargs["payload"] = payload',
-    '            from model_quota import bind_plugin_quota\n'
-    '            bind_plugin_quota(kwargs.get("tenant_model"), kwargs.get("user_model"))\n'
-    '            kwargs["payload"] = payload',
-)
-
 replace_once(
     "core/app/apps/base_app_generate_response_converter.py",
     "        if invoke_from in {InvokeFrom.DEBUGGER, InvokeFrom.SERVICE_API}:",

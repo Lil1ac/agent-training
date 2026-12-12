@@ -2,7 +2,7 @@
   协议 JSON 导入/导出弹窗：导入时粘贴 JSON 并应用，导出时展示并复制到剪贴板。
 -->
 <template>
-  <el-dialog :model-value="visible" :title="title" width="820px" @update:model-value="$emit('update:visible', $event)">
+  <el-dialog :model-value="visible" :title="title" width="min(820px, 94vw)" @update:model-value="$emit('update:visible', $event)">
     <el-input :model-value="text" type="textarea" :rows="18" placeholder="粘贴 JSON" @update:model-value="$emit('update:text', $event)" />
     <template #footer>
       <el-button @click="$emit('update:visible', false)">关闭</el-button>

@@ -1,8 +1,26 @@
 # 通用配置
+workflow:
+  notification:
+    transport: ${WORKFLOW_NOTIFICATION_TRANSPORT:feign}
+
+management:
+  health:
+    rabbit:
+      enabled: ${WORKFLOW_NOTIFICATION_RABBIT_HEALTH_ENABLED:false}
+
 server:
   port: 8086
 
 spring:
+  rabbitmq:
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        prefetch: 8
+        retry:
+          enabled: true
+          max-attempts: 3
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
 

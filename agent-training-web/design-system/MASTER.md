@@ -7,12 +7,12 @@
 ## 色彩
 | 角色 | 变量/值 | 用途 |
 |------|---------|------|
-| 主色 | `#00B578` | 按钮、链接、选中态、强调 |
-| 主色 hover | `#009963` | 悬停 |
-| 正文 | `#1a1a1a` / `#0f172a` | 标题、正文 |
-| 次要文案 | `#606266` / `#475569` | 描述、占位 |
-| 边框 | `#eef0f5` / `#e2e8f0` | 分割线、卡片边框 |
-| 背景 | `#f5f7fa` / `#ffffff` | 页面背景、卡片 |
+| 主色 | `--student-accent` | 按钮、链接、选中态、强调 |
+| 主色 hover | `--student-accent-hover` | 悬停 |
+| 正文 | `--student-text` | 标题、正文 |
+| 次要文案 | `--student-muted` | 描述、占位 |
+| 边框 | `--student-border` | 分割线、卡片边框 |
+| 背景 | `--student-shell-bg` / `--student-surface` | 页面背景、卡片 |
 
 ## 字体
 - 无衬线：`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`

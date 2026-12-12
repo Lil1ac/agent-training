@@ -95,6 +95,11 @@ export function getNodeDefinition(type: string | undefined): WorkflowNodeDefinit
   return definitionMap.get(normalizeType(type))
 }
 
+/** 仅使用注册表中的类型生成主题变量，旧图或未知节点沿用中性色。 */
+export function getNodeColor(type: string | undefined): string {
+  return `var(--node-type-${getNodeDefinition(type)?.type ?? 'generic'})`
+}
+
 export function getDefaultDataForType(type: string): Record<string, unknown> {
   return getNodeDefinition(type)?.defaultData() ?? {}
 }

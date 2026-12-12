@@ -18,7 +18,7 @@ public class GenericEvaluationPreviewService {
         var draft = tasks.prepareGenericGradingPreview(taskId, request);
         try {
             // 使用教师身份授权资源，以临时任务作用域回放。此路径没有评测单、交卷或运行记录写入。
-            return runner.run(draft.graph(), draft.config(), draft.config().cases().get(0), teacher, UUID.randomUUID());
+            return runner.run(draft.graph(), draft.config(), draft.config().cases().get(0), teacher, UUID.randomUUID(), null);
         } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
             throw new BusinessException(429, "运行服务正在处理其他请求，请稍后试判");
         }

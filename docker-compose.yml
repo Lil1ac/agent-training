@@ -23,6 +23,17 @@ services:
     # 生产：在 .env 里设置 REDIS_PASSWORD 即启用密码；不设则无密码（仅适合本地/开发）
     command: ["sh", "-c", "if [ -n \"$$REDIS_PASSWORD\" ]; then exec redis-server --bind 0.0.0.0 --requirepass \"$$REDIS_PASSWORD\"; else exec redis-server --bind 0.0.0.0 --protected-mode no; fi"]
 
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SPRING_RABBITMQ_USERNAME:-guest}
+      RABBITMQ_DEFAULT_PASS: ${SPRING_RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "127.0.0.1:5672:5672"
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
   nacos:
     image: nacos/nacos-server:v2.2.3
     container_name: agent_training_nacos
@@ -31,3 +42,6 @@ services:
     ports:
       - "8848:8848"
       - "9848:9848"
+
+volumes:
+  rabbitmq_data:

@@ -452,4 +452,8 @@ function getErrorMessage(error: unknown, fallback: string) {
 .config-test dd {
   margin: 0;
 }
+:global(.task-config-create-dialog) { display: flex; flex-direction: column; max-height: calc(100dvh - min(10vh, 56px) - 18px); }
+:global(.task-config-create-dialog .el-dialog__body) { overflow-y: auto; min-height: 0; }
+:global(.task-config-create-dialog .el-dialog__footer) { flex-shrink: 0; border-top: 1px solid var(--student-border); }
+.config-sources { flex-wrap: wrap; }
 </style>

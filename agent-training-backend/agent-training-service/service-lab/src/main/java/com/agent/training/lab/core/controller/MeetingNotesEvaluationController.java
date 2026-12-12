@@ -13,11 +13,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
-import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/lab")
+@RequestMapping({"/api/lab", "/api/lab/tests/{examId}/work/{examTaskId}", "/api/lab/exams/{examId}/work/{examTaskId}"})
 @RequiredArgsConstructor
 public class MeetingNotesEvaluationController {
     private final MeetingNotesEvaluationService evaluations;
@@ -30,6 +29,11 @@ public class MeetingNotesEvaluationController {
         return protectedResult(evaluations.student(student, taskId));
     }
 
+    @GetMapping("/me/submissions/{id}/evaluation")
+    public ResponseEntity<ApiResponse<Summary>> mySubmission(@PathVariable UUID id) {
+        return protectedResult(evaluations.studentSubmission(RequestIdentity.current().self(null), id));
+    }
+
     @RequireTeacher
     @GetMapping("/submissions/{submittedRunId}/evaluation")
     public ResponseEntity<ApiResponse<Detail>> teacher(@PathVariable UUID submittedRunId) {
@@ -37,18 +41,11 @@ public class MeetingNotesEvaluationController {
     }
 
     @RequireTeacher
-    @PostMapping("/submissions/{submittedRunId}/evaluation/review")
-    public ResponseEntity<ApiResponse<Detail>> review(@PathVariable UUID submittedRunId, @RequestBody Review request) {
-        return protectedResult(evaluations.review(submittedRunId, RequestIdentity.current().self(null),
-                request.passed(), request.reason(), request.caseReviews(), request.studentFeedback()));
-    }
-
-    @RequireTeacher
     @PostMapping("/submissions/{submittedRunId}/evaluation/cases/{caseIndex}/retry")
-    public ResponseEntity<ApiResponse<Detail>> retryKnowledgeQaCase(@PathVariable UUID submittedRunId,
-                                                                   @PathVariable int caseIndex) {
+    public ResponseEntity<ApiResponse<Detail>> retryCase(@PathVariable UUID submittedRunId,
+                                                        @PathVariable int caseIndex) {
         RequestIdentity.current().self(null);
-        return protectedResult(evaluations.retryKnowledgeQaCase(submittedRunId, caseIndex));
+        return protectedResult(evaluations.retryCase(submittedRunId, caseIndex));
     }
 
     @RequireTeacher
@@ -60,8 +57,6 @@ public class MeetingNotesEvaluationController {
     private static <T> ResponseEntity<ApiResponse<T>> protectedResult(T result) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.success(result));
     }
-
-    public record Review(Boolean passed, String reason, List<CaseReview> caseReviews, String studentFeedback) {}
 
     public record Preview(Map<String, Object> graph, MeetingNotesGradingConfig.Case testCase) {}
 }

@@ -4,6 +4,7 @@
  */
 import { ref, computed } from 'vue'
 import executionTraceApi from '@/api/executionTraceApi'
+import { runResultLabels } from '@/api/runInbox'
 import auditApi from '@/api/auditApi'
 import type { RouteLocationRaw } from 'vue-router'
 
@@ -22,31 +23,40 @@ export interface NotificationItem {
   actionRoute?: RouteLocationRaw
 }
 
-// ---- module-level shared state (singleton) ----
-
-const notifications = ref<NotificationItem[]>([])
-const lastSeenIds = ref<string[]>(loadLastSeenIds())
-
-const unreadCount = computed(() => {
-  if (notifications.value.length === 0) return 0
-  const seen = new Set(lastSeenIds.value)
-  return notifications.value.filter(n => !seen.has(n.id)).length
-})
-
-function markAllSeen() {
-  if (notifications.value.length === 0) return
-  const currentIds = new Set(notifications.value.map(n => n.id))
-  lastSeenIds.value = [...currentIds]
-  saveLastSeenIds(lastSeenIds.value)
+function describeRun(status?: string) {
+  const code = status?.toUpperCase() as keyof typeof runResultLabels
+  const style = code === 'SUCCEEDED' ? 'success' : code === 'FAILED' ? 'fail' : 'pending'
+  return {
+    title: runResultLabels[code] ?? '运行中',
+    icon: style === 'success' ? 'CircleCheckFilled' : style === 'fail' ? 'CircleCloseFilled' : 'InfoFilled',
+    status: style as NotificationItem['status'],
+  }
 }
 
-// ---- composable ----
-
+/** 每个顶栏持有当前账号的视图，切换身份后丢弃旧请求。 */
 export function useNotifications() {
-  let idCounter = 0
-  const nid = (key: string) => `n_${key}_${idCounter++}_${Date.now()}`
+  const notifications = ref<NotificationItem[]>([])
+  const lastSeenIds = ref<string[]>([])
+  let storageKey = ''
+  let revision = 0
+  const unreadCount = computed(() => notifications.value.filter(n => !lastSeenIds.value.includes(n.id)).length)
+
+  function reset(key: string) {
+    revision++
+    storageKey = 'notification_summary_seen_' + key
+    notifications.value = []
+    lastSeenIds.value = loadLastSeenIds(storageKey)
+  }
+
+  function markAllSeen() {
+    lastSeenIds.value = notifications.value.map(item => item.id)
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(lastSeenIds.value))
+    } catch { /* 浏览器禁用存储时保留当前会话状态。 */ }
+  }
 
   async function fetchNotifications(userId: string, role: string, isAdmin: boolean) {
+    const current = ++revision
     const items: NotificationItem[] = []
 
     const isStudent = role === 'student'
@@ -54,11 +64,11 @@ export function useNotifications() {
 
     if (isStudent) {
       try {
-        const failedList = await executionTraceApi.getExecutionTraceList({ userId, status: 'failed', page: 0, size: 3 })
+        const failedList = await executionTraceApi.getExecutionTraceList({ userId, status: 'FAILED', page: 1, size: 1 })
         if (failedList.items?.length) {
           const latest = failedList.items[0]
           items.push({
-            id: nid('pending_failed'),
+            id: `pending_failed_${latest.id}`,
             group: 'pending',
             icon: 'WarningFilled',
             title: '最近一次执行失败',
@@ -67,7 +77,7 @@ export function useNotifications() {
             status: 'fail',
             severity: 'critical',
             actionLabel: '去处理',
-            actionRoute: { name: 'learning-execution-trace' }
+            actionRoute: { name: 'learning-execution-trace', query: { traceId: latest.id } }
           })
         }
       } catch { /* graceful */ }
@@ -76,7 +86,7 @@ export function useNotifications() {
         const stats = await executionTraceApi.getDashboardStats({ userId })
         if (stats.successRate != null && stats.successRate < 0.5 && stats.totalCount > 3) {
           items.push({
-            id: nid('pending_low_rate'),
+            id: 'pending_low_rate',
             group: 'pending',
             icon: 'TrendCharts',
             title: '成功率偏低',
@@ -89,27 +99,25 @@ export function useNotifications() {
       } catch { /* graceful */ }
 
       try {
-        const list = await executionTraceApi.getExecutionTraceList({ userId, page: 0, size: 5 })
+        const list = await executionTraceApi.getExecutionTraceList({ userId, page: 1, size: 5 })
         for (const trace of (list.items || []).slice(0, 5)) {
-          const s = trace.status?.toLowerCase()
+          const run = describeRun(trace.status)
           items.push({
-            id: nid(`dyn_${trace.id}`),
+            id: `dyn_${trace.id}`,
             group: 'dynamic',
-            icon: s === 'succeeded' ? 'CircleCheckFilled' : s === 'failed' ? 'CircleCloseFilled' : 'Loading',
-            title: s === 'succeeded' ? '执行成功' : s === 'failed' ? '执行失败' : '执行中',
+            ...run,
             description: trace.taskId ? `任务 ${trace.taskId.slice(0, 8)}…` : '执行记录已更新',
             timestamp: trace.createdAt || null,
-            status: s === 'succeeded' ? 'success' : s === 'failed' ? 'fail' : 'pending',
             severity: 'normal'
           })
         }
       } catch { /* graceful */ }
 
       items.push({
-        id: nid('sys_welcome'),
+        id: 'sys_welcome',
         group: 'system',
         icon: 'InfoFilled',
-        title: '欢迎使用 Agent 实训平台',
+        title: '欢迎使用 Agent 学习平台',
         description: '从实训首页选择任务开始练习，或继续未完成的任务',
         timestamp: null,
         severity: 'normal'
@@ -122,7 +130,7 @@ export function useNotifications() {
         for (const task of (overview.tasks || [])) {
           if (task.failed > task.succeeded && task.total > 5) {
             items.push({
-              id: nid(`pending_task_${task.taskId}`),
+              id: `pending_task_${task.taskId}`,
               group: 'pending',
               icon: 'Warning',
               title: `任务 "${task.taskName}" 失败率偏高`,
@@ -137,7 +145,7 @@ export function useNotifications() {
         }
         if (overview.todayCount === 0 && overview.totalRuns > 0) {
           items.push({
-            id: nid('pending_no_today'),
+            id: 'pending_no_today',
             group: 'pending',
             icon: 'Warning',
             title: '今日暂无执行记录',
@@ -149,17 +157,16 @@ export function useNotifications() {
       } catch { /* graceful */ }
 
       try {
-        const list = await executionTraceApi.getTeacherExecutions({ page: 0, size: 8 })
+        const list = await executionTraceApi.getTeacherExecutions({ page: 1, size: 8 })
         for (const trace of (list.items || []).slice(0, 8)) {
-          const s = trace.status?.toLowerCase()
+          const run = describeRun(trace.status)
           items.push({
-            id: nid(`dyn_t_${trace.id}`),
+            id: `dyn_t_${trace.id}`,
             group: 'dynamic',
-            icon: s === 'succeeded' ? 'CircleCheckFilled' : s === 'failed' ? 'CircleCloseFilled' : 'Loading',
-            title: s === 'succeeded' ? '学生执行成功' : s === 'failed' ? '学生执行失败' : '执行中',
+            ...run,
+            title: `学生${run.title}`,
             description: trace.userId ? `用户 ${trace.userId.slice(0, 8)}…` : '执行记录已更新',
             timestamp: trace.createdAt || null,
-            status: s === 'succeeded' ? 'success' : s === 'failed' ? 'fail' : 'pending',
             severity: 'normal'
           })
         }
@@ -172,7 +179,7 @@ export function useNotifications() {
           for (const log of (logs.items || []).slice(0, 3)) {
             if (log.action?.toLowerCase().includes('role') || log.action?.toLowerCase().includes('permission')) {
               items.push({
-                id: nid(`audit_${log.id}`),
+                id: `audit_${log.id}`,
                 group: 'system',
                 icon: 'Lock',
                 title: `权限变更: ${log.action}`,
@@ -186,25 +193,20 @@ export function useNotifications() {
       }
     }
 
-    notifications.value = items
+    if (current === revision) notifications.value = items
   }
 
-  return { notifications, lastSeenIds, unreadCount, markAllSeen, fetchNotifications }
+  return { notifications, reset, unreadCount, markAllSeen, fetchNotifications }
 }
 
 // ---- local helpers ----
 
-function loadLastSeenIds(): string[] {
+function loadLastSeenIds(key: string): string[] {
   try {
-    const raw = localStorage.getItem('app_last_seen_ids')
-    return raw ? JSON.parse(raw) : []
+    const raw = localStorage.getItem(key)
+    const ids: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   } catch {
     return []
   }
-}
-
-function saveLastSeenIds(ids: string[]) {
-  try {
-    localStorage.setItem('app_last_seen_ids', JSON.stringify(ids))
-  } catch { /* quota exceeded */ }
 }

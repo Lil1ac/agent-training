@@ -102,15 +102,6 @@ public class WorkflowRunQueueStore {
 
     public boolean beginDispatch(Claim claim) { return runs.beginQueuedDispatch(claim.run().id(),claim.token()); }
 
-    /** 已受理的单可以让出执行位。保留原截止时间，过期租约或取消后的旧领取者不能改写状态。 */
-    public boolean deferForQuota(Claim claim, long waitMillis) {
-        return jdbc.update("""
-                UPDATE lab_workflow_run SET status='QUEUED', queue_claim_token=NULL, queue_claim_until=NULL,
-                    queue_available_at=LEAST(queue_deadline, statement_timestamp() + ? * INTERVAL '1 millisecond')
-                WHERE id=? AND status='CLAIMED' AND queue_claim_token=? AND queue_claim_until>statement_timestamp()
-                """, waitMillis, claim.run().id(), claim.token()) == 1;
-    }
-
     /** 仅用于引擎在 workflow_started 之前明确返回 runtime_busy 的情况。 */
     @Transactional
     public void capacityRejected(Claim claim) {
@@ -170,7 +161,7 @@ public class WorkflowRunQueueStore {
             waiting -= reserved;
         }
         boolean hasSlot = available > 0;
-        // 已受理运行因配额让位后，等待数可能短暂超过普通等待位；总受理数仍有硬上限。
+        // 先校验总受理上限，再判断新请求是否有等待位。
         if (usage.waiting() + usage.occupied() >= settings.getMaxWaiting() + settings.getMaxActive()
                 || (!hasSlot && waiting >= settings.getMaxWaiting())) {
             throw new BusinessException("run_queue_full", "等待队列已满，请稍后重新运行");

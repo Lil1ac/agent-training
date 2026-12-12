@@ -1,13 +1,15 @@
 <template>
   <div class="sso-callback-page">
     <div class="sso-callback-content">
-      <div v-if="!error" class="sso-loading">
+      <PlatformBrand />
+      <div v-if="!error" class="sso-loading" role="status">
         <span class="sso-spinner"></span>
-        <p>正在登录...</p>
+        <p>正在登录…</p>
       </div>
-      <div v-else class="sso-error">
+      <div v-else class="sso-error" role="alert">
+        <h1>登录未完成</h1>
         <p>{{ error }}</p>
-        <el-button @click="$router.push('/login')">返回登录</el-button>
+        <el-button type="primary" @click="$router.push('/login')">返回登录</el-button>
       </div>
     </div>
   </div>
@@ -18,6 +20,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import authApi from '@/api/auth'
+import PlatformBrand from '@/components/layout/PlatformBrand.vue'
 
 const router = useRouter()
 const error = ref('')
@@ -88,6 +91,14 @@ function parseJwtPayload(token: string): Record<string, any> {
 }
 
 .sso-callback-content {
+  display: grid;
+  justify-items: center;
+  gap: 28px;
+  width: min(340px, calc(100vw - 80px));
+  padding: 32px 18px;
+  border: 1px solid var(--student-border);
+  border-radius: 14px;
+  background: var(--student-surface);
   text-align: center;
 }
 
@@ -114,6 +125,8 @@ function parseJwtPayload(token: string): Record<string, any> {
   to { transform: rotate(360deg); }
 }
 
+.sso-error h1 { margin: 0; font-size: 23px; color: var(--student-text); }
+.sso-error p, .sso-loading p { margin: 0; }
 .sso-error {
   display: flex;
   flex-direction: column;

@@ -5,7 +5,7 @@
         <span v-if="taskName" class="eaw-detail-stat eaw-task-name" :title="taskName">{{ taskName }}</span>
         <span class="eaw-detail-stat">Token: {{ detailTokenCount ?? '—' }}</span>
         <span class="eaw-detail-stat">成本: {{ detailCost ?? '—' }}</span>
-        <span class="eaw-trace-dot eaw-dot--inline" :class="`eaw-dot--${(trace.status || '').toLowerCase()}`" :title="traceStatusLabel(trace.status)" />
+        <el-tag size="small" :type="getStatusTagType(trace.status)">{{ traceStatusLabel(trace.status) }}</el-tag>
       </div>
       <div class="eaw-detail-actions">
       </div>
@@ -43,7 +43,7 @@
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
 import { getOutputText, getOutputTextWithoutThink, extractThinkBlock } from '@/utils/traceOutput'
-import { traceStatusLabel, formatJsonSafe } from '@/utils/executionTraceFormat'
+import { traceStatusLabel, getStatusTagType, formatJsonSafe } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, getSystemPromptFromParsedLogs } from '@/utils/executionTraceParse'
 import type { ExecutionTrace } from '@/api/types'
 
@@ -110,10 +110,11 @@ const detailCost = computed(() => {
   padding: 12px 16px;
   border-bottom: 1px solid var(--panel-border);
   background: var(--panel-surface);
-  border-left: 3px solid var(--panel-accent);
+
 }
 
 .eaw-detail-stats {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -126,7 +127,8 @@ const detailCost = computed(() => {
 }
 
 .eaw-task-name {
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 650;
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -153,7 +155,7 @@ const detailCost = computed(() => {
   background: var(--panel-surface);
   border: 1px solid var(--panel-border);
   border-radius: var(--panel-radius-sm);
-  border-left: 3px solid var(--panel-accent);
+
 }
 
 .eaw-waterfall-title {

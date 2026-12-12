@@ -1,23 +1,37 @@
 {
   "agent_user": [
     "users",
-    "audit_log"
+    "audit_log",
+    "user_run_notice",
+    "user_submission_notice"
   ],
   "agent_task": [
     "task_repository",
-    "task_publication"
+    "task_publication",
+    "task_exam",
+    "task_exam_question",
+    "task_exam_candidate"
   ],
   "agent_lab": [
     "student_workflow",
     "lab_workflow_run",
     "lab_workflow_submission",
+    "lab_submission_notice_outbox",
     "lab_workflow_evaluation",
+    "lab_workflow_evaluation_case",
+    "lab_evaluation_budget",
     "lab_run_queue_control",
-    "lab_run_queue_event"
+    "lab_run_queue_event",
+    "lab_exam",
+    "lab_exam_question",
+    "lab_exam_candidate",
+    "lab_exam_answer",
+    "lab_exam_score_event"
   ],
   "agent_execution": [
     "execution_trace",
-    "execution_snapshot"
+    "execution_snapshot",
+    "execution_notice_outbox"
   ],
   "agent_dify_admin": [
     "student_dataset",

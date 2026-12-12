@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableScheduling
 @ComponentScan(basePackages = {"com.agent.training.lab", "com.agent.training.common", "com.dify.infra.console.converter"})
-@EnableFeignClients(clients = {com.agent.training.task.client.TaskClient.class,
+@EnableFeignClients(clients = {com.agent.training.task.client.TaskClient.class, com.agent.training.task.client.ExamClient.class,
         com.agent.training.user.client.AuditClient.class, com.agent.training.execution.client.ExecutionClient.class,
         com.agent.training.dify.client.KnowledgeAccessClient.class, com.agent.training.model.client.PlatformModelClient.class})
 @org.springframework.context.annotation.Import(com.agent.training.api.audit.FeignAuditRecorder.class)

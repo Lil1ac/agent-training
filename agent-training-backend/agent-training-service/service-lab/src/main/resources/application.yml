@@ -35,14 +35,6 @@ spring:
 workflow:
   run:
     audit-transport: ${WORKFLOW_AUDIT_TRANSPORT:feign}
-    model-quota:
-      enabled: ${WORKFLOW_MODEL_QUOTA_ENABLED:false}
-      provider: ${WORKFLOW_MODEL_QUOTA_PROVIDER:}
-      model: ${WORKFLOW_MODEL_QUOTA_MODEL:}
-      window-seconds: ${WORKFLOW_MODEL_QUOTA_WINDOW_SECONDS:60}
-      max-requests: ${WORKFLOW_MODEL_QUOTA_MAX_REQUESTS:0}
-      max-tokens: ${WORKFLOW_MODEL_QUOTA_MAX_TOKENS:0}
-      estimated-tokens: ${WORKFLOW_MODEL_QUOTA_ESTIMATED_TOKENS:0}
     queue:
       enabled: ${WORKFLOW_RUN_QUEUE_ENABLED:false}
       max-waiting: ${WORKFLOW_RUN_QUEUE_MAX_WAITING:32}
@@ -54,6 +46,12 @@ workflow:
     dify-snapshot-url: ${DIFY_SNAPSHOT_RUNTIME_URL:http://127.0.0.1:5001}
     dify-snapshot-token: ${DIFY_SNAPSHOT_RUNTIME_TOKEN:}
     timeout-seconds: ${DIFY_ENGINE_TIMEOUT_SECONDS:180}
+
+exam:
+  board:
+    # DATABASE、TOP_CACHE 与 ZSET 对外提供相同的榜单和并列名次。
+    mode: ${EXAM_BOARD_MODE:DATABASE}
+    sync-ms: ${EXAM_BOARD_SYNC_MS:100}
 
 mybatis-plus:
   configuration:

@@ -4,14 +4,14 @@
 -->
 <template>
   <div class="task-manage-container">
-    <!-- 侧栏收起后的浮动展开按钮 -->
-    <div v-if="taskListCollapsed" class="sidebar-expand-float" @click="taskListCollapsed = false" title="展开任务列表">
-      <el-icon :size="16"><DArrowRight /></el-icon>
-    </div>
+    <button v-if="taskListCollapsed" type="button" class="reopen-task-list" @click="taskListCollapsed = false">
+      <el-icon><DArrowRight /></el-icon> 任务列表
+    </button>
     <div class="dashboard-grid" :class="{ 'task-list-collapsed': taskListCollapsed }">
       <aside class="grid-column left-column" aria-label="任务列表">
         <div class="glass-card full-height task-list-card">
           <header class="card-header task-list-card__header">
+            <h2 class="task-list-heading">任务列表 <span>{{ taskTotal }}</span></h2>
             <div class="card-header-actions">
               <template v-if="!taskListCollapsed">
                 <el-button type="primary" size="small" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
@@ -21,6 +21,7 @@
               <el-button
                 size="small"
                 class="task-list-toggle-btn"
+                aria-label="收起任务列表"
                 :title="taskListCollapsed ? '展开任务列表' : '收起任务列表'"
                 @click="taskListCollapsed = !taskListCollapsed"
               >
@@ -35,7 +36,7 @@
           </header>
 
           <div v-show="!taskListCollapsed" class="search-bar task-list-card__search">
-            <el-input v-model="searchQuery" placeholder="搜索任务名称..." clearable @keyup.enter="fetchTaskList" />
+            <el-input v-model="searchQuery" aria-label="搜索任务名称" placeholder="搜索任务名称" clearable @keyup.enter="fetchTaskList" />
           </div>
 
           <div v-show="!taskListCollapsed" class="task-list-container" v-loading="taskListLoading">
@@ -49,7 +50,7 @@
                     :class="{ 'is-selected': task?.id === row.id }" role="button" tabindex="0"
                     :aria-pressed="task?.id === row.id ? 'true' : 'false'"
                     :aria-label="`选择任务 ${row.name}`"
-                    @click="selectTask(row)" @keydown.enter.prevent="selectTask(row)" @keydown.space.prevent="selectTask(row)">
+                    @click="selectTask(row)" @keydown.enter.self.prevent="selectTask(row)" @keydown.space.self.prevent="selectTask(row)">
                     <div class="task-cell__main">
                       <div class="task-cell__title">{{ row.name || '未命名任务' }}</div>
                       <div class="task-cell__meta">
@@ -88,7 +89,7 @@
       <TaskConfigCreateDialog v-model="createTaskVisible" :before-create="confirmTaskSwitchForCreate" @created="openCreatedTask" />
 
       <!-- 从 Dify 添加任务弹窗 -->
-      <el-dialog v-model="addFromDifyVisible" title="从 Dify 添加任务" width="520px" destroy-on-close
+      <el-dialog v-model="addFromDifyVisible" title="从 Dify 添加任务" width="min(520px, 94vw)" destroy-on-close
         @closed="addFromDifyClosed">
         <div class="add-from-dify-body">
           <p class="add-from-dify-hint">选择要关联的 Dify 应用，将创建或打开对应任务。</p>
@@ -97,12 +98,12 @@
               <el-empty description="暂无 Dify 应用，请先在 Dify 控制台创建" />
             </div>
             <div v-else class="dify-app-options">
-              <div v-for="app in difyAppItems" :key="app.id" class="dify-app-option"
+              <button v-for="app in difyAppItems" type="button" :aria-pressed="addFromDifySelectedId === app.id" :key="app.id" class="dify-app-option"
                 :class="{ 'is-selected': addFromDifySelectedId === app.id }"
                 @click="addFromDifySelectedId = app.id">
                 <span class="dify-app-option__name">{{ app.name }}</span>
                 <el-tag size="small" :type="app.mode === 'workflow' ? 'success' : 'primary'">{{ app.mode }}</el-tag>
-              </div>
+              </button>
             </div>
           </div>
         </div>
@@ -140,7 +141,6 @@
                         <div class="basic-info-head">
                           <div>
                             <h3 class="basic-info__title">基础信息</h3>
-                            <p class="basic-info__desc">维护学生端可见的任务名称、描述、难度、类型与标签。</p>
                           </div>
                         </div>
                         <el-form :model="form" label-position="top" class="basic-info-form">
@@ -218,6 +218,8 @@
                     <div class="template-step">
                       <div class="step-section step-section--toolbar">
                         <div class="template-toolbar">
+                          <button type="button" class="template-library-toggle" :aria-expanded="templateLibraryOpen"
+                            @click="templateLibraryOpen = !templateLibraryOpen; selectedNode = null">节点库</button>
                           <el-button v-if="task?.difyAppId" size="small" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
                           <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
@@ -225,7 +227,7 @@
                         <p class="template-tip">在画布上编辑学生使用的初始模板，完成后保存。</p>
                       </div>
 
-                      <div class="template-canvas-layout">
+                      <div class="template-canvas-layout" :class="{ 'library-open': templateLibraryOpen }">
                         <aside class="template-node-library-wrap">
                           <NodeSidebar class="template-node-library" />
                         </aside>
@@ -236,9 +238,9 @@
                           <div v-if="selectedNode" class="template-property-inner">
                             <div class="drawer-header">
                               <span>属性配置</span>
-                              <el-icon class="close-btn" @click="selectedNode = null">
-                                <Close />
-                              </el-icon>
+                              <button type="button" class="close-btn" aria-label="关闭属性配置" @click="selectedNode = null">
+                                <el-icon><Close /></el-icon>
+                              </button>
                             </div>
                             <div class="drawer-content">
                               <PropertyPanel :node="selectedNode" :task-id="task?.id" :dify-app-mode="task?.difyAppMode" />
@@ -444,6 +446,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Close, DArrowLeft, DArrowRight, Delete, EditPen, Plus, Refresh } from '@element-plus/icons-vue'
 import appApi from '@/api/appApi'
@@ -492,6 +495,13 @@ const searchQuery = ref('')
 const activeStep = ref(0)
 // 仅通过顶部按钮收起/展开
 const taskListCollapsed = ref(false)
+const templateLibraryOpen = ref(false)
+
+// 窄屏同时保留两栏会挤压画布，选中任务后将当前区域切到编辑器。
+function showSelectedTask() {
+  templateLibraryOpen.value = false
+  if (window.matchMedia('(max-width: 820px)').matches) taskListCollapsed.value = true
+}
 const descriptionEditorVisible = ref(false)
 
 // 任务列表（分页）
@@ -772,6 +782,7 @@ function openCreatedTask(created: Task) {
   selectedNode.value = null
   activeStep.value = 0
   task.value = created
+  showSelectedTask()
   hydrateFormFromTask()
   loadTemplateToCanvas()
   markBaseline()
@@ -779,7 +790,7 @@ function openCreatedTask(created: Task) {
   ElMessage.success('任务草稿已创建')
 }
 
-const selectTask = async (taskItem: Task) => {
+const selectTask = async (taskItem: Pick<Task, 'id'>) => {
   const loadingId = taskItem.id
   if (saveLoading.value || publishLoading.value) return
   if (gradingDirty.value || knowledgeGradingDirty.value || genericGradingDirty.value) {
@@ -799,6 +810,7 @@ const selectTask = async (taskItem: Task) => {
     const result = await taskManageApi.getById(loadingId)
     if (selectedTaskIdForLoad.value !== loadingId) return
     task.value = result
+    showSelectedTask()
     hydrateFormFromTask()
     loadTemplateToCanvas()
     markBaseline()
@@ -810,6 +822,11 @@ const selectTask = async (taskItem: Task) => {
     if (selectedTaskIdForLoad.value === loadingId) taskLoading.value = false
   }
 }
+
+const route = useRoute()
+watch(() => route.query.taskId, (id) => {
+  if (typeof id === 'string' && id && id !== task.value?.id) void selectTask({ id })
+}, { immediate: true })
 
 async function importGraphTask(event: Event) {
   const input = event.currentTarget as HTMLInputElement
@@ -861,6 +878,7 @@ async function confirmAddFromDify() {
     addFromDifyVisible.value = false
     await fetchTaskList()
     task.value = created
+    showSelectedTask()
     hydrateFormFromTask()
     loadTemplateToCanvas()
     await pullAnswer({ silent: true })
@@ -981,6 +999,7 @@ const answerNodes = computed(() => {
 
 const handleNodeSelect = (node: any) => {
   selectedNode.value = node
+  if (node) templateLibraryOpen.value = false
 }
 
 const saveTemplate = async () => {
@@ -1084,7 +1103,7 @@ const genericGradingUnavailable = computed(() => {
 function genericGradingError(config: GenericGradingConfig) {
   if (config.enabled && genericGradingUnavailable.value) return genericGradingUnavailable.value
   if (config.enabled && !config.cases.length) return '启用通用判题需要至少一个隐藏用例。'
-  if (config.enabled && genericGradingRetrievalNodes.value.length && !config.datasetId) return '请为参考流程中的知识检索选择课程共享知识库。'
+  if (config.enabled && genericGradingRetrievalNodes.value.length && !config.datasetId) return '请为参考流程中的知识检索选择判题共享知识库。'
   const seen = new Set<string>()
   for (const [index, item] of config.cases.entries()) {
     const name = item.name.trim()
@@ -1108,7 +1127,7 @@ function genericGradingError(config: GenericGradingConfig) {
         return `请为「${check.label}」选择取证节点。`
       }
       if (config.enabled && check.retrievalNodeId && (!config.datasetId || !genericGradingRetrievalNodes.value.some(node => node.id === check.retrievalNodeId))) {
-        return '请选择有效的取证节点和课程共享知识库。'
+        return '请选择有效的取证节点和判题共享知识库。'
       }
       if (check.type === 'CITATION' && check.citation?.trim() && !check.referenceText?.trim()) {
         return '填写预期引用编号时，请一并填写参考资料片段。'
@@ -1281,7 +1300,7 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
   if (knowledgeGrading) {
     if (knowledgeGrading.enabled && (!canConfigureKnowledgeQaGrading.value || !knowledgeGrading.datasetId ||
       !knowledgeGrading.judgeModelId || !knowledgeGrading.cases.length)) {
-      ElMessage.warning('请配置问答参考工作流、课程共享知识库、评分模型和至少一条隐藏用例')
+      ElMessage.warning('请配置问答参考工作流、判题共享知识库、评分模型和至少一条隐藏用例')
       activeStep.value = 3
       return false
     }
@@ -1422,32 +1441,33 @@ const unpublishTask = async () => {
 
 <style scoped>
 .task-manage-container {
-  --tm-primary: #00b578;
-  --tm-primary-hover: #008f5e;
+  --tm-primary: var(--student-accent);
+  --tm-primary-hover: var(--student-accent-hover);
   --tm-text: var(--text-color);
   --tm-muted: var(--text-color-secondary);
   --tm-border: var(--card-border);
   --tm-bg: var(--card-bg);
   --tm-bg-soft: var(--panel-bg);
-  --tm-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --tm-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --tm-shadow: var(--workbench-control-shadow);
+  --tm-shadow-hover: var(--workbench-control-shadow);
   --tm-transition: 180ms ease;
   position: relative;
-  padding: 0;
+  padding: 14px;
+  box-sizing: border-box;
   height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--bg-color);
   min-height: 0;
   overflow: hidden;
-  font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-body);
 }
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  grid-template-rows: 1fr;
-  gap: 0;
+  grid-template-columns: minmax(234px, 25%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
   flex: 1;
   min-height: 0;
   padding: 0;
@@ -1456,44 +1476,15 @@ const unpublishTask = async () => {
 }
 
 .dashboard-grid.task-list-collapsed {
-  grid-template-columns: 0 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.dashboard-grid.task-list-collapsed .left-column {
-  overflow: hidden;
-  min-width: 0;
-}
+.dashboard-grid.task-list-collapsed .left-column { display: none; }
 
 .task-list-toggle-btn {
   flex-shrink: 0;
   width: 28px;
   padding: 0 4px;
-}
-
-/* 侧栏收起后浮动展开按钮 */
-.sidebar-expand-float {
-  position: absolute;
-  left: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10;
-  width: 28px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--tm-bg);
-  border: 1px solid var(--tm-border);
-  border-radius: 0 8px 8px 0;
-  cursor: pointer;
-  color: var(--tm-muted);
-  transition: color var(--tm-transition), background var(--tm-transition), box-shadow var(--tm-transition);
-}
-
-.sidebar-expand-float:hover {
-  color: var(--tm-primary);
-  background: var(--tm-bg-soft);
-  box-shadow: var(--tm-shadow-hover);
 }
 
 .grid-column {
@@ -1521,18 +1512,13 @@ const unpublishTask = async () => {
   height: 100%;
 }
 
-/* 左侧任务列表卡片按内容高度，不撑满列高 */
-.task-list-card {
-  height: fit-content;
-  max-height: 100%;
-  align-self: start;
-}
+.task-list-card { height: 100%; box-sizing: border-box; }
 
 .task-list-card__header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 14px;
+  gap: 12px;
+  padding: 16px;
   background: var(--tm-bg);
   border-bottom: 1px solid var(--tm-border);
 }
@@ -1591,9 +1577,9 @@ const unpublishTask = async () => {
 }
 
 .task-list-container {
-  flex: 0 1 auto;
+  flex: 1;
   min-height: 0;
-  padding: 10px 14px 14px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -1608,7 +1594,7 @@ const unpublishTask = async () => {
 .task-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
 .task-cell {
@@ -1617,7 +1603,7 @@ const unpublishTask = async () => {
   gap: 8px;
   padding: 12px 14px;
   border-radius: 8px;
-  border: 1px solid var(--tm-border);
+  border: 1px solid transparent;
   background: var(--tm-bg);
   cursor: pointer;
   transition: border-color var(--tm-transition), box-shadow var(--tm-transition);
@@ -1638,9 +1624,9 @@ const unpublishTask = async () => {
 }
 
 .task-cell.is-selected {
-  border-color: var(--tm-primary);
-  background: var(--tm-bg);
-  box-shadow: 0 0 0 2px rgba(0, 181, 120, 0.18);
+  border-color: var(--primary-border);
+  background: var(--student-accent-soft);
+  box-shadow: inset 3px 0 var(--tm-primary);
 }
 
 .task-cell__main {
@@ -1745,7 +1731,7 @@ const unpublishTask = async () => {
 }
 
 .app-item.is-selected {
-  border: 1px solid #c0c0c0;
+  border: 1px solid var(--tm-border);
 }
 
 .app-icon {
@@ -1756,7 +1742,7 @@ const unpublishTask = async () => {
   justify-content: center;
   font-size: 20px;
   margin-right: 12px;
-  background: #e8e8e8;
+  background: var(--tm-bg-soft);
 }
 
 .app-info {
@@ -1871,10 +1857,7 @@ const unpublishTask = async () => {
 
 .basic-info-main {
   background: var(--tm-bg);
-  border: 1px solid var(--tm-border);
-  border-radius: 12px;
-  box-shadow: var(--tm-shadow);
-  padding: 22px 26px;
+  padding: 18px clamp(8px, 2vw, 26px);
   min-width: 0;
 }
 
@@ -1889,13 +1872,11 @@ const unpublishTask = async () => {
 }
 
 .basic-info__title {
-  margin: 0 0 8px 0;
-  font-size: 15px;
+  margin: 0;
+  font-size: 18px;
   font-weight: 600;
   color: var(--tm-text);
   letter-spacing: -0.02em;
-  padding-left: 10px;
-  border-left: 3px solid var(--tm-primary);
 }
 
 .basic-info__desc {
@@ -1944,6 +1925,8 @@ const unpublishTask = async () => {
 
 /* ===== 任务描述预览卡片 ===== */
 .desc-preview-card {
+  width: 100%;
+  box-sizing: border-box;
   position: relative;
   min-height: 168px;
   max-height: 360px;
@@ -1957,7 +1940,7 @@ const unpublishTask = async () => {
 
 .desc-preview-card:hover {
   border-color: var(--tm-primary);
-  box-shadow: 0 0 0 3px rgba(0, 181, 120, 0.1);
+  box-shadow: 0 0 0 3px var(--student-accent-soft);
 }
 
 .desc-preview-card:focus-visible {
@@ -2065,7 +2048,7 @@ const unpublishTask = async () => {
   margin: 0 0 10px;
   padding: 6px 12px;
   border-left: 3px solid var(--tm-primary);
-  background: rgba(0, 181, 120, 0.04);
+  background: var(--student-accent-soft);
   border-radius: 0 4px 4px 0;
   color: var(--text-color-secondary);
 }
@@ -2076,20 +2059,20 @@ const unpublishTask = async () => {
   padding: 1px 5px;
   border-radius: 3px;
   background: var(--panel-bg);
-  color: #e11d48;
+  color: var(--el-color-danger);
 }
 
 .desc-preview-card__body :deep(pre) {
   margin: 0 0 10px;
   padding: 12px;
   border-radius: 6px;
-  background: #1e293b;
+  background: var(--code-bg-dark);
   overflow-x: auto;
 }
 
 .desc-preview-card__body :deep(pre code) {
   background: none;
-  color: var(--code-text-dark, #e2e8f0);
+  color: var(--code-text-dark);
   padding: 0;
 }
 
@@ -2277,8 +2260,8 @@ const unpublishTask = async () => {
 /* 模板配置三栏布局：节点库(左) | 画布(中) | 属性(右，选中节点时展开) — Canvas 设计：舞台感、层次 */
 .template-canvas-layout {
   flex: 1;
-  min-height: 0;
-  min-height: 50vh;
+  position: relative;
+  min-height: min(42vh, 340px);
   display: flex;
   overflow: hidden;
   border: 1px solid var(--tm-border);
@@ -2324,7 +2307,7 @@ const unpublishTask = async () => {
 .template-property.is-open {
   width: 360px;
   border-left-color: var(--tm-border);
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--tm-shadow);
 }
 
 .template-property-inner {
@@ -2357,7 +2340,7 @@ const unpublishTask = async () => {
 }
 
 .close-btn:hover {
-  background: rgba(0, 181, 120, 0.12);
+  background: var(--student-accent-soft);
   color: var(--tm-primary);
 }
 
@@ -2395,7 +2378,7 @@ const unpublishTask = async () => {
 }
 
 .pv-block--answer {
-  border-left: 3px solid var(--tm-primary, #00b578);
+  border-left: 3px solid var(--tm-primary);
 }
 
 /* ── Block top bar ── */
@@ -2426,13 +2409,13 @@ const unpublishTask = async () => {
 }
 
 .pv-block-hd__icon--answer {
-  color: var(--tm-primary, #00b578);
-  background: rgba(0, 181, 120, 0.08);
+  color: var(--tm-primary);
+  background: var(--student-accent-soft);
 }
 
 .pv-block-hd__icon--test {
   color: var(--el-color-success);
-  background: rgba(34, 197, 94, 0.08);
+  background: var(--el-color-success-light-9);
 }
 
 .pv-block-hd__title {
@@ -2627,7 +2610,7 @@ const unpublishTask = async () => {
 
 .tc-del:hover {
   color: var(--el-color-danger);
-  background: rgba(255, 77, 79, 0.08);
+  background: var(--el-color-danger-light-9);
 }
 
 /* ── Add test case button ── */
@@ -2640,16 +2623,16 @@ const unpublishTask = async () => {
   padding: 7px 16px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--tm-primary, #00b578);
+  color: var(--tm-primary);
   background: transparent;
-  border: 1px dashed var(--tm-primary, #00b578);
+  border: 1px dashed var(--tm-primary);
   border-radius: 7px;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .tc-add:hover {
-  background: rgba(0, 181, 120, 0.06);
+  background: var(--student-accent-soft);
 }
 
 /* ── Raw JSON collapsible ── */
@@ -2663,7 +2646,7 @@ const unpublishTask = async () => {
 }
 
 .pv-raw:hover {
-  border-color: var(--tm-primary, #00b578);
+  border-color: var(--tm-primary);
 }
 
 .pv-raw__bar {
@@ -2716,5 +2699,35 @@ const unpublishTask = async () => {
   .editor-shell {
     animation: none;
   }
+}
+
+.task-list-heading { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 18px; color: var(--tm-text); }
+.task-list-heading span { color: var(--tm-muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.reopen-task-list, .template-library-toggle, .drawer-header button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--tm-border);
+  background: var(--tm-bg); color: var(--tm-primary); font: inherit; font-size: 13px; cursor: pointer;
+}
+.reopen-task-list { flex: none; align-self: start; margin-bottom: 8px; }
+.template-library-toggle { display: none; }
+.dify-app-option { width: 100%; font: inherit; text-align: left; }
+.card-header-actions { flex-wrap: wrap; }
+.card-header-actions :deep(.el-button) { min-height: 30px; }
+.template-property-inner { max-width: 100%; }
+@media (max-width: 1180px) {
+  .template-library-toggle { display: inline-flex; }
+  .template-toolbar { align-items: center; flex-wrap: wrap; }
+  .template-node-library-wrap { display: none; position: absolute; z-index: 3; inset: 0 auto 0 0; max-width: 85%; }
+  .library-open .template-node-library-wrap { display: flex; }
+  .template-property.is-open { position: absolute; z-index: 4; inset: 0 0 0 auto; max-width: 100%; }
+}
+@media (max-width: 820px) {
+  .task-manage-container { padding: 8px; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-grid:not(.task-list-collapsed) .right-column { display: none; }
+  .task-list-card__header { padding: 14px; }
+  .task-list-toggle-btn { display: none; }
+  .right-panel__body { padding: 10px 8px; }
+  .basic-info-main { padding: 12px 4px; }
 }
 </style>

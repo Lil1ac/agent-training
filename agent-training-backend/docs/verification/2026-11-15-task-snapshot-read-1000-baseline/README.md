@@ -1,6 +1,6 @@
 # 「角色型 Agent」1,000 人无 Redis 读取基线
 
-2026-11-15 19:30（北京时间），在本机隔离 Docker 网络内，用仓库现有 JMeter 5.6.3 计划同步放行 1,000 名学生。账号在窗口外经隔离 User 服务注册并登录。正式样本每人只发一次经 Gateway 的任务详情 GET，工作流运行请求为 0。Task 使用只读 PostgreSQL 角色，隔离网络没有 Redis。目标任务和快照与日常库按指纹核对一致，隔离库复制了 31 条任务及 33 条快照。Task 和 Gateway 构建与此前 30 人基线不同。 配置和构建指纹（`environment.json`） · 登录与身份对账（`student-setup.json`） · [正式计划](plan.jmx) · 日常环境核查（`source-check.json`）
+2026-11-15 19:30（北京时间），在本机隔离 Docker 网络内，用仓库现有 JMeter 5.6.3 计划同步放行 1,000 个测试账号的请求。账号在窗口外经隔离 User 服务注册并登录。正式样本每人只发一次经 Gateway 的任务详情 GET，工作流运行请求为 0。Task 使用只读 PostgreSQL 角色，隔离网络没有 Redis。目标任务和快照与日常库按指纹核对一致，隔离库复制了 31 条任务及 33 条快照。Task 和 Gateway 构建与此前 30 个并发请求的基线不同。 配置和构建指纹（`environment.json`） · 登录与身份对账（`student-setup.json`） · [正式计划](plan.jmx) · 日常环境核查（`source-check.json`）
 
 ## 请求结果
 

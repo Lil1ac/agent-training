@@ -1,11 +1,12 @@
 <template>
-  <div class="execution-trace">
+  <div class="execution-trace" :class="{ 'has-detail': currentTrace }">
     <!-- Compact Header -->
     <div class="trace-header">
       <div class="trace-header__top">
+        <h1>运行记录</h1>
         <ExecutionTraceDashboard :stats="dashboardStats" />
         <div class="trace-header__actions">
-          <el-button :loading="loading" size="small" text @click="loadTraces">
+          <el-button :loading="loading" size="small" text aria-label="刷新运行记录" title="刷新运行记录" @click="loadTraces">
             <el-icon><Refresh /></el-icon>
           </el-button>
           <el-button
@@ -49,15 +50,16 @@
             <el-table
               :data="sortedTraces"
               class="trace-table"
-              stripe
+              row-key="id"
+              :row-class-name="({ row }: { row: ExecutionTrace }) => row.id === currentTrace?.id ? 'is-selected-trace' : ''"
               @row-click="(row: ExecutionTrace) => viewTrace(row)"
             >
               <el-table-column label="任务 / 状态" min-width="148">
                 <template #default="{ row }">
-                  <div class="table-cell-task">
-                    <span class="status-dot" :class="'status-dot--' + getStatusTagType(row.status)" />
+                  <button type="button" class="table-cell-task" :aria-pressed="currentTrace?.id === row.id" @click.stop="viewTrace(row)">
                     <span class="table-cell-task__name">{{ getTaskDisplayName(row) }}</span>
-                  </div>
+                    <span class="trace-status" :class="'trace-status--' + getStatusTagType(row.status)">{{ traceStatusLabel(row.status) }}</span>
+                  </button>
                 </template>
               </el-table-column>
               <el-table-column label="输入摘要" min-width="160">
@@ -108,6 +110,9 @@
       <!-- Right: Detail Panel -->
       <aside class="trace-side-panel">
         <template v-if="currentTrace">
+          <button class="trace-return" type="button" @click="currentTrace = null">
+            <el-icon><ArrowLeft /></el-icon>返回运行记录
+          </button>
           <div class="trace-side-panel__body">
             <ExecutionDetailPanel
               v-if="hasNodeSteps(currentTrace)"
@@ -128,8 +133,8 @@
           <div class="empty-icon-box">
             <el-icon :size="36"><Mouse /></el-icon>
           </div>
-          <p class="empty-title">点击行查看详情</p>
-          <p class="empty-hint">查看单次运行的 Input / Output / Token 等详情</p>
+          <p class="empty-title">选择一条运行记录</p>
+          <p class="empty-hint">查看节点步骤、输入输出与耗时。</p>
         </div>
       </aside>
     </div>
@@ -139,7 +144,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Mouse, Refresh } from '@element-plus/icons-vue'
+import { ArrowLeft, Mouse, Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import useAuth from '@/composables/useAuth'
 import executionTraceApi from '@/api/executionTraceApi'
@@ -147,7 +152,7 @@ import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { ExecutionTrace } from '@/api/types'
 import type { Task } from '@/api/types'
-import { formatDurationMs, formatDateTime, traceInputPreview, getStatusTagType } from '@/utils/executionTraceFormat'
+import { formatDurationMs, formatDateTime, traceInputPreview, traceStatusLabel, getStatusTagType } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, hasNodeSteps } from '@/utils/executionTraceParse'
 import { exportReportToFile } from '@/components/experiment-analysis/shared/executionTraceExport'
 import Pagination from '@/components/common/Pagination.vue'
@@ -342,7 +347,8 @@ async function applyTraceIdFromQuery() {
   const found = traces.value.find((t) => t.id === traceId)
   if (found) {
     if (found.taskId) await ensureTaskNameInMap(found.taskId)
-    currentTrace.value = found
+    // 分页列表只有摘要，从通知进入时同样读取节点输入输出和完整轨迹。
+    await viewTrace(found)
     nextTick(() => {
       const idx = sortedTraces.value.findIndex((t) => t.id === traceId)
       const table = document.querySelector('.trace-table') as HTMLElement | null
@@ -392,14 +398,14 @@ watch(
 
 <style scoped>
 .execution-trace {
-  --et-text: var(--text-color);
-  --et-muted: var(--text-color-secondary);
-  --et-surface: var(--card-bg);
-  --et-border: var(--card-border);
-  --et-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --et-text: var(--student-text);
+  --et-muted: var(--student-muted);
+  --et-surface: var(--student-surface);
+  --et-border: var(--student-border);
+  --et-shadow: none;
   --et-hover: var(--panel-hover);
-  --et-primary: var(--el-color-primary);
-  --et-primary-soft: var(--primary-light);
+  --et-primary: var(--student-accent);
+  --et-primary-soft: var(--student-accent-soft);
   --et-radius: 10px;
   --et-radius-sm: 8px;
   height: 100%;
@@ -416,7 +422,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 14px 18px;
   background: var(--et-surface);
   border-radius: var(--et-radius-sm);
   border: 1px solid var(--et-border);
@@ -430,6 +436,11 @@ watch(
   justify-content: space-between;
   gap: 12px;
 }
+
+.trace-header__top h1 { margin: 0; font-size: clamp(20px,2vw,26px); color: var(--et-text); }
+.trace-header__actions { margin-left: auto; }
+.trace-header__filters { padding-top: 9px; border-top: 1px solid var(--et-border); }
+.trace-return { display: none; }
 
 .trace-header__actions {
   display: flex;
@@ -520,29 +531,15 @@ watch(
   border-bottom-color: var(--et-border);
 }
 
-/* Status dot */
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.status-dot--success { background: var(--status-success-color); }
-.status-dot--danger { background: var(--status-fail-color); }
-.status-dot--primary { background: var(--status-running-color); }
-.status-dot--info { background: var(--status-default-color); }
-
-/* Table cell: task */
-
 .table-cell-task {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  display: grid; justify-items: start; gap: 4px; max-width: 100%; min-width: 0;
+  padding: 2px 0; background: transparent; border: 0; text-align: start; cursor: pointer; font: inherit;
 }
-
+.trace-status { display: inline-flex; padding: 1px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--student-muted); background: var(--status-default-bg); }
+.trace-status--success { color: var(--status-success-color); background: var(--status-success-bg); }
+.trace-status--danger { color: var(--status-fail-color); background: var(--status-fail-bg); }
+.trace-status--primary { color: var(--status-running-color); background: var(--status-running-bg); }
+.trace-table-panel :deep(.is-selected-trace) { --el-table-tr-bg-color: var(--student-accent-soft); }
 .table-cell-task__name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -584,7 +581,7 @@ watch(
   bottom: 0;
   background: var(--et-primary);
   border-radius: 6px;
-  min-width: 2px;
+  opacity: 0.22;
   transition: width 0.3s ease;
 }
 
@@ -698,14 +695,17 @@ watch(
 }
 
 @media (max-width: 960px) {
-  .trace-main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
-  }
-
-  .trace-side-panel {
-    min-height: 340px;
-    max-height: 55vh;
-  }
+  .execution-trace .trace-main { grid-template-columns: minmax(0,1fr); }
+  .execution-trace:not(.has-detail) .trace-side-panel,
+  .execution-trace.has-detail .trace-main__left { display: none; }
+  .trace-return { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin: 6px; padding: 8px; border: 0; background: transparent; color: var(--student-accent); font: inherit; cursor: pointer; }
+}
+@media (max-width: 660px) {
+  .trace-header { padding: 10px 12px; }
+  .trace-header__top { flex-wrap: wrap; gap: 10px; }
+  .trace-header__top h1 { order: 0; }
+  .trace-header__actions { order: 1; }
+  .trace-header__top :deep(.dashboard-bar) { flex-basis: 100%; order: 2; }
+  .execution-trace.has-detail .trace-header { display: none; }
 }
 </style>

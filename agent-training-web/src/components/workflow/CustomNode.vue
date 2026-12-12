@@ -10,31 +10,34 @@
       'execution-failed': isExecutionFailed,
       'has-multi-handles': showMultiSourceHandles
     }"
+    :style="{ '--node-ink': getNodeColor(normalizedType), '--branch-height': (72 + sourceHandles.length * 24) + 'px' }"
     @mouseleave="onMouseLeave"
   >
     <Handle id="target" type="target" :position="Position.Left" class="custom-target-handle" />
-    <div class="node-header" :class="headerTypeClass">
-      <el-icon class="node-icon" :class="iconTypeClass"><component :is="getIcon(normalizedType)" /></el-icon>
-      <span class="node-title">{{ data.label }}</span>
+    <div class="node-header">
+      <el-icon class="node-icon"><component :is="getIcon(normalizedType)" /></el-icon>
+      <div class="node-heading">
+        <span class="node-title" :title="data.label">{{ data.label || nodeTypeLabel }}</span>
+        <span v-if="data.label && data.label !== nodeTypeLabel" class="node-type">{{ nodeTypeLabel }}</span>
+      </div>
       <span v-if="isBreakpoint" class="node-breakpoint-dot" title="断点" />
       <el-icon v-if="isLocked" class="lock-icon"><Lock /></el-icon>
       
       <!-- 操作菜单：如果有可用操作则始终渲染 -->
       <div v-if="hasActions" class="node-actions">
-         <el-icon class="more-btn" @click.stop="toggleMenu"><MoreFilled /></el-icon>
+         <button type="button" class="more-btn nodrag" aria-label="节点操作" :aria-expanded="showMenu" @click.stop="toggleMenu"><el-icon><MoreFilled /></el-icon></button>
          
          <!-- 下拉菜单 -->
          <div v-if="showMenu" class="action-menu" @click.stop>
-            <div v-if="canDelete" class="menu-item delete" @click="onDelete">
+            <button v-if="canDelete" type="button" class="menu-item delete nodrag" @click="onDelete">
                <el-icon><Delete /></el-icon>
                <span>删除</span>
-            </div>
+            </button>
          </div>
       </div>
     </div>
     
     <div class="node-body">
-      <div class="node-type">{{ nodeTypeLabel }}</div>
       <!-- LLM：模型徽章 -->
       <div v-if="normalizedType === 'llm' && llmModelLabel" class="node-model-badge">
         <el-icon class="node-model-badge-icon"><ChatDotRound /></el-icon>
@@ -70,7 +73,7 @@
               <span v-if="isExecutionRunning" class="exec-tag-spinner" />
               <template v-else>
                 <el-icon v-if="isExecutionFailed" class="exec-tag-icon exec-tag-icon--fail"><CircleClose /></el-icon>
-                <el-icon v-else class="exec-tag-icon exec-tag-icon--ok"><CircleCheck /></el-icon>
+                <el-icon v-else-if="isExecutionSuccess" class="exec-tag-icon exec-tag-icon--ok"><CircleCheck /></el-icon>
               </template>
               <span class="exec-tag-text">{{ execTagLabel }}</span>
             </div>
@@ -92,7 +95,7 @@
           v-for="(h, idx) in sourceHandles"
           :key="`lbl-${h.id}`"
           class="if-else-handle-label"
-          :style="{ top: handleTopPct(idx, sourceHandles.length) }"
+          :style="{ top: branchPortTop(idx) }"
         >{{ h.label }}</div>
       </div>
       <!-- handle 层：top 直接写在 Handle 上，位置由 Vue Flow 保持 -->
@@ -103,7 +106,7 @@
         type="source"
         :position="Position.Right"
         class="custom-source-handle if-else-handle"
-        :style="{ top: handleTopPct(idx, sourceHandles.length) }"
+        :style="{ top: branchPortTop(idx) }"
       />
     </template>
     <Handle
@@ -122,11 +125,11 @@
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
-import { getCanvasSummary, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
+import { getCanvasSummary, getNodeColor, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { useTaskStore } from '@/stores/taskStore'
-import { formatDurationSeconds } from '@/utils/executionTraceFormat'
+import { formatDurationSeconds, traceStatusLabel } from '@/utils/executionTraceFormat'
 
 const props = withDefaults(
   defineProps<{
@@ -198,11 +201,9 @@ const normalizedType = computed(() => {
   return t.replace(/_/g, '-')
 })
 
-/** 多出口垂直位置百分比字符串，直接用于 Handle 的 top 内联样式 */
-function handleTopPct(index: number, total: number): string {
-  if (total <= 0) return '50%'
-  const pct = ((index + 1) / (total + 1)) * 100
-  return `${pct.toFixed(1)}%`
+/** 标签和连接点共享行坐标，确保分支较多时仍能逐项对齐 */
+function branchPortTop(index: number): string {
+  return `${68 + index * 24}px`
 }
 
 /** 多分支节点出口：if-else 为 IF/ELIF/ELSE，question-classifier 为每个分类一个出口（id=class.id） */
@@ -234,8 +235,6 @@ const nodeCardSummaryLines = computed((): string[] => {
   return getCanvasSummary(normalizedType.value, props.data || {}, { nodeId: props.id })
 })
 
-const headerTypeClass = computed(() => `type-${normalizedType.value}`)
-const iconTypeClass = computed(() => `icon-${normalizedType.value}`)
 
 
 const step = computed(() => props.data?.executionStep)
@@ -247,18 +246,19 @@ const isExecutionSuccess = computed(() => {
 })
 const isExecutionFailed = computed(() => {
   const s = String(step.value?.status || '').toUpperCase()
-  return s === 'FAILED' || s === 'ERROR' || s === 'STOPPED'
+  return s === 'FAILED' || s === 'ERROR'
 })
 
 const execTagClass = computed(() => {
   if (isExecutionRunning.value) return 'exec-tag--running'
   if (isExecutionFailed.value) return 'exec-tag--fail'
-  return 'exec-tag--ok'
+  return isExecutionSuccess.value ? 'exec-tag--ok' : 'exec-tag--neutral'
 })
 
 const execTagLabel = computed(() => {
   if (isExecutionRunning.value) return '处理中...'
   if (isExecutionFailed.value) return '失败'
+  if (!isExecutionSuccess.value) return traceStatusLabel(step.value?.status || 'UNKNOWN')
   const type = (step.value?.node_type || props.data?.originalType || '').toLowerCase()
   if (type === 'start') return '已输入'
   if (type === 'end') return '已完成'
@@ -316,176 +316,34 @@ const executionPopoverMeta = computed(() => {
 </script>
 
 <style scoped>
-/* 智能实验室风格：毛玻璃 + 环境光阴影 + 类型荧光边 */
+/* 类型色集中在图标上，边框用于表示选中和执行状态。 */
 .custom-node {
-  background: var(--node-card-bg);
-  border: 1px solid var(--node-card-border);
-  border-radius: var(--node-card-radius);
-  width: 200px;
-  box-shadow: var(--card-shadow);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
   position: relative;
+  width: 204px;
+  box-sizing: border-box;
+  border: 1px solid var(--workbench-node-border);
+  border-radius: 12px;
+  background: var(--student-surface);
+  box-shadow: var(--workbench-control-shadow);
 }
-
-.custom-node:hover {
-  border-color: var(--primary-border);
-  box-shadow: var(--card-shadow-hover);
-}
-
+.custom-node:hover { border-color: var(--workbench-connector); }
 .custom-node.is-selected {
-  border-color: rgba(59, 130, 246, 0.6);
-  box-shadow:
-    0 8px 16px -2px rgba(0, 0, 0, 0.08),
-    0 0 0 2px rgba(59, 130, 246, 0.25),
-    0 0 20px -4px rgba(59, 130, 246, 0.2);
+  border-color: var(--student-accent);
+  outline: 2px solid var(--student-accent-soft);
+  outline-offset: 1px;
 }
-
-.custom-node.is-locked {
-  background: color-mix(in srgb, var(--card-bg) 85%, transparent);
-  border-color: var(--card-border);
-}
-
-/* 类型荧光边（与 header 类型色一致，弱发光） */
-.custom-node .node-header.type-start { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-start) 35%, transparent); }
-.custom-node .node-header.type-end { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-end) 35%, transparent); }
-.custom-node .node-header.type-llm { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--node-type-llm) 40%, transparent); }
-.custom-node .node-header.type-agent { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-agent) 35%, transparent); }
-.custom-node .node-header.type-tool { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-tool) 35%, transparent); }
-.custom-node .node-header.type-knowledge-retrieval { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--node-type-knowledge-retrieval) 35%, transparent); }
-
-.node-header {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--card-border);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--node-card-head-bg);
-  border-radius: var(--node-card-radius) var(--node-card-radius) 0 0;
-  transition: background 0.3s;
-}
-
-/* 节点类型主题色（与 style.css / 执行流 / 卡片统一，左侧色条 + 头部渐变，略提高白色占比使更柔和） */
-.node-header[class*="type-"] { border-left: 3px solid var(--node-type-generic); }
-.node-header.type-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-start) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-start) 6%, var(--node-card-bg))); color: var(--node-type-start); border-left-color: var(--node-type-start); }
-.node-header.type-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-end) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-end) 6%, var(--node-card-bg))); color: var(--node-type-end); border-left-color: var(--node-type-end); }
-.node-header.type-llm { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-llm) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-llm) 6%, var(--node-card-bg))); color: var(--node-type-llm); border-left-color: var(--node-type-llm); }
-.node-header.type-agent { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-agent) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-agent) 6%, var(--node-card-bg))); color: var(--node-type-agent); border-left-color: var(--node-type-agent); }
-.node-header.type-tool { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-tool) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-tool) 6%, var(--node-card-bg))); color: var(--node-type-tool); border-left-color: var(--node-type-tool); }
-.node-header.type-knowledge-retrieval { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-knowledge-retrieval) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-knowledge-retrieval) 6%, var(--node-card-bg))); color: var(--node-type-knowledge-retrieval); border-left-color: var(--node-type-knowledge-retrieval); }
-.node-header.type-template-transform { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-template-transform) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-template-transform) 6%, var(--node-card-bg))); color: var(--node-type-template-transform); border-left-color: var(--node-type-template-transform); }
-.node-header.type-if-else { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-if-else) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-if-else) 6%, var(--node-card-bg))); color: var(--node-type-if-else); border-left-color: var(--node-type-if-else); }
-.node-header.type-code { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-code) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-code) 6%, var(--node-card-bg))); color: var(--node-type-code); border-left-color: var(--node-type-code); }
-.node-header.type-http-request { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-http-request) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-http-request) 6%, var(--node-card-bg))); color: var(--node-type-http-request); border-left-color: var(--node-type-http-request); }
-.node-header.type-question-classifier { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-question-classifier) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-question-classifier) 6%, var(--node-card-bg))); color: var(--node-type-question-classifier); border-left-color: var(--node-type-question-classifier); }
-.node-header.type-variable-aggregator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-aggregator) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-variable-aggregator) 6%, var(--node-card-bg))); color: var(--node-type-variable-aggregator); border-left-color: var(--node-type-variable-aggregator); }
-.node-header.type-variable-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-variable-assigner) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-variable-assigner) 6%, var(--node-card-bg))); color: var(--node-type-variable-assigner); border-left-color: var(--node-type-variable-assigner); }
-.node-header.type-assigner { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-assigner) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-assigner) 6%, var(--node-card-bg))); color: var(--node-type-assigner); border-left-color: var(--node-type-assigner); }
-.node-header.type-loop { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-loop) 6%, var(--node-card-bg))); color: var(--node-type-loop); border-left-color: var(--node-type-loop); }
-.node-header.type-loop-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-start) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-loop-start) 6%, var(--node-card-bg))); color: var(--node-type-loop-start); border-left-color: var(--node-type-loop-start); }
-.node-header.type-loop-end { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-loop-end) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-loop-end) 6%, var(--node-card-bg))); color: var(--node-type-loop-end); border-left-color: var(--node-type-loop-end); }
-.node-header.type-iteration { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-iteration) 6%, var(--node-card-bg))); color: var(--node-type-iteration); border-left-color: var(--node-type-iteration); }
-.node-header.type-iteration-start { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-iteration-start) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-iteration-start) 6%, var(--node-card-bg))); color: var(--node-type-iteration-start); border-left-color: var(--node-type-iteration-start); }
-.node-header.type-parameter-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-parameter-extractor) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-parameter-extractor) 6%, var(--node-card-bg))); color: var(--node-type-parameter-extractor); border-left-color: var(--node-type-parameter-extractor); }
-.node-header.type-document-extractor { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-document-extractor) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-document-extractor) 6%, var(--node-card-bg))); color: var(--node-type-document-extractor); border-left-color: var(--node-type-document-extractor); }
-.node-header.type-list-operator { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-list-operator) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-list-operator) 6%, var(--node-card-bg))); color: var(--node-type-list-operator); border-left-color: var(--node-type-list-operator); }
-.node-header.type-answer { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-answer) 14%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-answer) 8%, var(--node-card-bg))); color: var(--node-type-answer); border-left-color: var(--node-type-answer); border-bottom-color: color-mix(in srgb, var(--node-type-answer) 25%, transparent); }
-.custom-node .node-header.type-answer .node-title { color: var(--node-type-answer); }
-.node-header.type-generic { background: linear-gradient(135deg, color-mix(in srgb, var(--node-type-generic) 10%, var(--node-card-bg)), color-mix(in srgb, var(--node-type-generic) 6%, var(--node-card-bg))); color: var(--node-type-generic); border-left-color: var(--node-type-generic); }
-
-.node-breakpoint-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #dc2626;
-  flex-shrink: 0;
-  margin-left: 6px;
-}
-
+.node-header { display: flex; align-items: center; gap: 9px; padding: 12px; }
 .node-icon {
-  font-size: 16px;
-  padding: 4px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--card-bg) 60%, transparent);
+  width: 32px; height: 32px; flex: none; border-radius: 9px; font-size: 17px;
+  color: color-mix(in srgb, var(--node-ink) 72%, var(--student-text));
+  background: color-mix(in srgb, var(--node-ink) 13%, var(--student-surface));
 }
-.icon-start { color: var(--node-type-start); }
-.icon-end { color: var(--node-type-end); }
-.icon-llm { color: var(--node-type-llm); }
-.icon-agent { color: var(--node-type-agent); }
-.icon-knowledge-retrieval { color: var(--node-type-knowledge-retrieval); }
-.icon-template-transform { color: var(--node-type-template-transform); }
-.icon-if-else { color: var(--node-type-if-else); }
-.icon-code { color: var(--node-type-code); }
-.icon-http-request { color: var(--node-type-http-request); }
-.icon-question-classifier { color: var(--node-type-question-classifier); }
-.icon-tool { color: var(--node-type-tool); }
-.icon-variable-aggregator { color: var(--node-type-variable-aggregator); }
-.icon-variable-assigner { color: var(--node-type-variable-assigner); }
-.icon-assigner { color: var(--node-type-assigner); }
-.icon-loop { color: var(--node-type-loop); }
-.icon-loop-start { color: var(--node-type-loop-start); }
-.icon-loop-end { color: var(--node-type-loop-end); }
-.icon-iteration { color: var(--node-type-iteration); }
-.icon-iteration-start { color: var(--node-type-iteration-start); }
-.icon-parameter-extractor { color: var(--node-type-parameter-extractor); }
-.icon-document-extractor { color: var(--node-type-document-extractor); }
-.icon-list-operator { color: var(--node-type-list-operator); }
-.icon-answer { color: var(--node-type-answer); }
-
-/* 仅在节点运行时展示动效（execution-running） */
-.custom-node.execution-running .icon-llm {
-  animation: node-icon-brain-pulse 2s ease-in-out infinite;
-}
-
-.custom-node.execution-running .icon-knowledge-retrieval {
-  animation: node-icon-magnifier-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes node-icon-brain-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 0 rgba(124, 58, 237, 0)); }
-  50% { opacity: 0.9; transform: scale(1.08); filter: drop-shadow(0 0 6px rgba(124, 58, 237, 0.4)); }
-}
-
-@keyframes node-icon-magnifier-pulse {
-  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
-  50% { opacity: 0.95; transform: scale(1.06) rotate(2deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .custom-node,
-  .node-header,
-  .node-icon,
-  .execution-spinner,
-  .node-status-pill {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-.node-title {
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--text-color);
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.node-body {
-  padding: 14px 16px;
-  background: var(--node-card-bg);
-  border-radius: 0 0 var(--node-card-radius) var(--node-card-radius);
-}
-
-.node-type {
-  font-size: 10px;
-  color: var(--text-color-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-
+.node-heading { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.node-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--student-text); font-size: 14px; font-weight: 650; }
+.node-type { color: var(--student-muted); font-size: 11px; line-height: 1.35; }
+.node-breakpoint-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-fail-color); flex: none; }
+.lock-icon { color: var(--student-muted); }
+.node-body:not(:empty) { margin: 0 12px 10px; padding-top: 8px; border-top: 1px solid var(--student-border); }
 .node-model-badge {
   display: inline-flex;
   align-items: center;
@@ -526,26 +384,9 @@ const executionPopoverMeta = computed(() => {
   line-height: 1.5;
 }
 
-/* 教学系统：执行状态用底部色条表示，与左侧节点类型色条不重叠 */
-.custom-node.has-execution {
-  border-bottom-width: 3px;
-}
-.custom-node.has-execution.execution-running {
-  border-bottom-color: #3b82f6;
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-.custom-node.has-execution.execution-success {
-  border-bottom-color: #22c55e;
-  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-.custom-node.has-execution.execution-failed {
-  border-bottom-color: #ef4444;
-  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-}
-/* 有执行但尚未有明确状态时沿用成功色 */
-.custom-node.has-execution:not(.execution-running):not(.execution-failed) {
-  border-bottom-color: #22c55e;
-}
+.custom-node.execution-running { border-bottom: 3px solid var(--status-running-color); }
+.custom-node.execution-success { border-bottom: 3px solid var(--status-success-color); }
+.custom-node.execution-failed { border-bottom: 3px solid var(--status-fail-color); }
 
 .node-exec-tag {
   margin-top: 8px;
@@ -560,19 +401,20 @@ const executionPopoverMeta = computed(() => {
   transition: background 0.2s, color 0.2s;
 }
 
+.exec-tag--neutral { background: var(--status-default-bg); color: var(--student-muted); }
 .exec-tag--running {
   background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
   color: var(--el-color-primary);
 }
 
 .exec-tag--ok {
-  background: color-mix(in srgb, #22c55e 12%, transparent);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--status-success-color) 12%, transparent);
+  color: var(--status-success-color);
 }
 
 .exec-tag--fail {
-  background: color-mix(in srgb, #ef4444 12%, transparent);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--status-fail-color) 12%, transparent);
+  color: var(--status-fail-color);
 }
 
 .exec-tag-spinner {
@@ -593,10 +435,10 @@ const executionPopoverMeta = computed(() => {
   flex-shrink: 0;
 }
 .exec-tag-icon--ok {
-  color: #22c55e;
+  color: var(--status-success-color);
 }
 .exec-tag-icon--fail {
-  color: #ef4444;
+  color: var(--status-fail-color);
 }
 .exec-tag-text {
   letter-spacing: 0.01em;
@@ -621,10 +463,10 @@ const executionPopoverMeta = computed(() => {
 
 /* 多出口节点保证足够高度，出口不重叠 */
 .custom-node.has-multi-handles {
-  min-height: 140px;
+  min-height: var(--branch-height);
 }
 .custom-node.has-multi-handles .node-body {
-  padding-right: 8px;
+  margin-right: 88px;
 }
 
 /* if-else handle：top 由内联样式直接指定，不受容器布局影响 */
@@ -641,7 +483,7 @@ const executionPopoverMeta = computed(() => {
 /* 标签层：绝对定位覆盖节点，pointer-events:none 不拦截交互 */
 .if-else-handle-labels {
   position: absolute;
-  top: 46px;
+  top: 0;
   right: 10px;
   bottom: 0;
   pointer-events: none;
@@ -659,7 +501,7 @@ const executionPopoverMeta = computed(() => {
   border-radius: 4px;
   white-space: nowrap;
   line-height: 1.6;
-  max-width: 100px;
+  max-width: 74px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -744,6 +586,8 @@ const executionPopoverMeta = computed(() => {
 }
 /* ... 其余样式 ... */
 /* 操作菜单 */
+.node-actions button { font: inherit; border: 0; background: transparent; display: inline-flex; align-items: center; }
+.more-btn:focus-visible { opacity: 1; }
 .node-actions {
   position: relative;
   display: flex;
@@ -800,8 +644,8 @@ const executionPopoverMeta = computed(() => {
 }
 
 .menu-item.delete:hover {
-  background: color-mix(in srgb, #ef4444 12%, transparent);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--status-fail-color) 12%, transparent);
+  color: var(--status-fail-color);
 }
 
 @keyframes slideIn {

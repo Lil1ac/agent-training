@@ -1,6 +1,37 @@
 # 本地运行链路验证
 
-模型配额和审计投递分别验收。构建配额版镜像后，从仓库根运行 `python scripts/runtime/model_quota/verify.py` 复现双 Lab、双 Dify 的逐调用核验与取消场景。运行 `python scripts/runtime/run_audit/verify_audit.py` 可复现消费者写库后退出、死信重放及积压恢复。参见[逐调用配额报告](../../agent-training-backend/docs/verification/2026-11-18-model-call-quota/README.md)和[审计恢复报告](../../agent-training-backend/docs/verification/2026-11-18-rabbitmq-audit/README.md)。
+运行 `python scripts/runtime/run_audit/verify_audit.py` 可复现消费者写库后退出、死信重放及积压恢复。参见[审计恢复报告](../../agent-training-backend/docs/verification/2026-11-18-rabbitmq-audit/README.md)。
+
+验证真实百炼账号能承接的工作流流量时，先查询目标空间及模型的请求数和 token 限额，保留接口返回的两个计量周期。在隔离 Lab 用测试账号登录、保存工作流并按选定并发量发起运行。分别记录请求发出速率、执行位占用、启动延迟和供应商限流次数。持续流量与同时发起的突发请求分别报告。[百炼账号限额接口](https://help.aliyun.com/zh/model-studio/list-quotas) · [工作流突发压测](../jmeter/README.md)
+
+## 交卷站内信验收
+
+`python scripts/runtime/evaluation_slots/verify_notices.py` 在随机命名的 Compose 项目内检查交卷回执、自动评测、异常通知、运行审计和重投去重。测试中会暂时停止本轮 RabbitMQ，验证隐藏用例仍能执行。Dify 使用带并行用例入口的 `agent-training/dify-eval-cases:local` 镜像，模型响应和题目配置来自隔离夹具；Lab、Execution、User、PostgreSQL 和 RabbitMQ 均实际运行。
+
+先打包四个服务。加 `--browser` 可用 Chrome 打开真实师生通知，此选项需要前端生产构建、Chrome 以及 Node 可解析的 Playwright。测试只绑定随机回环端口，并在结束时清理本轮容器。
+
+## 隐藏评测与试跑混合负载
+
+在仓库根目录依次执行以下命令。脚本启动双 Lab、PostgreSQL 15、Redis 及真实 Dify 引擎，使用固定延时的隔离 HTTP 模型，无需供应商凭据。Task 发布快照和审计回执由测试夹具提供。
+
+```powershell
+mvn -f agent-training-backend/pom.xml -pl agent-training-service/service-lab -am package
+docker build -t agent-training/dify-eval-slots:local dify-snapshot-runtime
+python -u scripts/runtime/evaluation_slots/run.py
+```
+
+每次使用随机 Compose 项目和独立数据库。对同一批成功运行重放正式交卷，比较单独试跑、1、2、4 个评测槽位，并注入执行前后进程退出。只复现故障时加 `--faults-only`。默认使用 8 份答卷，`--larger-burst` 单独使用 32 份答卷、每档 128 次试跑，延长集中判题窗口。每轮结果保存在启动时打印的目录，`measurements.json` 含逐请求试跑耗时、逐用例耗时与答卷统计，`faults.json` 记录中断恢复结果。测试完毕自动移除本轮容器和卷。[调度与指标](../../agent-training-backend/docs/architecture/standard-training.md#隐藏用例的集群槽位)
+
+跨版本对照使用 `--compare-cases`。设置 `EVAL_BENCH_LAB_JAR`、`EVAL_BENCH_SCHEMA` 为待测版本 JAR 和 schema.sql 的绝对路径，并用 `AUDIT_DIFY_IMAGE` 指定配套 Dify 镜像。先运行下面第一条命令保留串行版本的冻结答卷，切换三个变量后再运行第二条。将示例目录替换为首轮实际打印的路径。
+
+```powershell
+python -B -u scripts/runtime/evaluation_slots/run.py --compare-cases
+python -B -u scripts/runtime/evaluation_slots/run.py --compare-cases --replay-from .cache/evalslots首轮目录
+```
+
+两版本分别运行隔离环境，使用同一批 32 个已成功运行的工作流和相同运行 ID。单份答卷在 1、2、4 槽分别跑两轮；32 份集中提交的每档附带 128 次定速试跑，并有仅试跑对照。另验证同一学员在隐藏用例执行途中试跑，以及四份已入队的答卷争用四个空位。档内的领取记录、模型实际调用次数、每次试跑的时间和终态用于核对峰值与并行效果。只复核 32 份、2 槽这一档时，在带 `--replay-from` 的命令末尾加 `--confirm-two`。
+
+分批并发交卷用同一快照，加 `--pair-waves` 替换 `--confirm-two`。32 名学生每 4 秒同时交 2 份，持续每秒 2 次试跑。先测 2、4 个固定评测位，再用相同引擎和账号单独发 128 次试跑作为对照。附加 `--control-first` 可将顺序反转为仅试跑、4 槽、2 槽。`measurements.json` 的 `answer_timings` 按答卷保存提交、首例启动和最终判完的数据库时间戳，可据此算个人等待分位数。`trial-control.json` 保存仅试跑档的逐请求结果。
 
 ## 发布包的网关和登录冒烟
 
@@ -13,9 +44,11 @@ python -B scripts/runtime/verify_release_smoke.py
 
 脚本从 User 启动包读取 schema，创建一次性 PostgreSQL，使用随机密钥和回环端口启动两个发布 JAR。请求经过 Gateway 包内的正式路由，服务发现用本地地址。检查健康状态、学生注册、登录、查看本人资料，以及未登录和角色不符时的 HTTP 状态。此冒烟中的 User 使用临时库的维护账号，生产的五个服务账号另在[数据库隔离回归](../database/README.md#隔离回归)中验证。需要验收其他构建目录时传入 `--backend <后端目录>`。
 
-## 发布包课堂验收
+<a id="发布包课堂验收"></a>
 
-用同一次构建的六个服务 JAR、Dify 1.11.2 和原生模板沙箱运行一堂会议纪要课。脚本创建课堂专用的两个数据库、Redis、Dify 工作区和测试账号。平台的五个业务服务启用 `prod,db-isolated`，网关和 Feign 经回环地址发现本轮服务。教师角色在隔离库初始化，师生访问令牌由正式登录接口签发。
+## 发布包实训验收
+
+用同一次构建的六个服务 JAR、Dify 1.11.2 和原生模板沙箱，验证会议纪要练习的发布、提交和自动评测。脚本为本轮创建两个数据库、Redis、Dify 工作区和测试账号。平台的五个业务服务启用 `prod,db-isolated`，网关和 Feign 经回环地址发现本轮服务。发布者使用隔离库中初始化的教师账号，发布者与学员的访问令牌均由正式登录接口签发。
 
 从仓库根目录执行。需要 Python 3.10+、JDK 17、Maven 和可运行 Linux 容器的本机 Docker。首次先准备 Python 依赖及 Docker 镜像，本机已有对应版本时可直接使用。
 
@@ -28,7 +61,7 @@ mvn -B -ntp -f agent-training-backend/pom.xml verify
 python -B -X utf8 scripts/runtime/verify_classroom_release.py
 ```
 
-已有候选包时可传 `--backend <后端目录>`，目录结构与 Maven 工程一致。Dify 扩展从当前源码构建。Dify API、沙箱和存储运行在专用内部网络，通过绑定宿主回环地址的代理接收引擎请求。课堂只用模板节点和确定性判分规则。
+已有候选包时可传 `--backend <后端目录>`，目录结构与 Maven 工程一致。Dify 扩展从当前源码构建。Dify API、沙箱和存储运行在专用内部网络，通过绑定宿主回环地址的代理接收引擎请求。此项验收使用模板节点和确定性判分规则。
 
 脚本通过网关发布同一版任务，让两名独立学生逐步搭图、试跑并交卷。第一份答卷根据输入排版，第二份在可自由填写的模板里写入固定的公开答案。两份都应正确输出公开示例。Lab 后台分别回放另一组隐藏输入，验收要求第一份通过四项规则，第二份只通过输出非空检查，并核对教师看到的实际纪要和逐项原因。学生端只看到评分摘要。第一名学生修改试跑、重置进度后，脚本还会再次读取教师保留的原卷与评分。
 
@@ -164,7 +197,7 @@ node --experimental-strip-types --test tests/taskStore.test.ts tests/workflowRun
 
 脚本输出 `architecture-results.json`，并在忽略目录写入供浏览器验证的短期 `browser-session.json`；后者含测试令牌，验证后应删除，不能复制到报告目录。本轮依赖检查使用 Maven 生成的实际 classpath，未从旧 Boot jar 提取依赖来判断精简结果。验收结果见本地文件 `2026-11-12-architecture-refinement.json`。
 
-实测解释、数据及面试材料见[停止确认与容量基线](../../agent-training-backend/docs/architecture/workflow-stop-capacity.md)。
+实验数据与停止语义见[停止确认与容量基线](../../agent-training-backend/docs/architecture/workflow-stop-capacity.md)。
 
 ## 第 3 项：双 Lab PostgreSQL 有界队列
 
@@ -209,7 +242,7 @@ mvn -f agent-training-backend/pom.xml -o -pl agent-training-service/service-lab 
 python scripts/runtime/local_environment.py cleanup
 ```
 
-结果、迁移启用步骤及面试材料见[有界排队设计与实测](../../agent-training-backend/docs/architecture/workflow-run-queue.md)。
+结果和迁移启用步骤见[有界排队设计与实测](../../agent-training-backend/docs/architecture/workflow-run-queue.md)。
 
 ### 日常本地队列与页面验收
 
@@ -228,7 +261,7 @@ playwright-cli -s=queue-local run-code $editorCheck
 
 日常本地环境的管理概览可直接查看运行指标，独立管理快照在 `127.0.0.1:8184` 启用并要求管理员访问令牌。页面和权限验收见本地验收记录《管理后台运行指标验收》。以下命令适用于另建的隔离环境，脚本使用该环境的专用 JWT 配置验证管理端点。
 
-验证使用本地真实 Dify 工作区中已配置的模型。脚本发送合成提示词，每轮对照调用 4 次模型，`--smoke` 只调用 1 次短模型，可用供应商和模型由参数指定。对照、快照字段和面试要点见[可观测性报告](../../agent-training-backend/docs/architecture/workflow-run-observability.md)。
+验证使用本地真实 Dify 工作区中已配置的模型。脚本发送合成提示词，每轮对照调用 4 次模型，`--smoke` 只调用 1 次短模型，可用供应商和模型由参数指定。实验对照与快照字段见[可观测性报告](../../agent-training-backend/docs/architecture/workflow-run-observability.md)。
 
 先构建当前 Task、Lab、Execution 和依赖。日常进程占用 JAR 时可将后端源码复制到工作区内独立目录，在该目录打包，并用 `AGENT_VERIFICATION_BACKEND` 指向该目录。隔离环境会使用对应的 schema 和编译产物。本轮沿用 Dify `agent-training/dify-local-knowledge:20261112-v2`，可按实际镜像标签设置 `AGENT_VERIFICATION_ENGINE_IMAGE`。
 

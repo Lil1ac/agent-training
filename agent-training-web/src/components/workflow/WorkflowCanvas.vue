@@ -27,11 +27,12 @@
         :default-edge-options="{ 
           type: 'default', 
           class: 'edge-data-packet',
-          style: { strokeWidth: 1.5, stroke: '#a0aec0' }, 
+          style: { strokeWidth: 1.5, stroke: workbenchView ? 'var(--workbench-connector)' : 'var(--workflow-edge)' },
           markerEnd: 'arrowclosed',
           selectable: true
         }"
-        fit-view-on-init
+        :fit-view-on-init="!workbenchView"
+        @nodes-initialized="fitWorkbenchOnOpen"
         @node-click="onNodeClick"
         @node-drag-stop="onNodeDragStop"
         @connect="onConnect"
@@ -39,7 +40,8 @@
         @move-end="syncViewportToStore"
         @zoom-end="syncViewportToStore"
       >
-        <Background variant="lines" :gap="20" :size="1" :pattern-color="gridColor" />
+        <Background :variant="workbenchView ? 'dots' : 'lines'" :gap="20" :size="workbenchView ? 1.5 : 1"
+          :pattern-color="workbenchView ? 'var(--workbench-grid-dot)' : gridColor" />
         <Controls :show-interactive="!props.readOnly" />
         <template #node-custom="nodeProps">
           <CustomNode v-bind="nodeProps" :read-only="props.readOnly" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
@@ -90,6 +92,7 @@ const emit = defineEmits<{
 }>()
 const props = withDefaults(defineProps<{
   readOnly?: boolean
+  workbenchView?: boolean
   stepPolicy?: any
   currentStep?: any
   graph?: { nodes: any[]; edges: any[] }
@@ -174,6 +177,22 @@ onMounted(() => nextTick(syncViewportToStore))
 const nodes = ref<any[]>([])
 const edges = ref<any[]>([])
 const canvasEl = ref<HTMLElement | null>(null)
+let initialViewFitted = false
+
+function fitWorkbenchOnOpen() {
+  if (!props.workbenchView || initialViewFitted || !nodes.value.length) return
+  initialViewFitted = true
+  // 只在首次测量后定位。窄画布先读起点，之后增删节点和手动缩放都保留学员视角。
+  requestAnimationFrame(() => {
+    if (!canvasEl.value?.isConnected) return
+    if (canvasEl.value.clientWidth <= 480) {
+      const first = nodes.value.find(node => (node.data?.originalType || node.data?.type) === 'start') ?? nodes.value[0]
+      if (first) void fitView({ nodes: [first.id], padding: 0.2, maxZoom: 1 })
+    } else {
+      void fitView({ padding: 0.1, maxZoom: 1.2 })
+    }
+  })
+}
 const prevNodesRef = ref<any[]>([])
 watch(nodes, (cur, prev) => {
   prevNodesRef.value = prev ?? cur

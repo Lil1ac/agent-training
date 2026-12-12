@@ -76,16 +76,15 @@
         </div>
       </div>
       <!-- 推理链 -->
-      <div class="edp-llm-section">
+      <div v-if="thoughtHtml" class="edp-llm-section">
         <span class="edp-llm-section__label">思考链</span>
         <div class="edp-thought-bubble markdown-body" v-html="thoughtHtml"></div>
       </div>
       <!-- 输出与计费 -->
       <div class="edp-llm-section">
-        <span class="edp-llm-section__label">输出 (Output)</span>
+        <span class="edp-llm-section__label">输出</span>
         <div class="edp-output-content markdown-body" v-html="outputHtml"></div>
-        <div class="edp-meta">
-          <span v-if="step.elapsed_time != null" class="edp-meta-item">耗时 {{ formatDurationSeconds(step.elapsed_time) }}</span>
+        <div v-if="meta.total_tokens != null || meta.total_price != null" class="edp-meta">
           <span v-if="meta.total_tokens != null" class="edp-meta-item">Token: {{ meta.total_tokens }}</span>
           <span v-if="meta.total_price != null" class="edp-meta-item">成本: {{ meta.total_price }}</span>
         </div>
@@ -97,7 +96,6 @@
 import { computed } from 'vue'
 import { renderMarkdown } from '@/utils/markdown'
 import { getOutputText, getOutputTextWithoutThink, extractThinkBlock, stripThinkFromText, splitReasoningAndStructuredOutput } from '@/utils/traceOutput'
-import { formatDurationSeconds } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 import type { ParsedStep } from './shared'
 import type { ExecutionTrace } from './shared'
@@ -204,12 +202,13 @@ const thoughtHtml = computed(() => {
   if (out && typeof (out as Record<string, unknown>).thought === 'string') {
     return renderMarkdown((out as Record<string, string>).thought)
   }
-  const full = getOutputText(props.trace)
+  const full = typeof out?.text === 'string' ? out.text : getOutputText(props.trace)
   const think = extractThinkBlock(full)
   if (think) return renderMarkdown(think)
   const stripped = stripThinkFromText(full).trim()
-  const { reasoning } = splitReasoningAndStructuredOutput(stripped)
-  return reasoning ? renderMarkdown(reasoning) : '<p class="edp-muted">(无推理链)</p>'
+  const { reasoning, structuredOutput } = splitReasoningAndStructuredOutput(stripped)
+  // 普通文本回答只有一个输出，旧记录带结构化结果时才拆出前置推理。
+  return reasoning && structuredOutput ? renderMarkdown(reasoning) : ''
 })
 
 const outputHtml = computed(() => {

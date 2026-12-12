@@ -13,7 +13,9 @@
 
 ## 2. 项目与代码入口
 
-Agent 实训平台用于教师发布教学任务、学生编辑并执行工作流，以及留存教学执行轨迹。自由实验（experiment）和标准演练（standard）共用执行链路，标准演练额外施加步骤协议约束。
+Agent 学习平台是面向学员自主使用的在线实训系统。学员可随时选择练习、编辑并执行工作流，或参加公开测试。发布者（教师账号）配置任务、发布内容并查看自动评测结果。自由实验（experiment）和标准演练（standard）共用执行链路，标准演练额外施加步骤协议约束。
+
+描述容量时注明负载来源。隔离压测的并发账号数只描述当次实验。线上容量以高峰期实际到达的运行请求、占位时长和启动延迟为依据。
 
 - 前端：Vue 3、Vite 7、TypeScript、Pinia、Vue Router、Element Plus、Vue Flow、ECharts。
 - 后端：Java 17、Spring Boot 3.2、Spring Cloud、Nacos、MyBatis-Plus、MapStruct-Plus。

@@ -12,7 +12,7 @@
         <span v-else class="topbar-status-ok"><span class="topbar-status-dot" />无异常</span>
       </div>
       <div class="topbar-right">
-        <el-input :model-value="version" size="small" placeholder="1.0.0" class="topbar-version" @update:model-value="$emit('update:version', $event)" />
+        <el-input :model-value="version" size="small" aria-label="协议版本" placeholder="1.0.0" class="topbar-version" @update:model-value="$emit('update:version', $event)" />
         <el-dropdown trigger="click" @command="$emit('toolCommand', $event)">
           <el-button size="small" class="topbar-action-btn">工具</el-button>
           <template #dropdown>
@@ -78,11 +78,11 @@ defineEmits<{
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 5px 10px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 8px;
-  border-left: 3px solid var(--tm-primary, #00b578);
 }
 
 .topbar-left {
@@ -96,14 +96,14 @@ defineEmits<{
 .topbar-icon {
   display: flex;
   align-items: center;
-  color: var(--tm-primary, #00b578);
+  color: var(--student-accent);
   flex-shrink: 0;
   cursor: help;
 }
 
 .topbar-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 650;
   color: var(--text-color);
 }
 
@@ -111,7 +111,7 @@ defineEmits<{
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -127,7 +127,7 @@ defineEmits<{
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .topbar-version {
@@ -183,4 +183,5 @@ defineEmits<{
   color: var(--el-text-color-regular);
   font-size: 12px;
 }
+.topbar-right :deep(.el-button) { min-height: 30px; margin: 0; }
 </style>

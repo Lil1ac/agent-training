@@ -11,6 +11,36 @@
 
     <!-- tabs -->
     <el-tabs v-model="activeTab" class="nc-tabs">
+      <el-tab-pane name="personal" label="我的通知">
+        <div v-if="failed" class="nc-empty">
+          <span>暂时无法读取收件箱</span>
+          <el-button size="small" @click="emit('refresh', page)">重试</el-button>
+        </div>
+        <div v-else-if="!inbox" class="nc-empty" role="status">正在读取通知…</div>
+        <div v-else-if="!inbox.notices.total" class="nc-empty">暂无个人通知</div>
+        <template v-else>
+          <div class="nc-list">
+            <button v-for="item in inbox.notices.items" :key="item.noticeId" class="nc-item" type="button"
+              @click="emit('select', item)">
+              <span class="nc-item-dot" :class="{ 'nc-item-dot--system': !item.seen }"></span>
+              <el-icon class="nc-item-icon"><Bell /></el-icon>
+              <span class="nc-item-body">
+                <span class="nc-item-title">{{ noticeTitle(item) }}</span>
+                <span class="nc-item-desc">{{ item.submittedRunId ? '答卷' : '运行记录' }} {{ (item.submittedRunId ?? item.traceId)?.slice(0, 8) }}</span>
+                <time class="nc-item-time" :datetime="item.occurredAt">{{ relativeTime(item.occurredAt) }}</time>
+              </span>
+              <span class="nc-item-right">
+                <span v-if="!item.seen" class="nc-item-time">未读</span>
+                <span class="nc-item-action">{{ item.submittedRunId ? '查看答卷' : '查看轨迹' }}</span>
+              </span>
+            </button>
+          </div>
+          <el-pagination v-if="inbox.notices.total > inbox.notices.pageSize" small
+            layout="prev, pager, next" :pager-count="5" :current-page="page"
+            :page-size="inbox.notices.pageSize" :total="inbox.notices.total"
+            @current-change="emit('refresh', $event)" />
+        </template>
+      </el-tab-pane>
       <el-tab-pane name="pending">
         <template #label>
           <span class="nc-tab-label">
@@ -112,39 +142,32 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, CircleCheck, Histogram, InfoFilled, ArrowRight } from '@element-plus/icons-vue'
-import useAuth from '@/composables/useAuth'
-import { useNotifications, type NotificationItem } from '@/composables/useNotifications'
+import { noticeTitle, type InboxPage, type RunNotice } from '@/api/runInbox'
+import type { NotificationItem } from '@/composables/useNotifications'
 import { relativeTime } from '@/stores/appStore'
 
 const props = defineProps<{
-  audience: 'student' | 'teacher' | 'admin'
+  notifications: NotificationItem[]
+  inbox?: InboxPage
+  failed: boolean
+  page: number
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'refresh', page: number): void
+  (e: 'select', item: RunNotice): void
 }>()
 
 const router = useRouter()
-const { user } = useAuth()
-const { notifications, fetchNotifications } = useNotifications()
-const activeTab = ref('pending')
-const loaded = ref(false)
+const activeTab = ref('personal')
 
-const userId = computed(() => user.value?.id || '')
-const role = computed(() => {
-  const r = (user.value?.role || '').toString().toLowerCase()
-  return r || (props.audience === 'student' ? '学生' : '教师')
-})
-const isAdmin = computed(() => role.value === 'admin')
-
-// notifications is now directly from useNotifications() above
-
-const pendingItems = computed(() => notifications.value.filter(n => n.group === 'pending'))
-const dynamicItems = computed(() => notifications.value.filter(n => n.group === 'dynamic'))
-const systemItems = computed(() => notifications.value.filter(n => n.group === 'system'))
+const pendingItems = computed(() => props.notifications.filter(n => n.group === 'pending'))
+const dynamicItems = computed(() => props.notifications.filter(n => n.group === 'dynamic'))
+const systemItems = computed(() => props.notifications.filter(n => n.group === 'system'))
 
 const pendingCount = computed(() => pendingItems.value.length)
 
@@ -154,8 +177,8 @@ function statusLabel(item: NotificationItem) {
 }
 
 function tagType(item: NotificationItem) {
-  const map: Record<string, string> = { fail: 'danger', pending: 'warning', success: 'success', system: 'info' }
-  return map[item.status || ''] || 'info'
+  const map = { fail: 'danger', pending: 'warning', success: 'success', system: 'info' } as const
+  return map[item.status || 'system']
 }
 
 function statusClass(item: NotificationItem) {
@@ -175,21 +198,6 @@ function handleAction(item: NotificationItem) {
   }
 }
 
-watch(() => props.audience, () => {
-  loadNotifications()
-}, { immediate: true })
-
-async function loadNotifications() {
-  if (!userId.value) return
-  await fetchNotifications(userId.value, role.value, isAdmin.value)
-  loaded.value = true
-}
-
-function resetLoaded() {
-  loaded.value = false
-}
-
-defineExpose({ resetLoaded })
 </script>
 
 <style scoped>

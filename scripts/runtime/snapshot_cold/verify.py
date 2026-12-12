@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / ".cache" / ("snapshotcold" + secrets.token_hex(5))
 TASK_DIR = ROOT / "agent-training-backend/agent-training-service/service-task"
-# 固定课堂图随脚本分发，复测无需本机归档的任务和发布记录。
+# 固定测试图随脚本分发，复测无需本机归档的任务和发布记录。
 WORKLOAD = HERE / "workload.json"
 GRAPH = json.loads(WORKLOAD.read_bytes())["graph"]
 MODES = ["DATABASE", "CACHE_ASIDE", "PROTECTED"]
@@ -78,7 +78,7 @@ def seed(port):
     task = str(uuid4())
     template = json.dumps({"graph": GRAPH}, ensure_ascii=False).replace("'", "''")
     sql(f"""INSERT INTO task_repository(id,name,description,template_graph,dify_graph,sort_order)
-        VALUES ('{task}','课堂首读','同一份角色型工作流','{template}'::jsonb,'{{"private":"teacher-only"}}',17);""")
+        VALUES ('{task}','任务快照首读','同一份角色型工作流','{template}'::jsonb,'{{"private":"teacher-only"}}',17);""")
     start = time.perf_counter()
     version = publish(port, task)
     return task, version, round(1000 * (time.perf_counter() - start), 3)

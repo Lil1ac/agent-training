@@ -1,36 +1,21 @@
 <template>
   <div class="user-manage">
-    <div class="filter-card">
-      <div class="filter-bar">
-        <div class="filter-bar__fields">
-          <el-select v-model="filters.role" placeholder="全部角色" clearable class="filter-select filter-select--role">
-            <el-option label="学生" value="student" />
-            <el-option label="教师" value="teacher" />
-            <el-option label="管理员" value="admin" />
-          </el-select>
-          <el-input v-model="filters.keyword" placeholder="搜索用户名 / 邮箱" clearable :prefix-icon="Search" class="filter-input" @keyup.enter="loadList" />
-        </div>
-        <div class="filter-bar__actions">
-          <el-button type="primary" :icon="Search" @click="loadList">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-          <el-button type="success" :icon="Plus" @click="openCreate">新增用户</el-button>
-          <el-button type="danger" plain :icon="Delete" :disabled="selectedIds.length === 0" @click="batchDelete">批量删除</el-button>
-        </div>
-      </div>
-    </div>
-
-    <div v-loading="loading" class="table-card">
-      <div class="table-head">
-        <div class="table-head__left">
-          <span class="head-accent"></span>
-          <div>
-            <h2>用户列表</h2>
-            <p>维护账号基础资料、角色和登录密码</p>
-          </div>
-        </div>
-        <span class="table-meta">共 <strong>{{ total }}</strong> 条记录</span>
-      </div>
-      <el-table :data="list" stripe class="data-table" @selection-change="handleSelectionChange">
+    <AdminCollection title="平台账号" :total="total" unit="位用户" :loading="loading" @search="applyFilters">
+      <template #actions>
+        <el-button v-if="selectedIds.length" type="danger" plain :icon="Delete" @click="batchDelete">删除所选（{{ selectedIds.length }}）</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新增用户</el-button>
+      </template>
+      <template #filters>
+        <el-input v-model="filters.keyword" class="collection-keyword" placeholder="搜索用户名或邮箱" aria-label="搜索用户名或邮箱" clearable :prefix-icon="Search" />
+        <el-select v-model="filters.role" placeholder="全部角色" aria-label="按角色筛选" clearable>
+          <el-option label="学生" value="student" />
+          <el-option label="教师" value="teacher" />
+          <el-option label="管理员" value="admin" />
+        </el-select>
+        <el-button native-type="submit">查询</el-button>
+        <el-button text @click="resetFilters">重置</el-button>
+      </template>
+      <el-table :data="list" empty-text="暂无匹配的账号" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="48" />
         <el-table-column label="用户" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
@@ -51,26 +36,29 @@
         <el-table-column label="创建时间" width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" fixed="right" width="180" align="center">
+        <el-table-column label="操作" fixed="right" width="146" align="center">
           <template #default="{ row }">
             <el-button type="primary" link size="small" :icon="Edit" @click="openEdit(row)">编辑</el-button>
             <el-button type="danger" link size="small" :icon="Delete" @click="deleteUser(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="pageSize"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        class="pagination"
-        @current-change="loadList"
-        @size-change="handleSizeChange"
-      />
-    </div>
+      <template #pagination>
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="sizes, prev, pager, next"
+          :pager-count="5"
+          class="pagination"
+          @current-change="loadList"
+          @size-change="handleSizeChange"
+        />
+      </template>
+    </AdminCollection>
 
-    <el-dialog v-model="editorVisible" :title="editorMode === 'create' ? '新增用户' : '编辑用户'" width="520px" destroy-on-close class="user-dialog" @close="resetEditor">
+    <el-dialog v-model="editorVisible" :title="editorMode === 'create' ? '新增用户' : '编辑用户'" width="min(520px, calc(100vw - 24px))" destroy-on-close class="user-dialog" @close="resetEditor">
       <div class="user-dialog-body">
         <div v-if="editingUser" class="user-dialog-profile">
           <span class="user-dialog-avatar" :class="avatarClass(editingUser.role)">{{ (editingUser.username || '?').charAt(0).toUpperCase() }}</span>
@@ -110,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminCollection from '@/components/admin/AdminCollection.vue'
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Search } from '@element-plus/icons-vue'
@@ -183,6 +172,11 @@ async function loadList() {
   } finally {
     loading.value = false
   }
+}
+
+function applyFilters() {
+  page.value = 1
+  void loadList()
 }
 
 function resetFilters() {
@@ -307,131 +301,6 @@ loadList()
 </script>
 
 <style scoped>
-.user-manage {
-  --um-primary: var(--el-color-primary);
-  --um-text: var(--text-color);
-  --um-muted: var(--text-color-secondary);
-  --um-border: var(--card-border);
-  --um-bg: var(--card-bg);
-  --um-shadow: var(--card-shadow);
-  padding: 0;
-  max-width: 100%;
-  animation: fade-in 0.3s ease-out;
-}
-
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.filter-card {
-  background: var(--um-bg);
-  border-radius: 10px;
-  padding: 14px 18px;
-  margin-bottom: 16px;
-  border: 1px solid var(--um-border);
-  box-shadow: var(--um-shadow);
-}
-
-.filter-bar,
-.filter-bar__fields,
-.filter-bar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.filter-bar {
-  justify-content: space-between;
-}
-
-.filter-input {
-  width: 240px;
-}
-
-.filter-select--role {
-  width: 150px;
-}
-
-.table-card {
-  background: var(--um-bg);
-  border-radius: 10px;
-  padding: 0;
-  border: 1px solid var(--um-border);
-  box-shadow: var(--um-shadow);
-  overflow: hidden;
-}
-
-.table-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--um-border);
-  background: var(--panel-bg);
-}
-
-.table-head__left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.head-accent {
-  width: 3px;
-  height: 32px;
-  border-radius: 2px;
-  background: var(--um-primary);
-  flex-shrink: 0;
-}
-
-.table-head h2 {
-  margin: 0 0 2px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--um-text);
-}
-
-.table-head p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--um-muted);
-}
-
-.table-meta {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--um-bg);
-  border: 1px solid var(--um-border);
-  font-size: 12.5px;
-  color: var(--um-muted);
-  white-space: nowrap;
-}
-
-.table-meta strong {
-  color: var(--um-text);
-}
-
-.data-table {
-  width: 100%;
-}
-
-.table-card :deep(.el-table) {
-  --el-table-border-color: var(--um-border);
-}
-
-.table-card :deep(.el-table th.el-table__cell) {
-  font-weight: 600;
-  color: var(--um-text);
-  background: var(--surface-muted);
-}
-
-.table-card :deep(.el-table__body tr:hover > td) {
-  background: var(--admin-table-row-hover);
-}
-
 .user-cell {
   display: flex;
   align-items: center;
@@ -440,7 +309,7 @@ loadList()
 
 .user-avatar,
 .user-dialog-avatar {
-  border-radius: 50%;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -472,7 +341,7 @@ loadList()
 
 .user-avatar--admin {
   background: var(--admin-warning-soft);
-  color: var(--el-color-warning);
+  color: var(--student-warning);
 }
 
 .user-cell__info {
@@ -484,18 +353,18 @@ loadList()
 
 .user-name {
   font-weight: 600;
-  color: var(--um-text);
+  color: var(--student-text);
 }
 
 .user-email {
   font-size: 12px;
-  color: var(--um-muted);
+  color: var(--student-muted);
 }
 
 .role-tag {
   display: inline-block;
   padding: 2px 10px;
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
 }
@@ -512,12 +381,7 @@ loadList()
 
 .role-tag--admin {
   background: var(--admin-warning-soft);
-  color: var(--el-color-warning);
-}
-
-.pagination {
-  padding: 14px 18px 16px;
-  justify-content: flex-end;
+  color: var(--student-warning);
 }
 
 .user-dialog-body {
@@ -538,12 +402,12 @@ loadList()
 .user-dialog-username {
   font-size: 15px;
   font-weight: 600;
-  color: var(--um-text);
+  color: var(--student-text);
 }
 
 .user-dialog-email {
   font-size: 13px;
-  color: var(--um-muted);
+  color: var(--student-muted);
   margin-top: 2px;
 }
 
@@ -553,25 +417,11 @@ loadList()
 
 .user-dialog-form :deep(.el-form-item__label) {
   font-weight: 600;
-  color: var(--um-text);
+  color: var(--student-text);
 }
 
-@media (max-width: 720px) {
-  .filter-card {
-    padding: 14px;
-  }
-
-  .filter-bar,
-  .filter-bar__fields,
-  .filter-bar__actions,
-  .filter-input,
-  .filter-select--role {
-    width: 100%;
-  }
-
-  .table-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
+@media (min-width: 540px) {
+  .user-dialog-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+  .user-dialog-form :deep(.el-form-item:last-child) { grid-column: 1 / -1; }
 }
 </style>

@@ -1,4 +1,4 @@
-"""在本机以六个发布 JAR 启动单次课堂验收环境。"""
+"""在本机以六个发布 JAR 启动一次性实训验收环境。"""
 
 import base64
 from contextlib import ExitStack, contextmanager
@@ -67,7 +67,7 @@ def prepare_database_roles(container, jdbc_url):
          "--container", container, "--database", "verification", "--admin-user", "postgres"],
         capture_output=True, timeout=45,
     )
-    require(result.returncode == 0, "课堂测试数据库权限初始化失败")
+    require(result.returncode == 0, "实训验收数据库权限初始化失败")
     grants = []
     configs = {}
     for service in BUSINESS_SERVICES:
@@ -88,7 +88,7 @@ def register_teacher(gateway_url, container):
     base = "/agent/api/users"
     username = f"classroom_teacher_{uuid4().hex[:12]}"
     credentials = {"username": username, "password": secrets.token_hex(20)}
-    account = response_data(request_json(gateway_url, "注册课堂测试账号", base + "/register", body=credentials))
+    account = response_data(request_json(gateway_url, "注册实训测试账号", base + "/register", body=credentials))
     require(account.get("username") == username and account.get("role") == "student", "教师夹具账号来源不符")
     user_id = str(UUID(account["id"]))
     # 平台允许公开注册学生。只给刚创建的合成账号赋予教师角色，认证仍走 User 登录。
@@ -97,10 +97,10 @@ def register_teacher(gateway_url, container):
             AND role='student' AND deleted=0 AND external_id IS NULL
         RETURNING id;
     """.encode())
-    require(changed_id == user_id, "未准确更新一条课堂教师夹具记录")
-    login = response_data(request_json(gateway_url, "登录课堂教师", base + "/login", body=credentials))
+    require(changed_id == user_id, "未准确更新一条测试发布者记录")
+    login = response_data(request_json(gateway_url, "登录测试发布者", base + "/login", body=credentials))
     require(login.get("userId") == user_id and login.get("role") == "teacher" and login.get("token"),
-            "课堂教师登录未获得预期身份")
+            "测试发布者登录未获得预期身份")
     return {"Authorization": "Bearer " + login["token"]}, credentials
 
 
@@ -110,7 +110,7 @@ def engine_environment(url, token):
     require(endpoint.scheme == "http" and endpoint.hostname == "127.0.0.1"
             and endpoint.port and not endpoint.username and not endpoint.password
             and not endpoint.path and not endpoint.query and not endpoint.fragment and token,
-            "课堂验证需要明确的独立本机 Dify 地址和访问令牌")
+            "实训验收需要明确的独立本机 Dify 地址和访问令牌")
     return {
         "DIFY_SNAPSHOT_RUNTIME_URL": url,
         "DIFY_SNAPSHOT_RUNTIME_TOKEN": token,
@@ -162,7 +162,7 @@ def classroom_platform(jars, engine_url, engine_token):
             for service, wait_ready in waiters.items():
                 require(wait_ready() == urls[service], f"{service} JAR 未在本轮指定端口就绪")
         gateway_url = urls["gateway"]
-        health = request_json(gateway_url, "课堂网关健康检查", "/actuator/health")
-        require(health == {"status": "UP"}, "课堂网关健康检查未就绪")
+        health = request_json(gateway_url, "测试网关健康检查", "/actuator/health")
+        require(health == {"status": "UP"}, "测试网关健康检查未就绪")
         teacher_headers, teacher_credentials = register_teacher(gateway_url, container)
         yield ClassroomPlatform(gateway_url, teacher_headers, teacher_credentials)

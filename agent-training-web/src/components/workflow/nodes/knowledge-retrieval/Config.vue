@@ -251,13 +251,13 @@
     >
       <el-form label-position="top" class="dataset-dialog-form">
         <el-form-item label="名称">
-          <el-input v-model="createDatasetForm.name" placeholder="例如：我的课程笔记" maxlength="40" show-word-limit />
+          <el-input v-model="createDatasetForm.name" placeholder="例如：产品使用手册" maxlength="40" show-word-limit />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="createDatasetForm.description" type="textarea" :rows="3" placeholder="可选，说明这个 Dataset 存放哪些资料" />
         </el-form-item>
         <el-form-item v-if="canCreateSharedDataset">
-          <el-checkbox v-model="createDatasetForm.sharedForGrading">设为课程共享知识库</el-checkbox>
+          <el-checkbox v-model="createDatasetForm.sharedForGrading">设为判题共享知识库</el-checkbox>
         </el-form-item>
         <KnowledgeDatasetSettingsForm v-model="createSettings" />
       </el-form>

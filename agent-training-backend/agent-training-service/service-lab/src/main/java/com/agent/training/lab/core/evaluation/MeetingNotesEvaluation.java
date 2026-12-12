@@ -1,5 +1,7 @@
 package com.agent.training.lab.core.evaluation;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
@@ -8,7 +10,19 @@ import java.util.UUID;
 public final class MeetingNotesEvaluation {
     private MeetingNotesEvaluation() {}
 
-    public enum Status { DISABLED, NOT_SUBMITTED, PENDING, RUNNING, PASSED, FAILED, REVIEW_REQUIRED }
+    public enum Status {
+        DISABLED, NOT_SUBMITTED, PENDING, RUNNING, PASSED, FAILED,
+        @JsonAlias("REVIEW_REQUIRED") ERROR
+    }
+
+    static Status automaticVerdict(List<Judgment> judgments) {
+        // 模型未返回可核验结论时，标记评测异常，避免将证据缺失计入成绩。
+        if (judgments.isEmpty() || judgments.stream()
+                .anyMatch(item -> item.status() != Status.PASSED && item.status() != Status.FAILED)) {
+            return Status.ERROR;
+        }
+        return judgments.stream().anyMatch(item -> item.status() == Status.FAILED) ? Status.FAILED : Status.PASSED;
+    }
 
     public enum Kind { MEETING_NOTES, KNOWLEDGE_QA, GENERIC }
 
@@ -28,34 +42,18 @@ public final class MeetingNotesEvaluation {
         public Judgment(String code, Status status, String message, String evidence, Status confirmedStatus) {
             this(code, status, message, evidence, confirmedStatus, null, null, null, null);
         }
-
-        Judgment confirm(Status verdict, String reason) {
-            return new Judgment(code, status, message, evidence, verdict, label, criterion, referenceText, reason);
-        }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonIgnoreProperties("requiresReview")
     public record Case(String name, Status status, Map<String, String> inputs, String output,
                        List<Check> checks, String reason, List<Evidence> evidence, List<Judgment> judgments,
-                       Boolean requiresReview, String referenceText, String expectedFacts, String referenceCitation) {
+                       String referenceText, String expectedFacts, String referenceCitation) {
         public Case(String name, Status status, Map<String, String> inputs, String output,
                     List<Check> checks, String reason) {
-            this(name, status, inputs, output, checks, reason, null, null, null, null, null, null);
-        }
-
-        Case confirm(List<Judgment> confirmed) {
-            Status verdict = checks.stream().anyMatch(item -> item.status() == Status.FAILED)
-                    || confirmed.stream().anyMatch(item -> item.confirmedStatus() == Status.FAILED)
-                    ? Status.FAILED : checks.stream().anyMatch(item -> item.status() == Status.REVIEW_REQUIRED)
-                    ? Status.REVIEW_REQUIRED : Status.PASSED;
-            return new Case(name, verdict, inputs, output, checks, null, evidence, confirmed, false,
-                    referenceText, expectedFacts, referenceCitation);
+            this(name, status, inputs, output, checks, reason, null, null, null, null, null);
         }
     }
-
-    public record JudgmentReview(String code, Boolean passed, String overrideReason) {}
-
-    public record CaseReview(Integer caseIndex, List<JudgmentReview> judgments) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Summary(Status status, UUID submittedRunId, List<Check> checks,

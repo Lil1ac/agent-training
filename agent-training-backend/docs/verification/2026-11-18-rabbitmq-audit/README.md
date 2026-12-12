@@ -36,9 +36,10 @@
 
 ## 复跑
 
-仓库根目录运行以下命令，需要可用的 Docker、项目 Dify 引擎镜像和 rabbitmq:4.1-management 镜像。隔离脚本复用第一期环境搭建工具，首条运行就验证正常投递，随后依次执行宕机重投、批量积压和其他故障。测量时关闭 Redis 模型配额，模拟模型对本组使用充足预算。
+仓库根目录运行以下命令，需要可用的 Docker、项目 Dify 引擎镜像和 rabbitmq:4.1-management 镜像。隔离脚本启动独立的 Lab、Dify 和 Execution 服务，首条运行验证正常投递，随后依次执行宕机重投、批量积压和其他故障。模拟模型逐次记录收到的 HTTP 请求，用于核对审计恢复期间的模型调用次数。
 
 ```powershell
+docker build -t agent-training/dify-snapshot-api:1.11.2 ./dify-snapshot-runtime
 mvn -f agent-training-backend/pom.xml -pl agent-training-service/service-lab,agent-training-service/service-execution -am package
 $env:PYTHONUTF8='1'
 python scripts/runtime/run_audit/verify_audit.py
@@ -53,6 +54,6 @@ node scripts/runtime/run_audit/verify_page.cjs .cache/<本轮目录名>
 
 最终真实 PostgreSQL/Redis 回归中 Lab 110 项、Execution 11 项全通过。common 通过 13 项，另 2 项需要专用五服务账号隔离库而跳过。此前一轮验收到死信重放后，测试命令使用了 quorum 队列不支持的条件删除参数；脚本已改为先检查本轮队列无消息且无消费者，再删除空队列，随后完整复跑通过。
 
-## 简历表述
+## 故障恢复结论
 
 将运行审计接入 RabbitMQ，Lab 随运行终态保存待投递载荷，Execution 按 runId 在同一事务写入轨迹和节点快照，提交后回传落库结果。隔离测试中，消费者写库后宕机，重投后仍只有 1 条轨迹、3 个快照，工作流只执行 1 次。

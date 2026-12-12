@@ -59,9 +59,9 @@ class GenericEvaluationRulesTest {
         assertThat(GenericEvaluationRules.deterministic(citation, outputs, Map.of("retriever", evidence), dataset, mapper)
                 .status()).isEqualTo(PASSED);
         assertThat(GenericEvaluationRules.deterministic(citation, outputs, Map.of(), dataset, mapper)
-                .status()).isEqualTo(REVIEW_REQUIRED);
+                .status()).isEqualTo(ERROR);
         assertThat(GenericEvaluationRules.deterministic(citation, outputs, Map.of("retriever", evidence), UUID.randomUUID(), mapper)
-                .status()).isEqualTo(REVIEW_REQUIRED);
+                .status()).isEqualTo(ERROR);
         outputs.put("result", "要由辅导员审批 [A-01] 同时按 [A-07] 处理");
         assertThat(GenericEvaluationRules.deterministic(citation, outputs, Map.of("retriever", evidence), dataset, mapper)
                 .status()).isEqualTo(FAILED);
@@ -79,7 +79,7 @@ class GenericEvaluationRulesTest {
                 {"judgments":[{"code":"reinvention","status":"PASSED","message":"有摘录","evidence":"巡护"},
                 {"code":"fidelity","status":"PASSED","message":"缺证据","evidence":"编造片段"}]}
                 """, items, Map.of(first.id(), first, second.id(), second));
-        assertThat(result).extracting(MeetingNotesEvaluation.Judgment::status).containsExactly(REVIEW_REQUIRED, PASSED);
+        assertThat(result).extracting(MeetingNotesEvaluation.Judgment::status).containsExactly(ERROR, PASSED);
         assertThat(result).extracting(MeetingNotesEvaluation.Judgment::code).containsExactly("fidelity", "reinvention");
     }
 

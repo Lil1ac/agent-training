@@ -39,7 +39,6 @@ class EngineRunStream:
 
 
 if TYPE_CHECKING:
-    from model_quota import RunModelQuota
     from knowledge_index_aliases import DatasetAlias
     from models.model import App
     from models.workflow import Workflow
@@ -51,7 +50,6 @@ class EngineRunContext:
     workflow: "Workflow"
     dataset_aliases: dict[str, "DatasetAlias"] = field(default_factory=dict)
     lifecycle: EngineRunLifecycle = field(default_factory=EngineRunLifecycle)
-    quota: "RunModelQuota | None" = None
 
 
 _active_run: ContextVar[EngineRunContext | None] = ContextVar("agent_training_engine_run", default=None)
@@ -79,11 +77,6 @@ def runtime_workflow(app_id: str, workflow_id: str | None):
 def runtime_dataset_aliases():
     run = _active_run.get()
     return run.dataset_aliases if run else {}
-
-
-def runtime_model_quota():
-    run = _active_run.get()
-    return run.quota if run else None
 
 
 def prepare_runtime_task(entity):

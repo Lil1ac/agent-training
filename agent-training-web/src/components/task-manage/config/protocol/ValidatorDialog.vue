@@ -1,5 +1,5 @@
 <template>
-  <el-dialog :model-value="visible" :title="validatorDialogTitle" width="700px" destroy-on-close class="validator-dialog" @update:model-value="$emit('update:visible', $event)">
+  <el-dialog :model-value="visible" :title="validatorDialogTitle" width="min(700px, 94vw)" destroy-on-close class="validator-dialog" @update:model-value="$emit('update:visible', $event)">
     <el-form label-position="top" class="dialog-form">
       <div class="vd-row">
         <el-form-item label="校验类型" class="vd-flex-1">

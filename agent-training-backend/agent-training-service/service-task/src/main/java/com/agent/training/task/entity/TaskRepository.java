@@ -19,7 +19,7 @@ import java.util.UUID;
 })
 public class TaskRepository extends BaseEntity {
 
-    /** 仅用于实时监控授权。独立修改，避免编辑草稿或发布时覆盖授权。 */
+    /** 用于实时监控授权。独立修改，避免草稿写入覆盖指派关系。 */
     @TableField(value = "runtime_monitor_teacher_id", select = false, updateStrategy = FieldStrategy.NEVER)
     private UUID runtimeMonitorTeacherId;
     

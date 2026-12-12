@@ -71,10 +71,10 @@ class KnowledgeQaRulesTest {
         assertThat(KnowledgeQaRules.assess(UNANSWERABLE, "当前资料不足。[L-01]", empty, CORPUS).status()).isEqualTo(Status.FAILED);
         assertThat(KnowledgeQaRules.assess(ANSWERABLE, "[L-01]", empty, CORPUS).status()).isEqualTo(Status.FAILED);
         assertThat(KnowledgeQaRules.assess(UNANSWERABLE, "当前资料不足", null, CORPUS).status())
-                .isEqualTo(Status.REVIEW_REQUIRED);
+                .isEqualTo(Status.ERROR);
         var unknownOrigin = mapper.valueToTree(Map.of("result", List.of(hit(UUID.randomUUID(), "[L-01] " + REFERENCE))));
         assertThat(KnowledgeQaRules.assess(ANSWERABLE, "[L-01]", unknownOrigin, CORPUS).status())
-                .isEqualTo(Status.REVIEW_REQUIRED);
+                .isEqualTo(Status.ERROR);
     }
 
     @Test
@@ -88,10 +88,10 @@ class KnowledgeQaRulesTest {
                 ]}
                 """;
         var judgments = judge.parse(content, "应由辅导员审批。", List.of());
-        assertThat(judgments).extracting(Judgment::status).containsExactly(Status.PASSED, Status.REVIEW_REQUIRED, Status.FAILED);
+        assertThat(judgments).extracting(Judgment::status).containsExactly(Status.PASSED, Status.ERROR, Status.FAILED);
         assertThat(judgments).allMatch(item -> item.confirmedStatus() == null);
         assertThat(judge.parse(content.replace("GROUNDEDNESS", "CORRECTNESS"), "应由辅导员审批。", List.of()))
-                .allMatch(item -> item.status() == Status.REVIEW_REQUIRED);
+                .allMatch(item -> item.status() == Status.ERROR);
     }
 
     private static Map<String, Object> hit(UUID dataset, String content) {

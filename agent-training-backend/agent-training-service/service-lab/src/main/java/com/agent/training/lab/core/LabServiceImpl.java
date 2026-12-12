@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
+import com.agent.training.lab.exam.ExamWorkspace;
 import java.util.*;
 
 /**
@@ -70,7 +71,7 @@ public class LabServiceImpl implements LabService {
 
     @Override
     public LabStateDTO getOrCreateWorkflow(UUID userId, UUID taskId, String mode) {
-        TaskDTO task = taskClient.getTaskById(taskId);
+        TaskDTO task = ExamWorkspace.resolve(taskId, () -> taskClient.getTaskById(taskId));
         StudentTaskProgress progress = labWorkflowService.getOrCreateProgress(userId, taskId, task, mode);
         LabStateDTO dto = progressConverter.toLabStateDTO(progress);
         if (Boolean.TRUE.equals(progressService.isGraphEmpty(progress.getGraphData())) && task != null && task.getTemplateGraph() != null) {
@@ -88,7 +89,7 @@ public class LabServiceImpl implements LabService {
         if (userId == null || taskId == null) {
             throw new BusinessException("bad_request", "userId/taskId 不能为空");
         }
-        TaskDTO task = taskClient.getTaskById(taskId);
+        TaskDTO task = ExamWorkspace.resolve(taskId, () -> taskClient.getTaskById(taskId));
         if (task == null) throw new BusinessException("task_not_found", "未找到任务: " + taskId);
 
         if (graphData != null) {
@@ -304,7 +305,8 @@ public class LabServiceImpl implements LabService {
     @Override
     public LabStateDTO getWorkflowById(UUID id) {
         StudentTaskProgress progress = labWorkflowService.getProgressById(id);
-        if (progress == null) throw new BusinessException("workflow_not_found", "未找到学生工作流: " + id);
+        if (progress == null || !Objects.equals(progress.getExamId(), ExamWorkspace.id()))
+            throw new BusinessException("workflow_not_found", "未找到学生工作流: " + id);
         return progressConverter.toLabStateDTO(progress);
     }
 
@@ -316,7 +318,8 @@ public class LabServiceImpl implements LabService {
     @Override
     public LabStateDTO getExecutionResult(UUID id) {
         StudentTaskProgress progress = labWorkflowService.getProgressById(id);
-        if (progress == null) throw new BusinessException("workflow_not_found", "未找到学生工作流: " + id);
+        if (progress == null || !Objects.equals(progress.getExamId(), ExamWorkspace.id()))
+            throw new BusinessException("workflow_not_found", "未找到学生工作流: " + id);
         String lastRunId = progress.getLastRunId();
         if (lastRunId == null) throw new BusinessException("no_execution_record", "未找到该学生工作流的执行记录");
         labWorkflowService.getExecutionResult(progress.getId());
@@ -326,7 +329,7 @@ public class LabServiceImpl implements LabService {
     // ========== Helper Methods ==========
 
     private TaskDTO getTaskOrThrow(UUID taskId) {
-        TaskDTO task = taskClient.getTaskById(taskId);
+        TaskDTO task = ExamWorkspace.resolve(taskId, () -> taskClient.getTaskById(taskId));
         if (task == null) throw new BusinessException("task_not_found", "未找到任务: " + taskId);
         return task;
     }

@@ -36,7 +36,7 @@
 
 ## 学生单任务详情缓存
 
-`TASK_STUDENT_SNAPSHOT_MODE` 控制 Task 实例上的学生详情 GET。默认 `DATABASE` 直接读取发布快照。
+学员自主选择练习时，通过 `GET /api/task/{id}` 读取任务说明和工作流模板。同一任务发布版本的正文可供多个学员复用。`TASK_STUDENT_SNAPSHOT_MODE` 控制这个入口的读取方式，默认 `DATABASE` 直读发布快照。
 `CACHE_ASIDE` 在未命中时查询数据库并填充 Redis，供相同工作负载对照。
 `PROTECTED` 在发布事务提交后预热学生正文，重复发布也会预热复用的版本。键包含任务 ID 和发布版本 ID，正文保留一小时。
 每次访问先读任务表确认可见性、版本和当前排序；参考答案图不进入缓存。历史版本、教师、列表和批量入口沿用各自的数据库读取。
@@ -45,7 +45,7 @@
 其他实例以五毫秒间隔等待，超过 150 毫秒可由本实例回源。该上限仅约束轮询，Redis 网络操作还受连接和命令超时约束。
 开启缓存的实例需共享同一 Redis 库，按部署环境设置 `spring.data.redis.connect-timeout` 和 `spring.data.redis.timeout`。
 Redis 失败时仍可从数据库提供学生正文；旧版本键可自然过期，下架后会在访问任务表时拒绝读取。
-双实例对照的原始样本和复现命令见[学生发布快照冷启动验证](../verification/2026-11-18-student-snapshot-cold/README.md)。
+公开测试的题面入口 `GET /api/task/tests/{id}/questions/{taskId}` 单独查询该测试绑定的题目版本。任务详情缓存的本地数据来自对同一版本的并发读取。[50 并发及停机恢复](../verification/2026-11-18-student-snapshot-cold/README.md) · [200 至 1000 并发的分组对照](../verification/2026-11-18-student-snapshot-scale/README.md)
 
 ## 迁移与启用
 

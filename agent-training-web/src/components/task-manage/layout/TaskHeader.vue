@@ -1,11 +1,13 @@
 <template>
   <div class="task-header">
     <div class="task-header__left">
-      <span class="task-header__dot" :class="{ published: task?.publishStatus === 'PUBLISHED' }" />
-      <span class="task-header__title">{{ appName }}</span>
+      <h2 class="task-header__title">{{ appName }}</h2>
       <el-tag v-if="task" size="small" :type="statusTagType" effect="plain">{{ statusText }}</el-tag>
       <el-tag v-if="isDirty" size="small" type="warning">未保存</el-tag>
-      <span class="task-header__meta">{{ task?.difyAppId ? `App ${appIdText} · ` : '' }}{{ publishedAtText }}</span>
+      <span v-if="task?.difyAppId || task?.publishedAt" class="task-header__meta">
+        <span v-if="task?.difyAppId">App {{ appIdText }}</span>
+        <span v-if="task?.publishedAt">发布于 {{ publishedAtText }}</span>
+      </span>
     </div>
 
     <div class="task-header__right">
@@ -50,7 +52,7 @@ defineEmits<{
   (e: 'reset'): void
 }>()
 
-const appName = computed(() => props.task?.difyAppName || props.task?.name || props.selectedApp?.name || '未选择任务')
+const appName = computed(() => props.task?.name || props.task?.difyAppName || props.selectedApp?.name || '未选择任务')
 
 const appIdText = computed(() => props.task?.difyAppId || props.selectedApp?.id || '-')
 
@@ -73,62 +75,10 @@ const publishedAtText = computed(() => {
 </script>
 
 <style scoped>
-.task-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 5px 12px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  border-left: 3px solid var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.task-header__left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.task-header__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--card-border);
-  flex-shrink: 0;
-}
-
-.task-header__dot.published {
-  background: var(--el-color-success);
-  box-shadow: 0 0 5px rgba(0, 181, 120, 0.35);
-}
-
-.task-header__title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 200px;
-}
-
-.task-header__meta {
-  font-size: 11px;
-  color: var(--text-color-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 200px;
-}
-
-.task-header__right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
+.task-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 8px 2px 12px; }
+.task-header__left { min-width: 0; flex: 1 1 190px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.task-header__title { min-width: 0; margin: 0 4px 0 0; overflow-wrap: anywhere; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.35; color: var(--student-text); }
+.task-header__meta { display: flex; flex-wrap: wrap; width: 100%; gap: 2px 12px; color: var(--student-muted); font-size: 12px; overflow-wrap: anywhere; }
+.task-header__right { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.task-header__right :deep(.el-button) { min-height: 30px; margin: 0; }
 </style>

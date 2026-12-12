@@ -5,11 +5,13 @@
       <el-button
         v-if="isStandardMode && (showEvaluation || (evaluationLoadFailed && viewData?.state?.status === 'SUBMITTED'))"
         plain
+        :icon="DocumentChecked"
         :type="evaluationResult ? evaluationTagType(evaluationResult.status) : 'default'"
         @click="openEvaluation"
       >{{ evaluationResult && evaluationResult.status !== 'NOT_SUBMITTED' ? evaluationStatusLabels[evaluationResult.status] : '自动判题' }}</el-button>
-      <el-button type="default" plain :disabled="isStandardMode ? !viewData : !studentWorkflow?.id" @click="runHistoryDrawerVisible = true">运行记录</el-button>
-      <el-button v-if="isStandardMode" type="success" plain @click="goToFreeMode">进入自由实验</el-button>
+      <el-button v-if="!examId" type="default" plain :disabled="isStandardMode ? !viewData : !studentWorkflow?.id" @click="runHistoryDrawerVisible = true">运行记录</el-button>
+      <el-button v-if="examId" plain :icon="ArrowLeft" @click="router.push({ name: 'learning-exam', params: { examId } })">返回测试</el-button>
+      <el-button v-else-if="isStandardMode" type="success" plain @click="goToFreeMode">进入自由实验</el-button>
       <el-button v-else type="info" plain @click="goToStandardMode">返回标准演练</el-button>
     </template>
     <template #guide-suggested-input>
@@ -21,50 +23,13 @@
       />
     </template>
     <template #dialogs>
-      <el-drawer v-model="evaluationOpen" title="自动判题" size="min(440px, 100vw)" append-to-body>
-        <div class="evaluation-summary" v-loading="evaluationLoading && !evaluationResult">
-          <template v-if="evaluationResult && showEvaluation">
-            <div class="evaluation-summary__heading" aria-live="polite">
-              <el-tag :type="evaluationTagType(evaluationResult.status)">
-                {{ evaluationStatusLabels[evaluationResult.status] }}
-              </el-tag>
-              <span v-if="evaluationResult.status === 'REVIEW_REQUIRED' && evaluationResult.totalCases != null">
-                共 {{ evaluationResult.totalCases }} 个用例
-              </span>
-              <span v-else-if="evaluationResult.passedCases != null && evaluationResult.totalCases != null">
-                {{ evaluationResult.passedCases }} / {{ evaluationResult.totalCases }} 个用例通过
-              </span>
-            </div>
-            <p v-if="evaluationResult.status === 'NOT_SUBMITTED'">
-              {{ evaluationResult.kind === 'KNOWLEDGE_QA'
-                ? '提交后，系统会检查检索和引用，教师会确认答案的语义评审结果。'
-                : evaluationResult.kind === 'GENERIC'
-                  ? '提交后，系统会运行正式用例，并按本题规则评测工作流。'
-                  : '提交后，系统会检查纪要是否保留主题、每条决定和每条待办。' }}
-            </p>
-            <p v-else-if="evaluationResult.status === 'PENDING' || evaluationResult.status === 'RUNNING'">可以关闭此面板，判题会在后台继续。</p>
-            <p v-else-if="evaluationResult.status === 'REVIEW_REQUIRED'">正在等待教师复核，结果将在这里更新。</p>
-            <ul v-if="evaluationResult.checks?.length" class="evaluation-summary__checks">
-              <li v-for="check in evaluationResult.checks" :key="check.code">
-                <el-tag size="small" :type="evaluationTagType(check.status)" effect="plain">
-                  {{ check.status === 'PASSED' ? '通过' : check.status === 'FAILED' ? '未通过' : check.code === 'SEMANTIC' ? '待复核' : '待核验' }}
-                </el-tag>
-                <span>{{ check.message }}</span>
-              </li>
-            </ul>
-            <section v-if="evaluationResult.studentFeedback" aria-label="教师反馈" class="evaluation-summary__feedback">
-              <strong>教师反馈</strong>
-              <p>{{ evaluationResult.studentFeedback }}</p>
-            </section>
-          </template>
-          <p v-if="evaluationLoadFailed" role="status">暂时无法读取判题状态。</p>
-          <el-button v-if="evaluationLoadFailed || evaluationResult?.status === 'RUNNING' || evaluationResult?.status === 'PENDING' || evaluationResult?.status === 'REVIEW_REQUIRED'"
-            size="small" :loading="evaluationLoading" @click="refreshEvaluation">刷新结果</el-button>
-        </div>
+      <el-drawer v-model="evaluationOpen" title="评测结果" size="min(460px, 100vw)" append-to-body>
+        <EvaluationSummary :result="evaluationResult" :loading="evaluationLoading"
+          :failed="evaluationLoadFailed" @refresh="refreshEvaluation" />
       </el-drawer>
     </template>
     <!-- 调试功能已关闭，插槽保留避免布局报错 -->
-    <template v-if="isStandardMode" #all-completed-extra>
+    <template v-if="isStandardMode && !examId" #all-completed-extra>
       <el-button type="primary" size="small" class="guide-go-free-btn" @click="goToFreeMode">
         进入自由实验
       </el-button>
@@ -183,10 +148,10 @@
 import { computed, onMounted, onUnmounted, ref, watch, inject, nextTick } from 'vue'
 import type { Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Refresh, Check, ArrowDown } from '@element-plus/icons-vue'
+import { Refresh, Check, ArrowDown, ArrowLeft, DocumentChecked } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import useAuth from '@/composables/useAuth'
-import labApi, { type LabRunRequest } from '@/api/labApi'
+import { createLabApi, type LabRunRequest } from '@/api/labApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { StandardTrainingView, StandardStep, StepValidationResult, StepValidationError, StudentWorkflow, StandardStepProtocol, Task } from '@/api/types'
@@ -196,6 +161,7 @@ import { generateDiff, processGraphData, validateDifyDSLGraph } from '@/utils/wo
 import { useRunHistory, type InputParam } from '@/components/experiment-analysis/composables/useRunHistory'
 
 import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
+import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
 import type { WorkbenchLayoutContext } from '@/components/workflow/WorkflowWorkbenchLayout.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import RunInputAndResultPanel from '@/components/experiment-analysis/RunInputAndResultPanel.vue'
@@ -230,7 +196,8 @@ import {
   normalizeConversationVariables
 } from '@/utils/workflowDifyNormalize'
 
-const props = withDefaults(defineProps<{ taskId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
+const props = withDefaults(defineProps<{ taskId?: string; examId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
+const labApi = createLabApi(props.examId ? { id: props.examId, taskId: props.taskId } : undefined)
 const route = useRoute()
 const router = useRouter()
 const { user } = useAuth()
@@ -284,19 +251,6 @@ function openEvaluation() {
 }
 
 watch(evaluationTaskId, () => { evaluationOpen.value = false })
-// 人工复核可能跨课时。只有学生正在查看这张待复核答卷时才继续查询。
-watch([evaluationOpen, () => evaluationResult.value?.status, evaluationTaskId], ([open, status], _, onCleanup) => {
-  if (!open || status !== 'REVIEW_REQUIRED') return
-  const refreshVisibleReview = () => {
-    if (!document.hidden && !evaluationLoading.value) void refreshEvaluation()
-  }
-  const timer = window.setInterval(refreshVisibleReview, 15000)
-  document.addEventListener('visibilitychange', refreshVisibleReview)
-  onCleanup(() => {
-    window.clearInterval(timer)
-    document.removeEventListener('visibilitychange', refreshVisibleReview)
-  })
-})
 const selectedNode = ref<any | null>(null)
 const inspectorAnchor = ref<{ left: number; top: number; width: number; height: number } | null>(null)
 const showGuide = ref(true)
@@ -687,19 +641,14 @@ const nodeExecutionByNodeId = computed<Record<string, any>>(() => {
   return liveNodeExecutionByNodeId.value
 })
 
-/** 底部执行流使用的 logEntries：运行中=实时流；选中历史记录=trace 推导 */
-const effectiveLogEntries = computed<LogEntry[]>(() => {
-  // 实验模式
-  if (isExperimentMode.value) {
-    if (experimentRunLoading.value) return logEntries.value
-    if (detailTrace.value && logEntriesFromTrace.value.length > 0) return logEntriesFromTrace.value
-    return logEntries.value
-  }
-  // 标准模式
-  if (runLoading.value) return logEntries.value
-  if (detailTrace.value && logEntriesFromTrace.value.length > 0) return logEntriesFromTrace.value
-  return logEntries.value
+/** 回看历史记录时，状态、详情与事件必须来自同一条记录。新运行优先显示实时事件。 */
+const displayedTrace = computed(() => {
+  const running = isExperimentMode.value ? experimentRunLoading.value : runLoading.value
+  return running ? null : detailTrace.value
 })
+const effectiveLogEntries = computed<LogEntry[]>(() =>
+  displayedTrace.value ? logEntriesFromTrace.value : logEntries.value
+)
 
 /** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
 const nodeConfigByNodeId = computed<Record<string, { code?: string; code_language?: string }>>(() => {
@@ -769,7 +718,7 @@ const workbenchContext = computed(() => {
       effectiveLogEntries: effectiveLogEntries.value,
       activeNodeId: experimentActiveNodeId.value,
       pausedAtNodeId: null,
-      trace: detailTrace.value ?? null,
+      trace: displayedTrace.value,
       runHistoryDrawerVisible,
       onNodeSelect: handleNodeSelect,
       clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
@@ -825,7 +774,7 @@ const workbenchContext = computed(() => {
     effectiveLogEntries: effectiveLogEntries.value,
     activeNodeId: activeNodeId.value,
     pausedAtNodeId: null,
-    trace: detailTrace.value ?? null,
+    trace: displayedTrace.value,
     runHistoryDrawerVisible,
     onNodeSelect: handleNodeSelect,
     clearSelectedNode: () => { selectedNode.value = null; inspectorAnchor.value = null },
@@ -1501,7 +1450,7 @@ const experimentHandleTaskSelect = async (id: string) => {
 
   try {
     if (!injectedTask) {
-      const task = await taskApi.getTaskById(id)
+      const task = await taskApi.getTaskById(id, props.examId)
       localTask.value = task
     } else {
       localTask.value = null
@@ -1764,43 +1713,6 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 </script>
 
 <style scoped>
-.evaluation-summary {
-  display: grid;
-  align-content: start;
-  min-height: 64px;
-  gap: 16px;
-}
-
-.evaluation-summary p {
-  margin: 0;
-  color: var(--panel-muted);
-}
-
-.evaluation-summary__heading,
-.evaluation-summary__checks li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.evaluation-summary__checks {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.evaluation-summary__feedback {
-  display: grid;
-  gap: 6px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.evaluation-summary :deep(.el-button) {
-  justify-self: start;
-}
 .text-secondary {
   color: var(--text-color-secondary);
   font-size: 13px;

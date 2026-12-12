@@ -67,6 +67,15 @@ const routes: Array<RouteRecordRaw> = [
         component: TrainingDashboard
       },
       {
+        path: 'tests', alias: 'exams', name: 'learning-exams', component: () => import('@/views/exam/ExamList.vue')
+      },
+      {
+        path: 'tests/:examId', alias: 'exams/:examId', name: 'learning-exam', component: () => import('@/views/exam/ExamRoom.vue')
+      },
+      {
+        path: 'tests/:examId/tasks/:taskId/standard', alias: 'exams/:examId/tasks/:taskId/standard', name: 'learning-training-exam', component: WorkflowWorkbench
+      },
+      {
         path: 'training/:taskId/mode',
         name: 'learning-training-mode',
         component: TrainingMode
@@ -174,6 +183,12 @@ const routes: Array<RouteRecordRaw> = [
         path: 'statistics',
         name: 'workspace-statistics',
         component: ExecutionStatistics
+      },
+      {
+        path: 'tests', alias: 'exams', name: 'workspace-exams', component: () => import('@/views/exam/ExamList.vue'), props: { teacher: true }
+      },
+      {
+        path: 'tests/:examId', alias: 'exams/:examId', name: 'workspace-exam', component: () => import('@/views/exam/ExamRoom.vue')
       },
       {
         path: 'task-manage',

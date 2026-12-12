@@ -73,7 +73,7 @@ final class KnowledgeQaGraph {
 
         // 只投影运行所需字段，避免把未校验的其他图配置一起送给正式用例。
         return new Prepared(Map.of("nodes", List.of(node(mapper, start, "start", "问题", startData),
-                node(mapper, retrieval, "knowledge-retrieval", "课程知识检索", retrievalData),
+                node(mapper, retrieval, "knowledge-retrieval", "判题资料检索", retrievalData),
                 node(mapper, llm, "llm", "依据资料回答", llmData), node(mapper, end, "end", "回答", endData)),
                 "edges", List.of(edge(start, retrieval, "start", "knowledge-retrieval"),
                         edge(retrieval, llm, "knowledge-retrieval", "llm"), edge(llm, end, "llm", "end"))), retrieval);

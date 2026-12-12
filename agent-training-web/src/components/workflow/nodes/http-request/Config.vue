@@ -1,31 +1,33 @@
 <template>
   <div class="http-request-node-config">
-    <div class="section">
-      <h4>请求方法</h4>
-      <el-select
-        v-model="localMethod"
-        :disabled="!canEdit('data.method')"
-        placeholder="HTTP 方法"
-        style="width: 100%"
-        @change="emitAll"
-      >
-        <el-option label="GET" value="get" />
-        <el-option label="POST" value="post" />
-        <el-option label="PUT" value="put" />
-        <el-option label="PATCH" value="patch" />
-        <el-option label="DELETE" value="delete" />
-        <el-option label="HEAD" value="head" />
-        <el-option label="OPTIONS" value="options" />
-      </el-select>
-    </div>
-    <div class="section">
-      <h4>请求 URL</h4>
-      <el-input
-        v-model="localUrl"
-        :disabled="!canEdit('data.url')"
-        placeholder="https://api.example.com/..."
-        @change="emitAll"
-      />
+    <div class="request-target">
+      <div class="request-field">
+        <h4>请求方法</h4>
+        <el-select
+          v-model="localMethod"
+          :disabled="!canEdit('data.method')"
+          placeholder="HTTP 方法"
+          style="width: 100%"
+          @change="emitAll"
+        >
+          <el-option label="GET" value="get" />
+          <el-option label="POST" value="post" />
+          <el-option label="PUT" value="put" />
+          <el-option label="PATCH" value="patch" />
+          <el-option label="DELETE" value="delete" />
+          <el-option label="HEAD" value="head" />
+          <el-option label="OPTIONS" value="options" />
+        </el-select>
+      </div>
+      <div class="request-field">
+        <h4>请求 URL</h4>
+        <el-input
+          v-model="localUrl"
+          :disabled="!canEdit('data.url')"
+          placeholder="https://api.example.com/..."
+          @change="emitAll"
+        />
+      </div>
     </div>
     <div class="section">
       <h4>请求头 (Headers)</h4>
@@ -149,13 +151,17 @@ function emitBody() {
 .http-request-node-config {
   display: flex;
   flex-direction: column;
-  gap: var(--config-gap-lg);
+  gap: var(--config-gap-xs);
 }
+.request-target { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+.request-field { min-width: 0; }
+.request-field,
 .section {
   display: flex;
   flex-direction: column;
   gap: var(--config-gap-sm);
 }
+.request-field h4,
 .section h4 {
   margin: 0;
   font-size: var(--config-title-size);

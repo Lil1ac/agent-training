@@ -8,6 +8,10 @@ server:
 
 spring:
   rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         acknowledge-mode: auto
@@ -33,5 +37,7 @@ mybatis-plus:
       logic-not-delete-value: 0
 
 workflow:
+  notification:
+    transport: ${WORKFLOW_NOTIFICATION_TRANSPORT:feign}
   run:
     audit-transport: ${WORKFLOW_AUDIT_TRANSPORT:feign}

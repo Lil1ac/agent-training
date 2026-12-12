@@ -1,4 +1,4 @@
-# PostgreSQL 有界运行排队：设计、实测与面试材料
+# PostgreSQL 有界运行排队的设计与实测
 
 2026-11-12，第 3 项改造。承接[运行单与审计补偿](workflow-run-reliability.md)、[停止确认与容量基线](workflow-stop-capacity.md)。源码仍是 Lab 直调 Dify Engine，没有应用池或执行前同步。
 
@@ -6,9 +6,9 @@
 
 ## 要解决的具体问题
 
-原先 16 名学生同时运行，4 个引擎执行槽位满后，其余请求立即返回 `runtime_busy`。学生反复点击会把等待变成持续重试。现在请求先获得持久化运行单，在有界队列中等待，空出槽位后自动运行；页面显示“排队中”，允许取消。
+多人同时试跑工作流时，共享的引擎执行位可能先被占满。本地关闭队列的对照中，16 个模拟学生同时运行，4 个执行位用满后，其余请求立即返回 `runtime_busy`。学生反复点击会把等待变成持续重试。现在请求先获得持久化运行单，在有界队列中等待，空出槽位后自动运行；页面显示“排队中”，允许取消。
 
-选 PostgreSQL 是因为运行单、图版本与审计意图已经保存在同一数据库，可以把“保存图、幂等复查、容量准入、冻结输入”放在一个事务中。当前课堂规模不需要为排队再引入消息代理。代价是数据库轮询和事件中继写入，实测成本见后文。
+选 PostgreSQL 是因为运行单、图版本与审计意图已经保存在同一数据库，可以把“保存图、幂等复查、容量准入、冻结输入”放在一个事务中。多个 Lab 实例据此共享一份运行单和容量预算。代价是数据库轮询和事件中继写入，实测成本见后文。
 
 ## 状态、边界与数据库约束
 
@@ -19,7 +19,6 @@ stateDiagram-v2
     QUEUED --> CLAIMED: 按顺序占用执行位
     CLAIMED --> CLAIMED: 领取或接手过期租约
     CLAIMED --> RUNNING: 领取令牌通过写前校验
-    CLAIMED --> QUEUED: 模型窗口额度不足或 Redis 暂不可用，释放执行位
     QUEUED --> STOPPED: 取消等待
     CLAIMED --> STOPPED: 发起前取消
     QUEUED --> FAILED: 等待超时
@@ -33,7 +32,7 @@ stateDiagram-v2
 
 | 约束 | 实现与含义 |
 | --- | --- |
-| 等待有界 | 普通等待位默认 32。配额延期允许已受理的运行让出执行位，瞬时等待数可超过普通等待位。等待、占位、执行总数始终受 `maxWaiting + maxActive` 限制，满额后新请求返回 `run_queue_full`。 |
+| 等待有界 | 默认最多 32 个等待位。等待、占位、执行总数始终受 `maxWaiting + maxActive` 限制，满额后新请求返回 `run_queue_full`。 |
 | 执行有界 | `CLAIMED + RUNNING <= maxActive`，默认 4。所有 Lab 在同一预算行下核算容量。取得执行位后进入 `CLAIMED`，发起引擎调用前用领取令牌转换为 `RUNNING`。 |
 | 学生公平性 | 一个学生最多一个等待或执行中的请求。不同 requestId 不能抢占多个等待位置；相同 requestId 先走原有幂等返回。 |
 | 等待有限 | 默认从入队开始最多 60 秒，不因重排重新计时；超时 `FAILED/run_queue_timeout`。后台扫描会引入调度误差，不承诺精确到毫秒。 |
@@ -42,15 +41,13 @@ stateDiagram-v2
 
 受理和新增占位在 PostgreSQL 预算行锁下核算容量。新请求优先把空闲执行位分给已在等待和已达到可派发时间的记录，然后给当前请求占位或入队。派发器优先领取已有执行位的 `CLAIMED` 单，读取预算配置并只锁待领取的运行单行，在短事务内写入令牌和租约。领取不到已占位单时才尝试获取预算锁并提升 `QUEUED` 单。预算行正在被锁定时，派发器结束本轮轮询，下轮优先再查已占位单。提交后通过写前校验，再调用 Dify。
 
-2026-11-15 的 50 人实测使用旧口径。采样捕捉到 30 条 `QUEUED`、2 条 `CLAIMED` 和 0 条 `RUNNING`。旧受理路径按前两项之和判满，此时仍有 6 个执行位可分配。新口径把等待和执行位分别核算。监控的排队人数对应 `QUEUED`，进入 `RUNNING` 后计入运行人数。上线时共享同一队列的 Lab 实例须使用同一计数口径。 [课堂实测](../verification/2026-11-15-classroom-50/README.md)
+2026-11-15 的隔离压测同时发起 50 个运行请求，使用旧口径。采样捕捉到 30 条 `QUEUED`、2 条 `CLAIMED` 和 0 条 `RUNNING`。旧受理路径按前两项之和判满，此时仍有 6 个执行位可分配。新口径把等待和执行位分别核算。监控的排队人数对应 `QUEUED`，进入 `RUNNING` 后计入运行人数。上线时共享同一队列的 Lab 实例须使用同一计数口径。 [50 个并发请求的隔离压测](../verification/2026-11-15-classroom-50/README.md)
 
 隔离 PostgreSQL 受理回归在暂停派发时提交 50 条。旧逻辑只受理 32 条，新逻辑受理 40 条，其中 8 条占位、32 条等待。启动领取后，最早到达的 8 条先进入运行。 本地文件 `2026-11-15-queue-admission-slots.json`
 
 按 `run_sequence` 优先领取，实际派发顺序也受行锁和容量退避影响。[PostgreSQL 15 SELECT 文档](https://www.postgresql.org/docs/15/sql-select.html)明确把 `SKIP LOCKED` 定位为适合多个消费者访问队列表的机制，不适合一般的一致性查询。容量核算仍通过预算行串行执行，派发器用 `SKIP LOCKED` 跳过被锁的运行单或延后本轮新增占位。
 
 ## 重试、停止与故障恢复
-
-启用共享模型配额后，能确认只调用一次目标模型的图在派发前预约，额度不足时释放执行位，保留原运行单和截止时间。所有图在 Dify 发出受管模型调用时逐次核验同一份 Redis 预算。首次调用可核销当前窗口内的预约，分支、循环和重试按实际执行次数计数。图已启动时在调用处等待，继续占用原执行位；此前完成的节点只执行一次。见[逐调用配额设计与验收](../verification/2026-11-18-model-call-quota/README.md)及[派发预约首轮验收](../verification/2026-11-18-model-quota/README.md)。
 
 只有在尚未观察到 `workflow_started`，且引擎明确返回 `runtime_busy` 时，运行才会退回队列，退避 500 毫秒。重新入队仍检查容量和原始截止时间；等待位置已被其他请求占满时明确失败，不突破上限。网络断开、超时或未知异常没有“未执行”的证据，进入 `UNKNOWN`，不自动重跑带外部副作用的图。
 
@@ -146,11 +143,7 @@ stateDiagram-v2
 | 执行前屏障、停止和审计 | [WorkflowRunStore](../../agent-training-service/service-lab/src/main/java/com/agent/training/lab/common/runtime/WorkflowRunStore.java)、[LabWorkflowExecutionService](../../agent-training-service/service-lab/src/main/java/com/agent/training/lab/common/console/LabWorkflowExecutionService.java) |
 | 真实数据库竞争与故障窗口 | [WorkflowRunQueuePostgresTest](../../agent-training-service/service-lab/src/test/java/com/agent/training/lab/common/runtime/WorkflowRunQueuePostgresTest.java) |
 
-## 面试表达与可用简历描述
-
-> 为 Dify 直调实训平台实现 PostgreSQL 有界运行队列，使用短事务领取、租约令牌和冻结图快照实现多 Lab 调度，支持排队取消、等待超时及跨实例 SSE。以双 Lab、4 个引擎执行槽进行 144 次本地突发对照，16 人组拒绝率由 75% 降至 0，排队 P95 约 5.61 秒，同时量化数据库轮询成本。
-
-可以围绕这些问题展开，而非仅列技术名词：
+## 调度约束与常见问题
 
 - **为什么幂等键还不够？** 幂等键解决重复受理；领取 token 解决旧工作线程回归；审计唯一键解决重复投递。三个阶段、三个约束。
 - **为什么用租约还不能随便重试 RUNNING？** 租约只证明工作线程失联，不证明外部图没有执行；网络与数据库无法同事务提交，必须承认 UNKNOWN。
@@ -160,4 +153,4 @@ stateDiagram-v2
 - **等待中的图被编辑怎么办？** 执行冻结版本，审计仍绑定原版本，最近结果指针不能覆盖新草稿。
 - **怎样证明改造有收益？** 同引擎容量对照拒绝率与等待分位数，同时展示吞吐几乎不变、事务数增加。是否需要批量事件写入、通知唤醒或独立消息系统，应由更大规模测量决定。
 
-下一步若继续增加规模，先测真实模型、插件和数据库瓶颈，再考虑批量事件提交、唤醒机制、分资源配额与管理员队列观测。现阶段没有实现优先级队列、集群自动扩容或生产 SLA，不应写进已完成能力。
+下一步若继续增加规模，先测真实模型、插件和数据库瓶颈，再考虑批量事件提交、唤醒机制、分资源配额与管理员队列观测。现阶段没有实现优先级队列、集群自动扩容或生产 SLA。

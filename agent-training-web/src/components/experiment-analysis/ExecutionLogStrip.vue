@@ -31,112 +31,33 @@
           </svg>
         </div>
 
-        <!-- 普通节点 -->
-        <el-popover
-          v-if="item.type === 'node'"
-          trigger="click"
-          placement="top"
-          :width="460"
-          :offset="8"
-          popper-class="exec-detail-popover"
-        >
+        <el-popover trigger="click" placement="top" :width="460" :offset="8" popper-class="exec-detail-popover">
           <template #reference>
-            <div
+            <button
+              type="button"
               class="exec-node"
-              :class="nodeClasses(item.node)"
-              @click="emitNodeClick(item.node)"
+              :class="{ 'exec-node--active': activeNodeId === getStripItemNodeId(item) }"
+              :style="{ '--step-ink': getNodeColor(stripItemType(item)) }"
+              @click="onStripItemClick(item)"
             >
-              <el-icon class="exec-node__icon"><component :is="nodeIconComponent(item.node)" /></el-icon>
-              <span class="exec-node__name">{{ nodeName(item.node) }}</span>
-              <span class="exec-node__indicator">
-                <span v-if="item.node.event === 'node_started' || item.node.event === 'loop_started'" class="indicator-pulse" />
-                <template v-else-if="isNodeFailed(item.node)">
-                  <span class="indicator-badge indicator-badge--fail">失败</span>
-                </template>
-                <template v-else>
-                  <span class="indicator-badge indicator-badge--ok">
-                    <el-icon v-if="!formatDurationSeconds(item.node.elapsed_time)" class="indicator-check-icon"><Check /></el-icon>
-                    <template v-else>{{ formatDurationSeconds(item.node.elapsed_time) }}</template>
-                  </span>
-                </template>
+              <el-icon class="exec-node__icon"><component :is="getIcon(stripItemType(item))" /></el-icon>
+              <span class="exec-node__name">{{ stripItemName(item) }}</span>
+              <span class="exec-node__meta">
+                <span class="exec-node__outcome" :class="'outcome--' + getStatusTagType(stripItemStatus(item))">{{ traceStatusLabel(stripItemStatus(item)) }}</span>
+                <span v-if="stripItemElapsed(item) != null">{{ formatDurationSeconds(stripItemElapsed(item)) }}</span>
               </span>
-            </div>
+            </button>
           </template>
-          <div class="exec-detail exec-detail--card-popover">
-            <div class="exec-detail__card-wrap">
-              <RagStepCard
-                v-if="isRagNode(item.node)"
-                :step="nodeToStep(item.node)"
-                :step-index="0"
-                :all-steps="[nodeToStep(item.node)]"
-              />
-              <AgentStepCard v-else-if="isAgentNode(item.node)" :step="nodeToStep(item.node)" />
-              <LlmStepCard
-                v-else-if="isLlmNode(item.node)"
-                :step="nodeToStep(item.node)"
-                :trace="nodeTrace(item.node) as import('@/api/types').ExecutionTrace"
-                :dify-app-mode="props.difyAppMode"
-              />
-              <StartStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'start'" :step="nodeToStep(item.node)" />
-              <EndStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'end'" :step="nodeToStep(item.node)" />
-              <LoopStepCard v-else-if="(item.node.nodeType || '').toLowerCase() === 'loop'" :step="nodeToStep(item.node)" />
-              <CodeStepCard
-                v-else-if="isCodeStep(nodeToStep(item.node))"
-                :step="nodeToStep(item.node)"
-              />
-              <AssignerStepCard v-else-if="isAssignerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <VariableAggregatorStepCard v-else-if="isVariableAggregatorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <HttpRequestStepCard v-else-if="isHttpRequestStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <IfElseStepCard v-else-if="isIfElseStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <QuestionClassifierStepCard v-else-if="isQuestionClassifierStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <ToolStepCard v-else-if="isToolStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <ParameterExtractorStepCard v-else-if="isParameterExtractorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <DocumentExtractorStepCard v-else-if="isDocumentExtractorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <ListOperatorStepCard v-else-if="isListOperatorStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <IterationStepCard v-else-if="isIterationStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <AnswerStepCard v-else-if="isAnswerStep(nodeToStep(item.node))" :step="nodeToStep(item.node)" />
-              <GenericStepCard v-else :step="nodeToStep(item.node)" :step-index="0" />
-            </div>
+          <div v-if="item.type === 'node'" class="exec-detail exec-detail--card-popover">
+            <ExecutionDetailCard
+              :step="nodeToStep(item.node)"
+              :step-index="idx"
+              :trace="nodeTrace(item.node) as import('@/api/types').ExecutionTrace"
+              :node-config-by-node-id="nodeConfigByNodeId"
+              :dify-app-mode="difyAppMode"
+            />
           </div>
-        </el-popover>
-
-        <!-- 循环合并项 -->
-        <el-popover
-          v-else-if="item.type === 'loop'"
-          trigger="click"
-          placement="top"
-          :width="460"
-          :offset="8"
-          popper-class="exec-detail-popover"
-        >
-          <template #reference>
-            <div
-              class="exec-node exec-node--loop"
-              :class="{
-                'exec-node--running': item.isRunning,
-                'exec-node--success': isStripItemDone(item),
-                'exec-node--fail': isStripItemFailed(item),
-                'exec-node--active': props.activeNodeId === item.loopId
-              }"
-              @click="emit('node-click', item.loopId)"
-            >
-              <el-icon class="exec-node__icon"><RefreshRight /></el-icon>
-              <span class="exec-node__name">{{ loopItemTitle(item) }}</span>
-              <span class="exec-node__indicator">
-                <span v-if="item.isRunning" class="indicator-pulse" />
-                <template v-else-if="isStripItemFailed(item)">
-                  <span class="indicator-badge indicator-badge--fail">失败</span>
-                </template>
-                <template v-else>
-                  <span class="indicator-badge indicator-badge--ok">
-                    <el-icon v-if="!item.loopStep?.elapsed_time" class="indicator-check-icon"><Check /></el-icon>
-                    <template v-else>{{ formatDurationSeconds(item.loopStep!.elapsed_time) }}</template>
-                  </span>
-                </template>
-              </span>
-            </div>
-          </template>
-          <div class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
+          <div v-else-if="item.type === 'loop'" class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
             <div class="exec-detail__card-wrap">
               <LoopStepCard :step="stripItemLoopStepForCard(item)" />
             </div>
@@ -170,45 +91,7 @@
               </div>
             </div>
           </div>
-        </el-popover>
-
-        <!-- 迭代合并项 -->
-        <el-popover
-          v-else-if="item.type === 'iteration'"
-          trigger="click"
-          placement="top"
-          :width="460"
-          :offset="8"
-          popper-class="exec-detail-popover"
-        >
-          <template #reference>
-            <div
-              class="exec-node exec-node--loop exec-node--iteration"
-              :class="{
-                'exec-node--running': item.isRunning,
-                'exec-node--success': isStripItemDone(item),
-                'exec-node--fail': isStripItemFailed(item),
-                'exec-node--active': props.activeNodeId === item.iterationId
-              }"
-              @click="emit('node-click', item.iterationId)"
-            >
-              <el-icon class="exec-node__icon"><RefreshRight /></el-icon>
-              <span class="exec-node__name">{{ iterationItemTitle(item) }}</span>
-              <span class="exec-node__indicator">
-                <span v-if="item.isRunning" class="indicator-pulse" />
-                <template v-else-if="isStripItemFailed(item)">
-                  <span class="indicator-badge indicator-badge--fail">失败</span>
-                </template>
-                <template v-else>
-                  <span class="indicator-badge indicator-badge--ok">
-                    <el-icon v-if="!item.iterationStep?.elapsed_time" class="indicator-check-icon"><Check /></el-icon>
-                    <template v-else>{{ formatDurationSeconds(item.iterationStep!.elapsed_time) }}</template>
-                  </span>
-                </template>
-              </span>
-            </div>
-          </template>
-          <div class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
+          <div v-else class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
             <div class="exec-detail__card-wrap">
               <IterationStepCard :step="stripItemIterationStepForCard(item)" />
             </div>
@@ -246,7 +129,7 @@
       </template>
 
       <div v-if="displayItems.length === 0" class="exec-strip__empty">
-        {{ hasWorkflowStarted ? '等待首个节点...' : '运行后查看执行流' }}
+        {{ trace ? '这条记录没有节点事件' : hasWorkflowStarted ? '等待首个节点…' : '运行后查看执行流' }}
       </div>
     </div>
 
@@ -254,7 +137,7 @@
     <el-dialog
       v-model="reportModalVisible"
       title="实验分析报告"
-      width="420px"
+      width="min(420px, 94vw)"
       class="exec-report-dialog"
       append-to-body
       destroy-on-close
@@ -295,57 +178,13 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue'
-import type { Component } from 'vue'
-import {
-  Check,
-  RefreshRight
-} from '@element-plus/icons-vue'
-import { formatDurationSeconds } from '@/utils/executionTraceFormat'
+import { getNodeColor, getIcon } from '@/components/workflow/nodes'
+import { formatDurationSeconds, getStatusTagType, traceStatusLabel } from '@/utils/executionTraceFormat'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 import type { MergedNode, ParsedStep } from '@/api/types'
-import { isRagStep } from '@/components/experiment-analysis/shared/ragStep'
-import {
-  executionNodeIcon,
-  executionNodeName,
-  executionNodeTypeClass,
-  isExecutionNodeDone,
-  isExecutionNodeFailed,
-  isMinorExecutionNode
-} from './executionNodeDisplay'
-import {
-  isLlmStep,
-  isCodeStep,
-  isAssignerStep,
-  isVariableAggregatorStep,
-  isHttpRequestStep,
-  isIfElseStep,
-  isQuestionClassifierStep,
-  isToolStep,
-  isParameterExtractorStep,
-  isDocumentExtractorStep,
-  isListOperatorStep,
-  isIterationStep,
-  isAnswerStep
-} from './execution-detail-cards/shared'
-import RagStepCard from './execution-detail-cards/RagStepCard.vue'
-import AgentStepCard from './execution-detail-cards/AgentStepCard.vue'
-import LlmStepCard from './execution-detail-cards/LlmStepCard.vue'
-import StartStepCard from './execution-detail-cards/StartStepCard.vue'
-import EndStepCard from './execution-detail-cards/EndStepCard.vue'
+import { executionNodeName, isExecutionNodeDone, isExecutionNodeFailed } from './executionNodeDisplay'
 import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
-import CodeStepCard from './execution-detail-cards/CodeStepCard.vue'
-import AssignerStepCard from './execution-detail-cards/AssignerStepCard.vue'
-import VariableAggregatorStepCard from './execution-detail-cards/VariableAggregatorStepCard.vue'
-import HttpRequestStepCard from './execution-detail-cards/HttpRequestStepCard.vue'
-import IfElseStepCard from './execution-detail-cards/IfElseStepCard.vue'
-import QuestionClassifierStepCard from './execution-detail-cards/QuestionClassifierStepCard.vue'
-import ToolStepCard from './execution-detail-cards/ToolStepCard.vue'
-import ParameterExtractorStepCard from './execution-detail-cards/ParameterExtractorStepCard.vue'
-import DocumentExtractorStepCard from './execution-detail-cards/DocumentExtractorStepCard.vue'
-import ListOperatorStepCard from './execution-detail-cards/ListOperatorStepCard.vue'
 import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
-import AnswerStepCard from './execution-detail-cards/AnswerStepCard.vue'
-import GenericStepCard from './execution-detail-cards/GenericStepCard.vue'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
 
 type LogEntry =
@@ -721,24 +560,12 @@ function stripItemIterationStepForCard(item: StripItem & { type: 'iteration' }):
   return nodeToStep(base)
 }
 
-function loopItemTitle(item: StripItem & { type: 'loop' }): string {
-  const n = item.rounds.length
-  if (item.isRunning) {
-    const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started' || node.event === 'loop_started'))
-    if (runningRound >= 0) return `循环 (第 ${runningRound + 1} 轮)`
-    return `循环 (${n} 轮)`
-  }
-  return `循环 (${n} 轮)`
-}
-
-function iterationItemTitle(item: StripItem & { type: 'iteration' }): string {
-  const n = item.rounds.length
-  if (item.isRunning) {
-    const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started'))
-    if (runningRound >= 0) return `迭代 (第 ${runningRound + 1} 轮)`
-    return `迭代 (${n} 轮)`
-  }
-  return `迭代 (${n} 轮)`
+function groupTitle(item: Exclude<StripItem, { type: 'node' }>): string {
+  const title = item.type === 'loop' ? item.loopStep?.title || '循环' : item.iterationStep?.title || '迭代'
+  const currentRound = item.isRunning ? item.rounds.findIndex(round =>
+    round.some(node => node.event === 'node_started' || node.event === 'loop_started')
+  ) : -1
+  return currentRound >= 0 ? `${title} · 第 ${currentRound + 1} 轮` : `${title} · ${item.rounds.length} 轮`
 }
 
 const hasWorkflowStarted = computed(() =>
@@ -754,6 +581,10 @@ const workflowFinishedStep = computed(() => [...props.logEntries].reverse().find
 
 const flowStateLabel = computed(() => {
   // 以结构化终态为准，且优先于节点数量；首节点前停止也不能显示成等待/执行中。
+  if (props.trace?.status) {
+    const label = traceStatusLabel(props.trace.status)
+    return label === '成功' ? '完成' : label
+  }
   const finished = workflowFinishedStep.value
   if (finished?.type === 'step') {
     const status = String(finished.step.status ?? '').toUpperCase()
@@ -787,34 +618,35 @@ const stateClass = computed(() => {
   const s = flowStateLabel.value
   if (s === '完成') return 'exec-strip__state--done'
   if (s === '失败') return 'exec-strip__state--failed'
-  if (s === '执行中' || s === '等待' || s === '排队中') return 'exec-strip__state--running'
+  if (s === '运行中' || s === '执行中' || s === '等待' || s === '排队中') return 'exec-strip__state--running'
   return 'exec-strip__state--idle'
 })
 
-function isMinor(node: MergedNode): boolean {
-  return isMinorExecutionNode(node)
+function stripItemType(item: StripItem) {
+  return item.type === 'node' ? item.node.nodeType || '' : item.type
 }
 
-function nodeIconComponent(node: MergedNode): Component {
-  return executionNodeIcon(node)
+function stripItemName(item: StripItem) {
+  return item.type === 'node' ? executionNodeName(item.node) : groupTitle(item)
 }
 
-function nodeName(node: MergedNode): string {
-  return executionNodeName(node)
+function stripItemElapsed(item: StripItem) {
+  if (item.type === 'loop') return item.loopStep?.elapsed_time
+  if (item.type === 'iteration') return item.iterationStep?.elapsed_time
+  return item.node.elapsed_time
 }
 
-/** 底部执行流中知识检索节点与运行记录详情使用同一套逻辑 */
-function isRagNode(node: MergedNode): boolean {
-  return isRagStep(node)
+function stripItemStatus(item: StripItem): string {
+  if (isStripItemRunning(item)) return 'RUNNING'
+  const step = item.type === 'node' ? item.node : item.type === 'loop' ? item.loopStep : item.iterationStep
+  if (step?.status) return step.status
+  if (isStripItemFailed(item)) return 'FAILED'
+  return isStripItemDone(item) ? 'SUCCEEDED' : 'UNKNOWN'
 }
 
-function isAgentNode(node: MergedNode): boolean {
-  return (node.nodeType || '').toLowerCase() === 'agent'
-}
-
-/** 是否为 LLM 节点（排除 Agent，与 ExecutionDetailPanel 一致） */
-function isLlmNode(node: MergedNode): boolean {
-  return isLlmStep(nodeToStep(node))
+function onStripItemClick(item: StripItem) {
+  if (item.type === 'node') emitNodeClick(item.node)
+  else emit('node-click', getStripItemNodeId(item))
 }
 
 /** 将 MergedNode 转为卡片所需的 ParsedStep 形态 */
@@ -848,23 +680,6 @@ function isNodeDone(node: MergedNode): boolean {
 
 function isNodeFailed(node: MergedNode): boolean {
   return isExecutionNodeFailed(node)
-}
-
-function nodeTypeClass(node: MergedNode): string {
-  return executionNodeTypeClass(node)
-}
-
-function nodeClasses(node: MergedNode) {
-  return [
-    nodeTypeClass(node),
-    {
-      'exec-node--minor': isMinor(node),
-      'exec-node--running': node.event === 'node_started',
-      'exec-node--success': isNodeDone(node) && !isNodeFailed(node),
-      'exec-node--fail': isNodeFailed(node),
-      'exec-node--active': props.activeNodeId === node.nodeId,
-    }
-  ]
 }
 
 function getStripItemNodeId(item: StripItem): string {
@@ -912,7 +727,7 @@ const report = computed(() => {
   for (const n of nodes) {
     if (n.elapsed_time != null && n.elapsed_time > maxElapsed) {
       maxElapsed = n.elapsed_time
-      slowestNode = { name: nodeName(n), elapsed_time: n.elapsed_time }
+      slowestNode = { name: executionNodeName(n), elapsed_time: n.elapsed_time }
     }
     const meta = n.execution_metadata as Record<string, unknown> | undefined
     if (meta?.total_tokens != null) {
@@ -936,7 +751,7 @@ const report = computed(() => {
     error: flowStateLabel.value === '失败' && error ? workflowErrorToChinese(error) : '',
     finishedNodeCount: nodes.length,
     failedNodeCount: failedNodes.length,
-    firstFailedNodeName: failedNodes[0] ? nodeName(failedNodes[0]) : ''
+    firstFailedNodeName: failedNodes[0] ? executionNodeName(failedNodes[0]) : ''
   }
 })
 
@@ -1039,7 +854,7 @@ watch(
   flex: 1;
   display: flex;
   align-items: center;
-  padding: 14px 20px;
+  padding: 6px 16px;
   overflow-x: auto;
   overflow-y: hidden;
   gap: 0;
@@ -1050,7 +865,7 @@ watch(
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  width: 36px;
+  width: 24px;
   color: var(--text-color-secondary);
   transition: color 0.3s ease;
 }
@@ -1097,175 +912,27 @@ watch(
 
 /* ── Node card ── */
 .exec-node {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--node-card-bg);
-  border: 1.5px solid var(--node-card-border);
-  border-radius: var(--node-card-radius);
-  cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  animation: node-appear 0.35s ease-out both;
+  display: grid; flex: none; grid-template-columns: 30px minmax(0, auto);
+  grid-template-rows: auto auto; align-items: center; gap: 2px 8px; max-width: 224px;
+  padding: 6px 10px; border: 1px solid var(--workbench-node-border); border-radius: 9px;
+  background: var(--student-surface); color: var(--student-text); cursor: pointer;
+  text-align: start; font-family: inherit;
 }
-
-@keyframes node-appear {
-  from { opacity: 0; transform: translateY(6px) scale(0.96); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.exec-node:hover {
-  border-color: var(--node-type-generic);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-  transform: translateY(-1px);
-}
-
-.exec-node--minor {
-  padding: 6px 12px;
-}
-
-.exec-node--running {
-  border-color: var(--status-running-color);
-  background: linear-gradient(135deg, var(--status-running-bg) 0%, var(--status-running-bg) 100%);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-}
-
-/* 执行状态用底部色条表示，与左侧节点类型色条不重叠 */
-.exec-node--success {
-  border-bottom: 3px solid var(--status-success-border);
-}
-
-.exec-node--fail {
-  border-bottom: 3px solid var(--el-color-danger);
-}
-
-.exec-node--active {
-  border-color: var(--status-running-color);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18), 0 2px 8px rgba(59, 130, 246, 0.08);
-}
-
-/* 按节点类型区分左边框与图标颜色（与画布、卡片主题色统一） */
-.exec-node--type-start { border-left: 3px solid var(--node-type-start); }
-.exec-node--type-end { border-left: 3px solid var(--node-type-end); }
-.exec-node--type-llm { border-left: 3px solid var(--node-type-llm); }
-.exec-node--type-agent { border-left: 3px solid var(--node-type-agent); }
-.exec-node--type-knowledge-retrieval { border-left: 3px solid var(--node-type-knowledge-retrieval); }
-.exec-node--type-generic { border-left: 3px solid var(--node-type-generic); }
-.exec-node--type-tool { border-left: 3px solid var(--node-type-tool); }
-.exec-node--type-template-transform { border-left: 3px solid var(--node-type-template-transform); }
-.exec-node--type-if-else { border-left: 3px solid var(--node-type-if-else); }
-.exec-node--type-code { border-left: 3px solid var(--node-type-code); }
-.exec-node--type-http-request { border-left: 3px solid var(--node-type-http-request); }
-.exec-node--type-question-classifier { border-left: 3px solid var(--node-type-question-classifier); }
-.exec-node--type-variable-aggregator { border-left: 3px solid var(--node-type-variable-aggregator); }
-.exec-node--type-variable-assigner { border-left: 3px solid var(--node-type-variable-assigner); }
-.exec-node--type-assigner { border-left: 3px solid var(--node-type-assigner); }
-.exec-node--type-loop { border-left: 3px solid var(--node-type-loop); }
-.exec-node--type-loop-start { border-left: 3px solid var(--node-type-loop-start); }
-.exec-node--type-loop-end { border-left: 3px solid var(--node-type-loop-end); }
-.exec-node--type-iteration { border-left: 3px solid var(--node-type-iteration); }
-.exec-node--type-iteration-start { border-left: 3px solid var(--node-type-iteration-start); }
-.exec-node--type-parameter-extractor { border-left: 3px solid var(--node-type-parameter-extractor); }
-.exec-node--type-document-extractor { border-left: 3px solid var(--node-type-document-extractor); }
-.exec-node--type-list-operator { border-left: 3px solid var(--node-type-list-operator); }
-.exec-node--type-answer { border-left: 3px solid var(--node-type-answer); }
-.exec-node--loop { border-left: 3px solid var(--node-type-loop); }
-.exec-node--loop .exec-node__icon { color: var(--node-type-loop); }
-
-.exec-node--type-start .exec-node__icon { color: var(--node-type-start); }
-.exec-node--type-end .exec-node__icon { color: var(--node-type-end); }
-.exec-node--type-llm .exec-node__icon { color: var(--node-type-llm); }
-.exec-node--type-agent .exec-node__icon { color: var(--node-type-agent); }
-.exec-node--type-knowledge-retrieval .exec-node__icon { color: var(--node-type-knowledge-retrieval); }
-.exec-node--type-generic .exec-node__icon { color: var(--node-type-generic); }
-.exec-node--type-tool .exec-node__icon { color: var(--node-type-tool); }
-.exec-node--type-template-transform .exec-node__icon { color: var(--node-type-template-transform); }
-.exec-node--type-if-else .exec-node__icon { color: var(--node-type-if-else); }
-.exec-node--type-code .exec-node__icon { color: var(--node-type-code); }
-.exec-node--type-http-request .exec-node__icon { color: var(--node-type-http-request); }
-.exec-node--type-question-classifier .exec-node__icon { color: var(--node-type-question-classifier); }
-.exec-node--type-variable-aggregator .exec-node__icon { color: var(--node-type-variable-aggregator); }
-.exec-node--type-variable-assigner .exec-node__icon { color: var(--node-type-variable-assigner); }
-.exec-node--type-assigner .exec-node__icon { color: var(--node-type-assigner); }
-.exec-node--type-loop .exec-node__icon { color: var(--node-type-loop); }
-.exec-node--type-loop-start .exec-node__icon { color: var(--node-type-loop-start); }
-.exec-node--type-loop-end .exec-node__icon { color: var(--node-type-loop-end); }
-.exec-node--type-iteration .exec-node__icon { color: var(--node-type-iteration); }
-.exec-node--type-iteration-start .exec-node__icon { color: var(--node-type-iteration-start); }
-.exec-node--type-parameter-extractor .exec-node__icon { color: var(--node-type-parameter-extractor); }
-.exec-node--type-document-extractor .exec-node__icon { color: var(--node-type-document-extractor); }
-.exec-node--type-list-operator .exec-node__icon { color: var(--node-type-list-operator); }
-.exec-node--type-answer .exec-node__icon { color: var(--node-type-answer); }
-
+.exec-node:hover, .exec-node:focus-visible, .exec-node--active { border-color: var(--student-accent); box-shadow: var(--workbench-control-shadow); }
 .exec-node__icon {
-  font-size: 14px;
-  line-height: 1;
-  color: inherit;
-  flex-shrink: 0;
+  grid-row: span 2; width: 30px; height: 30px; border-radius: 8px; font-size: 16px;
+  color: color-mix(in srgb, var(--step-ink) 70%, var(--student-text));
+  background: color-mix(in srgb, var(--step-ink) 13%, var(--student-surface));
 }
-.exec-node--minor .exec-node__icon { font-size: 12px; }
-.indicator-badge--ok .indicator-check-icon {
-  font-size: 10px;
-  vertical-align: -0.1em;
-}
-
-.exec-node__name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--panel-text);
-}
-
-.exec-node--minor .exec-node__name {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--panel-muted);
-}
-
-.exec-node__indicator {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 4px;
-}
-
-.indicator-pulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--status-running-color);
-  animation: dot-pulse 1s ease-in-out infinite;
-}
-
-@keyframes dot-pulse {
-  0%, 100% { transform: scale(0.8); opacity: 0.5; }
-  50% { transform: scale(1.25); opacity: 1; }
-}
-
-.indicator-badge {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.indicator-badge--ok {
-  background: var(--status-success-bg);
-  color: var(--status-success-color);
-}
-
-.indicator-badge--fail {
-  background: var(--status-fail-bg);
-  color: var(--el-color-danger);
-}
-
+.exec-node__name { font-size: 13px; line-height: 1.4; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.exec-node__meta { display: flex; gap: 7px; align-items: center; font-size: 11px; color: var(--student-muted); font-variant-numeric: tabular-nums; }
+.outcome--success { color: var(--status-success-color); }
+.outcome--danger { color: var(--status-fail-color); }
+.outcome--primary { color: var(--status-running-color); }
 .exec-strip__empty {
-  color: var(--text-color-secondary);
+  color: var(--student-muted);
   font-size: 12px;
-  padding: 0 12px;
+  padding: 0;
 }
 
 /* 实验报告弹窗 */
@@ -1315,7 +982,10 @@ watch(
   border-radius: 12px !important;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.13) !important;
   border: 1px solid var(--card-border) !important;
-  padding: 16px !important;
+  max-width: calc(100vw - 24px);
+  max-height: min(64vh, 540px);
+  overflow-y: auto;
+  padding: 8px !important;
 }
 
 .exec-detail {

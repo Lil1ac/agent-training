@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       classroom_release:
-        description: '用本次构建的六个 JAR 和独立 Dify 验证会议纪要课堂'
+        description: '用本次构建的六个 JAR 和独立 Dify 验证会议纪要练习的发布、提交和评分'
         type: boolean
         default: false
 

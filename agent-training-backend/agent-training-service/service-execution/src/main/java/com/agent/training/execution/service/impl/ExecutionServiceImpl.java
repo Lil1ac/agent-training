@@ -93,6 +93,8 @@ public class ExecutionServiceImpl extends ServiceImpl<ExecutionTraceMapper, Exec
             snapshotService.saveSnapshots(snapshots);
         }
 
+        // 普通试跑只归档；答卷及评测通知由拥有这些状态的 Lab 服务登记。
+
         return trace;
     }
 

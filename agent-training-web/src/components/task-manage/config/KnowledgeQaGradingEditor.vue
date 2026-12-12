@@ -3,7 +3,7 @@
     <header class="knowledge-grading__header">
       <div>
         <h3>知识库问答判题</h3>
-        <p>平台核对检索与引用，模型给出评审建议，教师确认语义结果。</p>
+        <p>平台核对检索与引用，并自动评估回答是否符合题目要求。</p>
       </div>
       <el-switch
         :model-value="model?.enabled ?? false"
@@ -21,7 +21,7 @@
     <div v-else-if="model.enabled" class="knowledge-grading__body">
       <p v-if="unavailable" role="alert">请先配置含 question 输入、知识检索节点和 answer 输出的参考工作流，或关闭判题。</p>
       <el-form label-position="top" size="small" class="knowledge-grading__form knowledge-grading__form--resources">
-        <el-form-item label="课程共享知识库" for="knowledge-qa-dataset">
+        <el-form-item label="判题共享知识库" for="knowledge-qa-dataset">
           <el-select
             id="knowledge-qa-dataset"
             :model-value="model.datasetId ?? undefined"
@@ -29,7 +29,7 @@
             :loading="resourcesLoading"
             :no-data-text="resourcesFailed ? '知识库载入失败' : '没有已就绪的共享知识库'"
             class="knowledge-grading__select"
-            placeholder="选择课程共享知识库"
+            placeholder="选择判题共享知识库"
             filterable
             @update:model-value="updateResource('datasetId', $event)"
           >

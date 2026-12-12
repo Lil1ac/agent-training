@@ -177,7 +177,7 @@ if __name__ == '__main__':
         if len(sys.argv)>2:
             state['worker_connections'] = int(sys.argv[2])
             assert 1 <= state['worker_connections'] <= 1024
-        # 执行槽位与 HTTP 连接额度独立，课堂压测可只调整前者。
+        # 执行槽位与 HTTP 连接额度独立，比较执行容量时可只调整前者。
         execution_slots = int(sys.argv[3]) if len(sys.argv) > 3 else 4
         if not 1 <= execution_slots <= 64:
             raise ValueError('Execution slots must be between 1 and 64')

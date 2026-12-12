@@ -40,7 +40,9 @@ BEGIN
                    SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid=d.refobjid
                    WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid
                      AND d.refclassid='pg_extension'::regclass AND d.deptype='e' AND e.extname IN ('pgcrypto','uuid-ossp'))
-               AND (p.proname NOT IN ('lab_advance_graph_revision','task_publication_immutable','update_updated_at_column')
+               AND (p.proname NOT IN ('lab_advance_graph_revision','task_publication_immutable','update_updated_at_column',
+                    'lab_bind_exam_run','lab_bind_exam_answer','lab_exam_verdict','lab_exam_settle','lab_lock_submitted_exam_progress',
+                    'lab_stamp_auto_verdict','lab_submission_notice')
                     OR p.prosecdef OR p.pronargs<>0 OR p.prorettype<>'trigger'::regtype)) THEN
         RAISE EXCEPTION 'role_isolation: unclassified or privileged public function';
     END IF;

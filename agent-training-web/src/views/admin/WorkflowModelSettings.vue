@@ -1,49 +1,55 @@
 <template>
   <div class="model-settings">
-    <WorkflowProviderSettings @changed="refresh" />
-    <section class="model-panel" aria-labelledby="default-models-heading">
-      <header class="model-panel__header">
-        <div class="model-panel__heading">
-          <h2 id="default-models-heading">默认模型</h2>
-          <p>默认模型仅用于新建节点。</p>
-        </div>
-        <el-button :icon="Refresh" :loading="refreshing" @click="refresh">刷新平台目录</el-button>
-      </header>
-      <div class="model-panel__body model-defaults-grid">
-        <el-form
-          v-for="item in modelTypes"
-          :key="item.type"
-          class="model-default"
-          label-position="top"
-          @submit.prevent="save(item.type)"
-        >
-          <el-form-item class="model-default__field">
-            <template #label>
-              <span class="model-default__label">
-                <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
-                {{ item.title }}
-              </span>
-            </template>
-            <WorkflowModelSelect
-              :type="item.type"
-              :selection="chosen[item.type] ?? catalogs[item.type].catalog?.configuredDefault"
-              :disabled="saving[item.type]"
-              @select="chosen[item.type] = $event"
-            />
-          </el-form-item>
-          <div class="model-default__actions">
-            <el-button
-              type="primary"
-              native-type="submit"
-              :loading="saving[item.type]"
-              :disabled="!chosen[item.type] || catalogs[item.type].loading || catalogs[item.type].error"
+    <el-tabs v-model="activeTab" class="settings-tabs">
+      <el-tab-pane label="供应商与凭据" name="providers">
+        <WorkflowProviderSettings @changed="refresh" />
+      </el-tab-pane>
+      <el-tab-pane label="默认模型" name="defaults">
+        <section class="model-panel" aria-labelledby="default-models-heading">
+          <header class="model-panel__header">
+            <div class="model-panel__heading">
+              <h2 id="default-models-heading">实训默认模型</h2>
+              <p>新建节点时，系统将使用对应类型的默认模型。</p>
+            </div>
+            <el-button :icon="Refresh" :loading="refreshing" @click="refresh">刷新平台目录</el-button>
+          </header>
+          <div class="model-panel__body model-defaults-grid">
+            <el-form
+              v-for="item in modelTypes"
+              :key="item.type"
+              class="model-default"
+              label-position="top"
+              @submit.prevent="save(item.type)"
             >
-              保存默认模型
-            </el-button>
+              <el-form-item class="model-default__field">
+                <template #label>
+                  <span class="model-default__label">
+                    <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
+                    {{ item.title }}
+                  </span>
+                </template>
+                <WorkflowModelSelect
+                  :type="item.type"
+                  :selection="chosen[item.type] ?? catalogs[item.type].catalog?.configuredDefault"
+                  :disabled="saving[item.type]"
+                  @select="chosen[item.type] = $event"
+                />
+              </el-form-item>
+              <div class="model-default__actions">
+                <el-button
+                  type="primary"
+                  native-type="submit"
+                  :loading="saving[item.type]"
+                  :disabled="!chosen[item.type] || catalogs[item.type].loading || catalogs[item.type].error"
+                >
+                  保存默认模型
+                </el-button>
+              </div>
+            </el-form>
           </div>
-        </el-form>
-      </div>
-    </section>
+        </section>
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -56,6 +62,7 @@ import WorkflowProviderSettings from './WorkflowProviderSettings.vue'
 import type { ModelSelection, WorkflowModelType } from '@/api/modelCatalogApi'
 import { loadModelCatalog, saveDefaultModel, useModelCatalog } from '@/composables/useModelCatalog'
 
+const activeTab = ref('providers')
 const modelTypes = [
   { type: 'llm', title: '对话模型', icon: ChatDotRound },
   { type: 'rerank', title: '知识检索重排模型', icon: Sort }
@@ -95,13 +102,16 @@ async function save(type: WorkflowModelType) {
 
 <style scoped>
 .model-settings {
-  display: grid;
-  gap: 16px;
+  min-width: 0;
 }
+.settings-tabs { --el-color-primary: var(--student-accent); }
+.settings-tabs :deep(.el-tabs__item) { font-weight: 600; }
+.settings-tabs :deep(.el-tabs__header) { margin: 0 0 14px; }
+.settings-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--student-border); }
 
 .model-defaults-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 
@@ -110,9 +120,9 @@ async function save(type: WorkflowModelType) {
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
+  padding: 14px;
+  border-radius: 9px;
+  background: var(--student-shell-bg);
 }
 
 .model-default__field {
@@ -128,7 +138,7 @@ async function save(type: WorkflowModelType) {
 }
 
 .model-default__label .el-icon {
-  color: var(--el-color-primary);
+  color: var(--student-accent);
   font-size: 16px;
 }
 

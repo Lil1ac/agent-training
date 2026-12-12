@@ -9,7 +9,7 @@
           <path d="M2 12l10 5 10-5"/>
         </svg>
       </div>
-      <h1 class="app-title">Agent 实训平台</h1>
+      <h1 class="app-title">Agent 学习平台</h1>
     </div>
 
     <!-- 导航菜单 -->

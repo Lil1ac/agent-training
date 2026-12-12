@@ -1,44 +1,12 @@
 <!-- 教师端：学生任务进度总览。展示所有学生×所有任务的完整矩阵，含进度状态与执行情况。 -->
 <template>
   <div class="stp">
-    <section class="stp__cards">
-      <div class="stp__card">
-        <div class="stp__card-icon stp__card-icon--students">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="17" cy="7" r="3"/><path d="M21 21v-2a3 3 0 0 0-3-3h-1"/></svg>
-        </div>
-        <div class="stp__card-body">
-          <em class="stp__card-value">{{ overview.studentCount }}</em>
-          <span class="stp__card-label">学生总数</span>
-        </div>
-      </div>
-      <div class="stp__card">
-        <div class="stp__card-icon stp__card-icon--tasks">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="12" y2="17"/></svg>
-        </div>
-        <div class="stp__card-body">
-          <em class="stp__card-value">{{ overview.taskCount }}</em>
-          <span class="stp__card-label">任务总数</span>
-        </div>
-      </div>
-      <div class="stp__card">
-        <div class="stp__card-icon stp__card-icon--submitted">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
-        </div>
-        <div class="stp__card-body">
-          <em class="stp__card-value">{{ overview.submittedCount }}</em>
-          <span class="stp__card-label">已提交</span>
-        </div>
-      </div>
-      <div class="stp__card">
-        <div class="stp__card-icon stp__card-icon--rate">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-        </div>
-        <div class="stp__card-body">
-          <em class="stp__card-value">{{ overview.completionRate }}%</em>
-          <span class="stp__card-label">整体完成率</span>
-        </div>
-      </div>
-    </section>
+    <TeacherMetricStrip label="学生任务进度汇总" :items="[
+      { label: '学生总数', value: overview.studentCount },
+      { label: '任务总数', value: overview.taskCount },
+      { label: '已提交', value: overview.submittedCount },
+      { label: '整体完成率', value: overview.completionRate + '%' }
+    ]" />
 
     <!-- 筛选栏 -->
     <section class="stp__toolbar">
@@ -102,7 +70,7 @@
       <div v-else class="stp__panels">
         <!-- 左侧学生列表 -->
         <aside class="stp__left">
-          <div class="stp__left-head">学生列表</div>
+          <div class="stp__left-head">学生列表 <span>{{ groupedByStudent.length }}</span></div>
           <ul class="stp__student-list" role="list">
             <li
               v-for="group in groupedByStudent"
@@ -112,7 +80,9 @@
               role="button"
               tabindex="0"
               @click="selectedUserId = group.userId"
-              @keydown.enter.space.prevent="selectedUserId = group.userId"
+              :aria-pressed="selectedUserId === group.userId"
+              @keydown.space.prevent="selectedUserId = group.userId"
+              @keydown.enter.prevent="selectedUserId = group.userId"
             >
               <span class="stp__student-avatar">{{ avatarChar(group.userName) }}</span>
               <div class="stp__student-info">
@@ -128,8 +98,7 @@
         <div class="stp__right">
           <template v-if="!selectedUserId">
             <div class="stp__right-empty">
-              <span class="stp__right-empty-icon">👈</span>
-              <span>请从左侧选择一名学生查看其各任务进度</span>
+              <span>选择学生查看任务进度</span>
             </div>
           </template>
           <template v-else>
@@ -258,6 +227,7 @@
 </template>
 
 <script setup lang="ts">
+import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import executionTraceApi from '@/api/executionTraceApi'
@@ -668,108 +638,37 @@ watch(groupedByStudent, (groups) => {
 /* ===== 学生任务进度页 —— 教师端专业视图 ===== */
 .stp {
   --stp-bg: var(--bg-color);
-  --stp-surface: var(--card-bg);
-  --stp-border: var(--card-border);
-  --stp-text: var(--text-color);
-  --stp-muted: var(--text-color-secondary);
-  --stp-primary: var(--el-color-primary);
+  --stp-surface: var(--student-surface);
+  --stp-border: var(--student-border);
+  --stp-text: var(--student-text);
+  --stp-muted: var(--student-muted);
+  --stp-primary: var(--student-accent);
   --stp-success: var(--status-success-color);
   --stp-warning: var(--el-color-warning);
   --stp-danger: var(--el-color-danger);
-  --stp-primary-soft: color-mix(in srgb, var(--stp-primary) 10%, var(--stp-surface));
+  --stp-primary-soft: var(--student-accent-soft);
   --stp-success-soft: color-mix(in srgb, var(--stp-success) 10%, var(--stp-surface));
   --stp-warning-soft: color-mix(in srgb, var(--stp-warning) 10%, var(--stp-surface));
   --stp-danger-soft: color-mix(in srgb, var(--stp-danger) 10%, var(--stp-surface));
-  --stp-purple: #7c3aed;
-  --stp-purple-soft: color-mix(in srgb, #7c3aed 10%, var(--stp-surface));
+  --stp-purple: var(--node-type-llm);
+  --stp-purple-soft: color-mix(in srgb, var(--node-type-llm) 10%, var(--stp-surface));
   --stp-radius: 10px;
   --stp-radius-sm: 6px;
   --stp-space: 20px;
   --stp-space-sm: 14px;
-  --stp-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  --stp-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
+  --stp-shadow: var(--workbench-control-shadow);
+  --stp-shadow-card: var(--workbench-control-shadow);
   min-height: 100%;
-  padding: var(--stp-space);
-  background: var(--stp-bg);
+  background: transparent;
   color: var(--stp-text);
   font-size: 14px;
   line-height: 1.6;
+  box-sizing: border-box;
+  padding: min(24px, var(--portal-gutter));
 }
 
-/* ----- 概览卡片 ----- */
-.stp__cards {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--stp-space-sm);
-  margin-bottom: var(--stp-space);
-}
-
-.stp__card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: var(--stp-space-sm) 18px;
-  background: var(--stp-surface);
-  border-radius: var(--stp-radius);
-  border: 1px solid var(--stp-border);
-  box-shadow: var(--stp-shadow-card);
-}
-
-.stp__card-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.stp__card-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.stp__card-icon--students {
-  background: var(--stp-primary-soft);
-  color: var(--stp-primary);
-}
-
-.stp__card-icon--tasks {
-  background: var(--stp-purple-soft);
-  color: var(--stp-purple);
-}
-
-.stp__card-icon--submitted {
-  background: var(--stp-success-soft);
-  color: var(--stp-success);
-}
-
-.stp__card-icon--rate {
-  background: var(--stp-warning-soft);
-  color: var(--stp-warning);
-}
-
-.stp__card-body {
-  display: flex;
-  flex-direction: column;
-}
-
-.stp__card-value {
-  font-style: normal;
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: var(--stp-text);
-  line-height: 1.3;
-}
-
-.stp__card-label {
-  font-size: 0.8125rem;
-  color: var(--stp-muted);
-}
-
-/* ----- 筛选栏 ----- */
 .stp__toolbar {
+  margin-top: 18px;
   margin-bottom: var(--stp-space);
 }
 
@@ -896,7 +795,7 @@ watch(groupedByStudent, (groups) => {
 
 .stp__student-item--active .stp__student-avatar {
   background: var(--stp-primary);
-  color: #fff;
+  color: var(--workbench-on-accent);
 }
 
 .stp__student-info {
@@ -993,7 +892,7 @@ watch(groupedByStudent, (groups) => {
   height: 40px;
   border-radius: 50%;
   background: var(--stp-primary);
-  color: #fff;
+  color: var(--workbench-on-accent);
   font-size: 1rem;
   font-weight: 700;
   display: inline-flex;
@@ -1198,27 +1097,14 @@ watch(groupedByStudent, (groups) => {
 }
 
 /* ----- 响应式 ----- */
-@media (max-width: 1200px) {
-  .stp__cards {
-    grid-template-columns: repeat(2, 1fr);
-  }
+@media (max-width: 820px) {
+  .stp__panels { flex-direction: column; }
+  .stp__left { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--stp-border); }
+  .stp__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stp__input, .stp__select, .stp__select--sm { width: 100%; min-width: 0; }
+  .stp__filter-actions { margin-left: 0; align-items: end; }
+  .stp__right-head-top, .stp__right-stats { flex-wrap: wrap; }
 }
-
-@media (max-width: 768px) {
-  .stp__cards {
-    grid-template-columns: 1fr;
-  }
-
-  .stp__panels {
-    flex-direction: column;
-  }
-
-  .stp__left {
-    width: 100%;
-    max-height: 200px;
-    border-right: none;
-    border-bottom: 1px solid var(--stp-border);
-    border-radius: var(--stp-radius) var(--stp-radius) 0 0;
-  }
-}
+.stp__left-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--stp-text); }
+.stp__left-head span { font-variant-numeric: tabular-nums; color: var(--stp-muted); }
 </style>

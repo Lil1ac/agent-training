@@ -44,12 +44,13 @@ const avgTokenTimeText = computed(() => {
   display: flex;
   align-items: center;
   gap: 0;
+  flex-wrap: wrap;
 }
 
 .dashboard-bar__item {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: column-reverse;
+  gap: 4px;
   padding: 0 20px;
 }
 
@@ -58,7 +59,7 @@ const avgTokenTimeText = computed(() => {
 }
 
 .dashboard-bar__value {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-color);
@@ -66,11 +67,11 @@ const avgTokenTimeText = computed(() => {
 }
 
 .dashboard-bar__value--accent {
-  color: var(--el-color-primary);
+  color: var(--student-accent);
 }
 
 .dashboard-bar__label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
   line-height: 1.3;
 }
@@ -89,7 +90,7 @@ const avgTokenTimeText = computed(() => {
   }
 
   .dashboard-bar__item {
-    flex: 0 0 50%;
+    flex: 1 1 auto;
     padding: 4px 8px;
   }
 

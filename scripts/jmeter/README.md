@@ -1,8 +1,8 @@
-# Dify 引擎课堂并发压测
+# Dify 工作流并发压测
 
-[课堂执行计划](agent-training-classroom-run-chain.jmx) 在准备阶段通过网关登录并保存学生工作流，再用同步计时器同时放行 30 个运行请求。使用隔离测试环境和互不相同的测试学生账号。准备人数不足或账号重复时，运行线程不会发送请求。
+压测先通过网关登录并保存工作流，再让独立测试账号同时发起运行，用于测量突发负载下的排队和启动耗时。并发请求数由 `-Jstudents` 指定。准备账号不足或重复时，运行线程会跳过请求。下例复现历史的 30 个并发请求对照。[JMeter 测试计划](agent-training-classroom-run-chain.jmx)
 
-## 30 人对照
+## 复现 30 个并发请求的对照
 
 1. 按 [隔离运行说明](../runtime/README.md) 准备测试网关、Lab 和独立 PostgreSQL。导入同一份已发布任务及其工作流，使用同一模型和输入。可用「角色型 Agent」的已发布参考图及 `qwen-flash`，输入 `{"topic":"校园图书馆的借阅建议"}`。
 2. 准备 30 名测试学生，按 [示例 CSV](classroom-run-chain-data.example.csv) 的表头填写数据。`graph_data_json` 是完整学生图，`inputs_json` 是运行入参。将示例密码和任务 ID 替换为本次测试值。测试账号文件放到 `.cache`，新建 UTF-8 文件时传 `-Jdata_encoding=UTF-8`。仓库旧示例使用 GB2312。
@@ -21,7 +21,7 @@ New-Item -ItemType Directory $runDir | Out-Null
 $jmeterParams = @('-Jstudents=30', '-Jport=18080', '-Jdata_encoding=UTF-8',
   '-Jtest_data_file=.cache/jmeter/students.private.csv', "-Jpostgres_container=$postgres")
 
-function Invoke-ClassroomArm([int]$slots) {
+function Invoke-WorkflowLoad([int]$slots) {
     $prefix = Join-Path $runDir "arm-$slots"
     $startedAt = [DateTimeOffset]::UtcNow.ToString('o')
     & $jmeter -n -t $plan @jmeterParams "-Jexecution_limit=$slots" `
@@ -38,7 +38,7 @@ function Invoke-ClassroomArm([int]$slots) {
 }
 ```
 
-三处上限均为 4 时执行 `Invoke-ClassroomArm 4`。按上面的步骤切换三处上限并确认均为 8 后，再执行 `Invoke-ClassroomArm 8`。
+三处上限均为 4 时执行 `Invoke-WorkflowLoad 4`。按上面的步骤切换三处上限并确认均为 8 后，再执行 `Invoke-WorkflowLoad 8`。
 
 ## 结果口径
 
@@ -54,6 +54,6 @@ function Invoke-ClassroomArm([int]$slots) {
 
 分位数使用 nearest-rank。以 JSON 中的准备人数、提交人数和发出时间跨度确认本组负载是否有效。JMeter 退出码仅说明工具进程执行情况，报告和 JTL 还需检查样本终态及对账。
 
-客户端收到的 SSE 正文保存至读到终态或断连为止，同时保存 HTTP 错误正文。目录由 `-Jraw_response_dir` 指定，默认 `.cache/jmeter/raw-responses`。报告用请求 ID 关联文件，并统计 `raw_responses_saved` 和 `raw_response_save_failures`。原始正文含测试输入及回答，只放在本地缓存。归档时保留每档 JSON、JTL、时间窗及脱敏日志副本，同时记录发布版本、工作流和输入、模型及实际并发配置。保留失败组和冒烟组的证据，给每组注明用途。共享模型插件的日志按时间窗核对。 [已归档的 30 人对照](../../agent-training-backend/docs/verification/2026-11-14-classroom-30/README.md)
+客户端收到的 SSE 正文保存至读到终态或断连为止，同时保存 HTTP 错误正文。目录由 `-Jraw_response_dir` 指定，默认 `.cache/jmeter/raw-responses`。报告用请求 ID 关联文件，并统计 `raw_responses_saved` 和 `raw_response_save_failures`。原始正文含测试输入及回答，只放在本地缓存。归档时保留每档 JSON、JTL、时间窗及脱敏日志副本，同时记录发布版本、工作流和输入、模型及实际并发配置。保留失败组和冒烟组的证据，给每组注明用途。共享模型插件的日志按时间窗核对。 [30 个并发请求的历史对照](../../agent-training-backend/docs/verification/2026-11-14-classroom-30/README.md)
 
 运行与停止接口见[实训联调路由](../../agent-training-backend/docs/architecture/lab-frontend-backend-map.md)。

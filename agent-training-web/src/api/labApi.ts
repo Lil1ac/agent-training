@@ -95,12 +95,12 @@ export interface TeacherSubmissionDetail extends TeacherSubmission {
   terminalOutputs: unknown
 }
 
-export type EvaluationStatus = 'DISABLED' | 'NOT_SUBMITTED' | 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+export type EvaluationStatus = 'DISABLED' | 'NOT_SUBMITTED' | 'PENDING' | 'RUNNING' | 'PASSED' | 'FAILED' | 'ERROR'
 
 export interface EvaluationCheck {
   code: string
   label?: string
-  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  status: 'PASSED' | 'FAILED' | 'ERROR'
   message: string
 }
 
@@ -117,11 +117,10 @@ export interface EvaluationResult {
 
 export interface EvaluationCaseResult {
   name: string
-  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  status: 'PASSED' | 'FAILED' | 'ERROR'
   inputs: Record<string, string>
   output?: string | null
   checks?: EvaluationCheck[]
-  requiresReview?: boolean
   evidence?: Array<{ citation?: string | null; text: string }>
   judgments?: EvaluationJudgment[]
   referenceCitation?: string | null
@@ -135,16 +134,11 @@ export interface EvaluationJudgment {
   label?: string
   criterion?: string
   referenceText?: string
-  status: 'PASSED' | 'FAILED' | 'REVIEW_REQUIRED'
+  status: 'PASSED' | 'FAILED' | 'ERROR'
   message?: string
   evidence?: string | null
   confirmedStatus?: 'PASSED' | 'FAILED'
   overrideReason?: string
-}
-
-export interface EvaluationCaseReview {
-  caseIndex: number
-  judgments: Array<{ code: string; passed: boolean; overrideReason?: string }>
 }
 
 export interface TeacherEvaluationResult extends EvaluationResult {
@@ -156,7 +150,10 @@ export interface TeacherEvaluationResult extends EvaluationResult {
  * 统一的 Lab API（替代 standardTrainingApi + studentWorkflowApi）
  * 通过 mode 参数区分 standard / experiment
  */
-const labApi = {
+export function createLabApi(exam?: { id: string; taskId: string }) {
+  // 在编辑器创建时绑定考试范围，切换页面后晚到的保存仍指向原答卷。
+  const work = exam ? `/lab/tests/${exam.id}/work/${exam.taskId}` : '/lab'
+  return {
   getTaskRuntimeMetrics: (taskId: string, signal: AbortSignal) =>
     request.get<unknown, TaskRuntimeMetrics>(`/lab/tasks/${taskId}/runtime-metrics`, { signal, silentError: true }),
 
@@ -166,7 +163,7 @@ const labApi = {
    * 获取视图（standard 模式）
    */
   getView: (userId: string, taskId: string) => {
-    return request.get<any, StandardTrainingView>(`/lab/standard/view?userId=${userId}&taskId=${taskId}`)
+    return request.get<any, StandardTrainingView>(`${work}/standard/view?userId=${userId}&taskId=${taskId}`)
   },
 
   /**
@@ -180,14 +177,14 @@ const labApi = {
    * 获取或创建工作流（两模式通用）
    */
   getOrCreateWorkflow: (userId: string, taskId: string, mode: 'standard' | 'experiment') => {
-    return request.get<any, LabState>(`/lab/${mode}/workflow?userId=${userId}&taskId=${taskId}`)
+    return request.get<any, LabState>(`${work}/${mode}/workflow?userId=${userId}&taskId=${taskId}`)
   },
 
   /**
    * 保存工作流（两模式通用）
    */
   saveWorkflow: (payload: LabSaveRequest, mode: 'standard' | 'experiment') => {
-    return request.post<any, LabState>(`/lab/${mode}/workflow`, payload)
+    return request.post<any, LabState>(`${work}/${mode}/workflow`, payload)
   },
 
   /**
@@ -201,7 +198,7 @@ const labApi = {
    * 重置状态（两模式通用）
    */
   resetState: (userId: string, taskId: string, mode: 'standard' | 'experiment') => {
-    return request.post(`/lab/${mode}/reset?userId=${userId}&taskId=${taskId}`)
+    return request.post(`${work}/${mode}/reset?userId=${userId}&taskId=${taskId}`)
   },
 
   // ========== 执行 ==========
@@ -226,7 +223,7 @@ const labApi = {
     signal?: AbortSignal
   ) => {
     return sseRequest(
-      `/lab/${mode}/execute/stream`,
+      `${work}/${mode}/execute/stream`,
       { body: JSON.stringify(withRunRequestId(payload)), signal },
       onMessage,
       onError,
@@ -247,7 +244,7 @@ const labApi = {
     signal?: AbortSignal
   ) => {
     return sseRequest(
-      `/lab/${mode}/execute/chat/stream`,
+      `${work}/${mode}/execute/chat/stream`,
       { body: JSON.stringify(withRunRequestId(payload)), signal },
       onMessage,
       onError,
@@ -259,7 +256,7 @@ const labApi = {
    * 阻塞执行（experiment 模式）
    */
   execute: (payload: LabRunRequest, mode: 'standard' | 'experiment') => {
-    return request.post<any, LabState>(`/lab/${mode}/execute`, withRunRequestId(payload))
+    return request.post<any, LabState>(`${work}/${mode}/execute`, withRunRequestId(payload))
   },
 
   /**
@@ -280,14 +277,14 @@ const labApi = {
     form.append('file', file)
     form.append('userId', userId)
     form.append('taskId', taskId)
-    return request.post<any, { id: string }>(`/lab/${mode}/run/upload-file`, form)
+    return request.post<any, { id: string }>(`${work}/${mode}/run/upload-file`, form)
   },
 
   /**
    * 获取应用信息
    */
   getAppInfo: (taskId: string, mode: 'standard' | 'experiment') => {
-    return request.get<any, { info: Record<string, any>; site: Record<string, any> }>(`/lab/${mode}/app-info?taskId=${taskId}`)
+    return request.get<any, { info: Record<string, any>; site: Record<string, any> }>(`${work}/${mode}/app-info?taskId=${taskId}`)
   },
 
   // ========== 标准模式特有 ==========
@@ -296,25 +293,28 @@ const labApi = {
    * 校验当前步骤（两模式通用）
    */
   validateStep: (payload: LabStepRequest, mode: 'standard' | 'experiment') => {
-    return request.post<any, StepValidationResult>(`/lab/${mode}/step/validate`, payload)
+    return request.post<any, StepValidationResult>(`${work}/${mode}/step/validate`, payload)
   },
 
   /**
    * 完成当前步骤（两模式通用）
    */
   completeStep: (payload: LabStepRequest, mode: 'standard' | 'experiment') => {
-    return request.post<any, LabState>(`/lab/${mode}/step/complete`, payload)
+    return request.post<any, LabState>(`${work}/${mode}/step/complete`, payload)
   },
 
   /**
    * 提交任务（两模式通用）
    */
   submitTask: (taskId: string, mode: 'standard' | 'experiment', graph: Record<string, unknown>) => {
-    return request.post(`/lab/${mode}/submit`, graph, { params: { taskId } })
+    return request.post(`${work}/${mode}/submit`, graph, { params: { taskId } })
   },
 
+  getMySubmissionEvaluation: (id: string, signal: AbortSignal) =>
+    request.get<unknown, EvaluationResult>(`/lab/me/submissions/${id}/evaluation`, { signal, sensitive: true, silentError: true }),
+
   getStandardEvaluation: (taskId: string, signal?: AbortSignal) =>
-    request.get<unknown, EvaluationResult>('/lab/standard/evaluation', {
+    request.get<unknown, EvaluationResult>(`${work}/standard/evaluation`, {
       params: { taskId }, signal, sensitive: true, silentError: true
     }),
 
@@ -383,14 +383,10 @@ const labApi = {
   }, signal: AbortSignal) =>
     request.post<unknown, EvaluationCaseResult>(`/lab/generic-grading/${taskId}/preview`, draft, {
       signal, sensitive: true, silentError: true, timeout: 145_000
-    }),
-
-  reviewEvaluation: (submittedRunId: string, review: {
-    passed: boolean; reason: string; caseReviews?: EvaluationCaseReview[]; studentFeedback?: string
-  }, signal?: AbortSignal) =>
-    request.post<unknown, TeacherEvaluationResult>(`/lab/submissions/${submittedRunId}/evaluation/review`, review, {
-      signal, sensitive: true, silentError: true
     })
 }
 
+}
+
+const labApi = createLabApi()
 export default labApi

@@ -73,7 +73,7 @@
               <div class="empty-editor-icon">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               </div>
-              <p class="empty-editor-text">请从左侧列表选择步骤进行编辑</p>
+              <p class="empty-editor-text">请选择一个步骤进行编辑</p>
             </div>
             <div v-else class="editor">
               <!-- 引导信息 -->
@@ -706,6 +706,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 
 <style scoped>
 .protocol {
+  container: protocol / inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -719,7 +720,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
   min-height: 0;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(55%, 1fr) minmax(300px, 420px);
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 38%, 420px);
   gap: 0;
   border: 1px solid var(--card-border);
   border-radius: 10px;
@@ -834,7 +835,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 }
 
 .editor-block:hover {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--workbench-control-shadow);
 }
 
 .editor-block-head {
@@ -975,7 +976,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 }
 
 .action-card:hover {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--workbench-control-shadow);
 }
 
 .action-card--add { border-left-color: var(--el-color-primary); }
@@ -1044,7 +1045,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 }
 
 .op-btn:hover {
-  background: rgba(0, 181, 120, 0.08);
+  background: var(--student-accent-soft);
 }
 
 .op-btn--danger {
@@ -1052,7 +1053,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 }
 
 .op-btn--danger:hover {
-  background: rgba(255, 77, 79, 0.08);
+  background: var(--el-color-danger-light-9);
 }
 
 /* Action panel */
@@ -1162,7 +1163,7 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
 }
 
 .validator-card:hover {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--workbench-control-shadow);
 }
 
 .validator-card-left {
@@ -1197,5 +1198,9 @@ function setEditingEqualsText(v: string) { editingEqualsText.value = v }
   display: flex;
   align-items: center;
   gap: 4px;
+}
+@container protocol (max-width: 680px) {
+  .layout { overflow-y: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(170px, 34%) minmax(250px, 1fr); }
+  .column-steps { border-top: 1px solid var(--student-border); }
 }
 </style>

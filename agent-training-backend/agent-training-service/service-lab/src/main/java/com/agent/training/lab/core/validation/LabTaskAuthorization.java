@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Objects;
+import com.agent.training.lab.exam.ExamWorkspace;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -19,6 +20,8 @@ public class LabTaskAuthorization {
 
     public void authorize(UUID taskId) {
         if (taskId == null) throw new BusinessException("bad_request", "taskId 不能为空");
+        var exam = ExamWorkspace.current();
+        if (exam != null) { exam.require(taskId); return; }
         authorize(List.of(taskId));
     }
 

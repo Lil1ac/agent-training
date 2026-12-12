@@ -28,7 +28,7 @@ final class KnowledgeQaRules {
 
     static Result assess(KnowledgeQaGradingConfig.Case test, String answer, JsonNode outputs, UUID dataset) {
         if (outputs == null || !outputs.path("result").isArray()) {
-            return new Result(List.of(check("RETRIEVAL", Status.REVIEW_REQUIRED, "没有可核验的检索结果")), List.of(), Status.REVIEW_REQUIRED);
+            return new Result(List.of(check("RETRIEVAL", Status.ERROR, "没有可核验的检索结果")), List.of(), Status.ERROR);
         }
         List<Evidence> evidence = new ArrayList<>();
         Set<String> retrievedCitations = new LinkedHashSet<>();
@@ -38,11 +38,11 @@ final class KnowledgeQaRules {
             String source = hit.path("metadata").path("dataset_id").asText();
             String text = hit.path("content").asText();
             if (!dataset.toString().equals(source) || !hit.path("content").isTextual()) {
-                return new Result(List.of(check("RETRIEVAL", Status.REVIEW_REQUIRED, "检索来源未能核验")),
-                        List.copyOf(evidence), Status.REVIEW_REQUIRED);
+                return new Result(List.of(check("RETRIEVAL", Status.ERROR, "检索来源未能核验")),
+                        List.copyOf(evidence), Status.ERROR);
             }
             String indexedText = Normalizer.normalize(text, Normalizer.Form.NFKC).stripLeading();
-            // Dify 段落索引会移除片段开头的“[”。仅修复已验证来源片段开头的引用，保留原文供教师复核。
+            // Dify 段落索引会移除片段开头的“[”。仅修复已验证来源片段开头的引用，保留原文用于查看评测证据。
             String verifiableText = INDEXED_CITATION_PREFIX.matcher(indexedText).lookingAt() ? "[" + indexedText : indexedText;
             Set<String> codes = citations(verifiableText);
             retrievedCitations.addAll(codes);

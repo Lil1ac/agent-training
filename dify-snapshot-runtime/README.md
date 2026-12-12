@@ -4,12 +4,6 @@
 
 ## 启用 Dify 引擎直调
 
-启用课堂模型配额时，先升级所有处理课堂运行和插件回调的 Dify API 进程，
-在进程环境中设置 `AGENT_TRAINING_MODEL_QUOTA_REDIS_URL`，指向各 Lab 使用的同一个 Redis 实例和库号。
-支持 `redis://` 和 `rediss://`，凭据由部署环境注入。再在所有 Lab 启用
-`WORKFLOW_MODEL_QUOTA_ENABLED`。启用后 Lab 使用版本化私有入口 `/engine/runs/quota-v1/stream`。
-窗口和预计 token 配置、回退和验证见[逐调用模型配额](../agent-training-backend/docs/verification/2026-11-18-model-call-quota/README.md)。
-
 1. 从仓库根目录构建扩展镜像。Dockerfile 固定 Dify API 1.11.2，`patch_dify.py` 在补丁锚点未匹配时会中止构建。
 
    ```powershell
@@ -22,6 +16,7 @@
    | --- | --- |
    | `AGENT_TRAINING_ENGINE_WORKSPACE_ID` | 已配置所需模型、知识库和插件的 Dify 工作区 UUID |
    | `AGENT_TRAINING_SNAPSHOT_TOKEN` | 与 Lab 共用的私有运行接口密钥 |
+   | `SERVER_WORKER_AMOUNT` | 每个 Dify API 容器的 Gunicorn 进程数。学员试跑的工作流由 API 进程启动，Celery worker 处理知识库索引等后台任务 |
    | `AGENT_TRAINING_ENGINE_MAX_CONCURRENT` | 每个 API 进程的执行槽位，默认 4 |
    | `SERVER_WORKER_CONNECTIONS` | gevent 每 worker 的 HTTP 连接额度；本机验证 64 可避免 10 连接配置下的突发排队，不代表可执行 64 个工作流 |
 
@@ -35,10 +30,18 @@
 
 `POST /internal/agent-training/v1/engine/runs/stream` 及同前缀下的接口均使用 Bearer 密钥。该前缀只向调用它的平台内网服务开放，外网反向代理应拒绝该路径。
 
+## 运行容量
+
+估算高峰需要的平均执行位数时，用每秒新到达的运行请求数乘以平均占位秒数。统计到达量时包括新入队的试跑和隐藏用例回放，一次提交可能触发多次回放。短时突发还要观测已有多少执行位被占用、又有多少请求同时到达。登录、参加测试和查榜请求由平台接口单独统计。
+
+启用排队后，Lab 的全局执行预算限制同时派发的试跑数，Dify 各 API 进程的执行位由试跑和回放共用。调整 Lab 的 `WORKFLOW_RUN_QUEUE_MAX_ACTIVE` 时，同步更新数据库预算。用目标环境的工作流和模型分档压测，记录请求发出到收到 `workflow_started` 的 P95、引擎忙退和模型限流。需要衡量用户多久看到回答时，再记录首段模型输出。已有 30、50 个并发请求的记录都是本地突发实验，线上峰值和启动延迟目标需另行测量或约定。[预算调整步骤](../agent-training-backend/docs/architecture/workflow-run-queue.md#启用变更容量与回退) · [分阶段耗时定义](../agent-training-backend/docs/architecture/workflow-run-observability.md#延迟口径)
+
 ## 运行语义
 
 - 直调使用工作区、教学任务和工作流类型派生作用域 ID。Dify 的 `sys.app_id` 返回该 ID。旧草稿产生的 Chatflow 会话需重新开启。
 - Dify Redis 为同一工作区内的学生提供跨进程运行互斥与预检。每个 Dify API 进程默认有四个并发槽位，`GET /internal/agent-training/v1/engine/capacity` 返回该进程的活动数、峰值和拒绝计数，仍需私有令牌。
+- 正式通用评测与知识问答使用同一内网前缀下的 `POST /engine/evaluations/{submissionId}/cases/{caseIndex}/stream`。Redis 按工作区、提交、例号和执行身份互斥，允许同一学员的不同独立用例或普通试跑并行。回放使用原学员身份，语义评审沿用平台评分身份。该接口只接受无会话的工作流，和普通试跑共享引擎的物理容量限制。
+- 升级时先部署包含用例路由的 Dify 扩展，再启用新版 Lab 评测 worker，避免旧引擎返回 404 使新评测转入待复核。
 - 停止使用平台预先分配的运行 ID：在原生队列启动前绑定控制任务 ID，因此不依赖首个 SSE。HTTP 202 只表示命令接受，找不到任务归属返回 404；Lab 持久化停止意图并重试。真实终态在原生 worker 退出后转发，之后归还槽位。
 - 运行时校验会话、父消息、本地上传文件的归属。模型、知识库和工具使用所配置工作区的资源。聊天语音使用该工作区的默认语音识别和语音合成模型。
 
@@ -89,4 +92,4 @@ python dify-snapshot-runtime/smoke_engine.py --url http://127.0.0.1:5001 --code-
 
 参见 [平台工作流架构](../agent-training-backend/docs/architecture/workflow-architecture.md)。
 
-运行单与审计的真实故障注入、停止确认和容量对照见[实测与面试准备](../agent-training-backend/docs/architecture/workflow-stop-capacity.md)，复现入口见[本地验证脚本](../scripts/runtime/README.md)。停止协议升级需同时应用 Lab 停止字段迁移、升级 Lab 和前端。
+运行单与审计的真实故障注入、停止确认和容量对照见[停止与容量实测](../agent-training-backend/docs/architecture/workflow-stop-capacity.md)，复现入口见[本地验证脚本](../scripts/runtime/README.md)。停止协议升级需同时应用 Lab 停止字段迁移、升级 Lab 和前端。

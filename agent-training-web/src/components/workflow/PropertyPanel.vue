@@ -1,18 +1,67 @@
 <template>
   <div class="property-panel property-panel--floating" v-if="node">
-    <!-- 顶部身份区：节点类型 + 实训提示 -->
-    <div class="panel-identity" :style="identityTypeStyle">
-      <div class="panel-identity-row">
-        <span class="panel-identity__type-badge">{{ nodeTypeLabel }}</span>
+    <header class="panel-identity" :style="identityTypeStyle">
+      <el-icon class="panel-node-icon"><component :is="getIcon(currentType)" /></el-icon>
+      <div class="panel-node-heading">
+        <h3>{{ formData.title || nodeTypeLabel }}</h3>
+        <span v-if="formData.title && formData.title !== nodeTypeLabel">{{ nodeTypeLabel }}</span>
       </div>
-      <p v-if="showIdentityHint" class="panel-identity__hint">配置该节点在流程中的行为与参数</p>
-    </div>
+    </header>
 
     <div ref="panelContentRef" class="panel-content">
-      <el-tabs v-model="activeTab" class="config-tabs" :class="{ 'config-tabs--dataset': showDatasetTab }" type="border-card">
+      <el-tabs v-model="activeTab" class="config-tabs" :class="{ 'config-tabs--dataset': showDatasetTab }">
+        <el-tab-pane v-if="showDatasetTab" name="dataset" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><Document /></el-icon>资料集</span>
+          </template>
+          <el-form v-if="configComponent" label-position="top" class="config-form">
+            <div class="panel-section-body">
+              <component
+                :is="configComponent"
+                :form-data="formDataForConfig"
+                :update-field="updateField"
+                :can-edit="canEdit"
+                :source-nodes="sourceNodes"
+                :iteration-child-nodes="iterationChildNodes"
+                :task-id="taskId"
+                :node-id="node?.id"
+                :variable-groups="currentVariableGroups"
+                :is-chat-workflow="isChatFromMode"
+                :environment-variables="environmentVariables"
+                :conversation-variables="conversationVariables"
+                config-section="dataset"
+              />
+            </div>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane name="logic" class="config-tab-pane">
+          <template #label>
+            <span class="tab-label"><el-icon><EditPen /></el-icon> 参数配置</span>
+          </template>
+          <el-form v-if="configComponent" label-position="top" class="config-form">
+            <div class="panel-section-body">
+              <component
+                :is="configComponent"
+                :form-data="formDataForConfig"
+                :update-field="updateField"
+                :can-edit="canEdit"
+                :source-nodes="sourceNodes"
+                :iteration-child-nodes="iterationChildNodes"
+                :task-id="taskId"
+                :node-id="node?.id"
+                :variable-groups="currentVariableGroups"
+                :is-chat-workflow="isChatFromMode"
+                :environment-variables="environmentVariables"
+                :conversation-variables="conversationVariables"
+                :config-section="showDatasetTab ? 'settings' : 'all'"
+              />
+            </div>
+          </el-form>
+          <p v-else class="config-tab-empty">该节点没有可配置参数</p>
+        </el-tab-pane>
         <el-tab-pane name="basic" class="config-tab-pane">
           <template #label>
-            <span class="tab-label"><el-icon><Setting /></el-icon>基础</span>
+            <span class="tab-label"><el-icon><Setting /></el-icon>基础信息</span>
           </template>
           <el-form label-position="top" class="config-form">
             <el-form-item label="节点名称" class="config-form-item">
@@ -53,55 +102,6 @@
             </el-collapse>
           </el-form>
         </el-tab-pane>
-        <el-tab-pane v-if="showDatasetTab" name="dataset" class="config-tab-pane">
-          <template #label>
-            <span class="tab-label"><el-icon><Document /></el-icon>资料集</span>
-          </template>
-          <el-form v-if="configComponent" label-position="top" class="config-form">
-            <div class="panel-section-body">
-              <component
-                :is="configComponent"
-                :form-data="formDataForConfig"
-                :update-field="updateField"
-                :can-edit="canEdit"
-                :source-nodes="sourceNodes"
-                :iteration-child-nodes="iterationChildNodes"
-                :task-id="taskId"
-                :node-id="node?.id"
-                :variable-groups="currentVariableGroups"
-                :is-chat-workflow="isChatFromMode"
-                :environment-variables="environmentVariables"
-                :conversation-variables="conversationVariables"
-                config-section="dataset"
-              />
-            </div>
-          </el-form>
-        </el-tab-pane>
-        <el-tab-pane name="logic" class="config-tab-pane">
-          <template #label>
-            <span class="tab-label"><el-icon><EditPen /></el-icon> {{ showDatasetTab ? '逻辑' : '逻辑 / Prompt' }}</span>
-          </template>
-          <el-form v-if="configComponent" label-position="top" class="config-form">
-            <div class="panel-section-body">
-              <component
-                :is="configComponent"
-                :form-data="formDataForConfig"
-                :update-field="updateField"
-                :can-edit="canEdit"
-                :source-nodes="sourceNodes"
-                :iteration-child-nodes="iterationChildNodes"
-                :task-id="taskId"
-                :node-id="node?.id"
-                :variable-groups="currentVariableGroups"
-                :is-chat-workflow="isChatFromMode"
-                :environment-variables="environmentVariables"
-                :conversation-variables="conversationVariables"
-                :config-section="showDatasetTab ? 'settings' : 'all'"
-              />
-            </div>
-          </el-form>
-          <p v-else class="config-tab-empty">该节点无额外逻辑配置</p>
-        </el-tab-pane>
       </el-tabs>
     </div>
   </div>
@@ -117,7 +117,7 @@ import { Document, EditPen, Select, Setting } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
-import { getConfigComponent, getNodeTypeLabel, getOutputVariables, normalizeNodeFormData } from './nodes'
+import { getConfigComponent, getIcon, getNodeColor, getNodeTypeLabel, getOutputVariables, normalizeNodeFormData } from './nodes'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 import { applyChangedData, deepClone, getActiveWorkflowNodes, getPredecessorNodeIds, setByPath } from '@/utils/workflowGraph'
 
@@ -145,7 +145,7 @@ const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
 const formData = ref<any>({})
 const panelContentRef = ref<HTMLElement | null>(null)
 /** 配置标签页：基础 / 逻辑·Prompt */
-const activeTab = ref<string>('basic')
+const activeTab = ref<string>('logic')
 /** 底部折叠区默认折叠（本次修改） */
 const collapseActiveNames = ref<string[]>([])
 /** 传给子配置组件的为同一 reactive 对象，子组件内对 tools 等数组的 push 才能触发视图更新 */
@@ -164,11 +164,9 @@ const nodeTypeLabel = computed(() => {
 
 /** 身份区类型色（用于左侧色条/徽章），复用 --node-type-* */
 const identityTypeStyle = computed(() => ({
-  '--panel-type-color': `var(--node-type-${currentType.value}, var(--node-type-generic))`
+  '--panel-type-color': getNodeColor(currentType.value)
 }))
 
-/** 悬浮气泡内是否显示实训提示文案 */
-const showIdentityHint = computed(() => !!props.node)
 const configComponent = computed(() => getConfigComponent(currentType.value))
 const currentVariableGroups = computed(() => {
   if (isLLMNode.value) return llmVariableGroups.value
@@ -286,7 +284,7 @@ watch(
 // 切换到非知识检索节点时，避免属性面板停留在不可见的 Dataset 标签页。
 watch(currentType, (type) => {
   if (activeTab.value === 'dataset' && type !== 'knowledge-retrieval') {
-    activeTab.value = 'basic'
+    activeTab.value = 'logic'
   }
 })
 
@@ -365,45 +363,29 @@ function updateField(path: string, value: any) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--config-panel-bg);
+  background: var(--student-surface);
+  --config-section-bg: var(--student-surface);
+  --config-section-border: var(--student-border);
+  --config-title-color: var(--student-text);
+  --config-tip-color: var(--student-muted);
+  --config-label-color: var(--student-text);
+  --el-color-primary: var(--student-accent);
+  --el-border-radius-base: 7px;
   min-width: 0;
 }
 
-.property-panel--floating .panel-content {
-  padding: var(--config-gap-md) var(--config-gap-lg);
-}
-
-/* 顶部身份区：节点类型 + 模式 tag + 实训提示 */
 .panel-identity {
-  flex-shrink: 0;
-  padding: var(--config-gap-md) var(--config-gap-lg);
-  border-bottom: 1px solid var(--config-panel-border);
-  background: var(--config-panel-bg);
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 18px 10px; background: var(--student-surface);
 }
-
-.panel-identity-row {
-  display: flex;
-  align-items: center;
-  gap: var(--config-gap-sm);
-  flex-wrap: wrap;
+.panel-node-icon {
+  width: 40px; height: 40px; flex: none; font-size: 21px; border-radius: 11px;
+  color: color-mix(in srgb, var(--panel-type-color) 72%, var(--student-text));
+  background: color-mix(in srgb, var(--panel-type-color) 13%, var(--student-surface));
 }
-
-.panel-identity__type-badge {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--panel-type-color, var(--config-title-color));
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--panel-type-color, var(--node-type-generic)) 12%, transparent);
-  border-left: 3px solid var(--panel-type-color, var(--node-type-generic));
-}
-
-.panel-identity__hint {
-  margin: var(--config-gap-sm) 0 0;
-  font-size: var(--config-tip-size);
-  color: var(--config-tip-color);
-  line-height: 1.4;
-}
+.panel-node-heading { min-width: 0; }
+.panel-node-heading h3 { margin: 0; color: var(--student-text); font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.panel-node-heading span { font-size: 12px; color: var(--student-muted); }
 
 .panel-content {
   flex: 1;
@@ -413,14 +395,15 @@ function updateField(path: string, value: any) {
 }
 
 .property-panel--floating .panel-content {
-  padding: var(--config-gap-md) var(--config-gap-lg);
+  padding: 0 18px 18px;
 }
 
 /* 标签页：基础 / 逻辑·Prompt / 调试 */
 .config-tabs {
   border: none;
   box-shadow: none;
-  --el-tabs-header-height: 40px;
+  --el-tabs-header-height: 42px;
+  --el-color-primary: var(--student-accent);
 }
 .config-tabs :deep(.el-tabs__header) {
   margin: 0 0 var(--config-gap-md);
@@ -508,6 +491,20 @@ function updateField(path: string, value: any) {
   max-width: 100%;
   overflow-x: hidden;
 }
+
+/* 历史节点表单采用独立模板，这里只统一一级分区、控件和提示的阅读节奏。 */
+.panel-section-body :deep(:is(.section, .context-section, .memory-section, .prompt-section, .model-select-and-config)) {
+  padding-block: 12px;
+  margin-block: 0;
+}
+.panel-section-body :deep(:is(.section, .context-section, .memory-section, .prompt-section, .model-select-and-config) + :is(.section, .context-section, .memory-section, .prompt-section)) {
+  border-top: 1px solid var(--student-border);
+}
+.panel-section-body :deep(h4) { color: var(--student-text); font-size: 14px; line-height: 1.5; }
+.panel-section-body :deep(:is(.form-tip, .section-tip, .config-section__tip)) { color: var(--student-muted); line-height: 1.6; }
+.panel-section-body :deep(.el-textarea__inner) { padding: 9px 11px; line-height: 1.6; }
+.panel-section-body :deep(.el-form-item__label) { font-weight: 600; }
+.panel-section-body :deep(.prompt-message-item) { border-radius: 9px; border-color: var(--student-border); }
 
 /* 节点配置共享尺寸约束，避免第三方表单控件撑破悬浮面板。 */
 .panel-section-body :deep(*) {
@@ -612,7 +609,7 @@ function updateField(path: string, value: any) {
 .config-form :deep(.el-form-item:last-child) {
   margin-bottom: 0;
 }
-.config-form-item :deep(.el-form-item__label) {
+.config-form :deep(.el-form-item__label) {
   font-size: var(--config-label-size);
   color: var(--config-label-color);
   padding-bottom: var(--config-gap-xs);
@@ -674,7 +671,10 @@ function updateField(path: string, value: any) {
 .output-vars-list {
   display: flex;
   flex-direction: column;
-  gap: var(--config-gap-sm);
+  gap: 0;
+  border: 1px solid var(--student-border);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .output-var-item {
@@ -683,9 +683,10 @@ function updateField(path: string, value: any) {
   gap: var(--config-gap-md);
   padding: var(--config-gap-sm) var(--config-gap-md);
   background: var(--config-section-bg);
-  border-radius: var(--config-section-radius);
   font-size: 13px;
-  border: 1px solid var(--config-section-border);
+}
+.output-var-item + .output-var-item {
+  border-top: 1px solid var(--student-border);
 }
 
 .var-name {
@@ -694,6 +695,8 @@ function updateField(path: string, value: any) {
 }
 
 .var-type {
+  margin-left: auto;
+  font-family: ui-monospace, monospace;
   font-size: var(--config-tip-size);
   color: var(--config-tip-color);
 }

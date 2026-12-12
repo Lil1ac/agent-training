@@ -79,7 +79,7 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
             raise RuntimeError("Cannot start isolated PostgreSQL")
         created = True
         for _ in range(40):
-            if run(["docker", "exec", name, "pg_isready", "-U", "postgres", "-d", "verification"]).returncode == 0:
+            if run(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "verification"]).returncode == 0:
                 break
             time.sleep(0.5)
         else:
@@ -194,6 +194,69 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
         sql(denied("SELECT setval('audit_log_id_seq',1)"), "agent_user")
         sql(denied("SELECT nextval('audit_log_id_seq')"), "agent_lab")
         passed(f"{cross_checks} cross-service SQL attempts plus DDL, privilege escalation and snapshot deletion denied")
+
+        exam, exam_progress, exam_run, exam_owner = [str(uuid.uuid4()) for _ in range(4)]
+        sql(f"""BEGIN;
+            INSERT INTO task_exam(id,owner_id,title,starts_at,ends_at)
+              VALUES ('{exam}','{exam_owner}','隔离考试',now()-interval '1 hour',now()+interval '1 hour');
+            INSERT INTO task_exam_question(exam_id,task_id,version_id,title,ordinal,max_points)
+              VALUES ('{exam}','{task}','{version}','测试题',0,30);
+            INSERT INTO task_exam_candidate VALUES ('{exam}','{student}',1);
+            COMMIT;""", "agent_task")
+        sql(f"""BEGIN;
+            INSERT INTO lab_exam(id,owner_id,title,starts_at,ends_at)
+              VALUES ('{exam}','{exam_owner}','隔离考试',now()-interval '1 hour',now()+interval '1 hour');
+            INSERT INTO lab_exam_question VALUES ('{exam}','{task}','{version}','测试题',0,30);
+            INSERT INTO lab_exam_candidate(exam_id,student_id,seat) VALUES ('{exam}','{student}',1);
+            INSERT INTO student_workflow(id,user_id,task_id,task_version_id,exam_id)
+              VALUES ('{exam_progress}','{student}','{task}','{version}','{exam}');
+            INSERT INTO lab_workflow_run(id,progress_id,user_id,task_id,task_version_id,mode,request_id,
+              request_hash,graph_revision,graph_data,status,reconcile_at)
+              VALUES ('{exam_run}','{exam_progress}','{student}','{task}','{version}','standard',
+                      '{exam_run}','check',0,'{{}}','SUCCEEDED',now());
+            INSERT INTO lab_workflow_submission(submitted_run_id) VALUES ('{exam_run}');
+            INSERT INTO lab_workflow_evaluation(submitted_run_id,evaluation_type,status,total_cases,case_results)
+              VALUES ('{exam_run}','GENERIC','RUNNING',2,'[{{"status":"PASSED"}}]');
+            COMMIT;""", "agent_lab")
+        assert sql(f"SELECT count(*) FROM lab_exam_score_event WHERE exam_id='{exam}';", "agent_lab") == "0"
+        # 未判完时将 FAILED 修正为 ERROR。只通知学生，回滚不留下事件。
+        incomplete = f"UPDATE lab_workflow_evaluation SET status='FAILED' WHERE submitted_run_id='{exam_run}'"
+        notices = f"SELECT concat_ws(':',kind,verdict) FROM lab_submission_notice_outbox WHERE submitted_run_id='{exam_run}' ORDER BY occurred_at"
+        sql("BEGIN; " + incomplete + "; ROLLBACK;", "agent_lab")
+        assert sql(notices, "agent_lab") == "SUBMITTED"
+        sql(incomplete, "agent_lab")
+        assert sql(notices, "agent_lab").splitlines() == ["SUBMITTED", "RESULT_READY:ERROR"]
+        assert sql(f"SELECT recipient_id FROM lab_submission_notice_outbox WHERE exam_id='{exam}' AND verdict='ERROR'", "agent_lab") == student
+        sql(f"""UPDATE lab_workflow_evaluation SET status='FAILED',
+              case_results='[{{"status":"PASSED"}},{{"status":"FAILED"}}]'
+              WHERE submitted_run_id='{exam_run}';""", "agent_lab")
+        # 相同结论迟到或重复写回，已结算的答卷仍只有一条分数事件。
+        sql(f"UPDATE lab_workflow_evaluation SET status=status WHERE submitted_run_id='{exam_run}';", "agent_lab")
+        assert sql(f"SELECT score FROM lab_exam_candidate WHERE exam_id='{exam}';", "agent_lab") == "1500"
+        assert sql(f"SELECT count(*) FROM lab_exam_score_event WHERE exam_id='{exam}';", "agent_lab") == "1"
+        assert sql(notices, "agent_lab").splitlines() == ["SUBMITTED", "RESULT_READY:ERROR", "RESULT_READY:FAILED"]
+        sql(denied("SELECT * FROM lab_submission_notice_outbox"), "agent_user")
+        sql(denied("SELECT * FROM user_submission_notice"), "agent_lab")
+        passed("exam notice transitions follow settled status, transaction rollback and service ownership")
+        assert sql("SELECT max_active FROM lab_evaluation_budget WHERE id=1;", "agent_lab") == "1"
+        sql(denied("UPDATE lab_evaluation_budget SET max_active=4"), "agent_lab")
+        # 用正式 Lab 登录校验逐例调度所需的写权限；回滚测试行以保留已经结算的答卷。
+        sql(f"""BEGIN;
+            INSERT INTO lab_workflow_evaluation_case(submitted_run_id,case_index) VALUES ('{exam_run}',0);
+            UPDATE lab_workflow_evaluation_case SET status='RUNNING' WHERE submitted_run_id='{exam_run}';
+            DELETE FROM lab_workflow_evaluation_case WHERE submitted_run_id='{exam_run}';
+            ROLLBACK;""", "agent_lab")
+        sql(denied("SELECT result FROM lab_workflow_evaluation_case"), "agent_task")
+        public_test = str(uuid.uuid4())
+        sql(f"INSERT INTO lab_exam(id,owner_id,title,starts_at,public_test) VALUES ('{public_test}','{student}','公开测试',now(),true);", "agent_lab")
+        for _ in range(2):
+            sql(f"INSERT INTO lab_exam_candidate(exam_id,student_id,entered_at) VALUES ('{public_test}','{student}',now()) ON CONFLICT(exam_id,student_id) DO NOTHING;", "agent_lab")
+        assert sql(f"SELECT count(*) FROM lab_exam_candidate WHERE exam_id='{public_test}' AND seat>0;", "agent_lab") == "1"
+        sql(denied("SELECT nextval('lab_test_participant_seq')"), "agent_task")
+        passed("public participation allocates one number with the restricted Lab login; Task cannot consume the sequence")
+        sql(denied("UPDATE task_exam_question SET max_points=1"), "agent_task")
+        sql(denied("UPDATE lab_exam_score_event SET score=0"), "agent_lab")
+        passed("exam paper and score events are append-only; restricted Lab login settles an actual partial score")
 
         # 人为制造授权依赖，让 apply 在收权中途失败；前面已执行的收权也必须回滚。
         sql("GRANT CREATE ON SCHEMA public TO PUBLIC; GRANT SELECT ON users TO agent_task WITH GRANT OPTION;"

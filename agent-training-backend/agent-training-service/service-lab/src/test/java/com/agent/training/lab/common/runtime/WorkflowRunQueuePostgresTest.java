@@ -264,30 +264,6 @@ class WorkflowRunQueuePostgresTest {
         return jdbc.queryForObject("SELECT count(*) FROM lab_workflow_run WHERE status=?", Integer.class, status);
     }
 
-    @Test
-    void quotaWaitReturnsTheSlotEvenWhenWaitingIsFullAndKeepsTotalBounded() {
-        var first = enqueue(progress());
-        var oldestWaiting = enqueue(progress());
-        enqueue(progress());
-        var claim = queue.claim();
-        var before = jdbc.queryForMap("SELECT queue_deadline,queue_payload FROM lab_workflow_run WHERE id=?", first.id());
-        assertThat(queue.deferForQuota(claim, 30000)).isTrue();
-        assertThat(queue.beginDispatch(claim)).isFalse();
-        assertThat(queue.deferForQuota(claim, 1)).isFalse();
-        assertThat(countStatus("CLAIMED")).isZero();
-        assertThat(countStatus("QUEUED")).isEqualTo(3);
-        assertThatThrownBy(() -> enqueue(progress())).isInstanceOf(BusinessException.class);
-        assertThat(queue.claim().run().id()).isEqualTo(oldestWaiting.id());
-        assertThat(jdbc.queryForMap("SELECT queue_deadline,queue_payload FROM lab_workflow_run WHERE id=?", first.id()))
-                .isEqualTo(before);
-        // 原单延后到期再领取，不计入引擎派发次数；取消后迟到工作线程仍受令牌约束。
-        runs.requestStop(first.id());
-        assertThat(queue.deferForQuota(claim, 1)).isFalse();
-        assertThat(runs.find(first.id(), first.userId(), first.mode()).status()).isEqualTo(WorkflowRun.Status.STOPPED);
-        assertThat(jdbc.queryForObject("SELECT dispatch_attempts FROM lab_workflow_run WHERE id=?", Integer.class, first.id()))
-                .isZero();
-    }
-
     private WorkflowRun enqueue(StudentTaskProgress progress) {
         return queue.enqueue(progress, new WorkflowRunKey(UUID.randomUUID(), "fingerprint"),
                 new WorkflowRunQueueStore.Payload("workflow", new DifyWorkflowRunRequest(), Map.of()));

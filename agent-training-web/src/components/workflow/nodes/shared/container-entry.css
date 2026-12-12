@@ -1,0 +1,14 @@
+.container-entry, .entry-icon {
+  width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box;
+}
+.container-entry { position: relative; }
+.entry-icon {
+  color: color-mix(in srgb, var(--entry-ink) 70%, var(--student-text));
+  background: color-mix(in srgb, var(--entry-ink) 12%, var(--student-surface));
+  border: 1px solid color-mix(in srgb, var(--entry-ink) 45%, var(--student-border));
+  border-radius: 50%; box-shadow: var(--workbench-control-shadow);
+}
+.entry-port {
+  width: 8px; height: 8px; right: 0; transform: translate(50%, -50%);
+  background: var(--student-surface); border: 2px solid var(--workbench-connector);
+}

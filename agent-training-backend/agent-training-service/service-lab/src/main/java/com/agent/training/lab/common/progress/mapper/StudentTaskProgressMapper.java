@@ -14,10 +14,10 @@ public interface StudentTaskProgressMapper extends BaseMapper<StudentTaskProgres
 
     @Insert("""
             INSERT INTO student_workflow (id, user_id, task_id, mode, graph_data, completed_steps,
-                name, status, current_step_index, protocol_version, task_version_id, deleted)
+                name, status, current_step_index, protocol_version, task_version_id, exam_id, deleted)
             VALUES (#{id}, #{userId}, #{taskId}, #{mode}, CAST(#{graphData} AS jsonb),
-                CAST(#{completedSteps} AS jsonb), #{name}, #{status}, #{currentStepIndex}, #{protocolVersion}, #{taskVersionId}, 0)
-            ON CONFLICT (user_id, task_id, mode) WHERE deleted = 0 DO NOTHING
+                CAST(#{completedSteps} AS jsonb), #{name}, #{status}, #{currentStepIndex}, #{protocolVersion}, #{taskVersionId}, #{examId}, 0)
+            ON CONFLICT (user_id, task_id, mode, exam_id) WHERE deleted = 0 DO NOTHING
             """)
     int insertIfAbsent(StudentTaskProgress progress);
 

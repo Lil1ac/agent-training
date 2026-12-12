@@ -3,108 +3,53 @@
   路由：/learning/dashboard。
 -->
 <template>
-  <div class="dashboard-page" role="main" aria-label="实训首页">
-    <div class="dashboard-accent" aria-hidden="true"></div>
-    <div class="dashboard-container">
-      <div class="dashboard-header dash-anim" style="--anim-order: 0">
-        <div class="header-top">
-          <div class="header-text">
-            <h1 class="greeting">{{ user?.username || 'Student' }}，你好</h1>
-            <p class="sub-greeting">从下方学习计划选择任务开始练习，或查看执行记录与统计。</p>
-          </div>
+  <div class="dashboard-page" aria-label="实训首页">
+    <header class="dashboard-header">
+      <h1>{{ user?.username ? user.username + '，你好' : '我的实训' }}</h1>
+      <nav class="quick-entries" aria-label="学习数据">
+        <router-link :to="{ name: 'learning-execution-trace' }"><el-icon><DataLine /></el-icon>执行记录</router-link>
+        <router-link :to="{ name: 'learning-my-statistics' }"><el-icon><DataBoard /></el-icon>我的统计</router-link>
+        <el-dropdown v-if="isTeacher" trigger="click" @command="handleQuickCommand">
+          <button type="button" class="quick-more" aria-label="更多入口"><el-icon><MoreFilled /></el-icon></button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="workspace-statistics">执行统计</el-dropdown-item>
+              <el-dropdown-item command="workspace-task-manage">任务配置</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </nav>
+    </header>
+    <div class="learning-overview">
+      <section v-if="featuredTask" class="learning-focus">
+        <div class="focus-context">
+          <el-icon><Compass /></el-icon>
+          {{ resumeTask ? '进行中的演练' : '实训任务' }}
         </div>
-        <div class="quick-entries">
-          <a
-            class="quick-entry"
-            href="#"
-            @click.prevent="router.push({ name: 'learning-execution-trace' })"
-            aria-label="我的执行记录"
-          >
-            <el-icon class="quick-entry-icon"><DataLine /></el-icon>
-            <span>我的执行记录</span>
-          </a>
-          <a
-            class="quick-entry"
-            href="#"
-            @click.prevent="router.push({ name: 'learning-my-statistics' })"
-            aria-label="我的统计"
-          >
-            <el-icon class="quick-entry-icon"><DataBoard /></el-icon>
-            <span>我的统计</span>
-          </a>
-          <el-dropdown v-if="isTeacher" trigger="click" @command="handleQuickCommand">
-            <a class="quick-entry quick-entry-more" href="#" @click.prevent aria-label="更多入口">
-              <el-icon class="quick-entry-icon"><MoreFilled /></el-icon>
-              <span>更多</span>
-              <el-icon class="quick-entry-arrow"><ArrowDown /></el-icon>
-            </a>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="workspace-statistics">
-                  <el-icon><DataAnalysis /></el-icon>
-                  执行统计
-                </el-dropdown-item>
-                <el-dropdown-item command="workspace-task-manage">
-                  <el-icon><Setting /></el-icon>
-                  任务配置
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+        <h2>{{ featuredTask.name }}</h2>
+        <div class="focus-bottom">
+          <span v-if="resumeTask && featuredSteps?.totalSteps">
+            已完成 {{ Math.min(featuredSteps.currentStepIndex, featuredSteps.totalSteps) }} / {{ featuredSteps.totalSteps }} 步
+          </span>
+          <span v-else>{{ featuredTask.taskType }} · {{ getDifficultyLabel(featuredTask.difficulty) }}</span>
+          <router-link class="focus-link" :to="{ name: resumeTask ? 'learning-training-standard' : 'learning-training-mode', params: { taskId: featuredTask.id } }">
+            {{ resumeTask ? '继续演练' : '查看任务' }} <el-icon aria-hidden="true"><Right /></el-icon>
+          </router-link>
         </div>
-      </div>
-
-      <!-- 一、核心看板层 -->
-      <div class="stats-row dash-anim" style="--anim-order: 1">
-        <div class="stat-card" tabindex="0" role="region" aria-label="今日实验">
-          <div class="stat-content">
-            <div class="stat-number">{{ dashboardStats?.todayCount ?? 0 }}</div>
-            <div class="stat-label">今日实验</div>
-            <div class="stat-trend" v-if="dashboardStats && dashboardStats.totalCount > 0">
-              <span class="trend-text">总 {{ dashboardStats.totalCount }} 次</span>
-            </div>
-          </div>
-          <div class="stat-icon icon-today">
-            <el-icon><Timer /></el-icon>
-          </div>
+      </section>
+      <dl class="learning-metrics">
+        <div><dt>今日运行</dt><dd>{{ dashboardStats?.todayCount ?? '—' }}</dd></div>
+        <div><dt>运行成功率</dt><dd>{{ successRateText }}</dd></div>
+      </dl>
+    </div>
+    <section class="study-plan-card" aria-label="任务目录">
+      <header class="card-title-row">
+        <div class="catalog-title"><h2>任务目录</h2><span>{{ filteredLevelTasks.length }} 项任务</span></div>
+        <div v-if="topicsWithTasksFiltered.length" class="card-actions">
+          <button type="button" class="text-btn" @click="expandAllTopics">全部展开</button>
+          <button type="button" class="text-btn" @click="collapseAllTopics">全部折叠</button>
         </div>
-        <div class="stat-card" tabindex="0" role="region" aria-label="运行成功率">
-          <div class="stat-content">
-            <div class="stat-number">{{ successRateText }}</div>
-            <div class="stat-label">运行成功率</div>
-          </div>
-          <div class="stat-icon icon-success">
-            <el-icon><Check /></el-icon>
-          </div>
-        </div>
-      </div>
-
-      <!-- 实训专题 · 学习计划 -->
-      <div class="dash-anim" style="--anim-order: 2">
-        <div class="chart-card study-plan-card">
-            <div class="study-plan-head">
-              <div class="card-title-row">
-                <h3 class="card-title">实训专题 · 学习计划</h3>
-                <div v-if="topicsWithTasksFiltered.length > 0" class="card-actions">
-                <button
-                  type="button"
-                  class="text-btn"
-                  @click="expandAllTopics"
-                >
-                  全部展开
-                </button>
-                <span class="card-actions-sep">|</span>
-                <button
-                  type="button"
-                  class="text-btn"
-                  @click="collapseAllTopics"
-                >
-                  全部折叠
-                </button>
-              </div>
-              </div>
-            <p v-if="levelTasks.length > 0" class="study-plan-desc">按专题查看任务，点击任务进入演练</p>
-            </div>
+      </header>
             <!-- 筛选与排序 -->
             <div v-if="levelTasks.length > 0" class="study-plan-filters">
               <el-input
@@ -161,7 +106,8 @@
                 </el-radio-group>
               </div>
             </div>
-            <el-empty v-if="levelTasks.length === 0" description="暂无实训任务，从左侧实训工作台选择任务开始练习" :image-size="60" class="study-plan-empty" />
+            <el-skeleton v-if="loading && !levelTasks.length" :rows="3" animated class="study-plan-empty" />
+            <el-empty v-else-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="study-plan-empty" />
             <el-empty v-else-if="topicsWithTasksFiltered.length === 0" description="没有匹配的任务，试试调整筛选条件" :image-size="50" class="study-plan-empty" />
             <template v-else>
               <div
@@ -186,7 +132,7 @@
                 </div>
                 <div v-show="expandedTopicIds.includes(topic.id)" class="study-plan-section-body">
                   <div
-                    v-for="(row, rowIdx) in topic.tasks"
+                    v-for="row in topic.tasks"
                     :key="row.task.id"
                     class="task-row"
                     tabindex="0"
@@ -196,10 +142,11 @@
                     @keydown.enter.prevent="enterTraining(row.task)"
                     @keydown.space.prevent="enterTraining(row.task)"
                   >
-                    <span class="task-row-index">{{ rowIdx + 1 }}</span>
-                    <span class="task-row-status" :class="row.statusClass" :title="row.statusLabel" aria-hidden="true">
+                    <span class="task-row-symbol" aria-hidden="true"><el-icon><Connection /></el-icon></span>
+                    <span class="task-row-status" :class="row.statusClass" :title="row.statusLabel">
                       <el-icon v-if="row.progress === 100"><CircleCheckFilled /></el-icon>
                       <span v-else class="task-row-status-dot" />
+                      {{ row.statusLabel }}
                     </span>
                     <span class="task-row-main">
                       <span class="task-row-name" :title="row.task.name">{{ row.task.name }}</span>
@@ -209,22 +156,19 @@
                     </span>
                     <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
                     <span class="task-row-rate">{{ row.runSuccessRateText }}</span>
+                    <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
                   </div>
                 </div>
               </div>
             </template>
-          </div>
-      </div>
-
-    </div>
-
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Timer, Check, DataLine, DataBoard, DataAnalysis, Setting, CircleCheckFilled, ArrowRight, MoreFilled, ArrowDown, Search } from '@element-plus/icons-vue'
+import { Compass, Connection, Right, DataLine, DataBoard, CircleCheckFilled, ArrowRight, MoreFilled, Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import labApi from '@/api/labApi'
@@ -257,6 +201,7 @@ const isTeacher = computed(() => {
   return r === 'teacher' || r === 'admin'
 })
 
+const loading = ref(true)
 const tasks = ref<Task[]>([])
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
@@ -333,6 +278,15 @@ const levelTasks = computed((): LevelTask[] => {
     }
   })
 })
+
+// 仅已开始且版本兼容的标准演练可直接续练，优先显示最近运行过的任务。
+const resumeTask = computed(() => {
+  const inProgress = levelTasks.value.filter(task => task.status === 'IN_PROGRESS')
+  const recent = recentTracesFull.value.find(trace => inProgress.some(task => task.id === trace.taskId))
+  return inProgress.find(task => task.id === recent?.taskId) ?? inProgress[0]
+})
+const featuredTask = computed(() => resumeTask.value ?? levelTasks.value[0])
+const featuredSteps = computed(() => featuredTask.value && stepProgressByTaskId.value.get(featuredTask.value.id))
 
 /** 运行成功率来自学生自己的执行记录；交卷判分由标准演练展示。 */
 function buildTaskRow(task: LevelTask) {
@@ -566,6 +520,8 @@ async function fetchData() {
   } catch (error) {
     console.error('获取看板数据失败', error)
     ElMessage.error('无法加载看板数据')
+  } finally {
+    loading.value = false
   }
 }
 
@@ -592,690 +548,91 @@ onMounted(() => {
 
 <style scoped>
 .dashboard-page {
-  --dash-bg: var(--student-shell-bg);
-  --dash-card: var(--student-surface);
-  --dash-text: var(--student-text);
-  --dash-muted: var(--student-muted);
-  --dash-border: var(--student-border);
-  --dash-primary: var(--student-accent);
-  --dash-primary-hover: var(--student-accent-hover);
-  --dash-radius: 12px;
-  --dash-font-title: var(--font-display);
-  --dash-font-body: var(--font-body);
-  min-height: 100vh;
-  background: var(--dash-bg);
-  font-family: var(--dash-font-body);
-  position: relative;
-}
-
-.dashboard-accent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: var(--dash-primary);
-  z-index: 0;
-}
-
-.dashboard-container {
-  position: relative;
-  z-index: 1;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 28px 24px;
-}
-
-/* 入场动效 */
-.dash-anim {
-  opacity: 0;
-  animation: dashFadeIn 0.35s ease forwards;
-  animation-delay: calc(var(--anim-order, 0) * 0.08s);
-}
-
-@keyframes dashFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dash-anim {
-    animation: none;
-    opacity: 1;
-  }
-}
-
-.dashboard-header {
-  margin-bottom: 24px;
-}
-
-.header-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.header-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.greeting {
-  font-family: var(--dash-font-title);
-  font-size: 1.5rem;
-  font-weight: 400;
-  color: var(--dash-text);
-  margin: 0 0 6px 0;
-  letter-spacing: 0.02em;
-}
-
-.sub-greeting {
-  font-size: 0.9375rem;
-  color: var(--dash-muted);
-  margin: 0;
-  line-height: 1.5;
-}
-
-.quick-entries {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.quick-entry {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--dash-card);
-  border: 1px solid var(--dash-border);
-  color: var(--dash-text);
-  font-size: 13px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.quick-entry:hover {
-  background: var(--dash-bg);
-  border-color: var(--dash-primary);
-  color: var(--dash-primary);
-}
-
-.quick-entry:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.quick-entry-icon {
-  font-size: 18px;
-}
-
-.quick-entry-more {
-  display: inline-flex;
-  align-items: center;
-}
-
-.quick-entry-arrow {
-  font-size: 12px;
-  margin-left: 4px;
-  opacity: 0.8;
-}
-
-/* 核心看板卡片 */
-.stats-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 22px;
-  margin-bottom: 28px;
   width: 100%;
-  justify-content: center;
-}
-
-.stat-card {
-  flex: 1;
-  background: var(--dash-card);
-  border-radius: var(--dash-radius);
-  padding: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid var(--dash-border);
-  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-  cursor: default;
-}
-
-.stat-card:hover {
-  box-shadow: 0 6px 24px rgba(28, 25, 23, 0.08);
-}
-
-.stat-content {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.stat-number {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--dash-text);
-  line-height: 1.2;
-}
-
-.stat-label {
-  font-size: 13px;
-  color: var(--dash-muted);
-}
-
-.stat-trend .trend-text {
-  font-size: 12px;
-  color: var(--dash-muted);
-}
-
-.stat-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 24px;
-}
-
-.icon-today {
-  background: rgba(13, 92, 84, 0.1);
-  color: var(--dash-primary);
-}
-
-.icon-success {
-  background: rgba(13, 92, 84, 0.1);
-  color: var(--dash-primary);
-}
-
-
-.chart-card {
-  background: var(--dash-card);
-  border-radius: var(--dash-radius);
-  padding: 24px;
-  border: 1px solid var(--dash-border);
-  box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.chart-card:hover {
-  box-shadow: 0 6px 20px rgba(28, 25, 23, 0.06);
-}
-
-.card-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.card-title {
-  font-family: var(--dash-font-title);
-  font-size: 1.0625rem;
-  font-weight: 400;
-  color: var(--dash-text);
-  margin: 0;
-}
-
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.card-actions-sep {
-  color: var(--dash-border);
-  font-size: 12px;
-  user-select: none;
-}
-
-.text-btn {
-  background: none;
-  border: none;
-  padding: 0 4px;
-  font-size: 12px;
-  color: var(--dash-primary);
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.text-btn:hover {
-  color: var(--dash-text);
-}
-
-.text-btn:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* 学习计划筛选栏：与整体设计统一 */
-.study-plan-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--dash-border);
-}
-
-.study-plan-filters .filter-search {
-  flex: 1 1 140px;
-  min-width: 120px;
-}
-
-.study-plan-filters .filter-difficulty {
-  width: 88px;
-  flex-shrink: 0;
-}
-
-.study-plan-filters .filter-tags {
-  width: 112px;
-  flex-shrink: 0;
-}
-
-.study-plan-filters .filter-sort {
-  width: 124px;
-  flex-shrink: 0;
-}
-
-.study-plan-filters .filter-group-toggle {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* 筛选输入框：暖色边框、聚焦主色 */
-.study-plan-filters :deep(.el-input__wrapper) {
-  background: var(--dash-card);
-  border: 1px solid var(--dash-border);
-  border-radius: 10px;
-  box-shadow: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.study-plan-filters :deep(.el-input__wrapper:hover) {
-  border-color: #c9c4bb;
-}
-
-.study-plan-filters :deep(.el-input__wrapper.is-focus) {
-  border-color: var(--dash-primary);
-  box-shadow: 0 0 0 2px rgba(13, 92, 84, 0.12);
-}
-
-.study-plan-filters :deep(.el-input__inner) {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  color: var(--dash-text);
-}
-
-.study-plan-filters :deep(.el-input__inner::placeholder),
-.study-plan-filters :deep(.el-select .el-input__inner::placeholder) {
-  color: var(--dash-muted);
-}
-
-/* 分专题单选：主色选中、无布局抖动 */
-.study-plan-filters .filter-group-toggle :deep(.el-radio-button__inner) {
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  border-color: var(--dash-border);
-  background: var(--dash-card);
-  color: var(--dash-text);
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.study-plan-filters .filter-group-toggle :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-  background: var(--dash-primary);
-  border-color: var(--dash-primary);
-  color: #fff;
-  box-shadow: none;
-}
-
-.study-plan-filters .filter-group-toggle :deep(.el-radio-button:first-child .el-radio-button__inner) {
-  border-radius: 10px 0 0 10px;
-}
-
-.study-plan-filters .filter-group-toggle :deep(.el-radio-button:last-child .el-radio-button__inner) {
-  border-radius: 0 10px 10px 0;
-}
-
-.study-plan-filters .filter-group-toggle :deep(.el-radio-button__inner:hover) {
-  color: var(--dash-primary);
-}
-
-/* 学习计划专题 */
-.study-plan-card {
-  flex: 1;
-}
-
-.study-plan-head {
-  margin-bottom: 6px;
-}
-
-.study-plan-head .card-title-row {
-  margin-bottom: 4px;
-}
-
-.study-plan-desc {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  margin: 0;
-  letter-spacing: 0.01em;
-}
-
-.study-plan-empty {
-  padding: 28px 24px;
-  font-family: var(--dash-font-body);
-}
-
-.study-plan-empty :deep(.el-empty__description) {
-  font-size: 0.8125rem;
-  color: var(--dash-muted);
-}
-
-.study-plan-section {
-  border: 1px solid var(--dash-border);
-  border-radius: 10px;
-  margin-bottom: 12px;
-  overflow: hidden;
-}
-
-.study-plan-section:last-child {
-  margin-bottom: 0;
-}
-
-.study-plan-section-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  cursor: pointer;
-  background: var(--dash-card);
-  border-bottom: 1px solid transparent;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.study-plan-section-header:hover {
-  background: var(--dash-bg);
-}
-
-.study-plan-section.is-expanded .study-plan-section-header {
-  border-bottom-color: var(--dash-border);
-}
-
-.study-plan-section-header:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: -2px;
-}
-
-.section-chevron {
-  font-size: 14px;
-  color: var(--dash-muted);
-  transition: transform 0.2s ease;
-  flex-shrink: 0;
-}
-
-.study-plan-section.is-expanded .section-chevron {
-  transform: rotate(90deg);
-  color: var(--dash-primary);
-}
-
-.section-title {
-  flex: 1;
-  font-family: var(--dash-font-body);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--dash-text);
-  min-width: 0;
-}
-
-.section-progress {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  flex-shrink: 0;
-}
-
-.study-plan-section-body {
-  padding: 10px 14px 14px;
-  border-top: none;
-  background: var(--dash-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.task-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--dash-border);
-  cursor: pointer;
-  background: var(--dash-card);
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.task-row:hover {
-  background: var(--dash-bg);
-  border-color: rgba(13, 92, 84, 0.35);
-}
-
-.task-row:focus-visible {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
-}
-
-.task-row-index {
-  width: 22px;
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--dash-muted);
-  flex-shrink: 0;
-}
-
-.task-row-status {
-  width: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.task-row-status .el-icon {
-  font-size: 16px;
-  color: var(--dash-primary);
-}
-
-.task-row-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.task-row-status.status-solved .task-row-status-dot { background: var(--dash-primary); }
-.task-row-status.status-attempted .task-row-status-dot { background: #b45309; }
-.task-row-status.status-submitted .task-row-status-dot { background: var(--dash-primary); }
-.task-row-status.status-pending .task-row-status-dot { background: #a8a29e; }
-
-.task-row-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.task-row-name {
-  flex: 1;
-  font-family: var(--dash-font-body);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--dash-text);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.task-row-tags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  min-width: 0;
-  overflow: hidden;
-  margin-left: auto;
-}
-
-.task-row-tag {
-  max-width: 86px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  border: 1px solid rgba(13, 92, 84, 0.14);
-  background: rgba(13, 92, 84, 0.06);
-  color: var(--dash-primary);
-  font-family: var(--dash-font-body);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex-shrink: 1;
-}
-
-.task-row-difficulty {
-  font-family: var(--dash-font-body);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.task-row-difficulty.is-easy {
-  background: rgba(13, 92, 84, 0.12);
-  color: var(--dash-primary);
-}
-
-.task-row-difficulty.is-medium {
-  background: rgba(180, 83, 9, 0.12);
-  color: #b45309;
-}
-
-.task-row-difficulty.is-hard {
-  background: rgba(239, 68, 68, 0.12);
-  color: #b91c1c;
-}
-
-.task-row-rate {
-  font-family: var(--dash-font-body);
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  min-width: 36px;
-  text-align: right;
-}
-
-/* 需要关注相关样式已移除 */
-
-.card-desc {
-  font-size: 0.75rem;
-  color: var(--dash-muted);
-  margin: -8px 0 12px 0;
-}
-
-.chart-wrapper {
-  width: 100%;
-  height: 220px;
-}
-
-.echart {
-  width: 100%;
-  height: 100%;
-}
-
-.chart-legend {
-  display: flex;
-  gap: 16px;
-  margin-top: 10px;
-}
-
-.legend-item {
-  font-size: 12px;
-  color: var(--dash-muted);
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-bottom: 28px;
+  color: var(--student-text);
+}
+.dashboard-header, .quick-entries, .card-title-row, .catalog-title, .card-actions, .focus-context, .focus-bottom, .focus-link {
   display: flex;
   align-items: center;
 }
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-right: 6px;
+.dashboard-header { justify-content: space-between; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+.dashboard-header h1, .learning-focus h2, .catalog-title h2 { margin: 0; overflow-wrap: anywhere; }
+.dashboard-header h1 { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.35; font-weight: 680; }
+.quick-entries { gap: 15px; }
+.quick-entries a, .quick-more, .text-btn {
+  background: transparent; border: 0; color: var(--student-muted); cursor: pointer; font: inherit;
 }
-
-.dot--pending { background: var(--dash-muted); }
-.dot--ongoing { background: #b45309; }
-.dot--completed { background: var(--dash-primary); }
-
-.stat-card:focus-within {
-  outline: 2px solid var(--dash-primary);
-  outline-offset: 2px;
+.quick-entries a, .focus-link { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 13px; }
+.quick-entries a:hover, .text-btn:hover { color: var(--student-accent); }
+.learning-overview { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 18px; margin-bottom: 26px; }
+.learning-focus { display: grid; align-content: space-between; gap: 13px; min-width: 0; padding: 20px 24px; background: var(--student-accent); color: var(--workbench-on-accent); border-radius: 14px; }
+.focus-context { gap: 6px; font-size: 12px; font-weight: 600; }
+.learning-focus h2 { font-size: clamp(20px, 1.7vw, 27px); line-height: 1.35; }
+.focus-bottom { justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.focus-link { flex-shrink: 0; padding: 7px 11px; font-weight: 650; border-radius: 6px; color: var(--student-accent); background: var(--workbench-on-accent); }
+.focus-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.learning-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: center; gap: 14px; margin: 0; padding: 20px clamp(16px, 2vw, 28px); background: var(--student-surface); border: 1px solid var(--student-border); border-radius: 14px; }
+.learning-metrics:only-child { grid-column: 1 / -1; }
+.learning-metrics div + div { border-left: 1px solid var(--student-border); padding-left: clamp(12px,1.8vw,26px); }
+.learning-metrics dt, .catalog-title span { font-size: 13px; color: var(--student-muted); }
+.learning-metrics dd { margin: 8px 0 0; font-size: clamp(22px,2.1vw,34px); font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.study-plan-card { border: 1px solid var(--student-border); border-radius: 14px; background: var(--student-surface); }
+.card-title-row { padding: 19px 22px 12px; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.catalog-title { gap: 10px; flex-wrap: wrap; }
+.catalog-title h2 { font-size: 20px; letter-spacing: -.02em; }
+.card-actions { gap: 10px; }
+.text-btn { font-size: 12px; padding: 4px; }
+.study-plan-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 22px 17px; }
+.filter-search { flex: 1 1 180px; max-width: 340px; }
+.filter-difficulty, .filter-tags { width: 90px; }
+.filter-sort { width: 122px; }
+.filter-group-toggle { margin-left: auto; }
+.study-plan-empty { padding: 26px; }
+.study-plan-section-header { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 22px; border-top: 1px solid var(--student-border); background: color-mix(in srgb, var(--student-shell-bg) 57%, var(--student-surface)); cursor: pointer; }
+.study-plan-section:last-child .study-plan-section-header { border-radius: 0 0 14px 14px; }
+.study-plan-section:last-child.is-expanded .study-plan-section-header { border-radius: 0; }
+.section-chevron, .row-arrow { color: var(--student-muted); font-size: 12px; flex: none; }
+.is-expanded .section-chevron { transform: rotate(90deg); }
+.section-title { font-size: 14px; font-weight: 650; }
+.section-progress { margin-left: auto; font-size: 12px; color: var(--student-muted); font-variant-numeric: tabular-nums; }
+.study-plan-section-body { padding: 0 20px; }
+.task-row { display: grid; grid-template-columns: 34px minmax(110px,1fr) 94px 60px minmax(80px,100px) 14px; grid-template-areas: "symbol task status difficulty rate arrow"; align-items: center; gap: 12px; padding: 14px 2px; font-size: 13px; cursor: pointer; }
+.task-row + .task-row { border-top: 1px solid var(--student-border); }
+.task-row:hover { background: color-mix(in srgb, var(--student-accent) 4%, var(--student-surface)); }
+.task-row-symbol { grid-area: symbol; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--student-accent-soft); color: var(--student-accent); font-size: 17px; }
+.task-row-main { grid-area: task; display: grid; gap: 3px; min-width: 0; }
+.task-row-name { font-weight: 620; color: var(--student-text); overflow-wrap: anywhere; }
+.task-row-tags { display: flex; flex-wrap: wrap; gap: 7px; font-size: 12px; color: var(--student-muted); }
+.task-row-status { grid-area: status; display: inline-flex; align-items: center; gap: 5px; color: var(--student-muted); font-size: 12px; }
+.task-row-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.status-solved, .status-submitted { color: var(--student-accent); }
+.status-attempted { color: var(--student-warning); }
+.task-row-difficulty { grid-area: difficulty; justify-self: start; font-size: 12px; color: var(--student-muted); }
+.task-row-rate { grid-area: rate; text-align: end; font-size: 12px; color: var(--student-muted); }
+.row-arrow { grid-area: arrow; }
+.dashboard-page :is(button, a, [role=button]):focus-visible { outline: 2px solid var(--student-accent); outline-offset: 2px; }
+.focus-link:focus-visible { outline-color: var(--workbench-on-accent); }
+@media (max-width: 1050px) {
+  .filter-group-toggle { margin-left: 0; }
+  .learning-overview { grid-template-columns: minmax(0,1.3fr) minmax(210px,1fr); }
+  .task-row { grid-template-columns: 30px minmax(100px,1fr) 78px 44px minmax(68px,90px) 12px; gap: 8px; }
 }
-
-@media (max-width: 768px) {
-  .dashboard-container {
-    padding: 16px;
-  }
-  .header-top {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .stats-row {
-    flex-direction: column;
-  }
-  .quick-entries {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .card-title-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .study-plan-filters .filter-search,
-  .study-plan-filters .filter-tags,
-  .study-plan-filters .filter-sort,
-  .study-plan-filters .filter-difficulty {
-    flex: 1 1 100%;
-  }
-  .study-plan-filters .filter-group-toggle {
-    margin-left: 0;
-    width: 100%;
-  }
-  .study-plan-filters .filter-group-toggle :deep(.el-radio-group) {
-    width: 100%;
-  }
+@media (max-width: 760px) {
+  .learning-overview { grid-template-columns: 1fr; gap: 10px; margin-bottom: 18px; }
+  .learning-focus { padding: 16px 18px; }
+  .learning-metrics { padding: 12px 16px; }
+  .learning-metrics dd { font-size: 21px; margin-top: 3px; }
+  .card-title-row, .study-plan-filters { padding-inline: 14px; }
+  .study-plan-section-body { padding-inline: 14px; }
+  .study-plan-section-header { padding: 6px 14px; }
+  .filter-search { max-width: none; flex-basis: 100%; }
+  .filter-sort { flex: 1 1 112px; }
+  .section-progress { font-size: 11px; }
+  .task-row { grid-template-columns: 26px minmax(0,1fr) auto 10px; grid-template-areas: "symbol task status arrow" ". rate difficulty ."; gap: 5px 8px; }
+  .task-row-symbol { width: 26px; height: 30px; }
+  .task-row-rate { text-align: start; }
 }
 </style>

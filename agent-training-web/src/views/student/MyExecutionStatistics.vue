@@ -6,11 +6,11 @@
   <div class="my-stats">
     <div v-loading="loading" class="my-stats__body">
       <div class="my-stats__bar">
+        <h1>运行概览</h1>
         <div class="my-stats__bar-fields">
-          <el-select v-model="filterTaskId" placeholder="全部任务" clearable filterable size="small" class="bar-select" @change="loadData">
+          <el-select v-model="filterTaskId" placeholder="全部任务" clearable filterable aria-label="按任务筛选统计" class="bar-select" @change="loadData">
             <el-option v-for="t in tasks" :key="t.id" :label="t.name || t.id" :value="t.id" />
           </el-select>
-          <span class="my-stats__updated">共 {{ taskExploreList.length }} 个任务 · {{ dashboardStats?.totalCount ?? 0 }} 次执行</span>
         </div>
         <el-button :loading="loading" size="small" @click="loadData">
           <el-icon><Refresh /></el-icon>
@@ -117,6 +117,9 @@
                   :key="item.taskId"
                   class="task-explore-item"
                   :class="{ 'task-explore-item--clickable': item.lastTrace }"
+                  :role="item.lastTrace ? 'button' : undefined" :tabindex="item.lastTrace ? 0 : undefined"
+                  @keydown.enter.prevent="item.lastTrace && goToTrace(item.lastTrace)"
+                  @keydown.space.prevent="item.lastTrace && goToTrace(item.lastTrace)"
                   @click="item.lastTrace && goToTrace(item.lastTrace)"
                 >
                   <span class="task-explore-item__name">{{ item.taskName }}</span>
@@ -176,6 +179,7 @@
               v-for="t in recentTraces"
               :key="t.id"
               class="recent-item"
+              role="button" tabindex="0" @keydown.enter.prevent="goToTrace(t)" @keydown.space.prevent="goToTrace(t)"
               @click="goToTrace(t)"
             >
               <span class="recent-item__dot" :class="'recent-item__dot--' + getStatusKey(t.status)" />
@@ -192,7 +196,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { CircleCheck, Clock, DataLine, Refresh, Timer } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
@@ -226,14 +230,8 @@ const traceListForCurve = ref<ExecutionTrace[]>([])
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
 const failedTracesForErrorStats = ref<ExecutionTrace[]>([])
-const chartPalette = ref({
-  primary: '#00B578',
-  accent: '#0ea5e9',
-  success: '#15803d',
-  danger: '#b91c1c',
-  muted: '#64748b',
-  grid: '#e2e8f0'
-})
+const chartPalette = ref({ primary: '', accent: '', success: '', danger: '', muted: '' })
+let themeObserver: MutationObserver | undefined
 
 const currentUserId = computed(() => user.value?.id ?? '')
 
@@ -437,12 +435,11 @@ function syncPaletteFromCss() {
   const styles = getComputedStyle(document.documentElement)
   const read = (name: string) => styles.getPropertyValue(name).trim()
   chartPalette.value = {
-    primary: read('--el-color-primary') || chartPalette.value.primary,
-    accent: read('--panel-accent') || chartPalette.value.accent,
-    success: read('--status-success-color') || chartPalette.value.success,
-    danger: read('--status-fail-color') || chartPalette.value.danger,
-    muted: read('--panel-muted') || chartPalette.value.muted,
-    grid: read('--panel-border') || chartPalette.value.grid
+    primary: read('--student-accent'),
+    accent: read('--status-running-color'),
+    success: read('--status-success-color'),
+    danger: read('--status-fail-color'),
+    muted: read('--student-muted')
   }
 }
 
@@ -519,20 +516,24 @@ async function loadData() {
 
 onMounted(() => {
   syncPaletteFromCss()
+  // ECharts 使用 Canvas，手动和系统主题切换都要重新读取画笔色值。
+  themeObserver = new MutationObserver(syncPaletteFromCss)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
   loadData()
 })
+onBeforeUnmount(() => themeObserver?.disconnect())
 </script>
 
 <style scoped>
 .my-stats {
-  --ms-text: var(--text-color);
-  --ms-muted: var(--text-color-secondary);
-  --ms-surface: var(--card-bg);
-  --ms-border: var(--card-border);
-  --ms-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --ms-text: var(--student-text);
+  --ms-muted: var(--student-muted);
+  --ms-surface: var(--student-surface);
+  --ms-border: var(--student-border);
+  --ms-shadow: none;
   --ms-hover: var(--panel-hover);
-  --ms-primary: var(--el-color-primary);
-  --ms-primary-soft: var(--primary-light);
+  --ms-primary: var(--student-accent);
+  --ms-primary-soft: var(--student-accent-soft);
   --ms-danger: var(--status-fail-color);
   --ms-danger-soft: var(--status-fail-bg);
   --ms-success: var(--status-success-color);
@@ -552,157 +553,29 @@ onMounted(() => {
 /* Toolbar */
 
 .my-stats__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 14px;
-  margin-bottom: 12px;
-  background: var(--ms-surface);
-  border: 1px solid var(--ms-border);
-  border-radius: var(--ms-radius-sm);
-  box-shadow: var(--ms-shadow);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
-
-.my-stats__bar-fields {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.my-stats__bar h1 {
+  margin: 0 auto 0 0; font-size: clamp(22px,2vw,28px); color: var(--ms-text); line-height: 1.4;
 }
-
-.bar-select {
-  width: 180px;
-}
-
-.my-stats__updated {
-  font-size: 12px;
-  color: var(--ms-muted);
-  white-space: nowrap;
-}
-
-.my-stats__body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* ═══ KPI Cards ═══ */
-
+.bar-select { width: 170px; }
+.my-stats__body { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.my-stats__body > * { flex-shrink: 0; }
 .kpi-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--ms-border);
+  border-radius: 14px; background: var(--ms-surface); padding: 20px 0;
 }
-
-.kpi-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  background: var(--ms-surface);
-  border: 1px solid var(--ms-border);
-  border-radius: var(--ms-radius);
-  box-shadow: var(--ms-shadow);
-  transition: box-shadow 0.2s;
-}
-
-.kpi-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
-}
-
-.kpi-card--success {
-  border-left: 3px solid var(--ms-success);
-}
-
-.kpi-card__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.kpi-card__icon--today { background: var(--ms-primary-soft); color: var(--ms-primary); }
-.kpi-card__icon--total { background: var(--panel-accent-light); color: var(--panel-accent); }
-.kpi-card__icon--success { background: var(--ms-success-soft); color: var(--ms-success); }
-.kpi-card__icon--time { background: var(--ms-info-soft); color: var(--ms-info); }
-
-.kpi-card__info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.kpi-card__value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--ms-text);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.kpi-card__label {
-  font-size: 12px;
-  color: var(--ms-muted);
-}
-
-/* ═══ Summary Strip ═══ */
-
-.summary-strip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.summary-strip__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 18px;
-  background: var(--ms-surface);
-  border: 1px solid var(--ms-border);
-  border-radius: var(--ms-radius-sm);
-  box-shadow: var(--ms-shadow);
-}
-
-.summary-strip__value {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ms-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.summary-strip__label {
-  font-size: 12px;
-  color: var(--ms-muted);
-}
-
-/* ═══ Stats Grid ═══ */
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.stats-grid__main {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  min-width: 0;
-}
-
-.stats-grid__main > .chart-card:nth-child(3),
-.stats-grid__main > .chart-card:nth-child(4) {
-  grid-column: 1 / -1;
-}
+.kpi-card { display: flex; align-items: center; gap: 12px; padding: 0 clamp(12px,2vw,25px); }
+.kpi-card + .kpi-card { border-left: 1px solid var(--ms-border); }
+.kpi-card__icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ms-primary-soft); color: var(--ms-primary); }
+.kpi-card__info { display: flex; flex-direction: column-reverse; gap: 5px; min-width: 0; }
+.kpi-card__value { font-size: clamp(20px,1.8vw,28px); line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--ms-text); }
+.kpi-card__label, .summary-strip__label { font-size: 13px; color: var(--ms-muted); }
+.summary-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.summary-strip__item { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; }
+.summary-strip__value { color: var(--ms-primary); font-weight: 650; font-size: 14px; }
+.stats-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(260px,1fr); gap: 16px; align-items: start; }
+.stats-grid__main { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
 
 .stats-grid__side {
   display: flex;
@@ -727,7 +600,7 @@ onMounted(() => {
 
 .chart-card__title {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 650;
   color: var(--ms-text);
 }
@@ -737,7 +610,7 @@ onMounted(() => {
 }
 
 .chart-card__body--tall {
-  height: 300px;
+  height: 240px;
 }
 
 .chart-card__body--compact {
@@ -937,31 +810,17 @@ onMounted(() => {
 
 /* ═══ Responsive ═══ */
 
-@media (max-width: 1000px) {
-  .kpi-row {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .summary-strip {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 960px) {
+  .stats-grid { grid-template-columns: 1fr; }
+  .kpi-card__icon { display: none; }
 }
-
-@media (max-width: 680px) {
-  .kpi-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .stats-grid__main {
-    grid-template-columns: 1fr;
-  }
-
-  .stats-grid__main > .chart-card {
-    grid-column: 1 / -1;
-  }
+@media (max-width: 620px) {
+  .my-stats__bar h1 { flex-basis: 100%; }
+  .my-stats__bar-fields { flex: 1; }
+  .bar-select { width: 100%; }
+  .kpi-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 0; padding: 14px 0; }
+  .kpi-card:nth-child(3) { border-left: 0; }
+  .chart-card { padding: 14px; }
+  .chart-card__body--tall { height: 205px; }
 }
 </style>

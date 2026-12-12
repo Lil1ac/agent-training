@@ -61,10 +61,11 @@ export function useStandardTrainingTraceHistory(taskId: MaybeRefOrGetter<string>
     detailTrace.value = null
     executionTraceApi.getExecutionTraceById(trace.id)
       .then((fullTrace) => {
-        detailTrace.value = fullTrace ?? null
+        // 快速切换记录或返回列表后，较早的响应不应重新打开旧详情。
+        if (selectedTraceForDetail.value?.id === trace.id) detailTrace.value = fullTrace ?? null
       })
       .catch(() => {
-        detailTrace.value = null
+        if (selectedTraceForDetail.value?.id === trace.id) detailTrace.value = null
       })
   }
 

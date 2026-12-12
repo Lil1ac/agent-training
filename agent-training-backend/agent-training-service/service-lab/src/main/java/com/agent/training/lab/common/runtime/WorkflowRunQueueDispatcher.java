@@ -20,7 +20,6 @@ public class WorkflowRunQueueDispatcher {
     private final LabWorkflowExecutionService execution;
     private final WorkflowRunStopService stops;
     private final ObjectMapper mapper;
-    private final WorkflowModelQuota modelQuota;
 
     @Scheduled(fixedDelayString="${workflow.run.queue.relay-cleanup-ms:60000}")
     public void pruneRelay() { if (queue.enabled()) queue.pruneRelay(); }
@@ -37,11 +36,6 @@ public class WorkflowRunQueueDispatcher {
     }
 
     private void dispatch(WorkflowRunQueueStore.Claim claim) {
-        long waitMillis = modelQuota.waitMillis(claim.run().id(), claim.graph());
-        if (waitMillis > 0) {
-            queue.deferForQuota(claim, waitMillis);
-            return;
-        }
         if (!queue.beginDispatch(claim)) return;
         var run=runs.find(claim.run().id(),claim.run().userId(),claim.run().mode());
         var payload=claim.payload();

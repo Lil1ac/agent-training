@@ -1,10 +1,44 @@
-# 此覆盖层复用 model_quota 的隔离网络，Compose 挂载相对第一份配置文件解析。
+# 审计故障验收专用网络；verify_audit.py 为每轮生成独立项目名、工作区和凭据。
 x-broker-env: &broker-env
   WORKFLOW_AUDIT_TRANSPORT: ${PROBE_TRANSPORT:-rabbitmq}
   SPRING_RABBITMQ_HOST: broker
   SPRING_RABBITMQ_USERNAME: audit
   SPRING_RABBITMQ_PASSWORD: ${PROBE_SECRET}
+x-engine: &engine
+  image: ${AUDIT_DIFY_IMAGE:-agent-training/dify-snapshot-api:1.11.2}
+  entrypoint: ["/app/api/.venv/bin/gunicorn", "-b", "0.0.0.0:5001", "-k", "gevent", "audit_bench_app:app"]
+  volumes:
+    - ./model_adapter.py:/app/api/audit_bench_app.py:ro
+  environment:
+    DB_HOST: postgres
+    DB_DATABASE: dify
+    DB_USERNAME: postgres
+    DB_PASSWORD: ${PROBE_SECRET}
+    REDIS_HOST: redis
+    CELERY_BROKER_URL: redis://redis:6379/1
+    SECRET_KEY: ${PROBE_SECRET}
+    AGENT_TRAINING_SNAPSHOT_TOKEN: ${PROBE_SECRET}
+    AGENT_TRAINING_ENGINE_WORKSPACE_ID: ${PROBE_WORKSPACE}
+    AGENT_TRAINING_ENGINE_MAX_CONCURRENT: "8"
+    PLUGIN_DAEMON_URL: http://fixture:47192
+    INNER_API_KEY_FOR_PLUGIN: ${PROBE_SECRET}
+    OPENDAL_SCHEME: fs
+    STORAGE_TYPE: opendal
+    OPENDAL_FS_ROOT: storage
 services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: ${PROBE_SECRET}
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-lab/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-lab.sql:ro
+  redis:
+    image: redis:7
+  migration:
+    <<: *engine
+    entrypoint: ["/app/api/.venv/bin/flask", "db", "upgrade"]
+  engine-a:
+    <<: *engine
   broker:
     image: rabbitmq:4.1-management
     environment:
@@ -30,18 +64,54 @@ services:
       INTERNAL_SERVICE_TOKEN: ${PROBE_SECRET}
       SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"labRunAuditClient":{"url":"http://receipt-proxy:47194"}}}'
   lab-a:
+    image: eclipse-temurin:17-jre-alpine
+    entrypoint: ["java", "-Xmx240m", "-XX:ActiveProcessorCount=2", "-jar", "/lab.jar"]
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-lab/target/service-lab-0.0.1-SNAPSHOT.jar:/lab.jar:ro
     environment:
       <<: *broker-env
-      WORKFLOW_RUN_AUDIT_ROUTING_KEY: ${PROBE_ROUTE:-agent-training.run-audit.v1}
+      SPRING_PROFILES_ACTIVE: verification
+      SPRING_CLOUD_NACOS_CONFIG_ENABLED: "false"
+      SPRING_CLOUD_NACOS_CONFIG_IMPORT_CHECK_ENABLED: "false"
+      SPRING_CLOUD_NACOS_DISCOVERY_ENABLED: "false"
+      SPRING_CLOUD_DISCOVERY_ENABLED: "false"
+      SPRING_SQL_INIT_MODE: never
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/postgres
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${PROBE_SECRET}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_DATABASE: "10"
+      SPRING_DATA_REDIS_TIMEOUT: 300ms
+      JWT_SECRET: ${PROBE_SECRET}
+      INTERNAL_SERVICE_TOKEN: ${PROBE_SECRET}
+      DIFY_SNAPSHOT_RUNTIME_TOKEN: ${PROBE_SECRET}
+      DIFY_AUTH_EMAIL: audit@example.invalid
+      DIFY_AUTH_PASSWORD: unused
+      DIFY_CONSOLE_URL: http://fixture:47192
+      DIFY_API_URL: http://fixture:47192/v1
       SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://execution:8083"},"knowledgeAccessClient":{"url":"http://fixture:47193"}}}'
+      WORKFLOW_RUN_QUEUE_ENABLED: "true"
+      WORKFLOW_RUN_QUEUE_MAX_ACTIVE: "6"
+      WORKFLOW_RUN_QUEUE_MAX_WAITING: "6"
+      DIFY_SNAPSHOT_RUNTIME_URL: http://engine-a:5001
+      WORKFLOW_RUN_AUDIT_ROUTING_KEY: ${PROBE_ROUTE:-agent-training.run-audit.v1}
   fixture:
-    environment:
-      PROBE_MODEL_REQUESTS: "100"
+    image: ${AUDIT_DIFY_IMAGE:-agent-training/dify-snapshot-api:1.11.2}
+    entrypoint: ["/app/api/.venv/bin/python", "/bench/fixture.py"]
     volumes:
-      - ../run_audit/driver.py:/bench/audit_driver.py:ro
+      - ./fixture.py:/bench/fixture.py:ro
+      - ./driver.py:/bench/audit_driver.py:ro
+      - ../../../agent-training-backend/docs/verification/2026-11-15-dual-dify-model-quota/tools/lab_probe.py:/bench/lab_probe.py:ro
+      - ${PROBE_OUTPUT}:/results
+    environment:
+      JWT_SECRET: ${PROBE_SECRET}
+      PROBE_TASK: ${PROBE_TASK}
   receipt-proxy:
-    image: ${QUOTA_DIFY_IMAGE:-agent-training/dify-local-knowledge:console-scope-20261115}
+    image: ${AUDIT_DIFY_IMAGE:-agent-training/dify-snapshot-api:1.11.2}
     entrypoint: ["/app/api/.venv/bin/python", "/bench/proxy.py"]
     volumes:
-      - ../run_audit/proxy.py:/bench/proxy.py:ro
+      - ./proxy.py:/bench/proxy.py:ro
       - ${PROBE_OUTPUT}:/results
+networks:
+  default:
+    internal: true

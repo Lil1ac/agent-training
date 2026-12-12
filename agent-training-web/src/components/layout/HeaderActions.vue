@@ -1,11 +1,11 @@
 <template>
-  <div class="header-actions" v-if="showActions">
+  <div class="header-actions">
     <!-- Search: opens command palette -->
-    <div class="search-bar" role="search" @click="commandPalette.open()">
+    <button v-if="showActions" type="button" aria-label="搜索页面和任务" class="search-bar" @click="commandPalette.open()">
       <el-icon><Search /></el-icon>
-      <span class="search-placeholder">搜索...</span>
+      <span class="search-placeholder">搜索页面和任务</span>
       <kbd class="search-kbd">Ctrl+K</kbd>
-    </div>
+    </button>
 
     <!-- Notifications -->
     <el-popover
@@ -23,13 +23,31 @@
         </button>
       </template>
       <NotificationCenter
-        :audience="audience"
+        :notifications="notifications"
+        :inbox="inbox"
+        :failed="inboxFailed"
+        :page="page"
+        @refresh="loadInbox"
+        @select="openNotice"
         @close="noticeOpen = false"
       />
     </el-popover>
 
+    <el-dialog v-model="studentOpen" title="我的答卷" width="min(460px, calc(100vw - 24px))" align-center append-to-body>
+      <template v-if="selectedNotice">
+        <EvaluationSummary v-if="selectedNotice.kind === 'RESULT_READY'" :result="result" :loading="loading"
+          :failed="loadFailed" @refresh="refresh" />
+        <p v-else class="submission-notice-title">{{ noticeTitle(selectedNotice) }}</p>
+        <div class="submission-notice-footer">
+          <small>交卷编号 <code>{{ selectedNotice.submittedRunId }}</code></small>
+          <el-button v-if="selectedNotice.examId" link type="primary" @click="openPaper">查看测试</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
     <!-- Settings -->
     <el-popover
+      v-if="showActions"
       v-model:visible="settingsOpen"
       placement="bottom-end"
       trigger="click"
@@ -49,6 +67,7 @@
 
     <!-- Command Palette (teleported via el-dialog) -->
     <CommandPalette
+      v-if="showActions"
       ref="commandPaletteRef"
       :audience="audience"
     />
@@ -59,7 +78,13 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Bell, Search, Setting } from '@element-plus/icons-vue'
 import { useNotifications } from '@/composables/useNotifications'
+import { useRouter } from 'vue-router'
+import useAuth from '@/composables/useAuth'
+import { getInbox, getUnread, noticeTitle, readNotice, type InboxPage, type RunNotice } from '@/api/runInbox'
 import NotificationCenter from './NotificationCenter.vue'
+import { useEvaluationResult } from '@/components/workflow/composables/useEvaluationResult'
+import labApi from '@/api/labApi'
+import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
 import SettingsMenu from './SettingsMenu.vue'
 import CommandPalette from './CommandPalette.vue'
 
@@ -67,11 +92,95 @@ const props = defineProps<{
   audience: 'student' | 'teacher' | 'admin'
 }>()
 
-const showActions = computed(() => props.audience === 'admin')
-
-const { unreadCount, markAllSeen } = useNotifications()
-
+const { user } = useAuth()
+const router = useRouter()
+const accountId = computed(() => {
+  const account = user.value
+  return account && ('id' in account ? account.id : account.userId)
+})
+const role = computed(() => user.value?.role?.toLowerCase())
+const showActions = computed(() => props.audience === 'admin' && role.value === 'admin')
+const summary = useNotifications()
+const { notifications } = summary
+const inbox = ref<InboxPage>()
+const inboxFailed = ref(false)
+const page = ref(1)
 const noticeOpen = ref(false)
+const unread = ref(0)
+const unreadCount = computed(() => unread.value + (showActions.value ? summary.unreadCount.value : 0))
+let requestId = 0
+let timer: ReturnType<typeof setInterval>
+
+async function loadInbox(next = page.value) {
+  const current = ++requestId
+  if (!accountId.value) return
+  if (next !== page.value) inbox.value = undefined
+  page.value = next
+  inboxFailed.value = false
+  try {
+    // 铃铛关闭时只查本人的未读索引，打开面板后才读取分页内容。
+    if (!noticeOpen.value) {
+      const count = await getUnread()
+      if (requestId === current) unread.value = count
+      return
+    }
+    const result = await getInbox(next)
+    if (requestId === current) {
+      inbox.value = result
+      unread.value = result.unread
+    }
+  } catch {
+    if (requestId === current) inboxFailed.value = true
+  }
+}
+
+const selectedNotice = ref<RunNotice>()
+const studentOpen = ref(false)
+const resultId = computed(() => studentOpen.value && selectedNotice.value?.kind === 'RESULT_READY'
+  ? selectedNotice.value.submittedRunId ?? '' : '')
+const { result, loading, loadFailed, refresh } = useEvaluationResult(resultId, labApi.getMySubmissionEvaluation)
+
+function openPaper() {
+  const examId = selectedNotice.value?.examId
+  if (!examId) return
+  studentOpen.value = false
+  void router.push({ name: 'learning-exam', params: { examId } })
+}
+
+async function openNotice(item: RunNotice) {
+  const owner = accountId.value
+  if (!item.seen) {
+    try { await readNotice(item.noticeId) } catch { return }
+  }
+  if (!owner || owner !== accountId.value) return
+  noticeOpen.value = false
+  void loadInbox()
+  if (item.submittedRunId) {
+    selectedNotice.value = item
+    studentOpen.value = true
+  } else if (item.traceId) {
+    await router.push({ name: 'learning-execution-trace', query: { traceId: item.traceId } })
+  }
+}
+
+function refreshSummary() {
+  if (!accountId.value) return
+  const summaryRole = props.audience === 'student' ? 'student' : role.value || ''
+  void summary.fetchNotifications(accountId.value, summaryRole, showActions.value)
+}
+
+watch([accountId, role, () => props.audience], () => {
+  // 先清理上一个账号的数据，再按当前工作区读取可见的摘要。
+  noticeOpen.value = false
+  inbox.value = undefined
+  studentOpen.value = false
+  selectedNotice.value = undefined
+  unread.value = 0
+  summary.reset([accountId.value, role.value, props.audience].join('/'))
+  void loadInbox(1)
+  if (showActions.value) refreshSummary()
+}, { immediate: true })
+
 const settingsOpen = ref(false)
 const commandPaletteRef = ref<InstanceType<typeof CommandPalette> | null>(null)
 
@@ -83,31 +192,59 @@ const commandPalette = {
 
 // Global Ctrl+K shortcut (admin only)
 function onGlobalKeydown(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+  if (showActions.value && (e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
     commandPalette.toggle()
   }
 }
 
 onMounted(() => {
-  if (showActions.value) {
-    document.addEventListener('keydown', onGlobalKeydown)
-  }
+  document.addEventListener('keydown', onGlobalKeydown)
+  timer = setInterval(() => {
+    if (!document.hidden) void loadInbox()
+  }, 30000)
 })
 
 onUnmounted(() => {
-  if (showActions.value) {
-    document.removeEventListener('keydown', onGlobalKeydown)
-  }
+  requestId++
+  clearInterval(timer)
+  document.removeEventListener('keydown', onGlobalKeydown)
 })
 
-// Mark notifications seen when bell popover closes
-watch(noticeOpen, (open) => {
-  if (!open) markAllSeen()
+watch(noticeOpen, open => {
+  if (open) {
+    void loadInbox(1)
+    refreshSummary()
+  }
+  else summary.markAllSeen()
 })
 </script>
 
 <style scoped>
+.submission-notice-title {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--exam-tint-border);
+  border-radius: 10px;
+  background: var(--exam-tint);
+  color: var(--exam-accent);
+  font-weight: 650;
+}
+
+.submission-notice-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 14px;
+  color: var(--text-color-secondary);
+}
+
+.submission-notice-footer code {
+  overflow-wrap: anywhere;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -122,7 +259,7 @@ watch(noticeOpen, (open) => {
   min-width: 180px;
   padding: 8px 12px;
   border: 1px solid var(--topbar-border);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--topbar-control-bg);
   color: var(--topbar-muted);
   transition: border-color 0.2s ease, background-color 0.2s ease;
@@ -138,8 +275,9 @@ watch(noticeOpen, (open) => {
 .search-placeholder {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
-  color: var(--placeholder-color);
+  text-align: left;
+  font-size: 13px;
+  color: var(--student-muted);
 }
 
 .search-kbd {
@@ -162,7 +300,7 @@ watch(noticeOpen, (open) => {
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--topbar-muted);
   cursor: pointer;
@@ -196,12 +334,14 @@ watch(noticeOpen, (open) => {
   }
 
   .search-bar {
-    width: 42vw;
-    min-width: 132px;
-    padding-inline: 10px;
+    justify-content: center;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0;
   }
 
-  .search-kbd {
+  .search-placeholder, .search-kbd {
     display: none;
   }
 }
@@ -209,6 +349,9 @@ watch(noticeOpen, (open) => {
 
 <style>
 .header-action-popper {
+  max-width: calc(100vw - 16px);
+  max-height: min(72dvh, 680px);
+  overflow-y: auto;
   border-radius: 14px;
   padding: 12px 14px;
   border: 1px solid var(--panel-border) !important;

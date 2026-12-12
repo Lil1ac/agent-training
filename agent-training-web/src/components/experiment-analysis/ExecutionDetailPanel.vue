@@ -17,27 +17,27 @@
         </span>
         <span class="edp-stat">
           <span class="edp-stat-label">状态</span>
-          <el-tag :type="statusTagType" size="small" class="edp-status-tag">{{ statusLabel }}</el-tag>
+          <span class="edp-status-tag" :class="'edp-status-tag--' + statusTagType">{{ statusLabel }}</span>
         </span>
       </div>
-      <div class="edp-actions">
-      </div>
+
     </div>
     <el-tabs v-model="activeTab" class="edp-tabs">
       <el-tab-pane label="步骤" name="steps">
         <div v-if="timelineItems.length" class="edp-body">
           <!-- 层级时间轴导航：顶层步骤 + 循环合并为一项 -->
-      <nav v-if="timelineItems.length > 0" class="edp-timeline">
-        <div
+      <nav v-if="timelineItems.length > 0" class="edp-timeline" aria-label="执行步骤">
+        <button type="button"
           v-for="(item, idx) in timelineItems"
           :key="idx"
           class="edp-timeline-item"
           :class="{ active: activeNodeIndex === idx, 'edp-timeline-item--loop': item.type === 'loop', 'edp-timeline-item--iteration': item.type === 'iteration' }"
+          :aria-current="activeNodeIndex === idx ? 'step' : undefined"
           @click="scrollToNode(idx)"
         >
-          <span class="edp-timeline-dot" :class="timelineItemStatusClass(item)" />
+          <span class="edp-timeline-dot" :class="timelineItemStatusClass(item)">{{ idx + 1 }}</span>
           <span class="edp-timeline-title">{{ timelineItemTitle(item) }}</span>
-        </div>
+        </button>
       </nav>
 
       <!-- 节点卡片流：按层级展示，循环为一项（循环卡片 + 各轮子步骤） -->
@@ -57,29 +57,31 @@
                 :dify-app-mode="difyAppMode"
               />
             </template>
-            <template v-else-if="item.type === 'loop'">
-              <LoopStepCard :step="item.loopStep" />
+            <template v-else>
+              <LoopStepCard v-if="item.type === 'loop'" :step="item.loopStep" />
+              <IterationStepCard v-else :step="item.iterationStep" />
               <div v-if="item.rounds.length > 0" class="edp-loop-inner">
-                <div class="edp-loop-inner-title">循环内步骤</div>
+                <div class="edp-loop-inner-title">{{ item.type === 'loop' ? '循环内步骤' : '迭代内步骤' }}</div>
                 <div class="edp-loop-tabs">
                   <button
                     v-for="(r, ri) in item.rounds"
                     :key="ri"
                     type="button"
                     class="edp-loop-tab"
-                    :class="{ 'edp-loop-tab--active': getLoopSelectedRound(idx) === ri }"
-                    @click="setLoopSelectedRound(idx, ri)"
+                    :aria-pressed="getSelectedRound(idx) === ri"
+                    :class="{ 'edp-loop-tab--active': getSelectedRound(idx) === ri }"
+                    @click="setSelectedRound(idx, ri)"
                   >
                     第 {{ r.roundIndex + 1 }} 轮
                   </button>
                 </div>
                 <div class="edp-loop-round-content">
-                  <template v-for="(innerStep, si) in (item.rounds[getLoopSelectedRound(idx)]?.steps ?? [])" :key="si">
+                  <template v-for="(innerStep, si) in (item.rounds[getSelectedRound(idx)]?.steps ?? [])" :key="si">
                     <div class="edp-round-card-wrap">
                       <ExecutionDetailCard
                         :step="innerStep"
                         :step-index="si"
-                        :all-steps="item.rounds[getLoopSelectedRound(idx)]?.steps ?? []"
+                        :all-steps="item.rounds[getSelectedRound(idx)]?.steps ?? []"
                         :trace="trace"
                         :dify-app-mode="difyAppMode"
                       />
@@ -87,9 +89,6 @@
                   </template>
                 </div>
               </div>
-            </template>
-            <template v-else-if="item.type === 'iteration'">
-              <IterationStepCard :step="item.iterationStep" />
             </template>
           </div>
         </template>
@@ -133,7 +132,7 @@ const activeTab = ref('steps')
 const cardRefs = ref<(HTMLElement | null)[]>([])
 const activeNodeIndex = ref(0)
 /** 时间轴中每个循环项选中的轮次（timeline 索引 -> roundIndex） */
-const loopSelectedRoundMap = ref<Record<number, number>>({})
+const selectedRoundMap = ref<Record<number, number>>({})
 
 /** 执行快照（从后端 snapshot 表获取） */
 const snapshots = ref<Record<string, unknown>[]>([])
@@ -144,12 +143,12 @@ function setCardRef(el: HTMLElement | null, idx: number) {
   cardRefs.value[idx] = el
 }
 
-function getLoopSelectedRound(timelineIndex: number): number {
-  return loopSelectedRoundMap.value[timelineIndex] ?? 0
+function getSelectedRound(timelineIndex: number): number {
+  return selectedRoundMap.value[timelineIndex] ?? 0
 }
 
-function setLoopSelectedRound(timelineIndex: number, roundIndex: number) {
-  loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [timelineIndex]: roundIndex }
+function setSelectedRound(timelineIndex: number, roundIndex: number) {
+  selectedRoundMap.value = { ...selectedRoundMap.value, [timelineIndex]: roundIndex }
 }
 
 /** 页头展示：优先任务名，不展示具体 ID */
@@ -241,7 +240,7 @@ function scrollToNode(idx: number) {
     const cardsContainer = el.closest('.edp-cards')
     if (cardsContainer) {
       cardsContainer.scrollTo({
-        top: (el as HTMLElement).offsetTop - (cardsContainer as HTMLElement).offsetTop + cardsContainer.scrollTop - 14,
+        top: el.getBoundingClientRect().top - cardsContainer.getBoundingClientRect().top + cardsContainer.scrollTop - 14,
         behavior: 'smooth'
       })
     }
@@ -249,12 +248,13 @@ function scrollToNode(idx: number) {
 }
 
 watch(timelineItems, () => { activeNodeIndex.value = 0 })
-watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
+watch(() => props.trace?.id, () => { selectedRoundMap.value = {} })
 </script>
 
 <style scoped>
 /* 实训系统风格：暖色中性 + 深青绿强调，与 StudentLayout / 实验进展一致 */
 .execution-detail-panel {
+  container: trace-detail / inline-size;
   --edp-bg: var(--panel-bg);
   --edp-surface: var(--panel-surface);
   --edp-border: var(--panel-border);
@@ -279,13 +279,14 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   padding: 12px 16px;
   border-bottom: 1px solid var(--edp-border);
   background: var(--edp-surface);
-  border-left: 3px solid var(--edp-accent);
+
 }
 
 .edp-stats {
   display: flex;
   align-items: center;
-  gap: 18px;
+  width: 100%;
+  gap: 12px 24px;
   flex-wrap: wrap;
 }
 
@@ -295,8 +296,9 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   gap: 2px;
 }
 
+.edp-stat:first-child { flex: 1; min-width: 110px; }
 .edp-stat-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--edp-muted);
   text-transform: uppercase;
@@ -310,7 +312,8 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-task-name {
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 650;
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -318,8 +321,12 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-status-tag {
-  margin-top: 2px;
+  align-self: flex-start; white-space: nowrap; padding: 2px 7px; border-radius: 5px; font-size: 12px;
+  background: var(--status-default-bg); color: var(--student-muted);
 }
+.edp-status-tag--success { color: var(--status-success-color); background: var(--status-success-bg); }
+.edp-status-tag--danger { color: var(--status-fail-color); background: var(--status-fail-bg); }
+.edp-status-tag--primary { color: var(--status-running-color); background: var(--status-running-bg); }
 
 .edp-actions {
   display: flex;
@@ -374,7 +381,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 160px 1fr;
+  grid-template-columns: clamp(106px, 13vw, 150px) minmax(0, 1fr);
   grid-template-rows: 1fr;
   gap: 0;
   overflow: hidden;
@@ -392,6 +399,7 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-timeline-item {
+  width: 100%; border: 0; background: transparent; color: var(--student-text); font: inherit; text-align: start;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -412,23 +420,11 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 }
 
 .edp-timeline-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; flex: none;
+  background: var(--status-default-bg); color: var(--student-muted); font-size: 11px; font-variant-numeric: tabular-nums;
 }
-
-.edp-dot--success {
-  background: var(--edp-accent);
-}
-
-.edp-dot--failed {
-  background: var(--status-fail-color);
-}
-
-.edp-dot--default {
-  background: var(--edp-muted);
-}
+.edp-dot--success { background: var(--status-success-bg); color: var(--status-success-color); }
+.edp-dot--failed { background: var(--status-fail-bg); color: var(--status-fail-color); }
 
 .edp-timeline-title {
   color: var(--edp-text);
@@ -516,5 +512,17 @@ watch(() => props.trace?.id, () => { loopSelectedRoundMap.value = {} })
 
 .edp-timeline-item--loop .edp-timeline-title {
   font-weight: 500;
+}
+@container trace-detail (max-width: 520px) {
+  .edp-header { padding: 10px 12px; }
+  .edp-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; }
+  .edp-stat:first-child { grid-column: span 2; }
+  .edp-stat:last-child { grid-row: 1; grid-column: 3; align-items: end; }
+  .edp-stat:last-child .edp-stat-label { display: none; }
+  .edp-stat:nth-child(2), .edp-stat:nth-child(3) { flex-direction: row; align-items: baseline; gap: 5px; }
+  .edp-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .edp-timeline { display: flex; overflow-x: auto; padding: 5px; border: 0; border-bottom: 1px solid var(--student-border); }
+  .edp-timeline-item { width: auto; flex: none; max-width: 155px; padding: 5px 7px; }
+  .edp-cards { padding: 8px; }
 }
 </style>

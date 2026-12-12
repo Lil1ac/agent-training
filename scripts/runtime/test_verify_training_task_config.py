@@ -95,8 +95,8 @@ class MeetingNotesReleaseVerificationTest(unittest.TestCase):
 
     def test_unconfirmed_execution_cannot_pass_fixed_template_comparison(self):
         sample = compile_fixture()['testCases'][0]['hint']
-        request = Mock(return_value={**self.summary, 'status': 'REVIEW_REQUIRED', 'checks': []})
-        with self.assertRaisesRegex(AssertionError, 'REVIEW_REQUIRED.*FAILED'):
+        request = Mock(return_value={**self.summary, 'status': 'ERROR', 'checks': []})
+        with self.assertRaisesRegex(AssertionError, 'ERROR.*FAILED'):
             wait_for_grading(request, self.teacher, self.student, 'task', 'submission', 1,
                              fixed_template_output=sample)
 

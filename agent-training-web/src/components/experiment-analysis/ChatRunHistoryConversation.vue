@@ -20,7 +20,7 @@
           <ChatBubble
             role="assistant"
             :content="getAssistantFullAnswer(t)"
-            :meta="`${formatRelativeTime(t.createdAt)} · ${t.durationMs ?? 0}ms`"
+            :meta="`${formatRelativeTime(t.createdAt)} · ${formatDurationMs(t.durationMs)}`"
             :selected="selectedTraceId === t.id"
             :collapsed="collapsedThinkSet.has(idx)"
             clickable
@@ -67,6 +67,7 @@
 import { ref } from 'vue'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { hasNodeSteps } from '@/utils/executionTraceParse'
+import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { formatRelativeTime } from '@/utils/timeFormat'
 import type { ExecutionTrace } from '@/api/types'
 import ChatBubble from './ChatBubble.vue'

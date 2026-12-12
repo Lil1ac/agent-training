@@ -1,0 +1,36 @@
+# 与本目录 compose.yml 叠加；仅用于隔离验收。
+services:
+  broker:
+    extends: { file: ../run_audit/compose.yml, service: broker }
+  lab-a:
+    networks: [default, pg-test]
+    ports: ["127.0.0.1::8084"]
+    environment:
+      WORKFLOW_AUDIT_TRANSPORT: rabbitmq
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://execution:8083"}}}'
+  execution:
+    extends: { file: ../run_audit/compose.yml, service: execution }
+    environment:
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"labRunAuditClient":{"url":"http://lab-a:8084"}}}'
+  tasks:
+    extends: { file: ../run_audit/compose.yml, service: lab-a }
+    entrypoint: ["java", "-Xmx192m", "-XX:ActiveProcessorCount=2", "-jar", "/task.jar"]
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-task/target/service-task-0.0.1-SNAPSHOT.jar:/task.jar:ro
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/tasks
+  users:
+    networks: [default, pg-test]
+    ports: ["127.0.0.1::8086"]
+    extends: { file: ../run_audit/compose.yml, service: execution }
+    entrypoint: ["java", "-Xmx192m", "-XX:ActiveProcessorCount=2", "-jar", "/user.jar"]
+    volumes:
+      - ../../../agent-training-backend/agent-training-service/service-user/target/service-user-0.0.1-SNAPSHOT.jar:/user.jar:ro
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/users
+      SHUI_SHAN_BASE_URL: http://fixture:47193
+      SHUI_SHAN_FRONTEND_URL: http://fixture:47193
+  fixture:
+    volumes:
+      - ./notice_probe.py:/bench/notice_probe.py:ro
+      - ../verify_run_chain.py:/bench/verify_run_chain.py:ro

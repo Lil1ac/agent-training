@@ -8,7 +8,7 @@
     :close-on-click-modal="true"
     :close-on-press-escape="true"
     destroy-on-close
-    width="560px"
+    width="min(560px, calc(100vw - 24px))"
   >
     <div class="cp-shell" @keydown="onKeydown">
       <!-- search input -->

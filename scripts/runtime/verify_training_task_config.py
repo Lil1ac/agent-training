@@ -212,13 +212,13 @@ def grading_evidence(detail):
 
 
 def verify(client, *, teacher_headers, check_grading=True, poll_timeout=60):
-    """使用调用方已启动的隔离网关验收课堂流程，仅返回可公开的聚合结果。"""
+    """使用调用方已启动的隔离网关验收练习发布、提交流程，仅返回可公开的聚合结果。"""
     result, _ = _verify(client, teacher_headers, compile_fixture(), check_grading, poll_timeout)
     return result
 
 
 def _verify(client, teacher, config, check_grading, poll_timeout):
-    require(poll_timeout > 0, '课堂验收轮询超时必须大于零')
+    require(poll_timeout > 0, '实训验收轮询超时必须大于零')
 
     def call(method, path, headers=None, status=200, error=None, raw=False, **kwargs):
         response = client.request(method, path, headers=headers, **kwargs)

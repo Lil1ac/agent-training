@@ -20,7 +20,7 @@
             :draggable="isAllowed(node.type)"
             @dragstart="onDragStart($event, node)"
           >
-            <span class="node-icon" :class="node.type" aria-hidden="true">
+            <span class="node-icon" :style="{ '--node-ink': getNodeColor(node.type) }" aria-hidden="true">
               <el-icon><component :is="node.icon" /></el-icon>
             </span>
             <span class="node-name">{{ node.label }}</span>
@@ -37,7 +37,7 @@ import { computed, onMounted } from 'vue'
 import { loadModelCatalog } from '@/composables/useModelCatalog'
 import { Lock } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
-import { NODE_DEFINITIONS } from './nodes'
+import { getNodeColor, NODE_DEFINITIONS } from './nodes'
 
 /** 节点分类及顺序：分类名 -> 该分类下节点 type 顺序 */
 const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = [
@@ -238,31 +238,11 @@ function onDragStart(event: DragEvent, node: any) {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: color-mix(in srgb, var(--node-ink) 70%, var(--student-text));
+  background: color-mix(in srgb, var(--node-ink) 13%, var(--student-surface));
   font-size: 16px;
   flex-shrink: 0;
 }
-
-.node-icon.start { background: var(--node-type-start); }
-.node-icon.end { background: var(--node-type-end); }
-.node-icon.llm { background: var(--node-type-llm); }
-.node-icon.knowledge-retrieval { background: var(--node-type-knowledge-retrieval); }
-.node-icon.if-else { background: var(--node-type-if-else); }
-.node-icon.code { background: var(--node-type-code); }
-.node-icon.http-request { background: var(--node-type-http-request); }
-.node-icon.agent { background: var(--node-type-agent); }
-.node-icon.template-transform { background: var(--node-type-template-transform); }
-.node-icon.question-classifier { background: var(--node-type-question-classifier); }
-.node-icon.tool { background: var(--node-type-tool); }
-.node-icon.variable-aggregator { background: var(--node-type-variable-aggregator); }
-.node-icon.assigner { background: var(--node-type-assigner); }
-.node-icon.parameter-extractor { background: var(--node-type-parameter-extractor); }
-.node-icon.document-extractor { background: var(--node-type-document-extractor); }
-.node-icon.list-operator { background: var(--node-type-list-operator); }
-.node-icon.loop { background: var(--node-type-loop); }
-.node-icon.iteration { background: var(--node-type-iteration); }
-.node-icon.loop-end { background: var(--node-type-loop-end); }
-.node-icon.answer { background: var(--node-type-answer); }
 
 .node-name {
   flex: 1;

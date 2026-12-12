@@ -2,28 +2,31 @@
   <div 
     ref="panelRef"
     class="guide-panel" 
-    :class="{ collapsed: !show, 'is-dragging': isDragging }"
-    :style="panelStyle"
+    :class="{ collapsed: !show, docked, 'is-dragging': isDragging }"
+    :style="docked ? undefined : panelStyle"
   >
     <!-- 头部：展开时横条；折叠时悬浮球 -->
-    <div
-      class="guide-header"
-      :title="show ? '' : '展开实验进展'"
-      @click="togglePanel"
-      @mousedown.stop="startDrag"
-    >
-      <span class="guide-header-accent" aria-hidden="true" />
-      <div class="header-title">
-        <span class="header-icon-wrap">
-          <el-icon><Notebook /></el-icon>
+    <div class="guide-heading-row">
+      <button type="button" class="guide-header" :aria-expanded="show"
+        :aria-label="show ? '收起实验进展' : '展开实验进展'" @click="togglePanel" @mousedown.stop="startDrag">
+        <span class="header-title">
+          <span class="header-icon-wrap">
+            <el-icon><Notebook /></el-icon>
+          </span>
+          <span v-if="show || docked" class="header-label">实验进展</span>
         </span>
-        <span v-if="show" class="header-label">实验进展</span>
-      </div>
-      <div v-if="show" class="header-actions">
-        <el-icon class="toggle-icon" aria-hidden="true">
-          <ArrowDown />
-        </el-icon>
-      </div>
+        <span v-if="(show || docked) && steps.length" class="guide-count" :aria-label="`已完成 ${completedCount} 步，共 ${steps.length} 步`">
+          {{ completedCount }} / {{ steps.length }}
+        </span>
+        <el-icon v-if="show || docked" aria-hidden="true"><ArrowDown v-if="show" /><ArrowRight v-else /></el-icon>
+      </button>
+      <button v-if="show || docked" type="button" class="guide-dock-toggle"
+        :aria-label="docked ? '浮动到画布' : '固定到侧栏'" :title="docked ? '浮动到画布' : '固定到侧栏'" @click="$emit('toggle-dock')">
+        <el-icon><CopyDocument v-if="docked" /><Fold v-else /></el-icon>
+      </button>
+    </div>
+    <div v-if="show && steps.length" class="guide-progress" aria-hidden="true">
+      <span :style="{ width: (completedCount / steps.length * 100) + '%' }" />
     </div>
 
     <!-- Tab：步骤 | 建议输入（有建议输入插槽时显示） -->
@@ -91,7 +94,7 @@
               <div class="step-guide-text">
                 {{ step.guide }}
               </div>
-              <div v-if="allowComplete" class="step-actions-row">
+              <div v-if="allowComplete && !completeInToolbar" class="step-actions-row">
                 <button 
                   v-if="step.status !== 'done'"
                   type="button"
@@ -141,7 +144,7 @@
 import { ref, reactive, watch, computed, useSlots } from 'vue'
 import { 
   Notebook, ArrowRight, ArrowDown, Check, CircleCheckFilled, 
-  CircleCheck, Refresh, InfoFilled 
+  CircleCheck, Refresh, InfoFilled, CopyDocument, Fold
 } from '@element-plus/icons-vue'
 
 export interface GuideStep {
@@ -157,6 +160,9 @@ export interface GuideStep {
 const props = withDefaults(defineProps<{
   steps: GuideStep[]
   show: boolean
+  docked?: boolean
+  /** 标准演练统一从工具栏完成当前步骤，自由实验支持逐项手动标记。 */
+  completeInToolbar?: boolean
   /** 是否允许「标记为完成」/「重设」。标准模式 true，自由模式 false（仅作参考） */
   allowComplete?: boolean
   showReset?: boolean
@@ -167,6 +173,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
+  (e: 'toggle-dock'): void
   (e: 'complete', step: GuideStep, index: number): void
   (e: 'reset'): void
   (e: 'step-click', step: GuideStep, index: number): void
@@ -180,6 +187,7 @@ const activeTab = ref<'steps' | 'suggested'>('steps')
 
 // 状态
 const panelRef = ref<HTMLElement | null>(null)
+const completedCount = computed(() => props.steps.filter(step => step.status === 'done').length)
 const expandedSteps = ref<number[]>([])
 const isDragging = ref(false)
 
@@ -238,7 +246,7 @@ const DRAG_THRESHOLD = 5 // 超过该像素数视为拖拽，否则视为点击
 
 // 拖拽逻辑
 const startDrag = (e: MouseEvent) => {
-  if (!panelRef.value) return
+  if (props.docked || !panelRef.value) return
   
   e.preventDefault()
   isDragging.value = true
@@ -291,160 +299,78 @@ const togglePanel = () => {
 </script>
 
 <style scoped>
-/* 面板：实验室清单风格，暖灰底 + 主色强调 */
+/* 固定到侧栏时参与布局。浮动时保持原有画布拖拽坐标。 */
 .guide-panel {
-  --guide-accent: var(--el-color-primary);
-  --guide-bg: var(--panel-bg);
-  --guide-surface: var(--card-bg);
+  --guide-accent: var(--student-accent);
+  --guide-bg: var(--student-surface);
+  --guide-surface: var(--student-surface);
   --guide-border: var(--student-border);
   --guide-text: var(--student-text);
   --guide-text-muted: var(--student-muted);
-  --guide-done: var(--status-success-color);
-  --guide-active-bg: var(--status-success-bg);
+  --guide-done: var(--student-accent-hover);
+  --guide-active-bg: var(--student-accent-soft);
   position: absolute;
-  width: 320px;
-  max-height: 560px;
   z-index: 25;
-  background: var(--guide-surface);
-  border-radius: 10px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--guide-border);
+  width: min(320px, calc(100% - 40px));
+  max-height: calc(100% - 80px);
   display: flex;
   flex-direction: column;
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
   overflow: hidden;
-}
-
-.guide-panel:hover {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--guide-border);
-}
-
-.guide-panel.is-dragging {
-  transition: none !important;
-  user-select: none;
-  cursor: grabbing;
-}
-
-/* 折叠态：悬浮球 */
-.guide-panel.collapsed {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  border-radius: 50%;
-  box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.1),
-    0 0 0 1px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  transition: box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.guide-panel.collapsed:hover {
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.12),
-    0 0 0 1px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  transform: scale(1.05);
-}
-
-.guide-panel.collapsed:active {
-  transform: scale(0.98);
-}
-
-/* 头部：展开时横条，折叠时占满球体 */
-.guide-header {
-  position: relative;
-  padding: 10px 14px 10px 12px;
-  background: var(--guide-bg);
-  border-bottom: 1px solid var(--guide-border);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: grab;
-  user-select: none;
-  min-height: 40px;
-  box-sizing: border-box;
-}
-
-.guide-panel.collapsed .guide-header {
-  padding: 0;
-  background: transparent;
-  border-bottom: none;
-  justify-content: center;
-  align-items: center;
-  min-height: 48px;
-}
-
-.guide-header:active {
-  cursor: grabbing;
-}
-
-.guide-header-accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--guide-accent);
-  border-radius: 10px 0 0 0;
-}
-
-.guide-panel.collapsed .guide-header-accent {
-  display: none;
-}
-
-.header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 6px;
-}
-
-.guide-panel.collapsed .header-title {
-  padding: 0;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-}
-
-.header-icon-wrap {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
   background: var(--guide-surface);
   border: 1px solid var(--guide-border);
+  border-radius: 14px;
+  box-shadow: var(--workbench-control-shadow);
+}
+.guide-panel.docked {
+  position: static;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.guide-panel.is-dragging { user-select: none; }
+.guide-panel.collapsed:not(.docked) { width: 44px; height: 44px; border-radius: 50%; }
+.guide-heading-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 15px;
+}
+.guide-header, .guide-dock-toggle {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: var(--guide-accent);
-  font-size: 14px;
-}
-
-.guide-panel.collapsed .header-icon-wrap {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(145deg, var(--card-bg) 0%, var(--panel-bg) 100%);
-  color: var(--guide-accent);
-  font-size: 20px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-.header-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--guide-text);
-  letter-spacing: 0.02em;
-}
-
-.toggle-icon {
-  font-size: 14px;
+  border: 0;
+  background: transparent;
   color: var(--guide-text-muted);
-  transition: color 0.15s ease;
+  cursor: pointer;
+  font: inherit;
 }
-
-.guide-header:hover .toggle-icon {
-  color: var(--guide-text);
+.guide-header { min-width: 0; flex: 1; gap: 8px; padding: 0; min-height: 32px; }
+.guide-panel:not(.docked) .guide-header { cursor: grab; }
+.guide-panel:not(.docked) .guide-header:active { cursor: grabbing; }
+.guide-dock-toggle { height: 32px; width: 32px; justify-content: center; padding: 0; border-radius: 7px; }
+.guide-dock-toggle:hover { background: var(--guide-active-bg); color: var(--guide-accent); }
+.guide-header:focus-visible, .guide-dock-toggle:focus-visible { outline: 2px solid var(--guide-accent); }
+.header-title { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
+.header-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--guide-active-bg);
+  color: var(--guide-accent);
+  font-size: 16px;
 }
+.header-label { color: var(--guide-text); font-size: 16px; font-weight: 650; }
+.guide-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+.guide-progress { height: 3px; margin: 0 17px 6px; border-radius: 2px; flex: none; background: var(--guide-border); overflow: hidden; }
+.guide-progress > span { display: block; height: 100%; background: var(--guide-accent); }
+.guide-panel.collapsed:not(.docked) .guide-heading-row { padding: 0; }
+.guide-panel.collapsed:not(.docked) .header-icon-wrap { width: 44px; height: 44px; }
 
 /* Tab 栏 */
 .guide-tabs {
@@ -488,7 +414,7 @@ const togglePanel = () => {
 .guide-content {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 14px 16px;
+  padding: 10px 20px 14px;
   background: var(--guide-bg);
 }
 
@@ -549,7 +475,7 @@ const togglePanel = () => {
 }
 
 .step-header:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--student-hover);
 }
 
 .step-marker {
@@ -623,9 +549,7 @@ const togglePanel = () => {
 }
 
 .status-pill--wait {
-  background: var(--guide-surface);
   color: var(--guide-text-muted);
-  border: 1px solid var(--guide-border);
 }
 
 .status-pill--active {
@@ -669,10 +593,7 @@ const togglePanel = () => {
 .step-guide-text {
   color: var(--guide-text-muted);
   line-height: 1.55;
-  background: var(--guide-surface);
-  padding: 10px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--guide-border);
+  padding: 0;
   margin-bottom: 10px;
 }
 
@@ -690,7 +611,7 @@ const togglePanel = () => {
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--el-color-white);
+  color: var(--workbench-on-accent);
   background: var(--guide-accent);
   border: none;
   border-radius: 6px;

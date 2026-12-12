@@ -49,7 +49,8 @@ public class WorkflowRunStore {
     public WorkflowRun findExisting(UUID userId, UUID taskId, String mode, WorkflowRunKey key) {
         WorkflowRun run = first(jdbc.query("SELECT " + RUN_FIELDS + """
                  FROM lab_workflow_run WHERE user_id = ? AND task_id = ? AND mode = ? AND request_id = ?
-                """, RUN_MAPPER, userId, taskId, mode, key.requestId()));
+                   AND exam_id IS NOT DISTINCT FROM CAST(? AS uuid)
+                """, RUN_MAPPER, userId, taskId, mode, key.requestId(), com.agent.training.lab.exam.ExamWorkspace.id()));
         if (run != null && !run.requestHash().equals(key.fingerprint())) {
             throw new BusinessException("run_request_conflict", "同一运行请求 ID 已用于不同的参数");
         }
@@ -92,7 +93,7 @@ public class WorkflowRunStore {
                 FROM lab_workflow_submission submission
                 JOIN lab_workflow_run run ON run.id = submission.submitted_run_id
                 LEFT JOIN lab_workflow_evaluation evaluation ON evaluation.submitted_run_id = submission.submitted_run_id
-                WHERE (CAST(? AS uuid) IS NULL OR run.task_id = ?)
+                WHERE run.exam_id IS NULL AND (CAST(? AS uuid) IS NULL OR run.task_id = ?)
                   AND (CAST(? AS uuid) IS NULL OR run.user_id = ?)
                   AND run.status = 'SUCCEEDED'
                 ORDER BY run.task_id, run.user_id, run.mode, submission.submitted_at DESC, run.run_sequence DESC
@@ -105,11 +106,12 @@ public class WorkflowRunStore {
                 SELECT run.id FROM lab_workflow_run run
                 JOIN lab_workflow_submission submission ON submission.submitted_run_id = run.id
                 WHERE run.user_id = ? AND run.task_id = ? AND run.mode = ? AND run.status = 'SUCCEEDED'
+                  AND run.exam_id IS NOT DISTINCT FROM (SELECT exam_id FROM lab_workflow_run WHERE id=?)
                   AND (submission.submitted_at, run.run_sequence) < (?, (SELECT run_sequence FROM lab_workflow_run WHERE id = ?))
                 ORDER BY submission.submitted_at DESC, run.run_sequence DESC
                 LIMIT 1
                 """, (row, index) -> row.getObject(1, UUID.class), current.userId(), current.taskId(),
-                current.mode(), current.submittedAt(), current.submittedRunId()));
+                current.mode(), current.submittedRunId(), current.submittedAt(), current.submittedRunId()));
     }
 
     public SubmissionEvidence findSubmission(UUID runId) {

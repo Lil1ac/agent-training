@@ -1,9 +1,11 @@
 const viewLoaders = import.meta.glob('@/views/**/*.vue')
-const layoutLoaders = import.meta.glob('@/layout/*.vue')
+// 只有路由直接挂载的角色布局需要预取；公共框架随这些布局一起加载。
+const layoutLoaders = import.meta.glob('@/layout/{Student,Teacher,Admin}Layout.vue')
 const workflowLoaders = import.meta.glob('@/components/workflow/*.vue')
 
 const routeModuleMap: Record<string, string[]> = {
   'learning-dashboard': ['@/views/student/TrainingDashboard.vue', '@/layout/StudentLayout.vue'],
+  'learning-exams': ['@/views/exam/ExamList.vue', '@/layout/StudentLayout.vue'],
   'learning-training-mode': ['@/views/student/TrainingMode.vue', '@/layout/StudentLayout.vue'],
   'learning-training-standard': [
     '@/views/student/WorkflowWorkbench.vue',
@@ -18,12 +20,15 @@ const routeModuleMap: Record<string, string[]> = {
   'learning-execution-trace': ['@/views/student/ExecutionTrace.vue', '@/layout/StudentLayout.vue'],
   'learning-my-statistics': ['@/views/student/MyExecutionStatistics.vue', '@/layout/StudentLayout.vue'],
   'workspace-dashboard': ['@/views/teacher/TeacherDashboard.vue', '@/layout/TeacherLayout.vue'],
+  'workspace-exams': ['@/views/exam/ExamList.vue', '@/layout/TeacherLayout.vue'],
   'workspace-statistics': ['@/views/teacher/ExecutionStatistics.vue', '@/layout/TeacherLayout.vue'],
   'workspace-task-manage': ['@/views/teacher/TaskManage.vue', '@/layout/TeacherLayout.vue'],
   'workspace-execution-manage': ['@/views/teacher/ExecutionManage.vue', '@/layout/TeacherLayout.vue'],
   'workspace-student-task-progress': ['@/views/teacher/StudentTaskProgress.vue', '@/layout/TeacherLayout.vue'],
   'admin-overview': ['@/views/admin/AdminOverview.vue', '@/layout/AdminLayout.vue'],
   'admin-users': ['@/views/admin/UserManage.vue', '@/layout/AdminLayout.vue'],
+  'admin-workflow-models': ['@/views/admin/WorkflowModelSettings.vue', '@/layout/AdminLayout.vue'],
+  'admin-knowledge-archive': ['@/views/admin/KnowledgeArchiveView.vue', '@/layout/AdminLayout.vue'],
   'admin-tasks': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
   'admin-student-workflows': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
   'admin-execution-traces': ['@/views/admin/AdminDataManage.vue', '@/layout/AdminLayout.vue'],
@@ -36,7 +41,9 @@ const routeModuleMap: Record<string, string[]> = {
 const preloadCache = new Map<string, Promise<unknown>>()
 
 function getLoader(path: string) {
-  return viewLoaders[path] || layoutLoaders[path] || workflowLoaders[path]
+  // Vite 将 glob 的别名展开为项目绝对路径，再按该路径提供加载函数。
+  const key = path.replace(/^@\//, '/src/')
+  return viewLoaders[key] || layoutLoaders[key] || workflowLoaders[key]
 }
 
 function preloadPath(path: string) {
@@ -50,7 +57,10 @@ function preloadPath(path: string) {
     return noop
   }
 
-  const promise = loader()
+  const promise = loader().catch(() => {
+    // 悬停预取失败时允许下次重试，正常点击仍由路由处理。
+    preloadCache.delete(path)
+  })
   preloadCache.set(path, promise)
   return promise
 }

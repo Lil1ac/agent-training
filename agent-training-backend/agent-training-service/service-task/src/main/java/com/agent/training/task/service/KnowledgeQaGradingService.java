@@ -86,7 +86,7 @@ public class KnowledgeQaGradingService {
         if (!draft.enabled()) return new Prepared(draft, KnowledgeQaGradingConfig.disabled());
         // 远程校验放在锁定任务行前。发布事务会再次确认教师配置没有发生竞争变更。
         String revision = knowledge.getGradingCorpusRevision(draft.datasetId());
-        require(revision != null && !revision.isBlank(), "所选课程资料尚未就绪");
+        require(revision != null && !revision.isBlank(), "所选判题资料尚未就绪");
         var judge = models.resolveLlm(draft.judgeModelId());
         require(judge != null && judge.revision() != null && draft.judgeModelId().equals(judge.id())
                         && judge.provider() != null && !judge.provider().isBlank() && judge.model() != null
@@ -131,7 +131,7 @@ public class KnowledgeQaGradingService {
         fields(body, Set.of("enabled", "datasetId", "judgeModelId", "cases"), "知识问答判题配置");
         require(body.path("enabled").isBoolean(), "判题开关须为布尔值");
         boolean enabled = body.path("enabled").booleanValue();
-        UUID datasetId = readId(body.path("datasetId"), "课程知识库", enabled);
+        UUID datasetId = readId(body.path("datasetId"), "判题共享知识库", enabled);
         UUID judgeModelId = readId(body.path("judgeModelId"), "判题模型", enabled);
         JsonNode cases = body.path("cases");
         require(cases.isArray() && cases.size() <= MAX_CASES && (!enabled || !cases.isEmpty()),
@@ -204,7 +204,7 @@ public class KnowledgeQaGradingService {
         String llmId = ordered.get(2).path("id").asText();
         require(selector(retrieval.path("query_variable_selector"), answer.start(), "question")
                         && matchesDataset(retrieval.path("dataset_ids"), dataset),
-                "知识检索须使用 question 并且只选择判题配置中的课程知识库");
+                "知识检索须使用 question 并且只选择判题配置中的判题共享知识库");
         JsonNode options = retrieval.path("multiple_retrieval_config");
         JsonNode top = options.path("top_k");
         require("multiple".equals(retrieval.path("retrieval_mode").asText())
@@ -223,7 +223,7 @@ public class KnowledgeQaGradingService {
         for (JsonNode node : template.nodes().values()) {
             if (!"knowledge-retrieval".equals(TaskConfigGraph.type(node))) continue;
             require(matchesDataset(node.path("data").path("dataset_ids"), dataset),
-                    "学生模板中的检索节点只能预设同一课程知识库");
+                    "学生模板中的检索节点只能预设同一判题共享知识库");
         }
         JsonNode context = llm.path("context");
         JsonNode prompts = llm.path("prompt_template");
@@ -254,7 +254,7 @@ public class KnowledgeQaGradingService {
         require(outputs.isArray() && outputs.size() == 1 && "answer".equals(outputs.path(0).path("variable").asText())
                         && selector(outputs.path(0).path("value_selector"), llmId, "text"),
                 "结束节点须将大模型文本输出为 answer");
-        // 便携配置不携带资源 ID。教师选择课程知识库后，只在发布快照中补全参考图。
+        // 便携配置不携带资源 ID。教师选择判题共享知识库后，只在发布快照中补全参考图。
         ((ObjectNode) retrieval).putArray("dataset_ids").add(dataset);
         return reference;
     }

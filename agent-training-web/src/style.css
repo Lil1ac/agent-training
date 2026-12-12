@@ -21,28 +21,50 @@ body {
 
 html:root {
   /* ===== Brand tokens ===== */
-  --el-color-primary: #00B578;
-  --el-color-primary-rgb: 0, 181, 120;
-  --el-color-primary-light-3: #33c493;
-  --el-color-primary-light-5: #80dabc;
-  --el-color-primary-light-7: #b3ead7;
-  --el-color-primary-light-8: #ccf0e4;
-  --el-color-primary-light-9: #e6f8f1;
-  --el-color-primary-dark-2: #009160;
-  --el-color-success: #00B578;
-  --el-color-warning: #FF9900;
-  --el-color-danger: #FF4D4F;
+  --brand-solid: #115e53;
+  --brand-on-solid: #ffffff;
+  --portal-nav-width: 222px;
+  --portal-header-height: 64px;
+  --portal-gutter: clamp(16px, 2vw, 30px);
+  --portal-ink: #123e37;
+  --portal-ink-deep: #092e29;
+  --portal-ink-muted: #aed1c2;
+  --portal-circuit: #88c8ad;
+  --admin-primary: var(--student-accent);
+  --admin-text: var(--student-text);
+  --admin-muted: var(--student-muted);
+  --admin-border: var(--student-border);
+  --admin-bg: var(--student-shell-bg);
+  --admin-soft: var(--student-hover);
+  --admin-card: var(--student-surface);
+  --teacher-primary-hover: var(--student-accent-hover);
+  --teacher-radius: 10px;
+  --teacher-transition: 150ms ease;
+  --student-font-body: var(--font-body);
+  --student-font-title: var(--font-display);
+  --portal-scrim: rgb(14 29 27 / 36%);
+  --el-color-primary: var(--student-accent);
+  --el-color-primary-rgb: 17, 94, 83;
+  --el-color-primary-light-3: color-mix(in srgb, var(--student-accent) 78%, var(--student-surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--student-accent) 52%, var(--student-surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--student-accent) 30%, var(--student-surface));
+  --el-color-primary-light-8: color-mix(in srgb, var(--student-accent) 20%, var(--student-surface));
+  --el-color-primary-light-9: color-mix(in srgb, var(--student-accent) 10%, var(--student-surface));
+  --el-color-primary-dark-2: var(--student-accent-hover);
+  --el-color-success: #277956;
+  --el-color-warning: #ab621c;
+  --el-color-danger: #ba404b;
   --el-border-radius-base: 8px;
-  --teacher-accent-hover: #009963;
-  --primary-light: rgba(0, 181, 120, 0.08);
-  --primary-border: rgba(0, 181, 120, 0.35);
+  --teacher-accent-hover: var(--student-accent-hover);
+  --primary-light: var(--student-accent-soft);
+  --primary-border: color-mix(in srgb, var(--student-accent) 35%, var(--student-border));
 
   /* ===== Base semantic tokens → mapped to Element Plus ===== */
-  --text-color: var(--el-text-color-primary);
-  --text-color-secondary: var(--el-text-color-regular);
-  --bg-color: var(--el-bg-color-page);
-  --card-bg: var(--el-bg-color);
-  --card-border: var(--el-border-color-light);
+  --text-color: var(--student-text);
+  --text-color-secondary: var(--student-muted);
+  --bg-color: var(--student-shell-bg);
+  --card-bg: var(--student-surface);
+  --card-border: var(--student-border);
   --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
   --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
   --surface-muted: var(--el-fill-color-lighter);
@@ -57,16 +79,21 @@ html:root {
   --topbar-control-active-bg: var(--el-bg-color);
 
   /* ===== Panels & sections → mapped to Element Plus ===== */
-  --panel-bg: var(--el-fill-color-light);
-  --panel-border: var(--el-border-color-light);
-  --panel-muted: var(--el-text-color-secondary);
-  --panel-text: var(--el-text-color-primary);
-  --panel-surface: var(--el-bg-color);
-  --panel-hover: var(--el-fill-color);
+  --panel-bg: var(--student-shell-bg);
+  --panel-border: var(--student-border);
+  --panel-muted: var(--student-muted);
+  --panel-text: var(--student-text);
+  --panel-surface: var(--student-surface);
+  --panel-hover: var(--student-hover);
   --panel-radius: 10px;
   --panel-radius-sm: 8px;
-  --panel-accent: #0ea5e9;
-  --panel-accent-light: rgba(14, 165, 233, 0.12);
+  --panel-accent: var(--student-accent);
+  --panel-accent-light: var(--student-accent-soft);
+  --exam-accent: #12705c;
+  --exam-accent-hover: #0b5747;
+  --exam-on-accent: #ffffff;
+  --exam-tint: #edf7f3;
+  --exam-tint-border: #d4e9e0;
   --section-title-bg: var(--el-fill-color-light);
   --section-title-border: var(--el-border-color-light);
   --section-title-color: var(--el-text-color-secondary);
@@ -96,7 +123,7 @@ html:root {
   --config-gap-md: 14px;
   --config-gap-lg: 20px;
   --config-gap-xl: 24px;
-  --task-config-bg: linear-gradient(165deg, #f8fafb 0%, #f0f4f8 50%, #eef2f6 100%);
+  --task-config-bg: var(--student-shell-bg);
 
   /* ===== Task sheet (student workbench task description) ===== */
   --task-sheet-bg: var(--el-fill-color-lighter);
@@ -107,16 +134,16 @@ html:root {
   --inspector-accent: var(--el-color-primary);
 
   /* ===== Teacher → mapped to Element Plus ===== */
-  --teacher-bg: var(--el-bg-color-page);
-  --teacher-card: var(--el-bg-color);
-  --teacher-border: var(--el-border-color-light);
-  --teacher-text: var(--el-text-color-primary);
-  --teacher-muted: var(--el-text-color-regular);
+  --teacher-bg: var(--student-shell-bg);
+  --teacher-card: var(--student-surface);
+  --teacher-border: var(--student-border);
+  --teacher-text: var(--student-text);
+  --teacher-muted: var(--student-muted);
   --teacher-primary: var(--el-color-primary);
 
   /* ===== Admin shell ===== */
-  --admin-shell-bg: #f5f7fa;
-  --admin-header-bg: rgba(255, 255, 255, 0.94);
+  --admin-shell-bg: var(--student-shell-bg);
+  --admin-header-bg: var(--student-surface);
   --admin-sidebar-bg: #101827;
   --admin-sidebar-text: #e5e7eb;
   --admin-sidebar-title: #ffffff;
@@ -137,18 +164,28 @@ html:root {
   --admin-card-subtle-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 
   /* ===== Student → custom warm palette ===== */
-  --student-shell-bg: #f5f2ed;
-  --student-surface: #fdfcfa;
-  --student-border: #e8e4dd;
-  --student-text: #1c1917;
-  --student-muted: #57534e;
-  --student-accent: #0d5c54;
-  --student-accent-hover: #0a4942;
-  --student-accent-soft: rgba(13, 92, 84, 0.12);
+  --student-shell-bg: #f5f4ef;
+  --student-surface: #fffefa;
+  --student-border: #dfdfd5;
+  --student-text: #202c29;
+  --student-muted: #56635e;
+  --student-accent: var(--brand-solid);
+  --student-accent-hover: #084d44;
+  --student-accent-soft: #e1eee8;
   --student-warning: #b45309;
   --student-card: #fdfcfa;
   --student-bg: #f5f2ed;
-  --student-hover: #ebe7e0;
+  --student-hover: #eeeee7;
+
+  /* 实训画布和进度使用学生端主题色，独立于节点类型及运行状态配色。 */
+  --workbench-canvas: color-mix(in srgb, var(--student-surface) 65%, var(--student-shell-bg));
+  --workbench-grid-dot: color-mix(in srgb, var(--student-muted) 28%, var(--workbench-canvas));
+  --workbench-connector: color-mix(in srgb, var(--student-muted) 80%, var(--student-surface));
+  --workflow-edge: #a0aec0;
+  --workbench-on-accent: var(--el-color-white);
+  --workbench-node-border: color-mix(in srgb, var(--student-muted) 26%, var(--student-surface));
+  --workbench-panel-shadow: 0 12px 36px color-mix(in srgb, var(--student-text) 14%, transparent);
+  --workbench-control-shadow: 0 2px 8px color-mix(in srgb, var(--student-text) 8%, transparent);
 
   /* ===== Result / context blocks ===== */
   --result-section-bg: var(--el-bg-color);
@@ -234,19 +271,22 @@ html:root {
    We only override custom tokens that aren't mapped to --el-* equivalents.
    ===== */
 html.dark {
-  /* Brand tokens */
-  --el-color-primary: #00B578;
-  --el-color-primary-rgb: 0, 181, 120;
-  --el-color-primary-light-3: #26a771;
-  --el-color-primary-light-5: #1d7d57;
-  --el-color-primary-light-7: #15543d;
-  --el-color-primary-light-8: #123b30;
-  --el-color-primary-light-9: #0e231f;
-  --el-color-primary-dark-2: #33c493;
-  --el-color-success: #00B578;
-  --el-color-success-rgb: 0, 181, 120;
-  --el-color-warning: #FF9900;
-  --el-color-danger: #FF4D4F;
+  --exam-accent: #81d4bc;
+  --exam-accent-hover: #a4e6d3;
+  --exam-on-accent: #102923;
+  --exam-tint: #172923;
+  --exam-tint-border: #2c493e;
+  --el-color-primary-rgb: 126, 207, 182;
+  --el-color-success: #75cfa1;
+  --el-color-warning: #e4ac6c;
+  --el-color-danger: #ed8b96;
+  --el-color-primary: var(--student-accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--student-accent) 78%, var(--student-surface));
+  --el-color-primary-light-5: color-mix(in srgb, var(--student-accent) 52%, var(--student-surface));
+  --el-color-primary-light-7: color-mix(in srgb, var(--student-accent) 30%, var(--student-surface));
+  --el-color-primary-light-8: color-mix(in srgb, var(--student-accent) 20%, var(--student-surface));
+  --el-color-primary-light-9: color-mix(in srgb, var(--student-accent) 10%, var(--student-surface));
+  --el-color-primary-dark-2: var(--student-accent-hover);
 
   /* Student warm palette → EP dark equivalents */
   --student-shell-bg: var(--el-bg-color-page);
@@ -254,13 +294,18 @@ html.dark {
   --student-border: var(--el-border-color-light);
   --student-text: var(--el-text-color-primary);
   --student-muted: var(--el-text-color-regular);
-  --student-accent: #3fb950;
-  --student-accent-hover: #56d364;
-  --student-accent-soft: rgba(63, 185, 80, 0.12);
+  --student-accent: #7ecfb6;
+  --student-accent-hover: #aae5d1;
+  --student-accent-soft: rgb(126 207 182 / 13%);
   --student-warning: #d29922;
   --student-card: var(--el-bg-color);
   --student-bg: var(--el-bg-color-page);
   --student-hover: var(--el-fill-color);
+  --workbench-on-accent: var(--student-shell-bg);
+  --status-success-color: #7bd5a1;
+  --status-fail-color: #ff9a9e;
+  --status-running-color: #96baff;
+  --status-default-color: var(--student-muted);
 
   /* Context blocks */
   --context-user-bg: rgba(0, 181, 120, 0.1);
@@ -307,6 +352,8 @@ html.dark {
 
 /* ===== Compact Density ===== */
 [data-density="compact"] {
+  --portal-header-height: 50px;
+  --portal-gutter: 16px;
   --config-gap-xs: 2px;
   --config-gap-sm: 4px;
   --config-gap-md: 8px;
@@ -367,6 +414,17 @@ html.dark {
   line-height: 1.5;
 }
 
+/* Element Plus 的抽屉、提示框会传送到 body，需在页面外同样继承主题。 */
+.el-dialog, .el-drawer, .el-popover.el-popper { --el-bg-color-overlay: var(--student-surface); }
+.el-dialog { max-width: calc(100vw - 24px); }
+.el-message-box { max-width: calc(100vw - 24px); }
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {
+  --el-button-text-color: var(--workbench-on-accent);
+  --el-button-hover-text-color: var(--workbench-on-accent);
+  --el-button-active-text-color: var(--workbench-on-accent);
+}
+:where(button, a, [role="button"]):focus-visible { outline: 2px solid var(--student-accent); outline-offset: 2px; }
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -426,3 +484,5 @@ html.dark {
     transition-duration: 0.01ms !important;
   }
 }
+#nprogress .bar { background: var(--student-accent); }
+#nprogress .bar .peg { box-shadow: 0 0 8px var(--student-accent); }

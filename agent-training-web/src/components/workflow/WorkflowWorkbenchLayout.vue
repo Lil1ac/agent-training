@@ -1,14 +1,19 @@
 <template>
-  <div class="workflow-container" :class="{ 'workflow-workbench-layout': true }">
+  <div class="workflow-container workflow-workbench-layout">
     <div class="center-content">
       <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽） -->
-      <div class="workbench-header-bar" v-if="workbench.hasContent">
-        <h2 class="current-task-title">{{ workbench.headerTitle }}</h2>
+      <header class="workbench-header-bar" v-if="workbench.hasContent">
+        <div class="task-identity">
+          <span class="task-emblem" aria-hidden="true"><el-icon><Share /></el-icon></span>
+          <div class="task-heading">
+            <span class="task-mode">{{ workbench.headerTagLabel }}</span>
+            <h1 class="current-task-title" :title="workbench.headerTitle">{{ workbench.headerTitle }}</h1>
+          </div>
+        </div>
         <div class="header-right">
-          <el-tag :type="workbench.headerTagType" effect="plain">{{ workbench.headerTagLabel }}</el-tag>
           <slot name="header-actions" />
         </div>
-      </div>
+      </header>
 
       <div class="workbench-main" v-if="workbench.hasContent">
         <div class="workbench-top">
@@ -17,7 +22,7 @@
               <div class="workbench-canvas-row">
                 <!-- 画布与浮动层（节点库改为点击弹出） -->
                 <div class="canvas-main">
-                  <div class="floating-actions floating-actions--top">
+                  <div class="canvas-toolbar" role="group" aria-label="工作流编辑工具">
                     <el-popover
                       placement="bottom-start"
                       :width="280"
@@ -27,7 +32,7 @@
                     >
                       <template #reference>
                         <el-button type="default" plain class="node-library-trigger">
-                          <el-icon><Grid /></el-icon>
+                          <el-icon><Plus /></el-icon>
                           <span>节点库</span>
                         </el-button>
                       </template>
@@ -54,6 +59,7 @@
                   <div class="canvas-wrapper">
                     <WorkflowCanvas
                       ref="workflowCanvasRef"
+                      workbench-view
                       :read-only="workbench.canvasReadOnly"
                       :step-policy="workbench.canvasStepPolicy"
                       :current-step="workbench.canvasCurrentStep"
@@ -69,24 +75,29 @@
                       @canvas-click="onCanvasClick"
                     />
                   </div>
-                  <!-- 共用：步骤引导面板（可含建议输入与全部完成后 CTA） -->
-                  <TaskGuidePanel
-                    :show="showGuideValue"
-                    @update:show="setShowGuide"
-                    :steps="workbench.guideSteps ?? []"
-                    :allow-complete="workbench.guideAllowComplete !== false"
-                    :show-reset="workbench.guideShowReset ?? false"
-                    @complete="workbench.onGuideComplete"
-                    @reset="workbench.onGuideReset"
-                    @step-click="onStepClick"
-                  >
-                    <template v-if="$slots['guide-suggested-input']" #suggested-input>
-                      <slot name="guide-suggested-input" />
-                    </template>
-                    <template v-if="$slots['guide-all-completed-extra']" #all-completed-extra>
-                      <slot name="guide-all-completed-extra" />
-                    </template>
-                  </TaskGuidePanel>
+                  <!-- 同一份步骤状态可固定到侧栏，也可移回画布拖动。 -->
+                  <Teleport :to="guideDock || 'body'" :disabled="guideFloating || !guideDock">
+                    <TaskGuidePanel
+                      :docked="!guideFloating"
+                      :complete-in-toolbar="workbench.isStandardMode"
+                      @toggle-dock="guideFloating = !guideFloating"
+                      :show="showGuideValue"
+                      @update:show="setShowGuide"
+                      :steps="workbench.guideSteps ?? []"
+                      :allow-complete="workbench.guideAllowComplete !== false"
+                      :show-reset="workbench.guideShowReset ?? false"
+                      @complete="workbench.onGuideComplete"
+                      @reset="workbench.onGuideReset"
+                      @step-click="onStepClick"
+                    >
+                      <template v-if="$slots['guide-suggested-input']" #suggested-input>
+                        <slot name="guide-suggested-input" />
+                      </template>
+                      <template v-if="$slots['guide-all-completed-extra']" #all-completed-extra>
+                        <slot name="guide-all-completed-extra" />
+                      </template>
+                    </TaskGuidePanel>
+                  </Teleport>
                   <!-- 共用：悬浮检查器（Teleport 到 body，zoom 跟随节点） -->
                   <Teleport to="body">
                     <transition name="slide-fade">
@@ -98,7 +109,6 @@
                         :style="floatingInspectorStyle"
                       >
                         <header class="drawer-header" @mousedown="onInspectorHeaderMouseDown">
-                          <span class="drawer-header-accent" aria-hidden="true" />
                           <div class="drawer-header-inner">
                             <div class="drawer-header-text">
                               <span class="drawer-header-title">
@@ -106,7 +116,7 @@
                                 节点配置
                               </span>
                             </div>
-                            <el-icon class="close-btn" aria-label="关闭" @click="workbench.clearSelectedNode"><Close /></el-icon>
+                            <button type="button" class="close-btn" aria-label="关闭节点配置" @mousedown.stop @click="workbench.clearSelectedNode"><el-icon><Close /></el-icon></button>
                           </div>
                         </header>
                         <div class="drawer-content">
@@ -133,6 +143,7 @@
           </div>
           <!-- 共用：右侧面板（任务描述 / 运行与结果 可切换） -->
           <aside ref="runPanelRef" class="run-panel run-panel--right">
+            <div ref="guideDock" class="guide-dock" v-show="!guideFloating" />
             <div class="run-panel-wrap">
               <header class="run-panel-header">
                 <div class="run-panel-tabs">
@@ -140,31 +151,28 @@
                     type="button"
                     class="run-panel-tab"
                     :class="{ active: rightPanelTab === 'task-desc' }"
+                    :aria-pressed="rightPanelTab === 'task-desc'"
                     @click="rightPanelTab = 'task-desc'"
                   >
-                    任务描述
+                    <el-icon aria-hidden="true"><Document /></el-icon>任务描述
                   </button>
                   <button
                     type="button"
                     class="run-panel-tab"
                     :class="{ active: rightPanelTab === 'run-result' }"
+                    :aria-pressed="rightPanelTab === 'run-result'"
                     @click="rightPanelTab = 'run-result'"
                   >
-                    运行与结果
+                    <el-icon aria-hidden="true"><VideoPlay /></el-icon>运行与结果
                   </button>
                 </div>
               </header>
               <div class="run-panel-body">
                 <div v-show="rightPanelTab === 'task-desc'" class="run-panel-task-desc">
                   <template v-if="taskDescriptionSections.length > 0">
-                    <header class="task-desc-doc-header">
-                      <span class="task-desc-doc-label">实验任务书</span>
-                      <h3 v-if="workbench.headerTitle" class="task-desc-doc-title">{{ workbench.headerTitle }}</h3>
-                      <div class="task-desc-doc-rule" aria-hidden="true" />
-                    </header>
                     <div v-if="taskDescriptionSections.length > 1" class="task-desc-actions">
+                      <span class="task-desc-chapters">{{ taskDescriptionSections.length }} 个章节</span>
                       <button type="button" class="task-desc-action-btn" @click="expandAllSections(true)">全部展开</button>
-                      <span class="task-desc-action-sep">|</span>
                       <button type="button" class="task-desc-action-btn" @click="expandAllSections(false)">全部收起</button>
                     </div>
                     <div class="task-desc-sections">
@@ -191,11 +199,6 @@
                     </div>
                   </template>
                   <template v-else-if="taskDescriptionHtml">
-                    <header class="task-desc-doc-header">
-                      <span class="task-desc-doc-label">实验任务书</span>
-                      <h3 v-if="workbench.headerTitle" class="task-desc-doc-title">{{ workbench.headerTitle }}</h3>
-                      <div class="task-desc-doc-rule" aria-hidden="true" />
-                    </header>
                     <div class="task-desc-sheet-inner task-desc-body" v-html="taskDescriptionHtml" />
                   </template>
                   <div v-else class="task-desc-empty">当前任务暂无描述。</div>
@@ -259,7 +262,7 @@
         @update:model-value="setDrawerVisible"
         title="运行记录"
         direction="rtl"
-        size="65%"
+        size="min(1100px, 100vw)"
         class="run-history-drawer"
         destroy-on-close
         @open="workbench.onRunHistoryDrawerOpen"
@@ -295,7 +298,7 @@
  * - 唯一例外：「校验本步」相关逻辑仅用于标准演练，保留在 WorkflowEditor 中，不在此布局内。
  * - 两模式通过传入的 workbench 上下文注入数据与回调，共用同一套画布、节点库、属性抽屉、右侧运行面板插槽等。
  */
-import { ArrowDown, ArrowRight, Close, Grid, Setting } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Close, Document, Plus, Setting, Share, VideoPlay } from '@element-plus/icons-vue'
 import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
 import type { MarkdownSection } from '@/utils/markdown'
 import WorkflowCanvas from './WorkflowCanvas.vue'
@@ -381,11 +384,13 @@ export interface WorkbenchLayoutContext {
   guideAllCompleted?: boolean
 }
 
-import { computed, ref, unref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, unref, watch } from 'vue'
 
 const props = defineProps<{ workbench: WorkbenchLayoutContext }>()
 const workbench = computed(() => props.workbench)
 const runPanelRef = ref<HTMLElement | null>(null)
+const guideDock = ref<HTMLElement | null>(null)
+const guideFloating = ref(false)
 const workflowCanvasRef = ref<InstanceType<typeof WorkflowCanvas> | null>(null)
 
 /** 右侧面板当前 Tab：实验进展未完成默认任务描述，完成后默认运行与结果；用户可自由切换 */
@@ -483,8 +488,8 @@ function setShowGuide(v: boolean) {
 }
 
 /** 为节点表单保留足够宽度；窄视口下会在定位时自动收缩 */
-const INSPECTOR_WIDTH = 360
-const INSPECTOR_GAP = 4
+const INSPECTOR_WIDTH = 420
+const INSPECTOR_GAP = 10
 /** 面板最大高度（与 CSS max-height 一致），用于计算不超出视口 */
 const INSPECTOR_MAX_HEIGHT_PX = 600
 const VIEWPORT_PADDING = 16
@@ -495,8 +500,16 @@ const inspectorRef = ref<HTMLElement | null>(null)
 const isDraggingInspector = ref(false)
 const dragOffset = ref({ left: 0, top: 0 })
 
+// 已打开的面板也要随窗口缩放重新定位，否则桌面坐标会落在手机视口外。
+const viewport = ref({ width: window.innerWidth, height: window.innerHeight })
+function updateViewport() {
+  viewport.value = { width: window.innerWidth, height: window.innerHeight }
+}
+onMounted(() => window.addEventListener('resize', updateViewport))
+onUnmounted(() => window.removeEventListener('resize', updateViewport))
+
 function onInspectorHeaderMouseDown(e: MouseEvent) {
-  if (!inspectorRef.value) return
+  if (!inspectorRef.value || viewport.value.width <= 600) return
   e.preventDefault()
   isDraggingInspector.value = true
 
@@ -539,8 +552,11 @@ const floatingInspectorStyle = computed(() => {
   if (!anchor || typeof anchor !== 'object' || !('left' in anchor)) return {}
   if (typeof window === 'undefined') return {}
 
-  const winW = window.innerWidth
-  const winH = window.innerHeight
+  const { width: winW, height: winH } = viewport.value
+  if (winW <= 600) {
+    // 窄屏下节点两侧没有检查器空间，固定在底部仍可看到上方画布。
+    return { position: 'fixed' as const, left: '8px', right: '8px', bottom: '8px', maxHeight: '72dvh', zIndex: 1050 }
+  }
   const panelWidth = Math.min(INSPECTOR_WIDTH, Math.max(0, winW - VIEWPORT_PADDING * 2))
   const panelMaxH = Math.min(INSPECTOR_MAX_HEIGHT_PX, winH * 0.7)
   const minLeft = VIEWPORT_PADDING
@@ -552,7 +568,7 @@ const floatingInspectorStyle = computed(() => {
   // 拖拽后使用拖拽位置
   if (dragOffset.value.left !== 0 || dragOffset.value.top !== 0) {
     left = Math.max(minLeft, Math.min(dragOffset.value.left, maxLeft))
-    top = Math.max(VIEWPORT_PADDING, Math.min(dragOffset.value.top, winH - VIEWPORT_BOTTOM_PADDING))
+    top = Math.max(VIEWPORT_PADDING, Math.min(dragOffset.value.top, winH - panelMaxH - VIEWPORT_BOTTOM_PADDING))
   } else {
     const rightOfNode = anchor.left + anchor.width + INSPECTOR_GAP
     const leftOfNode = anchor.left - panelWidth - INSPECTOR_GAP
@@ -572,7 +588,7 @@ const floatingInspectorStyle = computed(() => {
 
   return {
     position: 'fixed' as const,
-    left: `${left}px`,
+    left: `${Math.min(maxLeft, Math.max(minLeft, left))}px`,
     top: `${top}px`,
     width: `${panelWidth}px`,
     maxHeight: 'min(600px, 70vh)',
@@ -588,7 +604,8 @@ const floatingInspectorStyle = computed(() => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background-color: var(--bg-color);
+  container-type: inline-size;
+  background-color: var(--workbench-canvas);
   box-sizing: border-box;
 }
 
@@ -602,27 +619,61 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .workbench-header-bar {
-  background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  padding: 12px 24px;
+  flex: none;
+  min-height: 68px;
+  box-sizing: border-box;
+  padding: 10px clamp(16px, 2vw, 32px);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--card-border);
-  z-index: 5;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  background: var(--student-surface);
+  border-bottom: 1px solid var(--student-border);
 }
-
-.header-right {
+.task-identity, .header-right {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-
+.task-identity { flex: 1 1 200px; }
+.task-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--student-accent);
+  color: var(--workbench-on-accent);
+  font-size: 20px;
+}
+.task-heading { min-width: 0; }
+.task-mode {
+  color: var(--student-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .current-task-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-color);
+  overflow: hidden;
+  color: var(--student-text);
+  font: 650 clamp(17px, 1.4vw, 21px)/1.45 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.header-right { flex-wrap: wrap; gap: 8px; }
+.header-right :deep(.el-button) { margin: 0; }
+.header-right :deep(.el-button:not(:disabled)) {
+  color: var(--student-muted);
+  border-color: var(--student-border);
+  background: var(--student-surface);
+}
+.header-right :deep(.el-button:not(:disabled):hover) {
+  color: var(--student-accent);
+  background: var(--student-accent-soft);
 }
 
 .workbench-main {
@@ -650,188 +701,106 @@ const floatingInspectorStyle = computed(() => {
   overflow: hidden;
 }
 
-/* 右侧面板：运行与结果（工具感、暖灰、单色强调） */
+/* 侧栏独立滚动，画布尺寸和滚轮缩放不随任务书内容变化。 */
 .run-panel {
-  flex-shrink: 0;
-  width: 420px;
-  min-width: 320px;
-  --run-panel-bg: var(--panel-bg);
-  --run-panel-border: var(--card-border);
-  --run-panel-accent: var(--el-color-primary);
-  --run-panel-text: var(--text-color);
-  --run-panel-muted: var(--text-color-secondary);
-  background: var(--run-panel-bg);
-  border-left: 1px solid var(--run-panel-border);
+  box-sizing: border-box;
+  width: clamp(285px, 25vw, 398px);
+  flex: none;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--student-border);
+  background: var(--student-surface);
+  color: var(--student-text);
+}
+.guide-dock {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 48%;
+  border-bottom: 1px solid var(--student-border);
+}
+.run-panel-wrap, .run-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
 }
-
-.run-panel--right {
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 20px 18px;
-}
-
-.run-panel-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  height: 100%;
-  min-height: 0;
-}
-
-.run-panel-header {
-  flex-shrink: 0;
-  padding: 10px 12px 8px 14px;
-  border-left: 3px solid var(--run-panel-accent);
-}
-
+.run-panel-header { padding: 14px 16px 12px; }
 .run-panel-tabs {
   display: flex;
-  gap: 2px;
-  margin-bottom: 6px;
+  padding: 3px;
+  gap: 4px;
+  border-radius: 10px;
+  background: var(--student-shell-bg);
 }
-
 .run-panel-tab {
-  padding: 6px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--run-panel-muted);
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: color 0.15s, background 0.15s;
-}
-
-.run-panel-tab:hover {
-  color: var(--run-panel-text);
-  background: var(--el-fill-color);
-}
-
-.run-panel-tab.active {
-  color: var(--run-panel-accent);
-  background: var(--student-accent-soft);
-}
-
-.run-panel-body {
   flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  min-height: 34px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--student-muted);
+  font: 500 13px/1.4 var(--font-body);
+  cursor: pointer;
+  transition: background 150ms, color 150ms;
 }
-
-.run-panel-body > * {
-  min-height: 0;
+.run-panel-tab:hover { color: var(--student-accent); }
+.run-panel-tab.active {
+  background: var(--student-surface);
+  color: var(--student-accent);
+  font-weight: 650;
+  box-shadow: var(--workbench-control-shadow);
 }
-
+.run-panel-tab:focus-visible, .task-desc-action-btn:focus-visible, .task-desc-section-summary:focus-visible {
+  outline: 2px solid var(--student-accent);
+  outline-offset: -2px;
+}
 .run-panel-task-desc {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0;
-  background: var(--task-sheet-bg, #faf8f5);
-  display: flex;
-  flex-direction: column;
+  padding: 0 18px 18px;
 }
-
-.task-desc-doc-header {
-  flex-shrink: 0;
-  padding: 14px 14px 12px;
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--card-border);
-}
-
-.task-desc-doc-label {
-  display: block;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--task-sheet-accent, #0c5c54);
-  text-transform: uppercase;
-  margin-bottom: 4px;
-}
-
-.task-desc-doc-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--task-sheet-text, #1c1b19);
-  letter-spacing: -0.01em;
-  line-height: 1.35;
-}
-
-.task-desc-doc-rule {
-  margin-top: 10px;
-  height: 0;
-  border-top: 2px solid var(--task-sheet-accent, #0c5c54);
-  width: 28px;
-}
-
 .task-desc-actions {
-  flex-shrink: 0;
-  padding: 6px 14px 8px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0 9px;
+  color: var(--student-muted);
   font-size: 12px;
-  color: var(--task-sheet-muted, #6b6560);
 }
-
+.task-desc-chapters { margin-right: auto; }
 .task-desc-action-btn {
-  padding: 0;
-  font-size: 12px;
-  color: var(--task-sheet-accent, #0c5c54);
-  background: none;
-  border: none;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--student-accent);
+  font: inherit;
   cursor: pointer;
 }
-
-.task-desc-action-btn:hover {
-  text-decoration: underline;
-}
-
-.task-desc-action-sep {
-  margin: 0 8px;
-  color: var(--task-sheet-border, #e8e4de);
-}
-
-.task-desc-sections {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 14px 14px;
-}
-
-.task-desc-section {
-  border: 1px solid var(--task-sheet-border, #e8e4de);
-  border-radius: 4px;
-  margin-bottom: 10px;
-  background: var(--card-bg);
-  overflow: hidden;
-}
-
-.task-desc-section:last-child {
-  margin-bottom: 0;
-}
-
+.task-desc-action-btn:hover { text-decoration: underline; }
+.task-desc-section + .task-desc-section { border-top: 1px solid var(--student-border); }
 .task-desc-section-summary {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--task-sheet-text, #1c1b19);
-  background: var(--panel-bg);
+  padding: 12px 0;
   border: none;
+  background: transparent;
+  color: var(--student-text);
+  font: 650 14px/1.5 var(--font-body);
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s;
 }
-
-.task-desc-section-summary:hover {
-  background: var(--panel-hover);
-}
+.task-desc-section-summary:hover { color: var(--student-accent); }
 
 .task-desc-section-icon {
   flex-shrink: 0;
@@ -845,25 +814,23 @@ const floatingInspectorStyle = computed(() => {
   min-width: 0;
 }
 
-.task-desc-section-body {
-  padding: 12px 14px 14px;
-  border-top: 1px solid var(--task-sheet-border, #e8e4de);
-}
-
-.task-desc-sheet-inner {
-  padding: 14px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
+.task-desc-section-body { padding: 0 0 10px 22px; }
+.task-desc-sheet-inner { padding: 8px 0; }
 
 .run-panel-slot-wrap {
   flex: 1;
   min-height: 0;
+  padding: 0 16px 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+.run-panel-slot-wrap :deep(.el-button--primary:not(.is-link):not(.is-disabled)) {
+  color: var(--workbench-on-accent);
+  background: var(--student-accent);
+  border-color: var(--student-accent);
+}
+.run-panel-slot-wrap :deep(.el-button--primary.is-link) { color: var(--student-accent); }
 
 .run-panel-slot-wrap > * {
   min-height: 0;
@@ -871,8 +838,8 @@ const floatingInspectorStyle = computed(() => {
 
 .execution-log-strip-wrap {
   flex-shrink: 0;
-  height: 120px;
-  min-height: 90px;
+  height: clamp(100px, 12vh, 124px);
+  min-height: 88px;
   max-height: 200px;
   border-top: 1px solid var(--card-border);
   overflow: hidden;
@@ -921,26 +888,93 @@ const floatingInspectorStyle = computed(() => {
   overflow: hidden;
 }
 
-.floating-actions {
-  position: absolute;
-  left: 12px;
-  top: 12px;
+.canvas-toolbar {
   z-index: 4;
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  flex: none;
+  gap: 6px 12px;
+  padding: 9px clamp(12px, 1.5vw, 24px);
+  border-bottom: 1px solid var(--student-border);
+  background: var(--student-surface);
 }
-
-.node-library-trigger {
+.canvas-toolbar :deep(.el-button-group) {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.canvas-toolbar :deep(.el-button-group .el-button),
+.canvas-toolbar > :deep(.el-button) {
+  float: none;
+  margin: 0;
+  border-radius: 7px;
+}
+.canvas-toolbar :deep(.el-button-group .el-button:not(.is-disabled):not(.el-button--primary):not(.el-button--success)) {
+  background: transparent;
+  border-color: transparent;
+}
+.canvas-toolbar :deep(.el-button-group .el-button:not(.is-disabled):hover) { background: var(--student-hover); color: var(--student-text); }
+.canvas-toolbar :deep(.el-button--primary:not(.is-disabled)),
+.canvas-toolbar :deep(.el-button--success:not(.is-disabled)) {
+  background: var(--student-accent);
+  border-color: var(--student-accent);
+  color: var(--workbench-on-accent);
+}
+.canvas-toolbar .node-library-trigger {
+  gap: 5px;
+  border-color: var(--student-border);
+  color: var(--student-accent);
+  background: var(--student-accent-soft);
+  font-weight: 650;
+}
+.canvas-toolbar :deep(.el-button-group .el-button.is-disabled) {
+  background: var(--student-shell-bg);
+  color: var(--el-text-color-disabled);
+  border-color: transparent;
+}
+.canvas-toolbar :deep(.el-button--danger.is-plain:not(.is-disabled):not(:hover)) {
+  color: var(--student-muted);
+}
+.canvas-wrapper :deep(.workflow-canvas) { background: var(--workbench-canvas); }
+/* 端口中心贴在卡片边缘，额外命中面积由伪元素提供，不改变连线的锚点。 */
+.canvas-wrapper :deep(.custom-node .vue-flow__handle) {
+  opacity: 1;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--workbench-connector);
+  border-radius: 50%;
+  background: var(--student-surface);
+  box-shadow: none;
+}
+.canvas-wrapper :deep(.custom-node .vue-flow__handle::before) {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.canvas-wrapper :deep(.custom-node .custom-target-handle) { left: 0; }
+.canvas-wrapper :deep(.custom-node .custom-source-handle) { right: 0; transform: translate(50%, -50%); }
+.canvas-wrapper :deep(.custom-node .custom-source-handle .plus-icon) { display: none; }
+.canvas-wrapper :deep(.custom-node:hover .vue-flow__handle),
+.canvas-wrapper :deep(.custom-node.is-selected .vue-flow__handle) { border-color: var(--student-accent); }
+.canvas-wrapper :deep(.vue-flow__controls) {
+  overflow: hidden;
+  border-radius: 9px;
+  box-shadow: var(--workbench-control-shadow);
+  border: 1px solid var(--student-border);
+}
+.canvas-wrapper :deep(.vue-flow__controls-button) {
+  color: var(--student-muted);
+  background: var(--student-surface);
+  border-color: var(--student-border);
+  fill: currentColor;
 }
 
 /* 右侧面板内「任务描述」：实验任务书版式 */
 .task-desc-body {
-  font-family: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.75;
   color: var(--task-sheet-text, #1c1b19);
@@ -1019,21 +1053,17 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .task-desc-empty {
-  font-family: "Noto Serif SC", "Source Han Serif SC", serif;
   font-size: 14px;
-  color: var(--task-sheet-muted, #6b6560);
-  padding: 32px 0;
-  text-align: center;
-  font-style: italic;
+  color: var(--student-muted);
+  padding: 16px 0;
 }
 
 .floating-inspector {
-  background: var(--card-bg);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-  border-radius: 12px;
-  border: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
+  box-sizing: border-box;
+  background: var(--student-surface);
+  border: 1px solid var(--workbench-node-border);
+  border-radius: 14px;
+  box-shadow: var(--workbench-panel-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1052,6 +1082,8 @@ const floatingInspectorStyle = computed(() => {
   user-select: none;
 }
 
+@media (max-width: 600px) { .floating-inspector .drawer-header { cursor: default; } }
+
 .floating-inspector.is-dragging .drawer-header {
   cursor: grabbing;
 }
@@ -1060,22 +1092,13 @@ const floatingInspectorStyle = computed(() => {
   user-select: none;
 }
 
-.drawer-header-accent {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--inspector-accent, var(--el-color-primary, #00b578));
-  border-radius: 12px 0 0 0;
-}
 
 .drawer-header-inner {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px 14px 20px;
+  padding: 7px 12px 7px 18px;
   min-width: 0;
 }
 
@@ -1107,6 +1130,12 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .drawer-header .close-btn {
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
   font-size: 18px;
   color: var(--config-tip-color, #64748b);
   cursor: pointer;
@@ -1266,6 +1295,15 @@ const floatingInspectorStyle = computed(() => {
     transform: translateY(-2px);
     color: #0d5c54;
   }
+}
+
+/* 按实际工作区宽度排列，兼顾侧栏占位和浏览器缩放。 */
+@container (max-width: 760px) {
+  .workbench-top { display: block; overflow-y: auto; }
+  .workbench-left { height: max(500px, 68vh); }
+  .run-panel { width: 100%; border-left: 0; border-top: 1px solid var(--student-border); }
+  .guide-dock { max-height: 330px; }
+  .run-panel-wrap { flex: none; min-height: 320px; height: min(64vh, 560px); }
 }
 
 /* 节点库 Popover：高度缩短，内容可滚动 */

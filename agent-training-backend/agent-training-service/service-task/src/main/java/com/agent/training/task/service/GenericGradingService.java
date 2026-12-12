@@ -103,7 +103,7 @@ public class GenericGradingService {
 
     private GenericGradingConfig pinResources(GenericGradingDraft draft) {
         String revision = draft.datasetId() == null ? null : knowledge.getGradingCorpusRevision(draft.datasetId());
-        require(draft.datasetId() == null || revision != null && !revision.isBlank(), "所选课程资料尚未就绪");
+        require(draft.datasetId() == null || revision != null && !revision.isBlank(), "所选判题资料尚未就绪");
         boolean semantic = draft.usesJudge();
         var judge = semantic ? models.resolveLlm(draft.judgeModelId()) : null;
         require(!semantic || judge != null && draft.judgeModelId().equals(judge.id())
@@ -201,7 +201,7 @@ public class GenericGradingService {
             JsonNode ids = node.path("data").path("dataset_ids");
             require(dataset != null && (ids.isMissingNode() || ids.isArray()
                             && (ids.isEmpty() || ids.size() == 1 && dataset.equals(ids.path(0).textValue()))),
-                    "知识检索节点须使用所选的同一课程知识库");
+                    "知识检索节点须使用所选的同一判题共享知识库");
         }
         return graph;
     }

@@ -1,6 +1,6 @@
-# Agent 实训平台 · 前端 (agent-training-web)
+# Agent 学习平台 · 前端 (agent-training-web)
 
-「Agent 实训平台」的 Web 前端，基于 Vue 3 + Vite + TypeScript，支持学生端实训与教师端管理。
+Agent 学习平台的 Web 前端，基于 Vue 3、Vite 和 TypeScript。学员可在 `/learning/tests` 浏览并参加公开测试，发布者可在 `/workspace/tests` 发布测试和复核答卷。
 
 **文档**：全仓索引见 [docs/README.md](../docs/README.md)；实训功能入口与自测步骤见 [docs/guides/实训功能前端入口与测试说明.md](../docs/guides/实训功能前端入口与测试说明.md)。
 
@@ -12,7 +12,7 @@
 |------|------|
 | 框架与构建 | Vue 3、Vite 7、TypeScript |
 | 状态与路由 | Pinia、Vue Router 4 |
-| UI 与样式 | Element Plus、Tailwind CSS 4 |
+| UI 与样式 | Element Plus、CSS 主题变量 |
 | 工作流编辑 | Vue Flow（@vue-flow/core） |
 | 图表与可视化 | ECharts、vue-echarts |
 | 代码编辑 | CodeMirror 6、vue-codemirror |
@@ -22,13 +22,16 @@
 
 ## 二、功能与路由
 
-### 2.1 学生端（`/learning`）
+以下路径相对于应用根目录 `/agent/`，例如开发环境的测试列表为 `http://localhost:5173/agent/learning/tests`。
+
+### 2.1 学习区（`/learning`）
 
 - **仪表盘** `/learning/dashboard`：实训总览、任务入口。
 - **训练模式选择** `/learning/training/:taskId/mode`：选择「自由实验」或「标准演练」。
 - **工作台** `/learning/training/:taskId/experiment` 或 `.../standard`：Vue Flow 工作流编辑与运行（自由实验 / 标准演练）。
 - **执行追踪** `/learning/execution-trace`：查看自己的运行记录与详情。
 - **我的统计** `/learning/my-statistics`：个人执行统计与可视化。
+- **公开测试** `/learning/tests`，进入 `/learning/tests/:examId` 参加、答题和查看排行榜。交卷回执与评测结果可从通知铃铛查看。
 
 ### 2.2 教师端（`/workspace`，需教师或管理员角色）
 
@@ -36,12 +39,17 @@
 - **统计** `/workspace/statistics`：执行统计与分析。
 - **任务管理** `/workspace/task-manage`：任务与 Dify 应用配置。
 - **执行管理** `/workspace/execution-manage`：学生执行记录与审计。
-- **用户管理** `/workspace/user-manage`：用户与角色。
-- **审计日志** `/workspace/audit-log`：操作审计。
+- **测试管理** `/workspace/tests`，发布测试后进入 `/workspace/tests/:examId` 查看答卷和自动评测结果。
+- **学员进度** `/workspace/student-task-progress`。
 
-### 2.3 通用
+### 2.3 管理端（`/admin`，仅管理员）
 
-- **登录** `/login`：登录后按角色跳转学生端或教师端。
+- `/admin/users` 和 `/admin/audit` 分别用于用户管理和操作审计。
+- `/admin/workflow-models` 和 `/admin/knowledge-archive` 分别用于模型配置和知识库归档管理。
+
+### 2.4 通用
+
+- **登录** `/login`：登录后按角色跳转到对应入口。
 
 ---
 
@@ -52,7 +60,7 @@ agent-training-web/
 ├── src/
 │   ├── views/           # 页面组件（仪表盘、工作流、执行、管理页等）
 │   ├── components/      # 通用与业务组件（布局、工作流、实验分析等）
-│   ├── layout/          # 布局（StudentLayout、TeacherLayout、MainLayout）
+│   ├── layout/          # 布局（PortalLayout、StudentLayout、TeacherLayout、AdminLayout）
 │   ├── router/          # 路由定义与守卫
 │   ├── composables/     # 组合式 API（如 useAuth）
 │   ├── App.vue
@@ -66,8 +74,8 @@ agent-training-web/
 
 ## 四、环境要求
 
-- **Node.js** 20.19+（20.x）或 22.12+
-- **包管理器**：pnpm（推荐）、npm 或 yarn
+- **Node.js** 22.12+（含 Node.js 类型剥离测试）
+- **包管理器**：本地使用 pnpm，CI 使用 `npm ci` 和已提交的 `package-lock.json`
 
 ---
 
@@ -77,7 +85,6 @@ agent-training-web/
 
 ```bash
 pnpm install
-# 或 npm install / yarn install
 ```
 
 ### 本地开发
@@ -97,6 +104,13 @@ pnpm typecheck
 ```
 
 类型检查覆盖 TypeScript 源码和 Vue 模板，生产构建由下方的命令单独执行。
+
+### 画布与运行回归
+
+```bash
+pnpm test:graph
+pnpm test:runtime
+```
 
 ### 构建生产
 
@@ -121,7 +135,7 @@ pnpm preview
 - 前端请求使用网关的 `/agent/api/**` 前缀。
 - 学生工作流使用 `/agent/api/lab/{mode}/**`，`mode` 为 `standard` 或 `experiment`。执行与停止接口见[实训联调路由](../agent-training-backend/docs/architecture/lab-frontend-backend-map.md)。
 - 执行记录使用 `/agent/api/executions/**` 和 `/agent/api/execution-trace/**`。
-- 登录态与用户信息由前端与后端约定（如 Token、用户信息存 localStorage），路由守卫根据角色跳转学生端或教师端。
+- 登录态与用户信息由前端与后端约定（如 Token、用户信息存 localStorage），路由守卫根据角色跳转到对应入口。
 
 ---
 

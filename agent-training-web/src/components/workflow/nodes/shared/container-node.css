@@ -1,0 +1,37 @@
+/* 容器背景保持半透明，嵌套节点仍能沿用画布网格定位。 */
+.group-container-node {
+  position: relative; box-sizing: border-box; width: 100%; height: 100%; border-radius: 14px;
+  background: color-mix(in srgb, var(--group-ink) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--group-ink) 45%, var(--student-border));
+}
+.group-container-node.is-selected { outline: 2px solid var(--student-accent); outline-offset: 1px; }
+.group-header, .group-header-left, .group-header-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.group-header {
+  justify-content: space-between; padding: 7px 12px; min-height: 38px; box-sizing: border-box;
+  background: var(--student-surface); border-radius: 13px 13px 0 0; border-bottom: 1px solid var(--student-border);
+}
+.group-icon {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; flex: none;
+  background: color-mix(in srgb, var(--group-ink) 13%, var(--student-surface));
+  color: color-mix(in srgb, var(--group-ink) 65%, var(--student-text)); font-size: 19px;
+}
+.group-title { color: var(--student-text); font-size: 14px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.group-actions { position: relative; }
+.group-actions button { display: flex; align-items: center; gap: 6px; background: transparent; border: 0; color: var(--student-muted); cursor: pointer; border-radius: 5px; padding: 4px; }
+.group-more-btn { opacity: 0; }
+.group-container-node:hover .group-more-btn, .group-container-node.is-selected .group-more-btn, .group-more-btn:focus-visible { opacity: 1; }
+.group-action-menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 96px; padding: 4px; border: 1px solid var(--student-border); border-radius: 8px; background: var(--student-surface); box-shadow: var(--workbench-panel-shadow); }
+.group-actions .menu-item { width: 100%; padding: 7px; color: var(--status-fail-color); }
+.group-actions button:hover { background: var(--student-hover); }
+.group-breakpoint-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--status-fail-color); }
+.exec-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+.exec-badge--neutral { background: var(--status-default-bg); color: var(--student-muted); }
+.exec-badge--running { background: var(--status-running-bg); color: var(--status-running-color); }
+.exec-badge--success { background: var(--status-success-bg); color: var(--status-success-color); }
+.exec-badge--failed { background: var(--status-fail-bg); color: var(--status-fail-color); }
+.group-handle { width: 8px; height: 8px; box-sizing: border-box; background: var(--student-surface); border: 2px solid var(--workbench-connector); border-radius: 50%; }
+.group-target-handle { left: 0; transform: translate(-50%, -50%); }
+.group-source-handle { right: 0; transform: translate(50%, -50%); }
+.group-handle .plus-icon { display: none; }
+.group-resize-handle { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; z-index: 5; }
+.group-resize-handle::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 6px; height: 6px; border: solid var(--workbench-connector); border-width: 0 2px 2px 0; border-radius: 0 0 3px; }

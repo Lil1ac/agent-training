@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.agent.training.lab.exam.ExamWorkspace;
 import java.util.UUID;
 
 @Slf4j
@@ -50,6 +51,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
         created.setUserId(userId);
         created.setTaskId(taskId);
         created.setMode(mode);
+        created.setExamId(ExamWorkspace.id());
         created.setGraphData(initialGraphData);
         created.setCompletedSteps(writeJson(new ArrayList<>()));
         created.setName("学生工作流进度");
@@ -77,6 +79,8 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
 
     private QueryWrapper<StudentTaskProgress> progressQuery(UUID userId, UUID taskId, String mode) {
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
+        UUID examId = ExamWorkspace.id();
+        if (examId == null) qw.isNull("exam_id"); else qw.eq("exam_id", examId);
         qw.eq("user_id", userId).eq("task_id", taskId).eq("mode", mode).eq("deleted", 0);
         return qw;
     }
@@ -89,7 +93,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
     @Override
     public List<StudentTaskProgress> list(UUID userId, UUID taskId, String mode) {
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
-        qw.eq("deleted", 0);
+        qw.eq("deleted", 0).isNull("exam_id");
         if (userId != null) qw.eq("user_id", userId);
         if (taskId != null) qw.eq("task_id", taskId);
         if (mode != null) qw.eq("mode", mode);
@@ -102,7 +106,7 @@ public class StudentTaskProgressServiceImpl extends ServiceImpl<StudentTaskProgr
             return List.of();
         }
         QueryWrapper<StudentTaskProgress> qw = new QueryWrapper<>();
-        qw.eq("deleted", 0);
+        qw.eq("deleted", 0).isNull("exam_id");
         if (userId != null) qw.eq("user_id", userId);
         qw.in("task_id", taskIds);
         if (mode != null) qw.eq("mode", mode);

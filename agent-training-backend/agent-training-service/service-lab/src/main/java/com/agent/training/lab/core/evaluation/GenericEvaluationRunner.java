@@ -29,7 +29,7 @@ class GenericEvaluationRunner {
     private final ObjectMapper mapper;
 
     Case run(Map<String, Object> frozen, GenericGradingConfig config, GenericGradingConfig.Case test,
-             UUID user, UUID task) {
+             UUID user, UUID task, KnowledgeQaEngine.CaseAttempt attempt) {
         GenericEvaluationGraph.Prepared graph;
         try {
             graph = GenericEvaluationGraph.prepare(frozen, config.datasetId(), test.inputs(), mapper);
@@ -46,20 +46,21 @@ class GenericEvaluationRunner {
 
         KnowledgeQaEngine.EvidenceResult run;
         try {
-            if (!pinned(config, graph)) return unavailable(test, "绑定的课程资料版本不可用或已变化");
+            if (!pinned(config, graph)) return unavailable(test, "绑定的判题资料版本不可用或已变化");
             authorization.authorize(user, graph.graph());
-            run = engine.executeWithEvidence(graph.graph(), test.inputs(), user, task, graph.retrievalIds(), Duration.ofSeconds(65));
+            run = engine.executeWithEvidence(graph.graph(), test.inputs(), user, task, graph.retrievalIds(), Duration.ofSeconds(65), attempt);
             if (!run.succeeded()) return unavailable(test, "工作流运行终态未能确认");
-            if (!pinned(config, graph)) return unavailable(test, "运行期间课程资料版本发生变化");
+            if (!pinned(config, graph)) return unavailable(test, "运行期间判题资料版本发生变化");
         } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
             throw busy;
         } catch (RuntimeException failure) {
-            return unavailable(test, "课程资料或运行服务暂不可用");
+            return unavailable(test, "判题资料或运行服务暂不可用");
         }
-        return evaluate(config, test, run.terminal().path("outputs"), run.retrievals());
+        return evaluate(config, test, run.terminal().path("outputs"), run.retrievals(), attempt);
     }
 
-    Case evaluate(GenericGradingConfig config, GenericGradingConfig.Case test, JsonNode outputs, Map<String, JsonNode> sources) {
+    private Case evaluate(GenericGradingConfig config, GenericGradingConfig.Case test, JsonNode outputs,
+                          Map<String, JsonNode> sources, KnowledgeQaEngine.CaseAttempt attempt) {
         var checks = new ArrayList<Check>();
         var items = new ArrayList<GenericEvaluationJudge.Item>();
         var semanticRules = new LinkedHashMap<String, GenericGradingConfig.Check>();
@@ -78,26 +79,27 @@ class GenericEvaluationRunner {
                 continue;
             }
             if (retrieved == null) {
-                checks.add(GenericEvaluationRules.check(rule, Status.REVIEW_REQUIRED, "检索证据暂不可核验"));
+                checks.add(GenericEvaluationRules.check(rule, Status.ERROR, "检索证据暂不可核验"));
                 continue;
             }
             semanticRules.put(rule.id(), rule);
             items.add(new GenericEvaluationJudge.Item(rule.id(), rule.criterion(), rule.referenceText(),
                     GenericEvaluationRules.studentText(target.value()), retrieved));
         }
-        // 明确的规则失败可直接解释；基础证据缺失由教师重试，语义评分不覆盖这两种状态。
+        // 规则检查失败或证据缺失时，无需再调用评分模型。
         boolean failed = checks.stream().anyMatch(check -> check.status() == Status.FAILED);
-        boolean uncertain = checks.stream().anyMatch(check -> check.status() == Status.REVIEW_REQUIRED);
+        boolean uncertain = checks.stream().anyMatch(check -> check.status() == Status.ERROR);
         String output = displayOutputs(outputs);
         var excerpts = evidence.stream().limit(10).toList();
         if (failed || uncertain || items.isEmpty()) {
-            return new Case(test.name(), failed ? Status.FAILED : uncertain ? Status.REVIEW_REQUIRED : Status.PASSED,
+            return new Case(test.name(), failed ? Status.FAILED : uncertain ? Status.ERROR : Status.PASSED,
                     test.inputs(), output, List.copyOf(checks), !failed && uncertain ? "部分检索证据暂不可核验" : null,
-                    excerpts, null, null, null, null, null);
+                    excerpts, null, null, null, null);
         }
-        var judgments = judge.assess(config, test.inputs(), items, semanticRules);
-        return new Case(test.name(), Status.REVIEW_REQUIRED, test.inputs(), output, List.copyOf(checks),
-                "语义项待教师逐项确认", excerpts, judgments, true, null, null, null);
+        var judgments = judge.assess(config, test.inputs(), items, semanticRules, attempt);
+        Status status = automaticVerdict(judgments);
+        return new Case(test.name(), status, test.inputs(), output, List.copyOf(checks),
+                status == Status.ERROR ? "语义评分暂无法完成" : null, excerpts, judgments, null, null, null);
     }
 
     private boolean pinned(GenericGradingConfig config, GenericEvaluationGraph.Prepared graph) {
@@ -106,7 +108,7 @@ class GenericEvaluationRunner {
     }
 
     private static Case unavailable(GenericGradingConfig.Case test, String reason) {
-        return new Case(test.name(), Status.REVIEW_REQUIRED, test.inputs(), null, List.of(), reason);
+        return new Case(test.name(), Status.ERROR, test.inputs(), null, List.of(), reason);
     }
 
     private static String displayOutputs(JsonNode outputs) {

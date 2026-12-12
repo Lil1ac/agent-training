@@ -108,9 +108,9 @@ const taskApi = {
     clearTaskListCache()
   },
 
-  getTaskById: async (id: string) => {
+  getTaskById: async (id: string, examId?: string) => {
     try {
-      const res = await request.get<any, Task>(`/task/${id}`)
+      const res = await request.get<any, Task>(examId ? `/task/tests/${examId}/questions/${id}` : `/task/${id}`)
       return res
     } catch (error) {
       console.error(`[taskApi] 获取任务详情失败 id=${id}:`, error)

@@ -29,6 +29,7 @@ public class StudentTaskProgress extends BaseEntity {
 
     @TableField("task_id")
     private UUID taskId;
+    private UUID examId;
     /** 本次进度/运行使用的不可变任务发布版本；历史未知版本为 null。 */
     private UUID taskVersionId;
 

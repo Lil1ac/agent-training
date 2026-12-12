@@ -24,39 +24,39 @@ class KnowledgeQaEvaluationRunner {
     private final ObjectMapper mapper;
 
     Case run(Map<String, Object> graph, KnowledgeQaGradingConfig settings, KnowledgeQaGradingConfig.Case test,
-             UUID user, UUID task) {
+             UUID user, UUID task, KnowledgeQaEngine.CaseAttempt attempt) {
         Map<String, String> inputs = Map.of("question", test.question());
         KnowledgeQaGraph.Prepared run;
         try {
             run = KnowledgeQaGraph.prepare(graph, settings.datasetId(), mapper);
         } catch (IllegalArgumentException invalid) {
             return result(test, Status.FAILED, inputs, null,
-                    List.of(new Check("GRAPH", Status.FAILED, invalid.getMessage())), null, null, null, null);
+                    List.of(new Check("GRAPH", Status.FAILED, invalid.getMessage())), null, null, null);
         }
         // 检索前后核对资料版本，管理员同步变更不能变成学生的判题失败。
-        if (!pinned(settings)) return unavailable(test, inputs, "绑定的课程资料版本不可用或已变化");
+        if (!pinned(settings)) return unavailable(test, inputs, "绑定的判题资料版本不可用或已变化");
         String answer;
         KnowledgeQaRules.Result checks;
         try {
             authorization.authorize(user, run.graph());
-            var result = engine.execute(run.graph(), inputs, user, task, run.retrievalId(), Duration.ofSeconds(65));
-            if (!result.succeeded()) return unavailable(test, inputs, "问答运行未确认完成，请教师核查");
-            if (!pinned(settings)) return unavailable(test, inputs, "运行期间课程资料版本发生变化");
+            var result = engine.execute(run.graph(), inputs, user, task, run.retrievalId(), Duration.ofSeconds(65), attempt);
+            if (!result.succeeded()) return unavailable(test, inputs, "问答运行未确认完成");
+            if (!pinned(settings)) return unavailable(test, inputs, "运行期间判题资料版本发生变化");
             answer = result.output("answer");
             checks = KnowledgeQaRules.assess(test, answer, result.retrieval(), settings.datasetId());
         } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
             throw busy;
         } catch (RuntimeException unavailable) {
-            return unavailable(test, inputs, "课程资料或运行服务暂不可用");
+            return unavailable(test, inputs, "判题资料或运行服务暂不可用");
         }
         if (checks.status() != Status.PASSED) {
-            String reason = checks.status() == Status.REVIEW_REQUIRED ? "检索证据暂不可核验" : null;
-            return result(test, checks.status(), inputs, answer, checks.checks(), reason, checks.evidence(), null, null);
+            String reason = checks.status() == Status.ERROR ? "检索证据暂不可核验" : null;
+            return result(test, checks.status(), inputs, answer, checks.checks(), reason, checks.evidence(), null);
         }
-        // 模型建议和教师评分是两份独立证据。即使所有建议都通过，也必须等待教师确认。
-        var judgments = judge.assess(settings, test, answer, checks.evidence());
-        return result(test, Status.REVIEW_REQUIRED, inputs, answer, checks.checks(), "语义项待教师逐项确认",
-                checks.evidence(), judgments, true);
+        var judgments = judge.assess(settings, test, answer, checks.evidence(), attempt);
+        Status status = automaticVerdict(judgments);
+        return result(test, status, inputs, answer, checks.checks(),
+                status == Status.ERROR ? "语义评分暂无法完成" : null, checks.evidence(), judgments);
     }
 
     private boolean pinned(KnowledgeQaGradingConfig settings) {
@@ -69,14 +69,14 @@ class KnowledgeQaEvaluationRunner {
     }
 
     private static Case unavailable(KnowledgeQaGradingConfig.Case test, Map<String, String> inputs, String reason) {
-        return result(test, Status.REVIEW_REQUIRED, inputs, null, List.of(), reason, null, null, null);
+        return result(test, Status.ERROR, inputs, null, List.of(), reason, null, null);
     }
 
     private static Case result(KnowledgeQaGradingConfig.Case test, Status status, Map<String, String> inputs,
                                String answer, List<Check> checks, String reason, List<Evidence> evidence,
-                               List<Judgment> judgments, Boolean requiresReview) {
+                               List<Judgment> judgments) {
         String bounded = answer == null || answer.length() <= 8000 ? answer : answer.substring(0, 8000);
-        return new Case(test.name(), status, inputs, bounded, checks, reason, evidence, judgments, requiresReview,
+        return new Case(test.name(), status, inputs, bounded, checks, reason, evidence, judgments,
                 test.referenceText(), test.expectedFacts(), test.citation());
     }
 }
