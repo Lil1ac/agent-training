@@ -64,7 +64,7 @@ export function processWorkflowEvent(payload: WorkflowEvent, handlers: WorkflowE
     return
   }
 
-  appendLog('工作流执行完成', 'success')
+  appendLog(data.base_run_id ? `增量试跑完成，复用 ${data.reused_nodes ?? 0} 个节点实例` : '工作流执行完成', 'success')
   // 只有成功的一轮同时给出会话和父消息，才允许客户端继续该对话。
   if (data.conversation_id && data.message_id) handlers.onChatTurn?.(data.conversation_id, data.message_id)
   const fields = Object.entries(data.outputs ?? {})

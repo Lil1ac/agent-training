@@ -126,4 +126,44 @@ class WorkflowDagTest {
         assertThat(run.nodes().get("slow").status()).isEqualTo(WorkflowDag.Status.UNKNOWN);
         assertThat(run.checkpoint().entries()).isEmpty();
     }
+
+    @Test void pairedFanOut() throws Exception {
+        var one = Executors.newSingleThreadExecutor();
+        var four = Executors.newFixedThreadPool(4);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        int pairs = Integer.getInteger("agent.study.pairs", 1);
+        var results = json.createArrayNode();
+        var calls = new AtomicInteger();
+        try {
+            var nodes = new java.util.ArrayList<WorkflowDag.Node>();
+            var names = List.of("甲", "乙", "丙", "丁");
+            for (String name : names) nodes.add(new WorkflowDag.Node(name, "1", List.of(), false, inputs -> {
+                calls.incrementAndGet();
+                if (pairs > 1) Thread.sleep(25);
+                return TextNode.valueOf(name);
+            }));
+            nodes.add(new WorkflowDag.Node("join", "1", names, false, inputs ->
+                    TextNode.valueOf(String.join("", inputs.keySet()))));
+            var dag = new WorkflowDag(nodes);
+            for (int i = pairs == 1 ? 0 : -1; i < pairs; i++) {
+                var sample = json.createObjectNode();
+                for (var executor : i % 2 == 0 ? List.of(one, four) : List.of(four, one)) {
+                    calls.set(0);
+                    long start = System.nanoTime();
+                    var result = dag.run(executor, "isolated", null, Duration.ofSeconds(5));
+                    long elapsed = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - start);
+                    assertThat(result.output("join").asText()).isEqualTo("甲乙丙丁");
+                    assertThat(calls).hasValue(4);
+                    sample.put(executor == one ? "serialUs" : "parallelUs", elapsed);
+                }
+                if (i >= 0) results.add(sample);
+            }
+            if (pairs > 1) json.writerWithDefaultPrettyPrinter().writeValue(
+                    java.nio.file.Path.of(System.getenv().getOrDefault("AGENT_STUDY_DIR", "target"),
+                            "fan-out.json").toFile(), results);
+        } finally {
+            one.shutdownNow();
+            four.shutdownNow();
+        }
+    }
 }

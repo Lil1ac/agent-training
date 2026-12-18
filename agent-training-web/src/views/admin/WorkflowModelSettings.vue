@@ -7,8 +7,8 @@
     <section v-else class="model-panel" aria-labelledby="native-models-heading">
       <header class="model-panel__header">
         <div class="model-panel__heading">
-          <h2 id="native-models-heading">平台直连模型</h2>
-          <p>模型和凭据由部署环境管理。目录展示当前配置，实际可用性以调用结果为准。</p>
+          <h2 id="native-models-heading">默认模型</h2>
+          <p>模型和凭据在部署环境中配置，可用性以实际调用结果为准。</p>
         </div>
         <el-button :icon="Refresh" :loading="refreshing" @click="loadModels">刷新目录</el-button>
       </header>
@@ -64,26 +64,23 @@ onMounted(loadModels)
 
 .model-defaults-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 12px;
 }
-
 .model-default {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 18px;
-  border: 1px solid var(--student-border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--student-accent-soft) 32%, var(--student-surface));
+  display: grid;
+  grid-template-columns: minmax(110px, 24%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid var(--student-border);
 }
-
 .direct-model {
-  font: 600 16px/1.6 var(--font-body);
+  font: 500 15px/1.5 var(--font-mono);
   color: var(--student-text);
   overflow-wrap: anywhere;
-  margin-top: 12px;
+}
+@media (max-width: 540px) {
+  .model-default { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .direct-model { margin-left: 24px; }
 }
 .direct-model.is-empty { color: var(--student-muted); font-weight: 400; }
 
@@ -91,8 +88,8 @@ onMounted(loadModels)
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-color);
-  font-weight: 600;
+  color: var(--student-muted);
+  font-size: 14px;
 }
 
 .model-default__label .el-icon {

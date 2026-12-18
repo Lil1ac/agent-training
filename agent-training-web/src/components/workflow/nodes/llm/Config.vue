@@ -10,7 +10,7 @@
         @update:completion-params="onCompletionParamsChange"
       />
     </div>
-    <NativeChatWindow v-if="isChatWorkflow" :value="formData.history_turns"
+    <NativeChatWindow v-if="isChatWorkflow || practiceContext" :value="formData.history_turns"
       :disabled="!canEdit('data.history_turns')" @change="updateField('data.history_turns', $event)" />
     <div class="context-section">
       <div class="section-header">
@@ -119,6 +119,8 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { Plus, Delete, CopyDocument, Operation, QuestionFilled } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
+import {usePracticeContext} from '../../composables/usePracticeContext'
+const practiceContext=usePracticeContext()
 import NativeChatWindow from '../shared/NativeChatWindow.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'

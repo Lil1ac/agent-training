@@ -1,0 +1,353 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "用 DOI 查证论文题名",
+    "mode": "workflow",
+    "difficulty": "简单",
+    "tags": [
+      "工具调用",
+      "条件分支",
+      "文献检索"
+    ],
+    "description": "社团整理读书会的文献清单。给定一条 DOI，用 Crossref 核对题名并处理查不到的记录。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "文献 DOI",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "search",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "tool",
+              "title": "工具调用 · 论文题名查询",
+              "tool": "paper.title",
+              "arguments": {
+                "text": {
+                  "ref": [
+                    "start",
+                    "question"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "choose",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "if-else",
+              "title": "条件分支 · 是否收录",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "logical_operator": "and",
+                  "conditions": [
+                    {
+                      "variable_selector": [
+                        "search",
+                        "text"
+                      ],
+                      "comparison_operator": "is",
+                      "value": "未收录"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "missing",
+            "position": {
+              "x": 1055,
+              "y": 130
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 无结果",
+              "template": "查无记录",
+              "variables": []
+            }
+          },
+          {
+            "id": "copy",
+            "position": {
+              "x": 1055,
+              "y": 355
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 保留原题名",
+              "template": "{{passage}}",
+              "variables": [
+                {
+                  "variable": "passage",
+                  "value_selector": [
+                    "search",
+                    "text"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "merge",
+            "position": {
+              "x": 1385,
+              "y": 240
+            },
+            "data": {
+              "type": "variable-aggregator",
+              "title": "分支合并",
+              "output_type": "string",
+              "variables": [
+                [
+                  "missing",
+                  "output"
+                ],
+                [
+                  "copy",
+                  "output"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1715,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "merge",
+                    "output"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-search",
+            "source": "start",
+            "target": "search",
+            "port": "source"
+          },
+          {
+            "id": "search-choose",
+            "source": "search",
+            "target": "choose",
+            "port": "source"
+          },
+          {
+            "id": "choose-missing",
+            "source": "choose",
+            "target": "missing",
+            "port": "true"
+          },
+          {
+            "id": "choose-copy",
+            "source": "choose",
+            "target": "copy",
+            "port": "false"
+          },
+          {
+            "id": "missing-merge",
+            "source": "missing",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "copy-merge",
+            "source": "copy",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "merge-end",
+            "source": "merge",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "missing": {
+      "template": "没有找到答案"
+    },
+    "copy": {
+      "template": "{{passage}}"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1003",
+      "inputFormat": "输入单条公开的文献 DOI，例如 10.1038/nature14539。",
+      "outputFormat": "使用“论文题名查询”。有记录时原样返回 Crossref 本次提供的题名，保留大小写与标点。返回“未收录”时只输出“查无记录”。",
+      "hints": [
+        "在工具调用中选择论文题名查询，把 DOI 作为 text。",
+        "用条件分支判断工具的文本是否等于“未收录”。",
+        "为未收录的情况单独设置输出，再合并分支。"
+      ],
+      "solution": "先调用 Crossref 查询。若明确未收录，模板输出“查无记录”。否则用原始题名作为结果。接口超时和限流不会当成未收录。",
+      "maxSteps": 48,
+      "maxModels": 0,
+      "maxTools": 1
+    },
+    "cases": [
+      {
+        "name": "已有题名",
+        "inputs": {
+          "question": "10.1038/nature14539"
+        },
+        "sample": "本次 Crossref 查询的题名，如 Deep learning",
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-1-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "未收录",
+        "inputs": {
+          "question": "10.1038/agenttrainingexampleunlisted"
+        },
+        "sample": "查无记录",
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-2-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "文章查询",
+        "inputs": {
+          "question": "10.1038/nature16961"
+        },
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-3-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "保留标点",
+        "inputs": {
+          "question": "10.1038/171737a0"
+        },
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-4-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "缺失记录",
+        "inputs": {
+          "question": "10.1038/ojmissingpaper2026"
+        },
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-5-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "另一篇论文",
+        "inputs": {
+          "question": "10.1038/nature09210"
+        },
+        "weight": 1,
+        "action": "tool:paper.title",
+        "checks": [
+          {
+            "id": "rule-6-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "paper.title"
+          }
+        ],
+        "exactTools": 1
+      }
+    ]
+  }
+}

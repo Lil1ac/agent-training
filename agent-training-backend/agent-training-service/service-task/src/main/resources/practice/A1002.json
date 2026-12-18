@@ -1,0 +1,270 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "简历信息提取",
+    "mode": "workflow",
+    "difficulty": "简单",
+    "tags": [
+      "信息抽取",
+      "结构化输出"
+    ],
+    "description": "社团招募收到了一批格式不统一的报名简历。请提取姓名、专业和意向岗位，让负责人可以直接整理表格。所有姓名均为虚构。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "简历原文",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "fields",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "parameter-extractor",
+              "title": "参数提取 · 简历字段",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "query": "{{#start.question#}}",
+              "instruction": "根据报名简历的字段标签提取内容，剔除标点和空格。",
+              "parameters": [
+                {
+                  "name": "name",
+                  "type": "string",
+                  "description": "姓名"
+                },
+                {
+                  "name": "major",
+                  "type": "string",
+                  "description": "专业"
+                },
+                {
+                  "name": "role",
+                  "type": "string",
+                  "description": "岗位"
+                }
+              ]
+            }
+          },
+          {
+            "id": "render",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换",
+              "template": "{{name}}|{{major}}|{{role}}",
+              "variables": [
+                {
+                  "variable": "name",
+                  "value_selector": [
+                    "fields",
+                    "name"
+                  ]
+                },
+                {
+                  "variable": "major",
+                  "value_selector": [
+                    "fields",
+                    "major"
+                  ]
+                },
+                {
+                  "variable": "role",
+                  "value_selector": [
+                    "fields",
+                    "role"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1055,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "render",
+                    "output"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-fields",
+            "source": "start",
+            "target": "fields",
+            "port": "source"
+          },
+          {
+            "id": "fields-render",
+            "source": "fields",
+            "target": "render",
+            "port": "source"
+          },
+          {
+            "id": "render-end",
+            "source": "render",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "render": {
+      "template": "{{name}}|{{role}}"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1002",
+      "inputFormat": "一段标有姓名、专业、岗位的文本。字段顺序和分隔符可能不同。",
+      "outputFormat": "用竖线依次连接姓名、专业、岗位。须通过参数提取节点识别字段。",
+      "hints": [
+        "选择参数提取节点，按中文标签找出姓名、专业、岗位。",
+        "将提取字段命名为 name、major、role，并分别描述其含义。",
+        "检查模板转换中的变量顺序，最后统一输出 answer。"
+      ],
+      "solution": "用参数提取识别标签对应的值，不依赖字段顺序。用模板转换排列字段并加入竖线。",
+      "maxSteps": 48,
+      "maxModels": 2,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "完整简历",
+        "inputs": {
+          "question": "姓名：林禾，专业：历史学，岗位：策划"
+        },
+        "sample": "林禾|历史学|策划",
+        "weight": 1,
+        "action": "parameter-extractor",
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "林禾|历史学|策划"
+          }
+        ]
+      },
+      {
+        "name": "顺序变化",
+        "inputs": {
+          "question": "岗位：宣传；姓名：周言；专业：新闻学"
+        },
+        "sample": "周言|新闻学|宣传",
+        "weight": 1,
+        "action": "parameter-extractor",
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "周言|新闻学|宣传"
+          }
+        ]
+      },
+      {
+        "name": "简历三",
+        "inputs": {
+          "question": "专业=法学,岗位=组织,姓名=沈嘉"
+        },
+        "weight": 1,
+        "action": "parameter-extractor",
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "沈嘉|法学|组织"
+          }
+        ]
+      },
+      {
+        "name": "简历四",
+        "inputs": {
+          "question": "岗位：摄影，专业：美术，姓名：陈小洛"
+        },
+        "weight": 1,
+        "action": "parameter-extractor",
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "陈小洛|美术|摄影"
+          }
+        ]
+      },
+      {
+        "name": "简历五",
+        "inputs": {
+          "question": "姓名：叶秋；岗位：外联；专业：汉语言文学"
+        },
+        "weight": 1,
+        "action": "parameter-extractor",
+        "checks": [
+          {
+            "id": "rule-5-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "叶秋|汉语言文学|外联"
+          }
+        ]
+      }
+    ]
+  }
+}

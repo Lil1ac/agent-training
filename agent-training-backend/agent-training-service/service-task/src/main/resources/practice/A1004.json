@@ -1,0 +1,477 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "智能客服分流",
+    "mode": "workflow",
+    "difficulty": "中等",
+    "tags": [
+      "意图识别",
+      "条件分支",
+      "分支合并"
+    ],
+    "description": "将一条售后咨询转给对应小组。钱款退回和退货交给退款组，快递与配送交给物流组，更换商品交给换货组，其他问题转人工。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 415
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "售后咨询",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "choose",
+            "position": {
+              "x": 395,
+              "y": 415
+            },
+            "data": {
+              "type": "if-else",
+              "title": "条件分支 · 判断诉求",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "logical_operator": "or",
+                  "conditions": [
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "退款"
+                    },
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "退货"
+                    },
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "退回"
+                    }
+                  ]
+                },
+                {
+                  "case_id": "logistics",
+                  "logical_operator": "or",
+                  "conditions": [
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "快递"
+                    },
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "配送"
+                    },
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "物流"
+                    }
+                  ]
+                },
+                {
+                  "case_id": "replace",
+                  "logical_operator": "or",
+                  "conditions": [
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "换货"
+                    },
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "更换"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "refund",
+            "position": {
+              "x": 725,
+              "y": 70
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 退款组",
+              "template": "退款组",
+              "variables": []
+            }
+          },
+          {
+            "id": "logistics",
+            "position": {
+              "x": 725,
+              "y": 295
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 物流组",
+              "template": "物流组",
+              "variables": []
+            }
+          },
+          {
+            "id": "replace",
+            "position": {
+              "x": 725,
+              "y": 520
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 换货组",
+              "template": "换货组",
+              "variables": []
+            }
+          },
+          {
+            "id": "other",
+            "position": {
+              "x": 725,
+              "y": 745
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 人工",
+              "template": "人工",
+              "variables": []
+            }
+          },
+          {
+            "id": "merge",
+            "position": {
+              "x": 1055,
+              "y": 415
+            },
+            "data": {
+              "type": "variable-aggregator",
+              "title": "分支合并",
+              "output_type": "string",
+              "variables": [
+                [
+                  "refund",
+                  "output"
+                ],
+                [
+                  "logistics",
+                  "output"
+                ],
+                [
+                  "replace",
+                  "output"
+                ],
+                [
+                  "other",
+                  "output"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1385,
+              "y": 415
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "merge",
+                    "output"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-choose",
+            "source": "start",
+            "target": "choose",
+            "port": "source"
+          },
+          {
+            "id": "choose-refund",
+            "source": "choose",
+            "target": "refund",
+            "port": "true"
+          },
+          {
+            "id": "refund-merge",
+            "source": "refund",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "choose-logistics",
+            "source": "choose",
+            "target": "logistics",
+            "port": "logistics"
+          },
+          {
+            "id": "logistics-merge",
+            "source": "logistics",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "choose-replace",
+            "source": "choose",
+            "target": "replace",
+            "port": "replace"
+          },
+          {
+            "id": "replace-merge",
+            "source": "replace",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "choose-other",
+            "source": "choose",
+            "target": "other",
+            "port": "false"
+          },
+          {
+            "id": "other-merge",
+            "source": "other",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "merge-end",
+            "source": "merge",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "choose": {
+      "cases": [
+        {
+          "case_id": "true",
+          "logical_operator": "or",
+          "conditions": [
+            {
+              "variable_selector": [
+                "start",
+                "question"
+              ],
+              "comparison_operator": "contains",
+              "value": "退款"
+            }
+          ]
+        },
+        {
+          "case_id": "logistics",
+          "logical_operator": "or",
+          "conditions": [
+            {
+              "variable_selector": [
+                "start",
+                "question"
+              ],
+              "comparison_operator": "contains",
+              "value": "快递"
+            }
+          ]
+        },
+        {
+          "case_id": "replace",
+          "logical_operator": "or",
+          "conditions": [
+            {
+              "variable_selector": [
+                "start",
+                "question"
+              ],
+              "comparison_operator": "contains",
+              "value": "换货"
+            }
+          ]
+        }
+      ]
+    },
+    "replace": {
+      "template": "退款组"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1004",
+      "inputFormat": "一条售后咨询，涉及退款、物流、换货或其他问题。",
+      "outputFormat": "输出唯一的队列名称，四个选项为“退款组”“物流组”“换货组”“人工”。不用解释分类理由。",
+      "hints": [
+        "比较意图识别与条件分支。前者根据类别选择，后者依据你写的条件。",
+        "检查每条路线对应的文本模板。换货和退货是两个不同的意图。",
+        "让不同路径通过分支合并接到同一个出口，保留其他情况的兜底。"
+      ],
+      "solution": "给意图识别配置退款、物流、换货和其他四类。每条路线用模板输出队列名，经过分支合并统一回复。也可改用条件分支匹配关键词。",
+      "maxSteps": 48,
+      "maxModels": 2,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "退款",
+        "inputs": {
+          "question": "申请退货，要怎样退款？"
+        },
+        "sample": "退款组",
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "退款组"
+          }
+        ]
+      },
+      {
+        "name": "快递",
+        "inputs": {
+          "question": "帮我查一下快递到哪了。"
+        },
+        "sample": "物流组",
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "物流组"
+          }
+        ]
+      },
+      {
+        "name": "换货",
+        "inputs": {
+          "question": "尺码不合适，我要换货。"
+        },
+        "sample": "换货组",
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "换货组"
+          }
+        ]
+      },
+      {
+        "name": "账单",
+        "inputs": {
+          "question": "能开发票吗？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "人工"
+          }
+        ]
+      },
+      {
+        "name": "配送",
+        "inputs": {
+          "question": "配送进度在哪里看？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-5-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "物流组"
+          }
+        ]
+      },
+      {
+        "name": "更换",
+        "inputs": {
+          "question": "能更换颜色吗？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-6-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "换货组"
+          }
+        ]
+      }
+    ]
+  }
+}

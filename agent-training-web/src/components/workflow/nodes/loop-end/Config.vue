@@ -1,25 +1,9 @@
 <template>
-  <div class="loop-end-config">
-    <p class="form-tip">循环结束为循环内部结构节点，无需额外配置。</p>
-  </div>
+  <ContainerMarkerConfig kind="loop-end" :node-id="nodeId" />
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  formData: Record<string, any>
-  updateField: (path: string, value: any) => void
-  canEdit: (path: string) => boolean
-  sourceNodes?: any[]
-}>()
+import ContainerMarkerConfig from '../shared/ContainerMarkerConfig.vue'
+defineOptions({ inheritAttrs: false })
+defineProps<{ nodeId?: string }>()
 </script>
-
-<style scoped>
-.loop-end-config {
-  margin-top: 10px;
-}
-.form-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 0;
-}
-</style>

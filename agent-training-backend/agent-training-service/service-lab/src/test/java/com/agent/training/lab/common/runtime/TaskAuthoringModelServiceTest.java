@@ -1,5 +1,7 @@
 package com.agent.training.lab.common.runtime;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.task.dto.TaskAuthoringRequest;
 import com.agent.training.lab.common.runtime.dag.WorkflowDag;
@@ -28,14 +30,14 @@ class TaskAuthoringModelServiceTest {
         when(models.resolveChat(request.provider(), request.model())).thenReturn(binding);
         when(nodes.complete(eq(request.teacherId()), eq(binding), eq(List.of(
                 new NodeCapabilities.Message("system", request.instructions()),
-                new NodeCapabilities.Message("user", request.requirement()))), any()))
+                new NodeCapabilities.Message("user", request.requirement()))), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT)))
                 .thenReturn(new NodeCapabilities.Completion("{}", 1L, 1L));
         assertThat(service.generate(request)).isEqualTo("{}");
     }
 
     @Test void distinguishesCapacityFromFailedInference() {
         when(models.resolveChat(request.provider(), request.model())).thenReturn(binding);
-        when(nodes.complete(any(), any(), any(), any()))
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT)))
                 .thenThrow(new WorkflowDag.NodeFailure(WorkflowDag.Status.FAILED))
                 .thenThrow(new WorkflowDag.NodeFailure(WorkflowDag.Status.BUSY));
         assertThatThrownBy(() -> service.generate(request)).isInstanceOfSatisfying(BusinessException.class,

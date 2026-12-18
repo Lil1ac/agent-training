@@ -1,5 +1,6 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.workflow.plan.WorkflowCompiler;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.common.runtime.NodeCapabilities;
@@ -64,12 +65,13 @@ class StudentRunPostgresTest {
         jdbc = new JdbcTemplate(db);
         jdbc.execute(new ClassPathResource("schema.sql").getContentAsString(StandardCharsets.UTF_8));
         jdbc.execute(new ClassPathResource("db/migration/V20261214_node_journal.sql").getContentAsString(StandardCharsets.UTF_8));
+        jdbc.execute(new ClassPathResource("db/migration/V20261215_incremental_run.sql").getContentAsString(StandardCharsets.UTF_8));
         runs = new WorkflowRunStore(jdbc, json, 180);
         store = new StudentRunStore(jdbc, json, runs, settings);
         worker = new StudentRunWorker(store, engine, json, settings, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         var model = new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 2L);
         when(models.resolveChat("p", "m")).thenReturn(model);
-        when(nodes.complete(any(), any(), any(), any())).thenReturn(new NodeCapabilities.Completion("第一次答案", 7L, 2L));
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion("第一次答案", 7L, 2L));
         String graph = """
                 {"nodes":[
                   {"id":"s","data":{"type":"start","variables":[{"type":"text-input","variable":"q"}]}},
@@ -114,7 +116,7 @@ class StudentRunPostgresTest {
         worker.execute(store.claim());
         verify(nodes).complete(eq(user), any(), eq(java.util.List.of(
                 new NodeCapabilities.Message("system", "导师"), new NodeCapabilities.Message("user", "第一问"),
-                new NodeCapabilities.Message("assistant", "第一次答案"), new NodeCapabilities.Message("user", "追问"))), any());
+                new NodeCapabilities.Message("assistant", "第一次答案"), new NodeCapabilities.Message("user", "追问"))), any(), eq(Workload.INTERACTIVE), any());
         assertThat(jdbc.queryForObject("SELECT audit_payload->>'conversationId' FROM lab_workflow_run WHERE id=?",
                 String.class, two.id())).isEqualTo(thread);
         UUID threadId = UUID.fromString(thread);
@@ -205,7 +207,7 @@ class StudentRunPostgresTest {
         assertThat(runs.claimAudit(id)).isNotNull();
         assertThat(runs.claimAudit(id)).isNull();
         assertThat(store.claim()).isNull();
-        verify(nodes, times(1)).complete(any(), any(), any(), any());
+        verify(nodes, times(1)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 
     @Test
@@ -220,7 +222,7 @@ class StudentRunPostgresTest {
         assertThat(runs.find(id, user, "experiment").status()).isEqualTo(WorkflowRun.Status.UNKNOWN);
         assertThat(runs.find(id, user, "experiment").stopRequested()).isTrue();
         assertThat(store.claim()).isNull();
-        verify(nodes, times(1)).complete(any(), any(), any(), any());
+        verify(nodes, times(1)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 
     @Test
@@ -375,7 +377,7 @@ class StudentRunPostgresTest {
                           {"source":"open","target":"m"},{"source":"m","target":"save"}]}
                 """;
         freeze(graph);
-        when(nodes.complete(any(), any(), any(), any())).thenAnswer(invocation -> new NodeCapabilities.Completion(
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(invocation -> new NodeCapabilities.Completion(
                 invocation.<java.util.List<NodeCapabilities.Message>>getArgument(2).get(0).content(), 3L, 1L));
         crash(store.claim(), true, "m@1");
         expire();
@@ -389,14 +391,14 @@ class StudentRunPostgresTest {
                 SELECT count(DISTINCT data::jsonb#>>'{data,execution_metadata,loop_index}') FROM lab_run_queue_event
                 WHERE event_type='node_finished' AND data::jsonb#>>'{data,node_id}'='m'
                 """, Integer.class)).isEqualTo(3);
-        verify(nodes, times(3)).complete(any(), any(), any(), any());
+        verify(nodes, times(3)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void agentResumesAfterAnObservationButNeverResendsAnUnconfirmedDecision(boolean committed) throws Exception {
         freeze(StudentFlowTest.AGENT);
-        when(nodes.complete(any(), any(), any(), any()))
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any()))
                 .thenReturn(new NodeCapabilities.Completion(StudentFlowTest.CALCULATE, 3L, 1L))
                 .thenReturn(new NodeCapabilities.Completion(StudentFlowTest.FINAL, 4L, 2L));
         crash(store.claim(), committed, committed ? "m:tool:1" : "m:model:1");
@@ -411,7 +413,7 @@ class StudentRunPostgresTest {
         } else {
             assertThat(result.status()).isEqualTo(WorkflowRun.Status.UNKNOWN);
         }
-        verify(nodes, times(committed ? 2 : 1)).complete(any(), any(), any(), any());
+        verify(nodes, times(committed ? 2 : 1)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 
     @ParameterizedTest
@@ -479,7 +481,7 @@ class StudentRunPostgresTest {
                 if (node.id().equals(target)) throw new IllegalStateException("模拟进程消失");
             }
         };
-        assertThatThrownBy(() -> engine.execute(user, prepared, id.toString(), Duration.ofSeconds(5), abrupt))
+        assertThatThrownBy(() -> engine.execute(user, prepared, claim.run().id().toString(), Duration.ofSeconds(5), abrupt))
                 .hasMessageContaining("模拟进程消失");
     }
 
@@ -489,5 +491,228 @@ class StudentRunPostgresTest {
         dataSource.setUser("postgres");
         dataSource.setPassword(System.getenv("LAB_RUN_TEST_DB_PASSWORD"));
         return dataSource;
+    }
+
+    private WorkflowRun replay(UUID source, String input) {
+        return replay(source, Map.of("q", input));
+    }
+
+    private WorkflowRun replay(UUID source, Map<String, ?> inputs) {
+        var request = com.agent.training.lab.common.runtime.WorkflowRunRequest.builder()
+                .inputs(inputs).baseRunId(source).build();
+        var payload = new com.agent.training.lab.common.runtime.WorkflowRunQueueStore.Payload(
+                "workflow", request, prepared.bindings());
+        return new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource())).execute(tx -> {
+            var run = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO lab_workflow_run (id,progress_id,user_id,task_id,task_version_id,mode,request_id,
+                        request_hash,graph_revision,graph_data,status,reconcile_at)
+                    SELECT ?,id,user_id,task_id,task_version_id,mode,gen_random_uuid(),'reuse',graph_revision,graph_data,
+                            'RUNNING',now()+interval '180 seconds' FROM student_workflow
+                    """, run);
+            return runs.freeze(runs.find(run, user, "experiment"), payload);
+        });
+    }
+
+    @Test
+    void replayReusesTheSameSampleAfterLayoutEditButInvalidatesChangedInputs() throws Exception {
+        worker.execute(store.claim());
+        jdbc.update("UPDATE student_workflow SET graph_data=jsonb_set(graph_data,'{nodes,1,data,title}',to_jsonb('重命名'::text))");
+        var next = replay(id, "第一次输入");
+        worker.execute(store.claim());
+        var terminal = json.readTree(runs.find(next.id(), user, "experiment").terminalEvent()).path("data");
+        assertThat(terminal.path("reused_nodes").asInt()).isEqualTo(3);
+        assertThat(terminal.path("total_tokens").asInt(-1)).isZero();
+        assertThat(terminal.at("/outputs/answer").asText()).isEqualTo("第一次答案");
+        assertThat(terminal.path("restored_nodes").asInt()).isZero();
+        verify(nodes, times(1)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+        var changed = replay(next.id(), "改过的问题");
+        worker.execute(store.claim());
+        var full = json.readTree(runs.find(changed.id(), user, "experiment").terminalEvent()).path("data");
+        assertThat(full.path("reused_nodes").asInt(-1)).isZero();
+        assertThat(full.path("total_tokens").asInt()).isEqualTo(9);
+        verify(nodes, times(2)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+    }
+
+    @Test
+    void replayRejectsForeignIncompleteExpiredAndResetSources() {
+        assertThatThrownBy(() -> replay(UUID.randomUUID(), "X")).hasMessageContaining("基线");
+        assertThatThrownBy(() -> replay(id, "X")).hasMessageContaining("基线");
+        worker.execute(store.claim());
+        jdbc.update("UPDATE lab_workflow_run SET user_id=gen_random_uuid() WHERE id=?", id);
+        assertThatThrownBy(() -> replay(id, "X")).hasMessageContaining("基线");
+        jdbc.update("UPDATE lab_workflow_run SET user_id=?,finished_at=now()-interval '61 minutes' WHERE id=?", user, id);
+        assertThatThrownBy(() -> replay(id, "X")).hasMessageContaining("基线");
+        jdbc.update("UPDATE lab_workflow_run SET finished_at=now() WHERE id=?", id);
+        jdbc.update("UPDATE student_workflow SET replay_floor=graph_revision+1, graph_revision=graph_revision+1");
+        assertThatThrownBy(() -> replay(id, "X")).hasMessageContaining("基线");
+    }
+
+    private void initial(String graph, Map<String, ?> inputs) throws Exception {
+        var parsed = json.readValue(graph, Map.class);
+        prepared = engine.prepare(user, parsed, inputs);
+        jdbc.update("UPDATE student_workflow SET graph_data=?::jsonb", graph);
+        jdbc.update("""
+                UPDATE lab_workflow_run SET graph_data=?::jsonb,dag_input=?::jsonb,dag_bindings=?::jsonb,
+                    graph_revision=(SELECT graph_revision FROM student_workflow)
+                WHERE id=?
+                """, graph, json.writeValueAsString(inputs), json.writeValueAsString(prepared.bindings()), id);
+        worker.execute(store.claim());
+        assertThat(runs.find(id, user, "experiment").status()).isEqualTo(WorkflowRun.Status.SUCCEEDED);
+    }
+
+    private JsonNode terminal(WorkflowRun run) throws Exception {
+        worker.execute(store.claim());
+        var completed = runs.find(run.id(), user, "experiment");
+        assertThat(completed.status()).isEqualTo(WorkflowRun.Status.SUCCEEDED);
+        return json.readTree(completed.terminalEvent()).path("data");
+    }
+
+    @Test
+    void branchSwitchAndResourceRevisionInvalidateConsumersEvenWithIdenticalAnswer() throws Exception {
+        String graph = StudentFlowTest.BRANCH.replace("\"name\":\"model\"", "\"name\":\"m\"");
+        initial(graph, Map.of("n", 0));
+        var same = terminal(replay(id, Map.of("n", 0)));
+        assertThat(same.path("reused_nodes").asInt()).isEqualTo(5);
+        var next = terminal(replay(id, Map.of("n", 12)));
+        assertThat(next.at("/outputs/answer").textValue()).isEqualTo("大");
+        assertThat(next.path("reused_nodes").asInt(-1)).isZero();
+        verify(nodes).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+        when(models.resolveChat("p", "m")).thenReturn(new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 3L));
+        prepared = engine.prepare(user, json.readValue(graph, Map.class), Map.of("n", 0));
+        var changed = terminal(replay(id, Map.of("n", 0)));
+        assertThat(changed.path("reused_nodes").asInt()).isEqualTo(2);
+        verify(nodes, times(2)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+    }
+
+    @Test
+    void iterationUsesInstanceKeysAndInvalidatesAllRoundsOnBodyEdit() throws Exception {
+        var inputs = Map.of("q", "一,二,三");
+        initial(StudentFlowTest.ITEMS, inputs);
+        var unchanged = terminal(replay(id, inputs));
+        assertThat(unchanged.at("/outputs/answer").textValue()).isEqualTo("0.一|1.二|2.三");
+        assertThat(unchanged.path("reused_nodes").asInt()).isEqualTo(8);
+        jdbc.update("UPDATE student_workflow SET graph_data=?::jsonb", StudentFlowTest.ITEMS.replace("{{i}}.", "#{{i}}."));
+        var changed = terminal(replay(id, inputs));
+        assertThat(changed.path("reused_nodes").asInt()).isEqualTo(2);
+        assertThat(changed.at("/outputs/answer").textValue()).isEqualTo("#0.一|#1.二|#2.三");
+    }
+
+    @Test
+    void agentAndItsDescendantsAreNeverCrossRunCheckpoints() throws Exception {
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion(StudentFlowTest.FINAL, 4L, 2L));
+        initial(StudentFlowTest.AGENT, Map.of());
+        var trial = terminal(replay(id, Map.of()));
+        assertThat(trial.path("reused_nodes").asInt()).isOne();
+        assertThat(trial.path("total_tokens").asInt()).isEqualTo(6);
+        verify(nodes, times(2)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+    }
+
+    @Test
+    void committedReuseSurvivesWorkerRestartWithoutDoubleCharging() throws Exception {
+        worker.execute(store.claim());
+        var next = replay(id, "第一次输入");
+        var claim = store.claim();
+        var journal = new StudentNodeJournal(store, claim, prepared.plan(), json);
+        journal.start();
+        engine.execute(user, prepared, next.id().toString(), Duration.ofSeconds(5), journal);
+        expire();
+        var done = terminal(next);
+        assertThat(done.path("reused_nodes").asInt()).isEqualTo(3);
+        assertThat(done.path("restored_nodes").asInt()).isEqualTo(3);
+        assertThat(done.path("total_tokens").asInt(-1)).isZero();
+        verify(nodes).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+    }
+
+    @Test void pairedEditAndRecovery() throws Exception {
+        String graph = """
+                {"nodes":[
+                  {"id":"s","data":{"type":"start","variables":[{"type":"text-input","variable":"q"}]}},
+                  {"id":"m","data":{"type":"llm","model":{"provider":"p","name":"m","mode":"chat"},
+                     "prompt_template":[{"role":"user","text":"提取：{{#s.q#}}"}]}},
+                  {"id":"b","data":{"type":"llm","model":{"provider":"p","name":"m","mode":"chat"},
+                     "prompt_template":[{"role":"user","text":"摘要：{{#m.text#}}"}]}},
+                  {"id":"z","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["b","text"]}]}}],
+                  "edges":[{"source":"s","target":"m"},{"source":"m","target":"b"},{"source":"b","target":"z"}]}
+                """;
+        var input = Map.of("q", "冻结样本");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        int pairs = Integer.getInteger("agent.study.pairs", 1);
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(invocation -> {
+            calls.incrementAndGet();
+            if (pairs > 1) Thread.sleep(25);
+            var prompt = invocation.<List<NodeCapabilities.Message>>getArgument(2).get(0).content();
+            return new NodeCapabilities.Completion("完成(" + prompt + ")", 7L, 2L);
+        });
+        initial(graph, input);
+        String changed = graph.replace("摘要：", "简写：");
+        jdbc.update("UPDATE student_workflow SET graph_data=?::jsonb", changed);
+        prepared = engine.prepare(user, json.readValue(changed, Map.class), input);
+        var results = json.createArrayNode();
+        for (int i = pairs == 1 ? 0 : -1; i < pairs; i++) {
+            var sample = json.createObjectNode();
+            for (var mode : i % 2 == 0 ? List.of("full", "incremental", "restart", "restore")
+                    : List.of("restore", "restart", "incremental", "full")) {
+                calls.set(0);
+                var run = replay(mode.equals("incremental") ? id : null, input);
+                long begin = System.nanoTime();
+                int wastedTokens = 0;
+                if (mode.equals("restart") || mode.equals("restore")) {
+                    crash(store.claim(), true);
+                    assertThat(calls).hasValue(1);
+                    if (mode.equals("restart")) {
+                        // 对照仅在替身环境主动放弃已提交的样本并创建新运行。正式系统不重放未知请求。
+                        jdbc.update("UPDATE lab_workflow_run SET status='FAILED',finished_at=now() WHERE id=?", run.id());
+                        wastedTokens = 9;
+                        run = replay(null, input);
+                    } else {
+                        expire();
+                    }
+                }
+                var data = terminal(run);
+                var elapsed = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - begin);
+                assertThat(data.at("/outputs/answer").textValue()).isEqualTo("完成(简写：完成(提取：冻结样本))");
+                int count = mode.equals("incremental") ? 1 : mode.equals("restart") ? 3 : 2;
+                assertThat(calls).hasValue(count);
+                assertThat(data.path("total_tokens").asInt() + wastedTokens).isEqualTo(9 * count);
+                sample.putObject(mode).put("elapsedUs", elapsed).put("modelCalls", calls.get())
+                        .put("reportedTokens", 9 * count).put("restored", data.path("restored_nodes").asInt())
+                        .put("reused", data.path("reused_nodes").asInt());
+            }
+            if (i >= 0) results.add(sample);
+        }
+        if (pairs > 1) {
+            var output = Path.of(System.getenv().getOrDefault("AGENT_STUDY_DIR", "target"), "edit-recovery.json");
+            json.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), results);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void localObservationReadsResumeWithoutAnotherToolOrDecision(boolean committed) throws Exception {
+        freeze(StudentFlowTest.LIMITED);
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any()))
+                .thenReturn(new NodeCapabilities.Completion(StudentFlowTest.TRIM, 4L, 2L))
+                .thenReturn(new NodeCapabilities.Completion(StudentFlowTest.READ, 6L, 2L))
+                .thenAnswer(inv -> {
+                    var messages = inv.<java.util.List<NodeCapabilities.Message>>getArgument(2);
+                    assertThat(messages.get(messages.size() - 1).content()).contains("尾部标记42");
+                    return new NodeCapabilities.Completion(StudentFlowTest.FINAL, 7L, 3L);
+                });
+        crash(store.claim(), committed, "m:tool:2");
+        expire();
+        worker.execute(store.claim());
+        var result = runs.find(id, user, "experiment");
+        assertThat(result.status()).isEqualTo(WorkflowRun.Status.SUCCEEDED);
+        var terminal = json.readTree(result.terminalEvent()).path("data");
+        assertThat(terminal.path("total_tokens").asLong()).isEqualTo(24);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM lab_run_queue_event
+                WHERE event_type='node_finished' AND data::jsonb#>>'{data,execution_metadata,observation_read}'='true'
+                AND data::jsonb#>>'{data,execution_metadata,external}'='false'
+                AND data::jsonb#>>'{data,outputs,text}'='尾部标记42'
+                """, Integer.class)).isEqualTo(1);
+        verify(nodes, times(3)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 }

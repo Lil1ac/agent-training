@@ -120,7 +120,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               预览
             </span>
-            <span class="md-pane__badge">学生端展示效果</span>
+
           </div>
           <div class="md-preview-wrap">
             <div v-if="previewHtml" class="md-preview markdown-body" v-html="previewHtml" />
@@ -129,7 +129,7 @@
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
               </div>
               <p class="md-preview-empty__title">暂无内容</p>
-              <p class="md-preview-empty__desc">在左侧编辑区输入 Markdown 内容，这里将实时展示学生端看到的效果</p>
+              <p class="md-preview-empty__desc">输入任务描述后即可预览。</p>
             </div>
           </div>
         </div>
@@ -138,10 +138,6 @@
 
     <template #footer>
       <div class="md-dialog-footer">
-        <span class="md-footer-hint">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          支持 Markdown 语法，学生端将自动渲染为富文本展示
-        </span>
         <div class="md-footer-actions">
           <el-button @click="requestClose">取消</el-button>
           <el-button type="primary" @click="confirmSave">保存描述</el-button>
@@ -278,20 +274,20 @@ function confirmSave() {
   min-height: 60vh;
   max-height: calc(100dvh - 180px);
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: var(--el-border-radius-base);
   overflow: hidden;
   background: var(--card-bg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 /* ===== 工具栏 ===== */
 .md-editor__toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--card-border);
-  background: #fafbfc;
+  background: var(--student-shell-bg);
 }
 
 .md-toolbar-group {
@@ -317,19 +313,18 @@ function confirmSave() {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #475569;
+  color: var(--portal-secondary);
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
   flex-shrink: 0;
 }
 
-.md-tool-btn:hover {
-  background: #e8ecf1;
-  color: #0f172a;
+@media (hover: hover) {
+  .md-tool-btn:hover { background: var(--student-hover); color: var(--student-accent); }
 }
 
 .md-tool-btn:active {
-  background: #dde2e8;
+  background: var(--student-accent-soft);
 }
 
 .md-tool-btn:focus-visible {
@@ -383,7 +378,7 @@ function confirmSave() {
   justify-content: space-between;
   padding: 0 14px;
   border-bottom: 1px solid var(--card-border);
-  background: #fafbfc;
+  background: var(--student-shell-bg);
   flex-shrink: 0;
 }
 
@@ -393,35 +388,27 @@ function confirmSave() {
   gap: 6px;
   font-size: 12.5px;
   font-weight: 600;
-  color: #475569;
+  color: var(--portal-secondary);
   letter-spacing: 0.01em;
 }
 
 .md-pane__label svg {
-  color: #94a3b8;
+  color: var(--student-muted);
   flex-shrink: 0;
 }
 
 .md-pane__count {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--student-muted);
   font-variant-numeric: tabular-nums;
   transition: color 0.2s ease;
 }
 
 .md-pane__count.is-over {
-  color: #ef4444;
+  color: var(--status-fail-color);
   font-weight: 600;
 }
 
-.md-pane__badge {
-  font-size: 11px;
-  color: #64748b;
-  background: #f1f5f9;
-  padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-}
 
 /* ===== 代码编辑器 ===== */
 .md-editor__code {
@@ -437,7 +424,7 @@ function confirmSave() {
 }
 
 .md-editor__code :deep(.cm-scroller) {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+  font-family: var(--font-mono);
   line-height: 1.75;
   padding: 4px 0;
 }
@@ -451,7 +438,7 @@ function confirmSave() {
 }
 
 .md-editor__code :deep(.cm-placeholder) {
-  color: #94a3b8;
+  color: var(--student-muted);
   font-style: italic;
 }
 
@@ -461,22 +448,31 @@ function confirmSave() {
 
 .md-editor__code :deep(.cm-focused .cm-selectionBackground),
 .md-editor__code :deep(.cm-selectionBackground) {
-  background: rgba(0, 181, 120, 0.15) !important;
+  background: var(--portal-focus) !important;
 }
 
+.md-editor__code :deep(.cm-gutters) {
+  background: var(--student-surface);
+  border-color: var(--student-border);
+  color: var(--student-muted);
+}
+
+.md-editor__code :deep(.cm-activeLineGutter),
 .md-editor__code :deep(.cm-activeLine) {
-  background: rgba(0, 181, 120, 0.04);
+  background: var(--practice-paper);
 }
 
 /* ===== 预览区 ===== */
 .md-preview-wrap {
+  overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
 
 .md-preview {
-  padding: 24px 28px;
+  overflow-wrap: anywhere;
+  padding: 20px 24px;
   color: var(--el-text-color-primary);
   background: var(--card-bg);
 }
@@ -488,14 +484,14 @@ function confirmSave() {
   align-items: center;
   justify-content: center;
   height: 100%;
-  min-height: 320px;
-  padding: 40px 20px;
+  box-sizing: border-box;
+  padding: 16px;
   text-align: center;
-  background: #fafbfc;
+  background: var(--student-shell-bg);
 }
 
 .md-preview-empty__icon {
-  color: #cbd5e1;
+  color: var(--student-muted);
   margin-bottom: 16px;
 }
 
@@ -503,13 +499,13 @@ function confirmSave() {
   margin: 0 0 8px;
   font-size: 15px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--student-muted);
 }
 
 .md-preview-empty__desc {
   margin: 0;
   font-size: 13px;
-  color: #94a3b8;
+  color: var(--student-muted);
   max-width: 280px;
   line-height: 1.6;
 }
@@ -520,8 +516,8 @@ function confirmSave() {
   font-weight: 700;
   margin: 0 0 16px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #e2e8f0;
-  color: #0f172a;
+  border-bottom: 1px solid var(--student-border);
+  color: var(--student-text);
   letter-spacing: -0.02em;
 }
 
@@ -530,29 +526,31 @@ function confirmSave() {
   font-weight: 600;
   margin: 24px 0 12px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #1e293b;
+  border-bottom: 1px solid var(--student-hover);
+  color: var(--student-text);
   letter-spacing: -0.01em;
 }
+
+.md-preview :deep(:first-child:is(h2, h3)) { margin-top: 0; }
 
 .md-preview :deep(h3) {
   font-size: 1.15em;
   font-weight: 600;
   margin: 20px 0 8px;
-  color: #334155;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(h4) {
   font-size: 1.05em;
   font-weight: 600;
   margin: 16px 0 8px;
-  color: #475569;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(p) {
   margin: 0 0 12px;
   line-height: 1.7;
-  color: #334155;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(p:last-child) {
@@ -564,7 +562,7 @@ function confirmSave() {
   margin: 0 0 12px;
   padding-left: 1.6em;
   line-height: 1.7;
-  color: #334155;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(li) {
@@ -577,7 +575,7 @@ function confirmSave() {
 
 .md-preview :deep(strong) {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--student-text);
 }
 
 .md-preview :deep(em) {
@@ -588,9 +586,9 @@ function confirmSave() {
   margin: 0 0 16px;
   padding: 10px 16px;
   border-left: 4px solid var(--el-color-primary);
-  background: rgba(0, 181, 120, 0.04);
+  background: var(--practice-paper);
   border-radius: 0 6px 6px 0;
-  color: #475569;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(blockquote p) {
@@ -599,12 +597,12 @@ function confirmSave() {
 }
 
 .md-preview :deep(code) {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: #f1f5f9;
-  color: #e11d48;
+  background: var(--student-hover);
+  color: var(--student-accent);
   font-weight: 500;
 }
 
@@ -612,14 +610,14 @@ function confirmSave() {
   margin: 0 0 16px;
   padding: 16px;
   border-radius: 8px;
-  background: #1e293b;
+  background: var(--code-bg-dark);
   overflow-x: auto;
-  border: 1px solid #334155;
+  border: 1px solid var(--portal-secondary);
 }
 
 .md-preview :deep(pre code) {
   background: none;
-  color: #e2e8f0;
+  color: var(--code-text-dark);
   padding: 0;
   font-size: 0.85em;
   line-height: 1.65;
@@ -628,18 +626,14 @@ function confirmSave() {
 
 .md-preview :deep(a) {
   color: var(--el-color-primary);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.md-preview :deep(a:hover) {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .md-preview :deep(hr) {
   margin: 24px 0;
   border: none;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--student-border);
 }
 
 .md-preview :deep(table) {
@@ -651,19 +645,19 @@ function confirmSave() {
 
 .md-preview :deep(th),
 .md-preview :deep(td) {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--student-border);
   padding: 10px 14px;
   text-align: left;
 }
 
 .md-preview :deep(th) {
-  background: #f8fafc;
+  background: var(--student-shell-bg);
   font-weight: 600;
-  color: #334155;
+  color: var(--portal-secondary);
 }
 
 .md-preview :deep(tr:nth-child(even)) {
-  background: #fafbfc;
+  background: var(--student-shell-bg);
 }
 
 .md-preview :deep(img) {
@@ -672,56 +666,22 @@ function confirmSave() {
 }
 
 /* ===== Dialog Footer ===== */
-.md-dialog-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.md-footer-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: #94a3b8;
-}
-
-.md-footer-hint svg {
-  flex-shrink: 0;
-}
-
 .md-footer-actions {
   display: flex;
-  gap: 8px;
-  flex-shrink: 0;
+  justify-content: flex-end;
 }
 
 /* ===== 响应式 ===== */
 @media (max-width: 900px) {
-  .md-editor {
-    height: 85vh;
-    min-height: 60vh;
-    max-height: calc(100dvh - 140px);
-  }
-
-  .md-editor__body {
-    grid-template-columns: 1fr;
-  }
-
-  .md-pane--edit {
-    border-right: 0;
-    border-bottom: 1px solid var(--card-border);
-  }
-
-  .md-editor__body.is-split .md-pane {
-    min-height: 38vh;
-  }
-
-  .md-dialog-footer {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
+  .md-editor { height: calc(100dvh - 164px); min-height: 380px; }
+  .md-editor__toolbar { gap: 4px 8px; padding: 6px; }
+  .md-toolbar-spacer, .md-toolbar-divider { display: none; }
+  .md-mode-switch { margin-left: auto; min-height: 32px; }
+  .md-editor__body { grid-template-columns: minmax(0, 1fr); }
+  /* 分屏改为上下排列，两块区域各自滚动，预览不会被编辑区挤到弹窗外。 */
+  .md-editor__body.is-split { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .md-editor__body.is-split .md-pane--edit { border-right: 0; border-bottom: 1px solid var(--card-border); }
+  .md-preview { padding: 14px; }
+  .md-pane__head { height: 32px; }
 }
 </style>

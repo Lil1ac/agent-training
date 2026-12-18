@@ -6,79 +6,39 @@
   <div class="my-stats">
     <div v-loading="loading" class="my-stats__body">
       <div class="my-stats__bar">
-        <h1>运行概览</h1>
+        <h2>运行概览</h2>
         <div class="my-stats__bar-fields">
           <el-select v-model="filterTaskId" placeholder="全部任务" clearable filterable aria-label="按任务筛选统计" class="bar-select" @change="loadData">
             <el-option v-for="t in tasks" :key="t.id" :label="t.name || t.id" :value="t.id" />
           </el-select>
         </div>
-        <el-button :loading="loading" @click="loadData">
-          <el-icon><Refresh /></el-icon>
-          刷新
-        </el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="loadData">刷新</el-button>
       </div>
       <template v-if="!currentUserId">
         <el-empty description="请先登录后查看我的统计" :image-size="72" />
       </template>
+      <el-empty v-else-if="loadFailed" description="暂时无法加载统计" :image-size="72">
+        <el-button @click="loadData">重新加载</el-button>
+      </el-empty>
       <template v-else>
-        <!-- KPI Cards -->
-        <div class="kpi-row">
-          <article class="kpi-card">
-            <div class="kpi-card__icon kpi-card__icon--today">
-              <el-icon :size="16"><Clock /></el-icon>
-            </div>
-            <div class="kpi-card__info">
-              <span class="kpi-card__value">{{ dashboardStats?.todayCount ?? 0 }}</span>
-              <span class="kpi-card__label">今日执行</span>
-            </div>
-          </article>
-          <article class="kpi-card">
-            <div class="kpi-card__icon kpi-card__icon--total">
-              <el-icon :size="16"><DataLine /></el-icon>
-            </div>
-            <div class="kpi-card__info">
-              <span class="kpi-card__value">{{ dashboardStats?.totalCount ?? 0 }}</span>
-              <span class="kpi-card__label">累计执行</span>
-            </div>
-          </article>
-          <article class="kpi-card kpi-card--success">
-            <div class="kpi-card__icon kpi-card__icon--success">
-              <el-icon :size="16"><CircleCheck /></el-icon>
-            </div>
-            <div class="kpi-card__info">
-              <span class="kpi-card__value">{{ successRateText }}</span>
-              <span class="kpi-card__label">成功率</span>
-            </div>
-          </article>
-          <article class="kpi-card">
-            <div class="kpi-card__icon kpi-card__icon--time">
-              <el-icon :size="16"><Timer /></el-icon>
-            </div>
-            <div class="kpi-card__info">
-              <span class="kpi-card__value">{{ avgDurationText }}</span>
-              <span class="kpi-card__label">平均耗时</span>
-            </div>
-          </article>
-        </div>
+        <dl class="kpi-row">
+          <div><dt>今日运行</dt><dd>{{ dashboardStats?.todayCount ?? '—' }}</dd></div>
+          <div><dt>累计运行</dt><dd>{{ dashboardStats?.totalCount ?? '—' }}</dd></div>
+          <div><dt>运行成功率</dt><dd>{{ successRateText }}</dd></div>
+          <div><dt>平均耗时</dt><dd>{{ avgDurationText }}</dd></div>
+        </dl>
 
-        <!-- Quick Summary Strip -->
-        <div class="summary-strip">
-          <div class="summary-strip__item">
-            <span class="summary-strip__value">{{ taskExploreList.length }}</span>
-            <span class="summary-strip__label">已练任务</span>
-          </div>
-          <div class="summary-strip__item">
-            <span class="summary-strip__value">{{ dominantModeText }}</span>
-            <span class="summary-strip__label">主要模式</span>
-          </div>
-        </div>
-
-        <!-- Charts Grid -->
-        <div class="stats-grid">
+        <!-- 尚无记录时合并图表空态，避免首屏连续出现多个相同提示。 -->
+        <el-empty v-if="!loading && dashboardStats?.totalCount === 0 && !recentTraces.length"
+          :description="filterTaskId ? '该任务还没有运行记录' : '运行工作流后可在这里查看统计'" :image-size="72">
+          <el-button v-if="filterTaskId" @click="showAllTasks">查看全部任务统计</el-button>
+          <el-button v-else type="primary" @click="router.push({ name: 'learning-dashboard' })">前往题库</el-button>
+        </el-empty>
+        <div v-else class="stats-grid">
           <div class="stats-grid__main">
             <article class="chart-card">
               <div class="chart-card__head">
-                <h3 class="chart-card__title">近 7 天执行趋势</h3>
+                <h3 class="chart-card__title">近 7 天运行次数</h3>
               </div>
               <div class="chart-card__body chart-card__body--tall">
                 <v-chart v-if="dailyStats.length" class="chart" :option="lineOption" autoresize />
@@ -88,7 +48,10 @@
 
             <article class="chart-card">
               <div class="chart-card__head">
-                <h3 class="chart-card__title">任务成功率</h3>
+                <h3 class="chart-card__title">各任务运行成功率</h3>
+                <span v-if="taskExploreList.length">
+                  已练 {{ taskExploreList.length }} 项<template v-if="taskSuccessRateBarData.length < taskExploreList.length">，展示 {{ taskSuccessRateBarData.length }} 项</template>
+                </span>
               </div>
               <div class="chart-card__body chart-card__body--tall">
                 <v-chart v-if="taskSuccessRateBarData.length" class="chart" :option="taskSuccessRateBarOption" autoresize />
@@ -99,6 +62,7 @@
             <article class="chart-card">
               <div class="chart-card__head">
                 <h3 class="chart-card__title">耗时与 Token</h3>
+                <span v-if="traceListForCurve.length">最近 {{ traceListForCurve.length }} 次运行</span>
               </div>
               <div class="chart-card__body">
                 <v-chart v-if="tuningCurveData.length" class="chart" :option="tuningCurveOption" autoresize />
@@ -122,7 +86,7 @@
                   @keydown.space.prevent="item.lastTrace && goToTrace(item.lastTrace)"
                   @click="item.lastTrace && goToTrace(item.lastTrace)"
                 >
-                  <span class="task-explore-item__name">{{ item.taskName }}</span>
+                  <span class="task-explore-item__name" :title="item.taskName">{{ item.taskName }}</span>
                   <span class="task-explore-item__count">共 {{ item.totalCount }} 次</span>
                   <span class="task-explore-item__status" :class="'task-explore-item__status--' + getStatusKey(item.lastStatus)">
                     {{ item.lastStatusLabel }}
@@ -134,11 +98,11 @@
             </article>
           </div>
 
-          <!-- Sidebar -->
+          <!-- 结果与模式分别统计，避免将运行成功率理解为交卷通过率。 -->
           <aside class="stats-grid__side">
             <article class="chart-card">
               <div class="chart-card__head">
-                <h3 class="chart-card__title">执行结果</h3>
+                <h3 class="chart-card__title">运行结果</h3>
               </div>
               <div class="chart-card__body chart-card__body--compact">
                 <v-chart v-if="statusPieData.length" class="chart" :option="statusPieOption" autoresize />
@@ -148,7 +112,8 @@
 
             <article class="chart-card">
               <div class="chart-card__head">
-                <h3 class="chart-card__title">执行模式</h3>
+                <h3 class="chart-card__title">运行模式</h3>
+                <span v-if="modePieData.length">{{ dominantModeText }}</span>
               </div>
               <div class="chart-card__body chart-card__body--compact">
                 <v-chart v-if="modePieData.length" class="chart" :option="modePieOption" autoresize />
@@ -159,6 +124,7 @@
             <article class="chart-card">
               <div class="chart-card__head">
                 <h3 class="chart-card__title">失败原因</h3>
+                <span v-if="failedTracesForErrorStats.length">最近 {{ failedTracesForErrorStats.length }} 次失败</span>
               </div>
               <div v-if="errorStats.length > 0" class="tag-list">
                 <div v-for="(item, idx) in errorStats" :key="idx" class="tag-list__item">
@@ -173,7 +139,7 @@
 
         <!-- Recent Traces -->
         <div v-if="recentTraces.length > 0" class="recent-section">
-          <h3 class="recent-section__title">最近执行</h3>
+          <h3 class="recent-section__title">最近运行</h3>
           <div class="recent-list">
             <div
               v-for="t in recentTraces"
@@ -182,9 +148,11 @@
               role="button" tabindex="0" @keydown.enter.prevent="goToTrace(t)" @keydown.space.prevent="goToTrace(t)"
               @click="goToTrace(t)"
             >
-              <span class="recent-item__dot" :class="'recent-item__dot--' + getStatusKey(t.status)" />
+              <span class="task-explore-item__status" :class="'task-explore-item__status--' + getStatusKey(t.status)">
+                {{ traceStatusLabel(t.status) }}
+              </span>
               <span class="recent-item__run">#{{ runIdShort(t) }}</span>
-              <span class="recent-item__task">{{ taskName(t.taskId) }}</span>
+              <span class="recent-item__task" :title="taskName(t.taskId)">{{ taskName(t.taskId) }}</span>
               <span class="recent-item__meta">{{ formatDurationMs(t.durationMs) }} · {{ formatDate(t.createdAt) }}</span>
               <span v-if="(t.status || '').toUpperCase() === 'FAILED' && getTraceErrorLabel(t)" class="recent-item__error">{{ getTraceErrorLabel(t) }}</span>
             </div>
@@ -199,12 +167,12 @@
 import { ref, onMounted, computed } from 'vue'
 import { distributionOption, useChartPalette } from '@/composables/useChartPalette'
 import { useRouter } from 'vue-router'
-import { CircleCheck, Clock, DataLine, Refresh, Timer } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
-import { formatDurationMs } from '@/utils/executionTraceFormat'
+import { formatDurationMs, traceStatusLabel } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, getWorkflowErrorFromTrace } from '@/utils/executionTraceParse'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 import useAuth from '@/composables/useAuth'
@@ -221,6 +189,7 @@ use([CanvasRenderer, BarChart, LineChart, PieChart, TitleComponent, TooltipCompo
 const { user } = useAuth()
 const router = useRouter()
 const loading = ref(false)
+const loadFailed = ref(false)
 const filterTaskId = ref('')
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
 const dailyStats = ref<Array<{ date: string; count: number }>>([])
@@ -250,8 +219,8 @@ const avgDurationText = computed(() => {
 const dominantModeText = computed(() => {
   const { standard, experiment } = statsByMode.value
   if (standard + experiment === 0) return '暂无'
-  if (standard === experiment) return '持平'
-  return standard > experiment ? '标准演练' : '自由实验'
+  if (standard === experiment) return '两种模式次数相同'
+  return standard > experiment ? '标准演练更多' : '自由实验更多'
 })
 
 const tuningCurveData = computed(() => {
@@ -260,7 +229,7 @@ const tuningCurveData = computed(() => {
     .map((t, i) => {
       const ms = t.durationMs ?? 0
       const summary = getSummaryFromParsedLogs(t.parsedLogs)
-      const tokens = (summary?.total_tokens as number) ?? 0
+      const tokens = t.totalTokens ?? (summary?.total_tokens as number) ?? 0
       return { index: i + 1, ms, tokens, date: t.createdAt ? t.createdAt.slice(0, 10) : '' }
     })
     .filter(x => x.ms > 0 || x.tokens > 0)
@@ -277,8 +246,8 @@ const tuningCurveOption = computed(() => {
     xAxis: { ...chartPalette.value.categoryAxis, type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
     yAxis: [{ ...chartPalette.value.valueAxis, type: 'value', name: '耗时(ms)' }, { ...chartPalette.value.valueAxis, type: 'value', name: 'Token' }],
     series: [
-      { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: chartPalette.value.primary } },
-      { name: 'Token', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
+      { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: false, itemStyle: { color: chartPalette.value.primary } },
+      { name: 'Token', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: false, itemStyle: { color: chartPalette.value.accent } }
     ]
   }
 })
@@ -292,10 +261,7 @@ const taskExploreList = computed(() => {
       const last = byTask.get(t.id)
       const totalCount = stats.get(t.id)?.totalCount ?? 0
       const status = last?.status ?? ''
-      let lastStatusLabel = '—'
-      if ((status || '').toUpperCase() === 'SUCCEEDED') lastStatusLabel = '成功'
-      else if ((status || '').toUpperCase() === 'FAILED') lastStatusLabel = '失败'
-      else if ((status || '').toUpperCase() === 'STOPPED') lastStatusLabel = '停止'
+      const lastStatusLabel = traceStatusLabel(status)
       const workflowError = last ? getWorkflowErrorFromTrace(last) : null
       const lastErrorLabel = lastStatusLabel === '失败' && workflowError != null ? workflowErrorToChinese(workflowError) : ''
       const successRate = stats.get(t.id)?.successRate ?? null
@@ -336,7 +302,7 @@ const lineOption = computed(() => {
     grid: { left: 6, right: 24, bottom: '5%', top: '8%', containLabel: true },
     xAxis: { ...chartPalette.value.categoryAxis, type: 'category', data: dates, boundaryGap: false },
     yAxis: { ...chartPalette.value.valueAxis, type: 'value', minInterval: 1 },
-    series: [{ name: '执行次数', type: 'line', data: counts, smooth: true, itemStyle: { color: chartPalette.value.primary }, areaStyle: { opacity: 0.14 } }]
+    series: [{ name: '执行次数', type: 'line', data: counts, smooth: false, itemStyle: { color: chartPalette.value.primary }, areaStyle: { opacity: 0.08 } }]
   }
 })
 
@@ -417,9 +383,15 @@ function goToTrace(t: ExecutionTrace) {
   router.push({ name: 'learning-execution-trace', query: { traceId: t.id } })
 }
 
+function showAllTasks() {
+  filterTaskId.value = ''
+  void loadData()
+}
+
 async function loadData() {
   if (!currentUserId.value) return
   loading.value = true
+  loadFailed.value = false
   try {
     const taskFilter = filterTaskId.value || undefined
     const [tasksRes, stats, daily, traceRes] = await Promise.all([
@@ -482,6 +454,7 @@ async function loadData() {
       failedTracesForErrorStats.value = []
     }
   } catch (e) {
+    loadFailed.value = true
     console.error('加载我的统计失败', e)
   } finally {
     loading.value = false
@@ -499,22 +472,11 @@ onMounted(loadData)
   --ms-border: var(--student-border);
   --ms-shadow: var(--portal-shadow);
   --ms-hover: var(--panel-hover);
-  --ms-primary: var(--student-accent);
-  --ms-primary-soft: var(--student-accent-soft);
   --ms-danger: var(--status-fail-color);
-  --ms-danger-soft: var(--status-fail-bg);
   --ms-success: var(--status-success-color);
-  --ms-success-soft: var(--status-success-bg);
-  --ms-info: var(--panel-accent);
-  --ms-info-soft: var(--panel-accent-light);
   --ms-radius: var(--portal-radius);
-  --ms-radius-sm: 8px;
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  gap: 14px;
+  max-width: 1360px;
+  margin-inline: auto;
 }
 
 /* Toolbar */
@@ -522,39 +484,43 @@ onMounted(loadData)
 .my-stats__bar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
-.my-stats__bar h1 {
-  margin: 0 auto 0 0; font-size: clamp(22px,2vw,28px); color: var(--ms-text); line-height: 1.4;
+.my-stats__bar h2 {
+  margin: 0 auto 0 0; font-size: 18px; color: var(--ms-text); line-height: 1.4;
 }
-.bar-select { width: 170px; }
-.my-stats__body { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
-.my-stats__body > * { flex-shrink: 0; }
+.bar-select { width: clamp(185px, 22vw, 300px); }
+.my-stats__body { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
 .kpi-row {
-  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--ms-border);
-  border-radius: var(--ms-radius); box-shadow: var(--ms-shadow); background: var(--ms-surface); padding: 20px 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  background: var(--ms-surface);
+  padding: 18px 0;
+  margin: 0;
 }
-.kpi-card { display: flex; align-items: center; gap: 12px; padding: 0 clamp(12px,2vw,25px); }
-.kpi-card + .kpi-card { border-left: 1px solid var(--ms-border); }
-.kpi-card__icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ms-primary-soft); color: var(--ms-primary); }
-.kpi-card__icon--success { background: var(--status-success-bg); color: var(--status-success-color); }
-.kpi-card__icon--time { background: var(--admin-warning-soft); color: var(--student-warning); }
-.kpi-card__icon--total { background: color-mix(in srgb, var(--portal-violet) 11%, transparent); color: var(--portal-violet); }
-.kpi-card__info { display: flex; flex-direction: column-reverse; gap: 5px; min-width: 0; }
-.kpi-card__value { font-size: clamp(21px,2vw,30px); line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--ms-text); }
-.kpi-card__label, .summary-strip__label { font-size: 13px; color: var(--ms-muted); }
-.summary-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-.summary-strip__item { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; }
-.summary-strip__value { color: var(--ms-primary); font-weight: 650; font-size: 14px; }
+.kpi-row > div { padding-inline: clamp(14px, 2vw, 24px); }
+.kpi-row > div + div { border-left: 1px solid var(--ms-border); }
+.kpi-row dt, .chart-card__head span { font-size: 13px; color: var(--ms-muted); }
+.kpi-row dd {
+  margin: 4px 0 0;
+  font-size: clamp(21px, 1.85vw, 27px);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--ms-text);
+  overflow-wrap: anywhere;
+}
 .stats-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(260px,1fr); gap: 16px; align-items: start; }
 .stats-grid__main { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
 
 .stats-grid__side {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
 }
 
-/* ═══ Chart Card ═══ */
+/* 图表 */
 
 .chart-card {
   background: var(--ms-surface);
@@ -565,6 +531,11 @@ onMounted(loadData)
 }
 
 .chart-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
   margin-bottom: 12px;
 }
 
@@ -579,13 +550,8 @@ onMounted(loadData)
   height: 260px;
 }
 
-.chart-card__body--tall {
-  height: 240px;
-}
-
-.chart-card__body--compact {
-  height: 230px;
-}
+.chart-card__body--tall, .chart-card__body--compact { height: 228px; }
+.chart-card__body:has(.chart-empty) { height: auto; }
 
 .chart {
   width: 100%;
@@ -601,8 +567,8 @@ onMounted(loadData)
 .task-explore-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   max-height: 260px;
+  overscroll-behavior: contain;
   overflow: auto;
 }
 
@@ -610,9 +576,8 @@ onMounted(loadData)
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--ms-radius-sm);
-  border: 1px solid var(--ms-border);
+  flex-wrap: wrap;
+  padding: 12px 4px;
   font-size: 13px;
   transition: background-color 0.15s;
 }
@@ -621,8 +586,11 @@ onMounted(loadData)
   cursor: pointer;
 }
 
-.task-explore-item--clickable:hover {
-  background: var(--ms-hover);
+.task-explore-item + .task-explore-item, .recent-item + .recent-item, .tag-list__item + .tag-list__item {
+  border-top: 1px solid var(--portal-line);
+}
+@media (hover: hover) {
+  .task-explore-item--clickable:hover, .recent-item:hover { background: var(--ms-hover); }
 }
 
 .task-explore-item__name {
@@ -652,7 +620,7 @@ onMounted(loadData)
 
 .task-explore-item__error {
   width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ms-danger);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -672,10 +640,7 @@ onMounted(loadData)
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  background: var(--panel-bg);
-  border-radius: var(--ms-radius-sm);
-  border: 1px solid var(--ms-border);
+  padding: 10px 0;
   font-size: 13px;
 }
 
@@ -692,7 +657,7 @@ onMounted(loadData)
 .tag-list__count {
   flex-shrink: 0;
   color: var(--ms-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -724,32 +689,16 @@ onMounted(loadData)
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  background: var(--panel-bg);
-  border-radius: var(--ms-radius-sm);
-  border: 1px solid var(--ms-border);
+  padding: 12px 4px;
   cursor: pointer;
   font-size: 13px;
   transition: background-color 0.15s;
 }
 
-.recent-item:hover {
-  background: var(--ms-hover);
-}
-
-.recent-item__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.recent-item__dot--success { background: var(--ms-success); }
-.recent-item__dot--failed { background: var(--ms-danger); }
-.recent-item__dot--default { background: var(--status-default-color); }
+.recent-item .task-explore-item__status { min-width: 3em; }
 
 .recent-item__run {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   color: var(--ms-muted);
   font-size: 12px;
   min-width: 72px;
@@ -771,7 +720,7 @@ onMounted(loadData)
 
 .recent-item__error {
   width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ms-danger);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -781,15 +730,17 @@ onMounted(loadData)
 /* ═══ Responsive ═══ */
 
 @media (max-width: 960px) {
-  .stats-grid { grid-template-columns: 1fr; }
-  .kpi-card__icon { display: none; }
+  .stats-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) {
-  .my-stats__bar h1 { flex-basis: 100%; }
+  .my-stats__bar h2 { flex-basis: 100%; }
   .my-stats__bar-fields { flex: 1; }
   .bar-select { width: 100%; }
   .kpi-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px 0; padding: 14px 0; }
-  .kpi-card:nth-child(3) { border-left: 0; }
+  .kpi-row > div:nth-child(3) { border-left: 0; }
+  .recent-item { gap: 6px 10px; }
+  .recent-item__task { min-width: 90px; }
+  .recent-item__meta { width: 100%; padding-left: 46px; }
   .chart-card { padding: 14px; }
   .chart-card__body--tall { height: 205px; }
 }

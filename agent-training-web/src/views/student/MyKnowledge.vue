@@ -16,9 +16,9 @@
     </template>
     <template v-else>
       <header class="library-toolbar">
-        <h2>{{ searching ? '搜索结果' : '个人知识库' }} <span v-if="searching || personal.length">{{ searching ? matched.length : personal.length }}</span></h2>
+        <h2 aria-live="polite">{{ searching ? '搜索结果' : '个人知识库' }} <span v-if="searching || personal.length">{{ searching ? matched.length : personal.length }}</span></h2>
         <div class="library-actions">
-          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索知识库" aria-label="搜索知识库" />
+          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索名称或简介" aria-label="搜索知识库" />
           <el-button class="refresh-btn" :icon="Refresh" :loading="loading" aria-label="刷新知识库" title="刷新" @click="refresh()" />
           <div v-if="personal.length > 1 || shared.length > 1" role="group" aria-label="显示方式" class="view-switch">
             <button v-for="mode in modes" :key="mode.name" type="button" :title="mode.name" :aria-label="mode.name"
@@ -112,14 +112,14 @@ function onCreated(id?: string) {
 </script>
 
 <style scoped>
-.library-page { max-width: 1280px; margin: 0 auto; container: library / inline-size; }
+.library-page { max-width: 1360px; margin: 0 auto; container: library / inline-size; }
 .library-loading { min-height: 280px; }
 .library-toolbar, .library-actions, .view-switch, .facts, .facts > span {
   display: flex; align-items: center;
 }
 .library-toolbar { gap: 12px; margin-bottom: 20px; }
-h2 { margin: 0; font-size: 21px; font-weight: 660; line-height: 1.45; }
-h2 span { margin-left: 5px; font-size: 16px; font-weight: 500; color: var(--student-muted); }
+h2 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.45; }
+h2 span { margin-left: 5px; font-size: 14px; font-weight: 500; color: var(--student-muted); }
 .library-actions { gap: 10px; margin-left: auto; }
 .library-actions .el-input { width: clamp(185px, 21cqw, 260px); }
 .library-actions :deep(.el-input__wrapper) { min-height: 36px; }
@@ -128,30 +128,29 @@ h2 span { margin-left: 5px; font-size: 16px; font-weight: 500; color: var(--stud
 .create { padding-inline: 14px 16px; }
 .view-switch {
   padding: 3px; gap: 2px; border: 1px solid var(--portal-control-border);
-  border-radius: 10px; background: var(--student-surface);
+  border-radius: var(--el-border-radius-base); background: var(--student-surface);
 }
 .view-switch button {
   display: grid; place-items: center; border: 0; width: 33px; height: 30px;
   color: var(--student-muted); background: none; font-size: 17px; border-radius: 6px; cursor: pointer;
 }
 .view-switch button[aria-pressed="true"] { background: var(--student-accent-soft); color: var(--student-accent); }
-.shelf + .shelf, .empty-library + .shelf { margin-top: 34px; }
+.shelf + .shelf, .empty-library + .shelf { margin-top: 28px; }
 .shelf h2 { margin-bottom: 16px; }
-.library-grid { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.library-grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0,1fr)); }
 .library-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 1fr auto;
-  grid-template-areas: "cover copy go" "cover facts facts"; gap: 13px 22px; align-items: center;
-  min-width: 0; padding: 23px 24px; text-decoration: none; color: inherit;
+  grid-template-areas: "cover copy go" "cover facts facts"; gap: 12px 18px; align-items: center;
+  min-width: 0; padding: 19px 20px; text-decoration: none; color: inherit;
   background: var(--student-surface); border-radius: var(--portal-radius); border: 1px solid var(--student-border);
-  box-shadow: var(--portal-shadow);
 }
-.library-cover { grid-area: cover; }
+.library-cover { grid-area: cover; width: 62px; }
 .card-copy { grid-area: copy; align-self: start; min-width: 0; }
 .card-copy h3, .card-copy p {
   margin: 0; overflow: hidden; display: -webkit-box; overflow-wrap: anywhere;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.card-copy h3 { font-size: 18px; font-weight: 650; line-height: 1.45; }
+.card-copy h3 { font-size: 16px; font-weight: 600; line-height: 1.45; }
 .card-copy p { margin-top: 6px; font-size: 14px; line-height: 1.6; text-wrap: pretty; color: var(--student-muted); }
 .go { grid-area: go; color: var(--portal-subtle); font-size: 15px; align-self: start; margin-top: 5px; }
 .facts {
@@ -170,16 +169,16 @@ h2 span { margin-left: 5px; font-size: 16px; font-weight: 500; color: var(--stud
   .rows .library-card:first-child { border-radius: var(--portal-radius) var(--portal-radius) 0 0; }
   .rows .library-card:last-child { border-bottom-left-radius: var(--portal-radius); border-bottom-right-radius: var(--portal-radius); }
   .rows .library-card + .library-card { margin-top: -1px; }
-  .rows .library-cover { width: 47px; }
+  .rows .library-cover { width: 40px; }
   .rows .go, .rows .card-copy { align-self: center; margin-top: 0; }
   .rows .card-copy p { -webkit-line-clamp: 1; margin-top: 4px; }
-  .rows .card-copy h3 { font-size: 17px; }
+  .rows .card-copy h3 { font-size: 16px; }
   .rows .facts { display: grid; grid-template-columns: 102px 110px 92px; gap: clamp(12px, 3cqw, 48px); }
   .rows .library-status { grid-column: 3; }
 }
 @container library (max-width: 930px) {
   .library-card { padding: 20px; column-gap: 15px; }
-  .library-cover { width: 64px; }
+  .library-cover { width: 56px; }
   .facts { column-gap: 12px; }
 }
 @container library (width < 800px) {
@@ -190,7 +189,6 @@ h2 span { margin-left: 5px; font-size: 16px; font-weight: 500; color: var(--stud
   .library-toolbar { flex-wrap: wrap; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
   .library-actions { order: 1; width: 100%; }
   .library-actions .el-input { flex: 1; min-width: 0; }
-  h2 { font-size: 19px; }
   .library-card { padding: 17px; gap: 13px 14px; grid-template-areas: "cover copy go" "facts facts facts"; }
   .library-cover { width: 50px; }
   .card-copy h3 { font-size: 16px; }
@@ -200,12 +198,10 @@ h2 span { margin-left: 5px; font-size: 16px; font-weight: 500; color: var(--stud
 }
 @media (prefers-reduced-motion: no-preference) {
   .library-card { transition: border-color 160ms, box-shadow 160ms; }
-  .library-cover { transition: transform 180ms ease-out; }
 }
 @media (hover: hover) {
-  .library-card:hover { z-index: 1; border-color: var(--student-accent); box-shadow: var(--portal-float-shadow); }
+  .library-card:hover { z-index: 1; border-color: var(--student-accent); box-shadow: var(--portal-shadow); }
   .library-card:hover h3, .library-card:hover .go, .view-switch button:hover { color: var(--student-accent); }
-  .library-card:hover .library-cover { transform: translateY(-2px) rotate(-2deg); }
 }
 .library-card:focus-visible { z-index: 1; }
 </style>

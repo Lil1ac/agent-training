@@ -9,16 +9,13 @@
     <el-skeleton v-if="!paper && !error" :rows="5" class="exam-panel exam-skeleton" animated />
     <template v-if="paper">
       <header class="exam-masthead">
-        <div class="exam-masthead__intro">
-          <span class="exam-mark" aria-hidden="true"><el-icon><Tickets /></el-icon></span>
-          <div class="exam-room-title">
-            <h1>{{ paper.title }}</h1>
-            <p class="exam-room-meta">
-              <span>{{ paper.questions.length }} 道题，满分 {{ totalPoints }} 分</span>
-              <span v-if="!paper.publicTest && paper.endsAt">{{ examTime(paper.startsAt) }} 至 {{ examTime(paper.endsAt) }}</span>
-              <span v-else-if="!managing && paper.seat != null">参与编号 {{ paper.seat }}</span>
-            </p>
-          </div>
+        <div class="exam-room-title">
+          <h1>{{ paper.title }}</h1>
+          <p class="exam-room-meta">
+            <span>{{ paper.questions.length }} 道题，满分 {{ totalPoints }} 分</span>
+            <span v-if="!paper.publicTest && paper.endsAt">{{ examTime(paper.startsAt) }} 至 {{ examTime(paper.endsAt) }}</span>
+            <span v-else-if="!managing && paper.seat != null">参与编号 {{ paper.seat }}</span>
+          </p>
         </div>
         <div v-if="!managing && paper.seat != null && paper.questions.length" class="exam-room-progress">
           <span>已交卷 {{ submittedCount }} / {{ paper.questions.length }} 题</span>
@@ -36,7 +33,7 @@
             <h2 id="exam-questions-heading">测试题目</h2>
             <span v-if="!paper.publicTest" class="exam-muted">已归档</span>
           </header>
-          <p v-if="canJoin" class="exam-panel-note exam-muted">参加测试后即可进入答题。</p>
+          <p v-if="canJoin" class="exam-panel-note exam-muted">点击「参加测试」后即可答题。</p>
           <ol class="exam-questions">
             <li v-for="(question, index) in paper.questions" :key="question.taskId" class="exam-question">
               <span class="exam-index" aria-hidden="true">{{ index + 1 }}</span>
@@ -55,8 +52,8 @@
                   <el-button link type="primary" :aria-label="'查看结果：' + question.title"
                     @click="selectedQuestion = question">查看结果</el-button>
                 </template>
-                <el-button v-else-if="canAnswer" plain type="primary" :icon="ArrowRight"
-                  @click="answer(question.taskId)">进入答题</el-button>
+                <el-button v-else-if="canAnswer" link type="primary"
+                  @click="answer(question.taskId)">进入答题<el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
               </div>
             </li>
           </ol>
@@ -130,7 +127,7 @@
           </el-table-column>
         </ResponsiveTable>
         <div v-if="totalScripts > 25" class="exam-pagination">
-          <el-pagination v-model:current-page="scriptPage" :page-size="25" :total="totalScripts"
+          <el-pagination v-model:current-page="scriptPage" :page-size="25" :total="totalScripts" :pager-count="5"
             layout="prev, pager, next" @current-change="refresh()" />
         </div>
       </section>
@@ -148,7 +145,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Tickets, Trophy } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Trophy } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { examApi, examTime, points, type ExamPaper, type ExamQuestion, type Board, type ScriptRow } from '@/api/examApi'
 import labApi, { type EvaluationStatus } from '@/api/labApi'

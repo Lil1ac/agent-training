@@ -2,7 +2,7 @@
 export interface LoopVariable {
   id: string
   label: string
-  value: string | [string, string]
+  value: string | number | boolean | [string, string]
   value_type: 'constant' | 'variable'
   var_type: 'string' | 'number' | 'boolean'
 }
@@ -11,8 +11,8 @@ export interface LoopVariable {
 export interface LoopBreakCondition {
   id: string
   comparison_operator: string
-  value: string
-  varType: string
+  value: string | number | boolean
+  varType?: string
   variable_selector: [string, string]
 }
 
@@ -38,12 +38,12 @@ export function createDefaultLoopVariable(overrides?: Partial<LoopVariable>): Lo
   }
 }
 
-export function createDefaultBreakCondition(loopNodeId: string, variableLabel?: string): LoopBreakCondition {
+export function createDefaultBreakCondition(loopNodeId: string, variableLabel?: string, type: LoopVariable['var_type'] = 'string'): LoopBreakCondition {
   return {
     id: `cond-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
     comparison_operator: '=',
-    value: '',
-    varType: 'number',
+    value: type === 'boolean' ? 'true' : type === 'number' ? '0' : '',
+    varType: type,
     variable_selector: [loopNodeId, variableLabel ?? '']
   }
 }

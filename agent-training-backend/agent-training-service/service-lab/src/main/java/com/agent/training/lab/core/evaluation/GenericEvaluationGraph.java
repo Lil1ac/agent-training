@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.evaluation;
 
+import com.agent.training.common.workflow.plan.TrajectorySpec;
 import com.agent.training.common.workflow.plan.GradingPlan;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -14,7 +15,12 @@ final class GenericEvaluationGraph {
     private GenericEvaluationGraph() {}
     /** 允许并行汇合，保留正式题目的节点上限、文本输入和单一资料来源约束。 */
     static Prepared prepare(Map<String, Object> graph, UUID corpus, Map<String, String> inputs, ObjectMapper mapper) {
-        var grading = GradingPlan.compile(mapper.valueToTree(graph), corpus);
+        return prepare(graph, corpus, inputs, mapper, Map.of());
+    }
+
+    static Prepared prepare(Map<String, Object> graph, UUID corpus, Map<String, String> inputs, ObjectMapper mapper,
+                            Map<String, TrajectorySpec> trajectories) {
+        var grading = GradingPlan.compile(mapper.valueToTree(graph), corpus, trajectories, false);
         grading.plan().bind(mapper.valueToTree(inputs));
         return new Prepared(graph, grading.retrievalIds(), grading.plan().outputNames());
     }

@@ -127,6 +127,7 @@ test('原生课程只列出当前引擎可配置的步骤字段', () => {
   const keys = (type: string) => getFieldOptionsForNodeType(type).map(item => item.value)
   assert.deepEqual(keys('http-request'), ['data.title', 'data.endpoint', 'data.arguments'])
   assert.ok(keys('agent').includes('data.max_steps'))
+  assert.ok(keys('agent').includes('data.context_bytes'))
   assert.ok(keys('question-classifier').includes('data.classes'))
   assert.equal(getLabelForPath('data.selector', 'list-operator'), '输入列表')
   assert.deepEqual(getPathsForEdit('data.dataset_id', 'document-extractor'), ['data.dataset_id', 'data.document_id'])
@@ -163,9 +164,11 @@ test('原生数据处理节点显式声明类型，分类出口使用稳定 ID',
 
 test('导入未设置轮数的 Agent 按引擎缺省上限显示，新建节点保留教学默认值', () => {
   const created = initialNodeData('agent', { type: 'agent' })
-  assert.deepEqual(nativeSummary('agent', {}), ['待选择模型 · 最多 4 轮'])
-  assert.deepEqual(nativeSummary('agent', created), ['待选择模型 · 最多 3 轮'])
-  assert.deepEqual(nativeSummary('agent', { max_steps: 1 }), ['待选择模型 · 最多 1 轮'])
+  assert.deepEqual(nativeSummary('agent', {}), ['待选择模型 · 最多 4 轮', '待授权工具'])
+  assert.deepEqual(nativeSummary('agent', created), ['待选择模型 · 最多 3 轮', '待授权工具'])
+  assert.deepEqual(nativeSummary('agent', { max_steps: 1 }), ['待选择模型 · 最多 1 轮', '待授权工具'])
+  assert.deepEqual(nativeSummary('agent', {max_steps: 3, tools: ['library.stock', 'library.policy']}),
+    ['待选择模型 · 最多 3 轮', '馆藏查询、借阅规则检索'])
 })
 
 test('知识片段迭代向子图提供正文字符串和下标', () => {
@@ -188,6 +191,9 @@ test('平台动作只保存新参数，分支、层级和引用可以往返', ()
   assert.deepEqual(nativeOutputs({ type: 'iteration', iterator_input_type: 'array[number]' }, true),
     [{ name: 'item', type: 'Number' }, { name: 'index', type: 'Number' }])
   assert.equal(agent.max_steps, 3)
+  assert.equal(agent.context_bytes, 32768)
+  assert.equal(nativeNodeData({ ...agent, context_bytes: 4096 }).context_bytes, 4096)
+  assert.ok(nativeOutputs(agent).some(out => out.name === 'observation_reads' && out.type === 'Number'))
   assert.equal(nativeNodeData({ ...agent, history_turns: 0 }).history_turns, 0)
   assert.equal(nativeNodeData({ type: 'llm', history_turns: 1 }).history_turns, 1)
   const http = initialNodeData('http-request', { type: 'http-request', title: '查询', url: 'https://example.org', headers: {} })
@@ -348,4 +354,15 @@ test('实时执行与回放按实例合并，轮次取自执行元数据，不�
   const timeline = buildTimelineFromSteps(entries)
   assert.equal(timeline.length, 1)
   assert.equal(timeline[0]?.step.status, 'stopped')
+})
+
+test('增量试跑只展示已确认的跨次命中，不能把中断恢复计入复用数量', () => {
+  const messages: string[] = []
+  const handlers = { appendLog(message: string) { messages.push(message) }, pushEntry() {} }
+  for (const status of ['failed', 'unknown', 'stopped', 'succeeded']) {
+    processWorkflowEvent({ event: 'workflow_finished', data: {
+      status, total_tokens: 0, base_run_id: 'baseline', restored_nodes: 5, reused_nodes: 2,
+    } }, handlers)
+  }
+  assert.deepEqual(messages.filter(message => message.includes('复用')), ['增量试跑完成，复用 2 个节点实例'])
 })

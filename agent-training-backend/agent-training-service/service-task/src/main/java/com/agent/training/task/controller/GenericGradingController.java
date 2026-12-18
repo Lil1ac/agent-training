@@ -29,6 +29,11 @@ public class GenericGradingController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(grading.getDraft(id));
     }
 
+    @GetMapping("/verification")
+    public ResponseEntity<GenericGradingService.Verification> verification(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(grading.verification(id));
+    }
+
     @Audited(action = "update_generic_grading", targetIdParam = "id", summary = "更新通用判题")
     @PutMapping
     public ResponseEntity<GenericGradingDraft> save(@PathVariable("id") UUID id, @RequestBody JsonNode body) {

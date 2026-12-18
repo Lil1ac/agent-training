@@ -1,5 +1,5 @@
 <template>
-  <div class="workflow-container workflow-workbench-layout">
+  <div class="workflow-container workflow-workbench-layout" :class="{ 'practice-workbench': workbench.practice }">
     <div class="center-content">
       <!-- 共用：顶部栏（标题 + 标签 + 右侧按钮插槽） -->
       <header class="workbench-header-bar" v-if="workbench.hasContent">
@@ -17,13 +17,26 @@
 
       <div class="workbench-main" v-if="workbench.hasContent">
         <div class="workbench-top">
+          <aside v-if="!workbench.isStandardMode" class="experiment-library" :class="{ 'shelf-open': shelfOpen,'reading-mode':reading }">
+            <div v-if="workbench.practice" class="shelf-tabs">
+              <button type="button" :aria-pressed="!reading" @click="toggleReading(false)">节点与工具</button>
+              <button type="button" :aria-pressed="reading" @click="toggleReading(true)">固定题面</button>
+            </div>
+            <div v-if="reading" class="left-statement"><slot name="problem" /></div>
+            <NodeSidebar v-show="!reading" class="experiment-nodes" learn :grading="!!workbench.practice"
+              @insert="insertNode" :selected-node="workbench.selectedNode" />
+            <TeachingTools v-show="!reading" :selected="workbench.selectedNode" :preferred="workbench.preferredTools" :readonly="workbench.canvasReadOnly"
+              @attach="(id, name) => workflowCanvasRef?.attachTool(id, name)" />
+          </aside>
           <div class="workbench-left">
             <div class="step-content immersive-canvas-container">
               <div class="workbench-canvas-row">
                 <!-- 画布与浮动层（节点库改为点击弹出） -->
                 <div class="canvas-main">
                   <div class="canvas-toolbar" :class="{ 'is-standard': workbench.isStandardMode }" role="group" aria-label="工作流编辑工具">
-                    <el-popover
+                    <el-button v-if="!workbench.isStandardMode" class="shelf-toggle" :aria-expanded="shelfOpen"
+                      @click="shelfOpen=!shelfOpen">{{ shelfOpen?'收起节点库':'节点库' }}</el-button>
+                    <el-popover v-else
                       ref="nodeLibrary"
                       @show="listenForLibraryEscape"
                       @hide="stopLibraryListener"
@@ -54,6 +67,8 @@
                     <WorkflowCanvas
                       ref="workflowCanvasRef"
                       workbench-view
+                      :teaching-tools="!workbench.isStandardMode"
+          :grading="!!workbench.practice"
                       :read-only="workbench.canvasReadOnly"
                       :step-policy="workbench.canvasStepPolicy"
                       :current-step="workbench.canvasCurrentStep"
@@ -70,7 +85,7 @@
                     />
                   </div>
                   <!-- 同一份步骤状态可固定到侧栏，也可移回画布拖动。 -->
-                  <Teleport :to="guideDock || 'body'" :disabled="guideFloating || !guideDock">
+                  <Teleport v-if="!workbench.practice" :to="guideDock || 'body'" :disabled="guideFloating || !guideDock">
                     <TaskGuidePanel
                       :docked="!guideFloating"
                       :complete-in-toolbar="workbench.isStandardMode"
@@ -96,7 +111,7 @@
                   <Teleport to="body">
                     <transition name="slide-fade">
                       <div
-                        v-if="workbench.selectedNode && workbench.inspectorAnchor"
+                        v-if="!workbench.practice && workbench.selectedNode && workbench.inspectorAnchor"
                         ref="inspectorRef"
                         class="floating-inspector"
                         :class="{ 'is-dragging': isDraggingInspector }"
@@ -122,9 +137,12 @@
                 </div>
               </div>
             </div>
+            <slot name="practice-bench" />
             <!-- 共用：执行流条（两模式同一套，运行中高亮与点击联动） -->
             <div class="execution-log-strip-wrap">
               <ExecutionLogStrip
+                :practice="workbench.practice"
+                :practice-graph-changed="workbench.practiceGraphChanged"
                 :log-entries="workbench.effectiveLogEntries"
                 :active-node-id="workbench.activeNodeId"
                 :paused-at-node-id="workbench.pausedAtNodeId"
@@ -140,14 +158,18 @@
             <div class="run-panel-wrap">
               <header class="run-panel-header">
                 <div class="run-panel-tabs">
+                  <button v-if="workbench.practice && workbench.selectedNode" type="button" class="run-panel-tab"
+                    :class="{ active: rightPanelTab === 'config' }" :aria-pressed="rightPanelTab === 'config'"
+                    @click="rightPanelTab='config'"><el-icon><Setting /></el-icon>配置</button>
                   <button
+                    v-if="!reading"
                     type="button"
                     class="run-panel-tab"
                     :class="{ active: rightPanelTab === 'task-desc' }"
                     :aria-pressed="rightPanelTab === 'task-desc'"
                     @click="rightPanelTab = 'task-desc'"
                   >
-                    <el-icon aria-hidden="true"><Document /></el-icon>任务描述
+                    <el-icon aria-hidden="true"><Document /></el-icon>{{ workbench.practice ? '题面' : '任务描述' }}
                   </button>
                   <button
                     type="button"
@@ -156,12 +178,23 @@
                     :aria-pressed="rightPanelTab === 'run-result'"
                     @click="rightPanelTab = 'run-result'"
                   >
-                    <el-icon aria-hidden="true"><VideoPlay /></el-icon>运行与结果
+                    <el-icon aria-hidden="true"><VideoPlay /></el-icon>{{ workbench.practice ? '试运行' : '运行与结果' }}
                   </button>
                 </div>
               </header>
               <div class="run-panel-body">
-                <div v-show="rightPanelTab === 'task-desc'" class="run-panel-task-desc">
+                <div v-if="workbench.practice && workbench.selectedNode" v-show="rightPanelTab === 'config'" class="practice-config">
+                  <details v-if="selectedGuide">
+                    <summary>{{ selectedGuide[0] }} · 概念与示例</summary>
+                    <p>{{ selectedGuide[2] }}</p>
+                  </details>
+                  <div class="practice-inspector">
+                    <slot name="property-panel" :node="workbench.selectedNode" :workflow-mode="workbench.workflowMode" />
+                  </div>
+                </div>
+                <div v-if="!reading" v-show="rightPanelTab === 'task-desc'" class="run-panel-task-desc">
+                  <el-button v-if="workbench.practice" class="pin-problem" link type="primary" @click="toggleReading(true)">把题面固定在左侧</el-button>
+                  <slot name="problem">
                   <template v-if="taskDescriptionSections.length > 0">
                     <div v-if="taskDescriptionSections.length > 1" class="task-desc-actions">
                       <span class="task-desc-chapters">{{ taskDescriptionSections.length }} 个章节</span>
@@ -195,6 +228,7 @@
                     <div class="task-desc-sheet-inner task-desc-body" v-html="taskDescriptionHtml" />
                   </template>
                   <div v-else class="task-desc-empty">当前任务暂无描述。</div>
+                  </slot>
                 </div>
                 <div v-show="rightPanelTab === 'run-result'" class="run-panel-slot-wrap">
                   <slot name="right-panel" />
@@ -280,6 +314,8 @@ import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
 import type { MarkdownSection } from '@/utils/markdown'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import NodeSidebar from './NodeSidebar.vue'
+import TeachingTools from './TeachingTools.vue'
+import { nodeGuide } from './nodeGuide'
 import TaskGuidePanel, { type GuideStep } from './TaskGuidePanel.vue'
 import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
 export interface WorkbenchLayoutContext {
@@ -287,6 +323,9 @@ export interface WorkbenchLayoutContext {
   isStandardMode: boolean
   headerTitle: string
   headerTagLabel: string
+  practice?: boolean
+  practiceGraphChanged?: boolean
+  preferredTools?: string[]
   headerTagType: 'primary' | 'info' | 'success' | 'warning' | 'danger'
   canvasReadOnly: boolean
   canvasStepPolicy?: any
@@ -360,12 +399,32 @@ const workflowCanvasRef = ref<InstanceType<typeof WorkflowCanvas> | null>(null)
 const defaultRightPanelTab = computed(() =>
   props.workbench.guideAllCompleted ? 'run-result' : 'task-desc'
 )
-const rightPanelTab = ref<'task-desc' | 'run-result'>(defaultRightPanelTab.value)
+const shelfOpen = ref(false)
+const reading=ref(false)
+function toggleReading(value:boolean) {
+  reading.value=value
+  if(value) {
+    shelfOpen.value=true
+    if(rightPanelTab.value==='task-desc') rightPanelTab.value=props.workbench.selectedNode?'config':'run-result'
+  } else if(!props.workbench.selectedNode) rightPanelTab.value='task-desc'
+}
+function insertNode(type:string) {
+  workflowCanvasRef.value?.insertInView(type)
+  shelfOpen.value=false
+}
+
+const selectedGuide = computed(() => nodeGuide[props.workbench.selectedNode?.data?.type])
+const rightPanelTab = ref<'task-desc' | 'run-result' | 'config'>(defaultRightPanelTab.value)
+watch(() => props.workbench.selectedNode, node => {
+  if (!props.workbench.practice) return
+  if (node) rightPanelTab.value = 'config'
+  else if (rightPanelTab.value === 'config') rightPanelTab.value = 'run-result'
+})
 
 watch(
   () => defaultRightPanelTab.value,
   () => {
-    rightPanelTab.value = defaultRightPanelTab.value
+    rightPanelTab.value = reading.value ? 'run-result' : defaultRightPanelTab.value
   },
   { immediate: true }
 )
@@ -562,7 +621,7 @@ const floatingInspectorStyle = computed(() => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  container-type: inline-size;
+  container: workbench / inline-size;
   background-color: var(--workbench-canvas);
   box-sizing: border-box;
 }
@@ -603,7 +662,7 @@ const floatingInspectorStyle = computed(() => {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: var(--brand-gradient);
+  background: var(--brand-solid);
   color: var(--brand-on-solid);
   font-size: 20px;
 }
@@ -624,12 +683,12 @@ const floatingInspectorStyle = computed(() => {
 }
 .header-right { flex-wrap: wrap; gap: 8px; }
 .header-right :deep(.el-button) { margin: 0; }
-.header-right :deep(.el-button:not(:disabled)) {
+.header-right :deep(.el-button:not(.practice-submit):not(:disabled)) {
   color: var(--student-muted);
   border-color: var(--student-border);
   background: var(--student-surface);
 }
-.header-right :deep(.el-button:not(:disabled):hover) {
+.header-right :deep(.el-button:not(.practice-submit):not(:disabled):hover) {
   color: var(--student-accent);
   background: var(--student-accent-soft);
 }
@@ -650,6 +709,32 @@ const floatingInspectorStyle = computed(() => {
   overflow: hidden;
 }
 
+.experiment-library { display:flex; flex-direction:column; width:clamp(193px,16vw,232px); min-height:0; flex:none;
+  background:var(--student-surface); border-right:1px solid var(--student-border); overflow:hidden; }
+.experiment-library .experiment-nodes { min-height:0; height:auto; flex:1; border-right:0; }
+.shelf-tabs{display:flex;gap:3px;padding:8px;background:var(--student-surface);border-bottom:1px solid var(--student-border)}
+.shelf-tabs button{font:inherit;font-size:12px;flex:1;border:none;background:none;color:var(--student-muted);padding:7px 2px;cursor:pointer;border-radius:6px}
+.shelf-tabs button[aria-pressed=true]{background:var(--practice-soft);color:var(--practice-deep);font-weight:600}
+.experiment-library.reading-mode{width:clamp(268px,22vw,355px)}
+.left-statement{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 14px 22px}
+.run-panel-task-desc .pin-problem{font-size:12px;margin:4px 0}
+.shelf-toggle { display:none; }
+.practice-config { height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.practice-config details { margin:2px 15px 8px; padding:10px 12px; border-radius:9px; background:var(--practice-paper);
+  color:var(--practice-deep); font-size:12px; line-height:1.7; }
+.practice-config summary { cursor:pointer; font-weight:600; }
+.practice-config p { margin:6px 0 0; }
+.practice-inspector { flex:1; min-height:0; overflow:auto; }
+.practice-workbench .run-panel { width:clamp(315px,26.5vw,410px); }
+.practice-workbench .run-panel-tab { padding-inline:4px; font-size:13px; }
+.practice-workbench .run-panel-task-desc { padding-top:4px; }
+@container workbench (max-width: 1100px) {
+  .experiment-library { display:none; }
+  .experiment-library.shelf-open { display:flex; position:absolute; top:52px; left:0; bottom:0; z-index:100; width:220px; box-shadow:var(--portal-float-shadow); }
+  .experiment-library.shelf-open.reading-mode{width:min(330px,75vw)}
+  .workbench-top { position:relative; }
+  .shelf-toggle { display:inline-flex; }
+}
 .workbench-left {
   min-width: 0;
   min-height: 0;
@@ -943,27 +1028,6 @@ const floatingInspectorStyle = computed(() => {
   .canvas-toolbar.is-standard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .canvas-wrapper :deep(.workflow-canvas) { background: var(--workbench-canvas); }
-/* 端口中心贴在卡片边缘，额外命中面积由伪元素提供，不改变连线的锚点。 */
-.canvas-wrapper :deep(.custom-node .vue-flow__handle) {
-  opacity: 1;
-  box-sizing: border-box;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--workbench-connector);
-  border-radius: 50%;
-  background: var(--student-surface);
-  box-shadow: none;
-}
-.canvas-wrapper :deep(.custom-node .vue-flow__handle::before) {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-.canvas-wrapper :deep(.custom-node .custom-target-handle) { left: 0; }
-.canvas-wrapper :deep(.custom-node .custom-source-handle) { right: 0; transform: translate(50%, -50%); }
-.canvas-wrapper :deep(.custom-node .custom-source-handle .plus-icon) { display: none; }
-.canvas-wrapper :deep(.custom-node:hover .vue-flow__handle),
-.canvas-wrapper :deep(.custom-node.is-selected .vue-flow__handle) { border-color: var(--student-accent); }
 .canvas-wrapper :deep(.vue-flow__controls) {
   overflow: hidden;
   border-radius: 9px;
@@ -1302,8 +1366,10 @@ const floatingInspectorStyle = computed(() => {
 }
 
 /* 按实际工作区宽度排列，兼顾侧栏占位和浏览器缩放。 */
-@container (max-width: 760px) {
+@container workbench (max-width: 760px) {
   .workbench-top { display: block; overflow-y: auto; }
+  .practice-workbench .run-panel { width:100%; }
+  .experiment-library.shelf-open { height: max(385px,55vh); bottom: auto; max-width:58vw; }
   .workbench-left { height: max(500px, 68vh); }
   .run-panel { width: 100%; border-left: 0; border-top: 1px solid var(--student-border); }
   .guide-dock { max-height: 330px; }

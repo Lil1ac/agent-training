@@ -2,10 +2,10 @@
 <template>
   <div class="stp">
     <TeacherMetricStrip label="学生任务进度汇总" :items="[
-      { label: '学生总数', icon: User, value: overview.studentCount },
-      { label: '任务总数', icon: Files, tone: 'violet', value: overview.taskCount },
-      { label: '已提交', icon: Finished, tone: 'success', value: overview.submittedCount },
-      { label: '整体完成率', icon: PieChart, tone: 'success', value: overview.completionRate + '%' }
+      { label: '学生总数', value: overview.studentCount },
+      { label: '任务总数', value: overview.taskCount },
+      { label: '已提交', value: overview.submittedCount },
+      { label: '整体完成率', value: overview.completionRate + '%' }
     ]" />
 
     <!-- 筛选栏 -->
@@ -15,7 +15,7 @@
           <label class="stp__filter-label">任务</label>
           <el-select
             v-model="filters.taskId"
-            placeholder="全部任务"
+            placeholder="全部任务" aria-label="按任务筛选"
             clearable
             filterable
             class="stp__select"
@@ -33,19 +33,20 @@
           <label class="stp__filter-label">学生</label>
           <el-input
             v-model="filters.studentKeyword"
-            placeholder="搜索用户名 / 邮箱"
+            placeholder="用户名或邮箱" aria-label="搜索用户名或邮箱"
             clearable
             class="stp__input"
             @keyup.enter="onFilterChange"
+            @clear="onFilterChange"
           />
         </div>
         <div class="stp__filter-group">
           <label class="stp__filter-label">进度</label>
           <el-select
             v-model="filters.progressStatus"
-            placeholder="全部状态"
+            placeholder="全部状态" aria-label="按进度筛选"
             clearable
-            class="stp__select stp__select--sm"
+            class="stp__select"
             @change="onFilterChange"
           >
             <el-option label="未开始" value="NOT_STARTED" />
@@ -56,7 +57,7 @@
         </div>
         <div class="stp__filter-actions">
           <el-button type="primary" @click="onFilterChange">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
+          <el-button text @click="resetFilters">重置</el-button>
         </div>
       </div>
     </section>
@@ -84,12 +85,12 @@
               @keydown.space.prevent="selectedUserId = group.userId"
               @keydown.enter.prevent="selectedUserId = group.userId"
             >
-              <span class="stp__student-avatar">{{ avatarChar(group.userName) }}</span>
+              <span class="stp__student-avatar" aria-hidden="true">{{ avatarChar(group.userName) }}</span>
               <div class="stp__student-info">
                 <span class="stp__student-name">{{ group.userName || group.userId || '—' }}</span>
                 <span class="stp__student-meta">{{ group.email || '' }}</span>
               </div>
-              <span class="stp__student-badge" :class="badgeClass(group.submitted, group.total, group.inProgress)">{{ group.submitted }}/{{ group.total }}</span>
+              <span class="stp__student-badge" :class="{ 'has-progress': group.submitted || group.inProgress }">{{ group.submitted }}/{{ group.total }}</span>
             </li>
           </ul>
         </aside>
@@ -105,7 +106,6 @@
             <!-- 选中学生概览 -->
             <div class="stp__right-head">
               <div class="stp__right-head-top">
-                <span class="stp__right-avatar">{{ avatarChar(selectedGroup?.userName ?? '') }}</span>
                 <div>
                   <span class="stp__right-title">{{ selectedGroup?.userName || selectedUserId }}</span>
                   <span class="stp__right-sub">{{ selectedGroup?.email || '' }}</span>
@@ -155,7 +155,7 @@
                     class="stp__task-tr"
                   >
                     <td class="stp__task-name-cell">
-                      <span class="stp__task-name">{{ taskNameMap.get(row.taskId) || row.taskId || '—' }}</span>
+                      <span class="stp__task-name" :title="taskNameMap.get(row.taskId) || row.taskId">{{ taskNameMap.get(row.taskId) || row.taskId || '—' }}</span>
                     </td>
                     <td>
                       <el-tag
@@ -227,7 +227,6 @@
 </template>
 
 <script setup lang="ts">
-import { User, Files, Finished, PieChart } from '@element-plus/icons-vue'
 import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -472,15 +471,6 @@ function avatarChar(name: string): string {
   return (name || '?').charAt(0).toUpperCase()
 }
 
-function badgeClass(submitted: number, total: number, inProgress: number): string {
-  if (total === 0) return ''
-  const rate = submitted / total
-  if (rate >= 1) return 'stp__student-badge--done'
-  if (rate >= 0.5) return 'stp__student-badge--mid'
-  if (inProgress > 0) return 'stp__student-badge--active'
-  return 'stp__student-badge--new'
-}
-
 function progressStatusLabel(status: string): string {
   return PROGRESS_LABEL[status?.toUpperCase() as ProgressStatus] ?? PROGRESS_LABEL.NOT_STARTED
 }
@@ -645,14 +635,10 @@ watch(groupedByStudent, (groups) => {
   --stp-muted: var(--student-muted);
   --stp-primary: var(--student-accent);
   --stp-success: var(--status-success-color);
-  --stp-warning: var(--el-color-warning);
   --stp-danger: var(--el-color-danger);
   --stp-primary-soft: var(--student-accent-soft);
   --stp-success-soft: color-mix(in srgb, var(--stp-success) 10%, var(--stp-surface));
-  --stp-warning-soft: color-mix(in srgb, var(--stp-warning) 10%, var(--stp-surface));
   --stp-danger-soft: color-mix(in srgb, var(--stp-danger) 10%, var(--stp-surface));
-  --stp-purple: var(--node-type-llm);
-  --stp-purple-soft: color-mix(in srgb, var(--node-type-llm) 10%, var(--stp-surface));
   --stp-radius: var(--portal-radius);
   --stp-radius-sm: 6px;
   --stp-space: var(--portal-gap);
@@ -668,8 +654,12 @@ watch(groupedByStudent, (groups) => {
   padding: var(--portal-gutter);
 }
 
+.stp > .teacher-metrics {
+  border-radius: var(--stp-radius) var(--stp-radius) 0 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
 .stp__toolbar {
-  margin-top: var(--stp-space);
   margin-bottom: var(--stp-space);
 }
 
@@ -677,15 +667,16 @@ watch(groupedByStudent, (groups) => {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--stp-space-sm) 20px;
+  gap: 12px;
   padding: var(--stp-space-sm) 18px;
   background: var(--stp-surface);
-  border-radius: var(--stp-radius);
+  border-radius: 0 0 var(--stp-radius) var(--stp-radius);
   border: 1px solid var(--stp-border);
-  box-shadow: var(--stp-shadow);
 }
 
 .stp__filter-group {
+  min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -699,17 +690,7 @@ watch(groupedByStudent, (groups) => {
   color: var(--stp-muted);
 }
 
-.stp__select {
-  min-width: 180px;
-}
-
-.stp__select--sm {
-  min-width: 130px;
-}
-
-.stp__input {
-  min-width: 200px;
-}
+.stp__input, .stp__select { width: 100%; }
 
 .stp__filter-actions {
   display: flex;
@@ -717,6 +698,8 @@ watch(groupedByStudent, (groups) => {
   gap: 8px;
   margin-left: auto;
 }
+
+.stp__filter-actions :deep(.el-button + .el-button) { margin-left: 0; }
 
 /* ----- 主内容区 ----- */
 .stp__main {
@@ -738,7 +721,6 @@ watch(groupedByStudent, (groups) => {
   width: 252px;
   flex-shrink: 0;
   border-right: 1px solid var(--stp-border);
-  background: var(--panel-bg);
   border-radius: var(--stp-radius) 0 0 var(--stp-radius);
   display: flex;
   flex-direction: column;
@@ -760,7 +742,9 @@ watch(groupedByStudent, (groups) => {
   padding: 4px 0;
   overscroll-behavior: contain;
   overflow-y: auto;
-  flex: 1;
+  /* 班级人数多时只滚动学生列表，任务详情保持在可视区。 */
+  flex: 1 1 0;
+  max-height: max(380px, 62dvh);
 }
 
 .stp__student-item {
@@ -827,32 +811,12 @@ watch(groupedByStudent, (groups) => {
 .stp__student-badge {
   font-size: 0.75rem;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--panel-bg);
+  font-variant-numeric: tabular-nums;
   color: var(--stp-muted);
   flex-shrink: 0;
 }
 
-.stp__student-badge--done {
-  background: var(--stp-success-soft);
-  color: var(--stp-success);
-}
-
-.stp__student-badge--mid {
-  background: var(--stp-warning-soft);
-  color: var(--stp-warning);
-}
-
-.stp__student-badge--active {
-  background: var(--stp-primary-soft);
-  color: var(--stp-primary);
-}
-
-.stp__student-badge--new {
-  background: var(--stp-danger-soft);
-  color: var(--stp-danger);
-}
+.stp__student-badge.has-progress { color: var(--stp-primary); }
 
 /* ----- 右侧任务详情 ----- */
 .stp__right {
@@ -878,31 +842,17 @@ watch(groupedByStudent, (groups) => {
 }
 
 .stp__right-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
   padding: 16px 20px;
   border-bottom: 1px solid var(--stp-border);
 }
 
 .stp__right-head-top > div { min-width: 0; overflow-wrap: anywhere; }
-.stp__right-head-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.stp__right-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--stp-primary);
-  color: var(--workbench-on-accent);
-  font-size: 1rem;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
+.stp__right-head-top { min-width: 0; overflow-wrap: anywhere; }
 
 .stp__right-title {
   font-size: 1.0625rem;
@@ -920,7 +870,7 @@ watch(groupedByStudent, (groups) => {
 
 .stp__right-stats {
   display: flex;
-  gap: 24px;
+  gap: clamp(12px, 1.6vw, 24px);
   align-items: center;
 }
 
@@ -966,7 +916,7 @@ watch(groupedByStudent, (groups) => {
   container: progress-list / inline-size;
   flex: 1;
   overflow-x: auto;
-  padding: 0 20px 16px;
+  padding: 0 0 16px;
 }
 
 .stp__task-table {
@@ -983,7 +933,7 @@ watch(groupedByStudent, (groups) => {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--stp-muted);
-  border-bottom: 2px solid var(--stp-border);
+  border-bottom: 1px solid var(--stp-border);
   white-space: nowrap;
   background: var(--panel-bg);
 }
@@ -998,11 +948,13 @@ watch(groupedByStudent, (groups) => {
   background: var(--panel-bg);
 }
 
-.stp__th--task { min-width: 160px; }
+.stp__task-table tr > :first-child { padding-left: 20px; }
+.stp__task-table tr > :last-child { padding-right: 20px; }
+.stp__th--task { min-width: 155px; }
 .stp__th--status { width: 100px; }
 .stp__th--exec { min-width: 180px; }
 .stp__th--time { min-width: 160px; }
-.stp__th--action { min-width: 130px; text-align: right; }
+.stp__task-table .stp__th--action { min-width: 110px; text-align: right; }
 
 .stp__task-name-cell {
   max-width: 200px;
@@ -1024,29 +976,25 @@ watch(groupedByStudent, (groups) => {
 .stp__exec-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 12px;
 }
 
 .stp__exec-stat {
   font-size: 0.75rem;
-  padding: 1px 8px;
-  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .stp__exec-stat--ok {
-  background: var(--stp-success-soft);
   color: var(--stp-success);
 }
 
 .stp__exec-stat--fail {
-  background: var(--stp-danger-soft);
   color: var(--stp-danger);
 }
 
 .stp__exec-stat--stop {
-  background: var(--panel-bg);
   color: var(--stp-muted);
 }
 
@@ -1101,7 +1049,9 @@ watch(groupedByStudent, (groups) => {
 }
 
 /* 右栏可用宽度取决于学生列表和门户侧栏，按实际容器切换排版。 */
-@container progress-list (max-width: 798px) {
+@container progress-list (max-width: 850px) {
+  .stp__task-table tr > :is(:first-child, :last-child) { padding-inline: 0; }
+  .stp__task-table { box-sizing: border-box; padding: 0 16px; }
   .stp__task-table, .stp__task-table tbody { display: block; }
   .stp__task-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .stp__task-tr {
@@ -1130,15 +1080,15 @@ watch(groupedByStudent, (groups) => {
 /* ----- 响应式 ----- */
 @media (max-width: 820px) {
   .stp__panels { flex-direction: column; }
-  .stp__left { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--stp-border); }
+  .stp__left { border-radius: var(--stp-radius) var(--stp-radius) 0 0; width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--stp-border); }
   .stp__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stp__input, .stp__select, .stp__select--sm { width: 100%; min-width: 0; }
+  .stp__input, .stp__select { min-width: 0; }
   .stp__filter-actions { margin-left: 0; align-items: end; }
   .stp__filter-actions :deep(.el-button) { margin: 0; flex: 1; padding-inline: 8px; }
   .stp__filters { gap: 12px; padding: 14px; }
-  .stp__right-table-wrap { padding-inline: 16px; }
+  .stp__student-list { flex: 0 1 auto; max-height: 170px; }
   .stp__right-head { padding: 16px; }
-  .stp__right-head-top, .stp__right-stats { flex-wrap: wrap; }
+  .stp__right-stats { width: 100%; justify-content: space-between; flex-wrap: wrap; }
 }
 .stp__left-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--stp-text); }
 .stp__left-head span { font-variant-numeric: tabular-nums; color: var(--stp-muted); }

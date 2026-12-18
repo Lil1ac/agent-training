@@ -2,16 +2,16 @@
   <section class="run-metrics" aria-labelledby="run-metrics-heading">
     <div class="run-metrics-header">
       <div>
-        <h2 id="run-metrics-heading">工作流运行监控</h2>
+        <h2 id="run-metrics-heading">工作流运行情况</h2>
         <p v-if="failed" role="status">暂时无法读取指标，请稍后重试。</p>
-        <p v-else-if="updatedAt" class="metrics-live">自动刷新 · 更新于 {{ updatedAt }}</p>
+        <p v-else-if="updatedAt" class="metrics-live">自动刷新 · {{ updatedAt }}</p>
         <p v-else>正在读取指标…</p>
       </div>
-      <el-button class="metrics-refresh" :icon="Refresh" :disabled="loading" @click="refresh">刷新</el-button>
+      <el-button :icon="Refresh" :disabled="loading" @click="refresh">刷新</el-button>
     </div>
     <dl class="run-metrics-grid">
       <div v-for="metric in items" :key="metric.label" class="run-metric">
-        <dt><el-icon aria-hidden="true"><component :is="metric.icon" /></el-icon>{{ metric.label }}</dt>
+        <dt>{{ metric.label }}</dt>
         <dd>{{ metric.value }}</dd>
       </div>
     </dl>
@@ -20,7 +20,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Clock, DataLine, DocumentChecked, Refresh, Tickets } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import adminApi, { type WorkflowRunMetrics } from '@/api/adminApi'
 
 const metrics = ref<WorkflowRunMetrics | null>(null)
@@ -41,10 +41,10 @@ function waitingLabel(value: number | null) {
 const items = computed(() => {
   const data = metrics.value
   return [
-    { label: '排队数', icon: Tickets, value: data?.queued ?? '—' },
-    { label: '运行数', icon: DataLine, value: data?.running ?? '—' },
-    { label: '待审计数', icon: DocumentChecked, value: data?.auditPending ?? '—' },
-    { label: '最久等待时间', icon: Clock, value: data ? waitingLabel(data.oldestWaitMs) : '—' }
+    { label: '排队中', value: data?.queued ?? '—' },
+    { label: '运行中', value: data?.running ?? '—' },
+    { label: '待审计', value: data?.auditPending ?? '—' },
+    { label: '最长等待', value: data ? waitingLabel(data.oldestWaitMs) : '—' }
   ]
 })
 
@@ -98,89 +98,54 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .run-metrics {
-  --monitor-line: color-mix(in srgb, var(--brand-on-solid) 17%, transparent);
-  --monitor-secondary: color-mix(in srgb, var(--brand-on-solid) 85%, transparent);
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: clamp(18px, 2.3vw, 30px);
+  padding: 18px clamp(16px, 2vw, 24px);
+  border: 1px solid var(--student-border);
   border-radius: var(--portal-radius);
-  color: var(--brand-on-solid);
-  background: var(--monitor-gradient);
+  background: var(--student-surface);
   box-shadow: var(--portal-shadow);
-}
-.run-metrics::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  pointer-events: none;
-  background-image: radial-gradient(var(--monitor-line) 1px, transparent 1.4px);
-  background-size: 16px 16px;
-  mask-image: linear-gradient(125deg, transparent 37%, currentColor);
-}
-.run-metrics-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.run-metrics-header h2 { margin: 0; font-size: clamp(19px, 2vw, 24px); font-weight: 650; }
-.run-metrics-header p {
-  margin: 7px 0 0;
-  font-size: 13px;
-  color: var(--monitor-secondary);
   font-variant-numeric: tabular-nums;
-  line-height: 1.6;
 }
+.run-metrics-header, .run-metrics-header > div {
+  display: flex;
+  align-items: center;
+  gap: 6px 16px;
+}
+.run-metrics-header { justify-content: space-between; }
+.run-metrics-header > div { flex-wrap: wrap; }
+.run-metrics-header h2 { margin: 0; font-size: 17px; }
+.run-metrics-header p { margin: 0; color: var(--student-muted); font-size: 13px; }
+.run-metrics-header [role="status"] { color: var(--status-fail-color); }
 .metrics-live::before {
   content: '';
   display: inline-block;
   vertical-align: 2px;
-  width: 7px;
-  height: 7px;
-  margin: 0 8px 0 3px;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
   border-radius: 50%;
-  background: var(--brand-mint);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-mint) 12%, transparent);
-}
-.metrics-refresh {
-  --el-button-bg-color: color-mix(in srgb, var(--brand-on-solid) 8%, transparent);
-  --el-button-text-color: var(--brand-on-solid);
-  --el-button-border-color: var(--monitor-line);
-  --el-button-hover-bg-color: var(--brand-on-solid);
-  --el-button-hover-text-color: var(--brand-solid);
-  --el-button-hover-border-color: transparent;
-  --el-button-disabled-bg-color: transparent;
-  --el-button-disabled-text-color: var(--monitor-secondary);
-  --el-button-disabled-border-color: var(--monitor-line);
+  background: var(--status-success-color);
 }
 .run-metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 22px 18px;
-  margin: 22px 0 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--monitor-line);
+  row-gap: 18px;
+  margin: 16px 0 2px;
+  padding-top: 18px;
+  border-top: 1px solid var(--portal-line);
 }
-.run-metric { min-width: 0; }
-.run-metric dt {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--monitor-secondary);
+.run-metric + .run-metric {
+  padding-left: clamp(14px, 2vw, 24px);
+  border-left: 1px solid var(--student-border);
 }
-.run-metric dt .el-icon { font-size: 16px; }
+.run-metric dt { font-size: 13px; color: var(--student-muted); }
 .run-metric dd {
-  margin: 8px 0 0;
-  font-size: clamp(23px, 2.7vw, 34px);
-  font-weight: 600;
+  margin: 6px 0 0;
+  font: 600 clamp(21px, 2vw, 28px)/1.25 var(--font-display);
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 @media (max-width: 690px) {
   .run-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .run-metric:nth-child(odd) { border: none; padding-left: 0; }
 }
 </style>

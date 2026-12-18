@@ -1,5 +1,6 @@
 package com.agent.training.lab.core;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
@@ -64,7 +65,7 @@ class LabRunPreparationTest {
         var student = mock(StudentWorkflowEngine.class);
         var bindings = new StudentWorkflowEngine.Bindings(Map.of(), Map.of());
         when(student.prepareAdmission(eq(user), eq(taskId), anyMap(), anyMap(), anyBoolean()))
-                .thenReturn(new StudentWorkflowEngine.Prepared(null, null, bindings, List.of()));
+                .thenReturn(new StudentWorkflowEngine.Prepared(null, null, bindings, List.of(), Workload.INTERACTIVE));
         var workflows = new LabWorkflowServiceImpl(progress, steps, tasks, resources, admission, engine,
                 mock(ExecutionClient.class), mapper, converter, student);
         lab = new LabServiceImpl(workflows, progress, tasks, steps, mapper,

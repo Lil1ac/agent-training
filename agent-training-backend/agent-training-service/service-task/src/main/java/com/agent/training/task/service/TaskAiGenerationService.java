@@ -1,6 +1,7 @@
 package com.agent.training.task.service;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.model.dto.PlatformModelBinding;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @Service
@@ -48,6 +50,48 @@ public class TaskAiGenerationService {
     }
 
     public TaskConfigImportService.Preview generate(UUID teacher, UUID modelId, String requirement) {
+        return withSlot(teacher, requirement, () -> {
+            JsonNode plan = parsePlan(model.generatePlan(teacher, modelId, systemPrompt(), requirement.strip()));
+            // 普通实训只返回预览，不创建任务。
+            return previewPlan(plan);
+        });
+    }
+
+    record PracticePlan(PlatformModelBinding model, JsonNode data) {}
+
+    PracticePlan practicePlan(UUID teacher, UUID modelId, String requirement, String instructions) {
+        return practicePlan(teacher, modelId, requirement, instructions, null, null);
+    }
+
+    PracticePlan practicePlan(UUID teacher, UUID modelId, String requirement, String instructions,
+                                String material, PlatformModelBinding expected) {
+        return practicePlan(teacher, modelId, requirement, instructions, material, expected, null);
+    }
+
+    PracticePlan practicePlan(UUID teacher, UUID modelId, String requirement, String instructions,
+                               String material, PlatformModelBinding expected, String profile) {
+        return withSlot(teacher, requirement, () -> {
+            var binding = model.practiceModel(modelId);
+            if (expected != null && !expected.equals(binding)) {
+                throw new BusinessException(409, "出题模型版本已改变，保留原始草稿");
+            }
+            var response = model.generateOnPlatform(teacher, binding, instructions, requirement.strip(), material, profile);
+            JsonNode plan;
+            try {
+                plan = readObject(response);
+            } catch (BusinessException invalid) {
+                throw new PracticeAiService.InvalidPlan(binding, "模型返回的 JSON 未通过校验，请减少单题用例或简化要求。");
+            }
+            if (plan.size() == 1 && plan.path("unsupported").isBoolean() && plan.path("unsupported").booleanValue()) {
+                throw new BusinessException("task_ai_unsupported",
+                          "当前需求超出可评测范围。请使用平台模型、共享知识库、教学工具、分支、循环、迭代或多步文本工作流。");
+            }
+            return new PracticePlan(binding, plan);
+        });
+    }
+
+    // 两个出题入口共用教师互斥和实例容量。模型调用不占用写入草稿的数据库事务。
+    private <T> T withSlot(UUID teacher, String requirement, Supplier<T> action) {
         if (requirement == null || requirement.isBlank() || requirement.length() > REQUIREMENT_LIMIT) {
             throw new BusinessException("bad_request", "请输入 1 到 2000 字的实训要求。");
         }
@@ -57,9 +101,7 @@ public class TaskAiGenerationService {
             throw new BusinessException(429, "AI 生成正在处理其他任务，请稍后重试。");
         }
         try {
-            JsonNode plan = parsePlan(model.generatePlan(teacher, modelId, systemPrompt(), requirement.strip()));
-            // 生成接口只做编译和预览，写入仍由教师显式创建草稿。
-            return previewPlan(plan);
+            return action.get();
         } finally {
             slots.release();
             activeTeachers.remove(teacher);
@@ -76,7 +118,8 @@ public class TaskAiGenerationService {
         }
     }
 
-    private JsonNode parsePlan(String raw) {
+    private JsonNode readObject(String raw) {
+        if (raw == null || raw.length() > 128 * 1024) throw invalidPlan();
         String content = raw.strip();
         var fence = JSON_FENCE.matcher(content);
         if (fence.matches()) content = fence.group(1);
@@ -86,11 +129,17 @@ public class TaskAiGenerationService {
         } catch (IOException error) {
             throw invalidPlan();
         }
-        if (plan != null && plan.isObject() && plan.size() == 1 && plan.path("unsupported").isBoolean()
+        if (plan == null || !plan.isObject()) throw invalidPlan();
+        return plan;
+    }
+
+    private JsonNode parsePlan(String raw) {
+        JsonNode plan = readObject(raw);
+        if (plan.size() == 1 && plan.path("unsupported").isBoolean()
                 && plan.path("unsupported").booleanValue()) {
             throw new BusinessException("task_ai_unsupported", "目前支持普通线性工作流，可尝试模板转换或大模型提示词练习。");
         }
-        if (plan == null || !plan.isObject() || plan.size() != 2
+        if (plan.size() != 2
                 || !plan.path("dsl").isObject() || !plan.path("recipe").isObject()) throw invalidPlan();
         return plan;
     }

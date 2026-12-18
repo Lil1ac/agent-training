@@ -1,5 +1,6 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.resource.archive.KnowledgeDocumentArchive;
 import com.agent.training.resource.knowledge.KnowledgeSyncStore;
 import com.agent.training.resource.knowledge.KnowledgeSyncStore.Job;
@@ -97,7 +98,7 @@ public class NativeKnowledgeIndexer {
         int dimension = -1;
         for (int start = 0; start < segments.size(); start += 32) {
             var batch = segments.subList(start, Math.min(segments.size(), start + 32));
-            var vectors = semantic ? models.embed(batch.stream().map(NativeDocuments.Segment::body).toList()) : null;
+            var vectors = semantic ? models.embed(batch.stream().map(NativeDocuments.Segment::body).toList(), Workload.INDEX) : null;
             for (int i = 0; i < batch.size(); i++) {
                 var item = batch.get(i);
                 byte[] encoded = semantic ? NativeRanker.encode(vectors.get(i)) : null;

@@ -38,7 +38,7 @@ public interface StudentTaskProgressMapper extends BaseMapper<StudentTaskProgres
             UPDATE student_workflow SET graph_data = CAST(#{graphData} AS jsonb),
                 completed_steps = CAST(#{completedSteps} AS jsonb), current_step_index = #{currentStepIndex},
                 protocol_version = #{protocolVersion}, task_version_id = #{taskVersionId}, status = #{status}, graph_revision = graph_revision + 1,
-                last_run_id = NULL, submitted_run_id = NULL, updated_at = CURRENT_TIMESTAMP
+                replay_floor = graph_revision + 1, last_run_id = NULL, submitted_run_id = NULL, updated_at = CURRENT_TIMESTAMP
             WHERE deleted = 0 AND id = #{id}
             """)
     int resetForStandard(@Param("id") UUID id,

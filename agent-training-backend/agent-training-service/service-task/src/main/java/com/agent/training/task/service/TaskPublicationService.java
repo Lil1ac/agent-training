@@ -70,10 +70,16 @@ public class TaskPublicationService {
         var gradingConfig = grading.forPublication(draft, meetingDraft);
         var knowledgeConfig = knowledgeGrading.forPublication(draft, knowledgeDraft, preparedKnowledgeGrading);
         var genericConfig = genericGrading.forPublication(draft, genericDraft, preparedGenericGrading);
-        // 公开快照只保存是否启用，隐藏用例与该版本在同一事务冻结。
+        // 公开样例单独投影，隐藏用例与该版本在同一事务冻结。
         if (gradingConfig.enabled()) draft.setMeetingNotesGradingEnabled(true);
         if (knowledgeConfig.enabled()) draft.setKnowledgeQaGradingEnabled(true);
         if (genericConfig.enabled()) draft.setGenericGradingEnabled(true);
+        draft.setPractice(com.agent.training.task.dto.PracticeProblem.from(genericConfig));
+        if (draft.getPractice() != null) {
+            requireAvailableCode(taskId, draft.getPractice().settings().code());
+            // 仍持有任务行锁，核对与即将冻结的参考图和每一条用例一一对应的试评。
+            PracticeTrials.requirePassed(jdbc, mapper, taskId, mapper.valueToTree(draft.getReferenceGraph()), genericConfig);
+        }
         TaskDTO previous = task.getPublishedVersionId() == null ? null : getVersion(taskId, task.getPublishedVersionId());
         // 无内容变更的重复发布沿用原版本，不让学生无故丢失有效进度。
         if (previous != null && content(previous).equals(content(draft))
@@ -112,6 +118,29 @@ public class TaskPublicationService {
                 WHERE id=:id AND deleted=0
                 """, Map.of("id", taskId)) != 1) throw new BusinessException("task_not_found", "任务不存在");
         return tasks.selectById(taskId);
+    }
+
+    private void requireAvailableCode(UUID taskId, String code) {
+        // 草稿可复制。同一题号并发发布时按题号串行，避免两个不同任务同时进入题库。
+        var params = Map.of("id", taskId, "code", code.toUpperCase(java.util.Locale.ROOT));
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(:code, 73))", params,
+                (org.springframework.jdbc.core.ResultSetExtractor<Void>) rows -> null);
+        Boolean conflict = jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM task_repository t JOIN task_publication p
+                    ON t.published_version_id=p.id AND p.task_id=t.id
+                    WHERE t.deleted=0 AND t.publish_status='PUBLISHED' AND t.id<>:id
+                    AND upper(p.snapshot #>> '{practice,settings,code}')=:code)
+                """, params, Boolean.class);
+        if (Boolean.TRUE.equals(conflict)) throw new BusinessException(409, "题号已被其他在架题目占用，请更换题号");
+    }
+
+    public List<UUID> practiceVersions() {
+        return jdbc.query("""
+                SELECT p.id FROM task_repository t
+                JOIN task_publication p ON p.task_id=t.id AND p.id=t.published_version_id
+                WHERE t.publish_status='PUBLISHED' AND t.deleted=0
+                  AND p.snapshot #>> '{practice,settings,code}' IS NOT NULL
+                """, Map.of(), (rs, row) -> rs.getObject(1, UUID.class));
     }
 
     public TaskDTO effective(TaskRepository task) {

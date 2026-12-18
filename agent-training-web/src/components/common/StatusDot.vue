@@ -11,30 +11,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = withDefaults(
-  defineProps<{
-    status?: string | null
-    title?: string
-  }>(),
-  { title: '' }
-)
+import { getStatusTagType, traceStatusLabel } from '@/utils/executionTraceFormat'
 
-const dotClass = computed(() => {
-  const s = (props.status || '').toLowerCase()
-  if (s === 'succeeded' || s === 'success' || s === 'completed') return 'status-dot--success'
-  if (s === 'failed' || s === 'stopped' || s === 'error') return 'status-dot--failed'
-  if (s === 'running' || s === 'processing') return 'status-dot--running'
-  return 'status-dot--default'
-})
-
-const title = computed(() => {
-  if (props.title) return props.title
-  const s = (props.status || '').toLowerCase()
-  if (s === 'succeeded' || s === 'success') return '成功'
-  if (s === 'failed' || s === 'stopped') return '失败'
-  if (s === 'running') return '运行中'
-  return props.status || '—'
-})
+const props = defineProps<{ status?: string | null; title?: string }>()
+const dotClass = computed(() => 'status-dot--' + getStatusTagType(props.status || ''))
+const title = computed(() => props.title || traceStatusLabel(props.status || ''))
 </script>
 
 <style scoped>
@@ -46,36 +27,8 @@ const title = computed(() => {
   display: inline-block;
 }
 
-.status-dot--success {
-  background: #4ade80;
-  box-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
-  animation: status-dot-breathe 2s ease-in-out infinite;
-}
-
-.status-dot--failed {
-  background: #f87171;
-  box-shadow: 0 0 8px rgba(248, 113, 113, 0.5);
-  animation: status-dot-breathe 2s ease-in-out infinite;
-}
-
-.status-dot--running {
-  background: #60a5fa;
-  box-shadow: 0 0 8px rgba(96, 165, 250, 0.6);
-  animation: status-dot-blink 1s ease-in-out infinite;
-}
-
-.status-dot--default {
-  background: #94a3b8;
-  box-shadow: 0 0 6px rgba(148, 163, 184, 0.4);
-}
-
-@keyframes status-dot-breathe {
-  0%, 100% { opacity: 1; filter: brightness(1); }
-  50% { opacity: 0.8; filter: brightness(0.9); }
-}
-
-@keyframes status-dot-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
+.status-dot--success { background: var(--status-success-color); }
+.status-dot--danger { background: var(--status-fail-color); }
+.status-dot--primary { background: var(--status-running-color); }
+.status-dot--info { background: var(--status-default-color); }
 </style>

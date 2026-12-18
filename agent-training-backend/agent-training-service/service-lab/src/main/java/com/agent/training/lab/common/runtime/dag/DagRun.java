@@ -104,7 +104,7 @@ final class DagRun {
         key.addAll(node.dependencies());
         var attempt = new Attempt(node, fingerprint(key.toArray(String[]::new)), System.nanoTime());
         // 无画布位置的入口和屏障只做纯运算，恢复时从已提交的子节点结果重建。
-        var restored = node.location() == null ? null : journal.begin(node, attempt.key());
+        var restored = node.location() == null ? null : journal.begin(node, attempt.key(), java.util.Collections.unmodifiableMap(inputs));
         if (restored != null) {
             if (!restored.fingerprint().equals(attempt.key())) throw new IllegalStateException("恢复节点版本不匹配");
             finish(attempt, Status.REUSED, restored.output());

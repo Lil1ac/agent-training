@@ -22,38 +22,44 @@ body {
 html:root {
   /* 页面、图表与传送到 body 的浮层共用同一套语义色。 */
   color-scheme: light;
-  --brand-solid: #4355dc;
+  /* 标志底色固定，正文、按钮和画布交互通过下方的语义变量适配深浅色。 */
+  --brand-solid: #086c5c;
   --brand-on-solid: #fff;
-  --portal-notice: #cb3552;
-  --brand-mint: #64f1d4;
-  --monitor-gradient: linear-gradient(112deg, #1e2b52, #273f80 58%, #354da4);
-  --brand-gradient: linear-gradient(118deg, #3544bd 0%, #495ce6 62%, #6178f4 100%);
-  --portal-nav-width: 232px;
-  --portal-header-height: 68px;
-  --portal-gutter: clamp(20px, 2.4vw, 38px);
-  --portal-gap: clamp(16px, 1.5vw, 24px);
-  --portal-radius: 16px;
-  --portal-title-size: clamp(22px, 2vw, 29px);
-  --portal-line: #edf0f6;
-  --portal-subtle: #76839a;
-  --portal-secondary: #414f6b;
-  --portal-control-border: #c7d0df;
-  --portal-shadow: 0 2px 4px rgb(33 49 93 / 3%), 0 5px 16px rgb(33 49 93 / 2%);
-  --portal-float-shadow: 0 3px 8px rgb(28 43 87 / 5%), 0 14px 40px rgb(28 43 87 / 12%);
-  --portal-focus: color-mix(in srgb, var(--student-accent) 20%, transparent);
-  --portal-violet: #794ac9;
-  --portal-cyan: #087c95;
-  --portal-mint: #0d806f;
-  --auth-sky: #eef3ff;
-  --auth-orbit: #c7d4fc;
-  --art-edge: #cfdaff;
-  --art-shadow: #344ed4;
-  --art-depth: #2935aa;
-  --art-sky: #a7c9ff;
-  --art-tile: #f4f8ff;
-  --art-blue: #5062f0;
-  --art-violet: #7a64ed;
-  --art-teal: #09aa9d;
+  --portal-notice: #be452f;
+  --brand-mint: #a6e5ce;
+  --portal-nav-width: 216px;
+  --portal-header-height: 60px;
+  --portal-gutter: clamp(20px, 2vw, 32px);
+  --portal-gap: clamp(16px, 1.3vw, 20px);
+  --portal-radius: 10px;
+  --portal-title-size: clamp(20px, 1.6vw, 24px);
+  --portal-line: #e9edeb;
+  --portal-subtle: #65736f;
+  --portal-secondary: #3e4b4a;
+  --portal-control-border: #b9c6c2;
+  --portal-shadow: 0 1px 2px rgb(25 44 40 / 4%);
+  --portal-float-shadow: 0 2px 5px rgb(22 43 38 / 6%), 0 12px 36px rgb(22 43 38 / 12%);
+  --portal-focus: color-mix(in srgb, var(--student-accent) 16%, transparent);
+  --portal-violet: #6c5a96;
+  --portal-cyan: #246b8b;
+  --portal-mint: #087565;
+  --chart-secondary: #bd7133;
+  /* 题库和自由实验共用的交互色，浅底通过主题表面色混合获得。 */
+  --practice-accent: var(--student-accent);
+  --practice-on-solid: var(--workbench-on-accent);
+  --practice-deep: #075d54;
+  --practice-soft: color-mix(in srgb, var(--practice-accent) 8%, var(--student-surface));
+  --practice-rule: color-mix(in srgb, var(--practice-accent) 22%, var(--student-border));
+  --practice-warm: #a7610c;
+  --practice-paper: color-mix(in srgb, var(--practice-accent) 3%, var(--student-surface));
+  --art-edge: #c9e0d9;
+  --art-shadow: #206156;
+  --art-depth: #144e46;
+  --art-sky: #97ccbc;
+  --art-tile: #f4faf7;
+  --art-blue: #298373;
+  --art-violet: #bc6937;
+  --art-teal: #128172;
   /* 封面图案在两种主题中保持相同印色，轮廓和文字跟随页面主题。 */
   --book-indigo: #4859d4;
   --book-lake: #217fac;
@@ -71,11 +77,11 @@ html:root {
   --admin-soft: var(--student-hover);
   --admin-card: var(--student-surface);
   --teacher-primary-hover: var(--student-accent-hover);
-  --teacher-radius: 12px;
+  --teacher-radius: var(--portal-radius);
   --teacher-transition: 150ms ease;
-  --portal-scrim: rgb(17 29 61 / 34%);
+  --portal-scrim: rgb(16 31 29 / 36%);
   --el-color-primary: var(--student-accent);
-  --el-color-primary-rgb: 67, 85, 220;
+  --el-color-primary-rgb: 8, 108, 92;
   --el-color-primary-light-3: color-mix(in srgb, var(--student-accent) 78%, var(--student-surface));
   --el-color-primary-light-5: color-mix(in srgb, var(--student-accent) 52%, var(--student-surface));
   --el-color-primary-light-7: color-mix(in srgb, var(--student-accent) 30%, var(--student-surface));
@@ -86,7 +92,7 @@ html:root {
   --el-color-warning: var(--student-warning);
   --el-color-danger: var(--status-fail-color);
   --el-color-info: var(--student-muted);
-  --el-border-radius-base: 9px;
+  --el-border-radius-base: 7px;
   --el-font-family: var(--font-body);
   --el-border-color: var(--portal-control-border);
   --el-border-color-light: var(--student-border);
@@ -199,33 +205,33 @@ html:root {
   --admin-warning-text: var(--student-warning);
   --admin-card-subtle-shadow: var(--portal-shadow);
 
-  --student-shell-bg: #f5f7fc;
+  --student-shell-bg: #f6f8f7;
   --student-surface: #fff;
-  --student-border: #e1e6f0;
-  --student-text: #19233e;
-  --student-muted: #5d6b84;
+  --student-border: #dce3e0;
+  --student-text: #192927;
+  --student-muted: #5c6a68;
   --student-accent: var(--brand-solid);
-  --student-accent-hover: #2f3ebf;
-  --student-accent-soft: #edf0ff;
+  --student-accent-hover: #075346;
+  --student-accent-soft: #e4f2ec;
   --student-warning: #ab5b0c;
   --student-card: var(--student-surface);
   --student-bg: var(--student-shell-bg);
-  --student-hover: #f0f3fa;
+  --student-hover: #eef3f1;
 
   /* 实训画布和进度使用学生端主题色，独立于节点类型及运行状态配色。 */
-  --workbench-canvas: #f2f5fc;
-  --workbench-grid-dot: #c4cee1;
-  --workbench-connector: #7989a9;
-  --workflow-edge: #8294b7;
+  --workbench-canvas: #f5f7f6;
+  --workbench-grid-dot: #c9d4d1;
+  --workbench-connector: #6c8581;
+  --workflow-edge: #79928d;
   --workbench-on-accent: var(--brand-on-solid);
   --workbench-node-border: color-mix(in srgb, var(--student-muted) 28%, var(--student-surface));
   --workbench-panel-shadow: var(--portal-float-shadow);
-  --workbench-control-shadow: 0 1px 3px rgb(30 48 97 / 7%), 0 4px 12px rgb(30 48 97 / 5%);
+  --workbench-control-shadow: 0 1px 3px rgb(26 48 42 / 9%), 0 3px 10px rgb(26 48 42 / 4%);
 
   /* ===== Result / context blocks ===== */
   --result-section-bg: var(--el-bg-color);
   --result-section-border: var(--el-border-color-light);
-  --result-section-radius: 12px;
+  --result-section-radius: var(--portal-radius);
   --result-placeholder-color: var(--el-text-color-placeholder);
   --result-placeholder-bg: var(--el-fill-color-light);
   --context-user-bg: #ecfdf5;
@@ -243,12 +249,12 @@ html:root {
   /* ===== Think chain (teal) ===== */
   --think-bg: rgba(13, 148, 136, 0.08);
   --think-border: rgba(13, 148, 136, 0.22);
-  --think-title-bg: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+  --think-title-bg: var(--student-accent-soft);
   --think-title-color: #0f766e;
   --think-icon-color: #0d9488;
 
   /* ===== Node cards ===== */
-  --node-card-radius: 12px;
+  --node-card-radius: var(--portal-radius);
   --node-card-border: var(--el-border-color-light);
   --node-card-bg: var(--el-bg-color);
   --node-card-head-bg: var(--el-fill-color-light);
@@ -302,37 +308,44 @@ html:root {
   --empty-state-bg: transparent;
 }
 
+/* 只有上游可见、类型匹配并可编辑的变量落点会高亮。 */
+.variable-drop-target {
+  outline: 2px solid var(--practice-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
 /* 深色适配只改基础色，表单、抽屉、图表从上面的同一组变量派生。 */
 html.dark {
   color-scheme: dark;
-  --el-color-primary-rgb: 164, 179, 255;
-  --student-shell-bg: #0f1524;
-  --student-surface: #192134;
-  --student-border: #303c54;
-  --student-text: #edf2ff;
-  --student-muted: #aebbd3;
-  --student-accent: #a4b3ff;
-  --student-accent-hover: #c4ceff;
-  --student-accent-soft: #293760;
+  --el-color-primary-rgb: 123, 215, 187;
+  --student-shell-bg: #131918;
+  --student-surface: #1c2423;
+  --student-border: #35413f;
+  --student-text: #edf4f1;
+  --student-muted: #adbbb7;
+  --student-accent: #7bd7bb;
+  --student-accent-hover: #a1e9d4;
+  --student-accent-soft: #233f38;
   --student-warning: #f4bb71;
-  --student-hover: #232e45;
-  --portal-line: #28334a;
-  --portal-subtle: #96a6c2;
-  --portal-secondary: #c8d3ea;
-  --portal-control-border: #485873;
+  --student-hover: #293331;
+  --practice-deep: #91eedb;
+  --practice-warm: #ffbd74;
+  --portal-line: #303a38;
+  --portal-subtle: #99aba6;
+  --portal-secondary: #ccd8d4;
+  --portal-control-border: #576964;
   --portal-shadow: 0 3px 10px rgb(0 0 0 / 10%);
   --portal-float-shadow: 0 10px 36px rgb(0 0 0 / 30%);
-  --portal-scrim: rgb(4 8 18 / 62%);
+  --portal-scrim: rgb(4 12 10 / 62%);
   --portal-violet: #c3adff;
   --portal-cyan: #74d7ed;
   --portal-mint: #63dfc1;
-  --auth-sky: #111b35;
-  --auth-orbit: #2f4374;
-  --workbench-canvas: #111a2b;
-  --workbench-grid-dot: #35435d;
-  --workbench-connector: #94a7cd;
-  --workflow-edge: #8b9fc7;
-  --workbench-on-accent: #141f46;
+  --chart-secondary: #ecad71;
+  --workbench-canvas: #121a19;
+  --workbench-grid-dot: #394945;
+  --workbench-connector: #a0b8b3;
+  --workflow-edge: #90aba3;
+  --workbench-on-accent: #102e27;
   --workbench-control-shadow: 0 2px 8px rgb(0 0 0 / 16%);
   --status-success-color: #65dbb4;
   --status-fail-color: #ff99a6;
@@ -352,14 +365,13 @@ html.dark {
   /* Think chain */
   --think-bg: rgba(13, 148, 136, 0.08);
   --think-border: rgba(13, 148, 136, 0.15);
-  --think-title-bg: linear-gradient(135deg, #0a1f1c 0%, #0a2824 100%);
   --think-title-color: #5eead4;
   --think-icon-color: #2dd4bf;
 
 }
 
 @media (max-width: 900px) {
-  html:root { --portal-gutter: 16px; --portal-header-height: 58px; --portal-radius: 14px; }
+  html:root { --portal-gutter: 16px; --portal-header-height: 54px; }
 }
 
 /* 在根元素上覆盖基础尺寸，紧凑模式同步应用于弹层。 */
@@ -431,7 +443,10 @@ html[data-density="compact"] {
 .el-dialog, .el-drawer, .el-popover.el-popper { --el-bg-color-overlay: var(--student-surface); }
 .el-dialog { max-width: calc(100vw - 24px); }
 .el-message-box { max-width: calc(100vw - 24px); }
-.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {
+body .el-segmented { --el-segmented-item-selected-color: var(--workbench-on-accent); }
+/* 折叠标题自带箭头内边距，宽度应包含这部分，避免压到窄屏面板边缘。 */
+body .el-collapse-item__header { box-sizing: border-box; }
+:is(.el-button--primary, .el-button--success):not(.is-plain):not(.is-text):not(.is-link):not(.is-disabled) {
   --el-button-text-color: var(--workbench-on-accent);
   --el-button-hover-text-color: var(--workbench-on-accent);
   --el-button-active-text-color: var(--workbench-on-accent);
@@ -477,6 +492,11 @@ body .el-button {
 body .el-button--primary:not(.is-link, .is-text, .is-plain) {
   --el-button-hover-bg-color: var(--student-accent-hover);
   --el-button-hover-border-color: var(--student-accent-hover);
+}
+body .el-button--success:not(.is-link, .is-text) {
+  --el-button-hover-bg-color: var(--student-accent-hover);
+  --el-button-hover-border-color: var(--student-accent-hover);
+  --el-button-hover-text-color: var(--workbench-on-accent);
 }
 body .el-button--primary.is-plain {
   --el-button-hover-bg-color: var(--student-accent);

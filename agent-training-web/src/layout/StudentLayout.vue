@@ -14,7 +14,11 @@ const route = useRoute()
 const titles: Record<string, string> = {
   'learning-exams': '公开测试',
   'learning-exam': '测试详情',
-  'learning-dashboard': '实训首页',
+  'learning-dashboard': 'Agent 题库',
+  'learning-problem': '题目详情',
+  'learning-problem-lab': '节点实验',
+  'learning-submission': '提交详情',
+  'learning-overview': '实训工作台',
   'learning-student-workflow': '实训工作台',
   'learning-training-mode': '选择演练模式',
   'learning-training-standard': '标准演练工作台',
@@ -27,6 +31,6 @@ const titles: Record<string, string> = {
 const title = computed(() => titles[String(route.name)] || 'Agent 学习平台')
 const immersive = computed(() => {
   const name = String(route.name)
-  return name === 'learning-student-workflow' || (name.startsWith('learning-training-') && name !== 'learning-training-mode')
+  return name === 'learning-problem-lab' || name === 'learning-student-workflow' || (name.startsWith('learning-training-') && name !== 'learning-training-mode')
 })
 </script>

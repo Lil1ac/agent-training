@@ -1,0 +1,59 @@
+{
+  "fixture": "isolated-postgres-mock-25ms",
+  "percentile": "nearest-rank",
+  "fanOut": {
+    "pairs": 24,
+    "serial": {
+      "medianMs": 102.792,
+      "p95Ms": 104.901
+    },
+    "parallel": {
+      "medianMs": 26.375,
+      "p95Ms": 27.524
+    },
+    "medianPairedReductionMs": 76.332,
+    "fasterPairs": 24
+  },
+  "edit": {
+    "pairs": 24,
+    "full": {
+      "medianMs": 215.976,
+      "p95Ms": 300.324,
+      "modelCalls": 48,
+      "reportedTokens": 432,
+      "restored": 0,
+      "reused": 0
+    },
+    "incremental": {
+      "medianMs": 197.792,
+      "p95Ms": 222.484,
+      "modelCalls": 24,
+      "reportedTokens": 216,
+      "restored": 0,
+      "reused": 48
+    },
+    "medianPairedReductionMs": 17.606,
+    "fasterPairs": 22
+  },
+  "recovery": {
+    "pairs": 24,
+    "restart": {
+      "medianMs": 333.252,
+      "p95Ms": 375.188,
+      "modelCalls": 72,
+      "reportedTokens": 648,
+      "restored": 0,
+      "reused": 0
+    },
+    "restore": {
+      "medianMs": 249.149,
+      "p95Ms": 275.439,
+      "modelCalls": 48,
+      "reportedTokens": 432,
+      "restored": 48,
+      "reused": 0
+    },
+    "medianPairedReductionMs": 88.701,
+    "fasterPairs": 24
+  }
+}

@@ -18,6 +18,14 @@ import java.util.UUID;
 public class InternalKnowledgeGradingController {
     private final KnowledgeGradingCorpus corpus;
 
+    @GetMapping("/{id}/practice-source")
+    public com.agent.training.resource.client.KnowledgeAccessClient.PracticeSource practiceSource(@PathVariable("id") UUID id) {
+        if (!"agent-service-task".equals(RequestIdentity.current().serviceName())) {
+            throw new BusinessException(403, "仅允许 Task 读取出题资料");
+        }
+        return corpus.practiceSource(id);
+    }
+
     @GetMapping("/{id}/workflow-revision")
     public String workflowRevision(@PathVariable("id") UUID id,
             @org.springframework.web.bind.annotation.RequestParam("actor") UUID actor) {

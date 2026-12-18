@@ -116,6 +116,11 @@ public record Conversation(UUID id, UUID parent, int turn) {
     }
 
     static List<Message> withHistory(List<Pair> newestFirst, List<Message> messages, int historyTurns) {
+        return withHistory(newestFirst, messages, historyTurns, Integer.MAX_VALUE);
+    }
+
+    /** Agent 的历史消息也占用同一个字节预算。按完整问答对接入，避免留下半段对话。 */
+    static List<Message> withHistory(List<Pair> newestFirst, List<Message> messages, int historyTurns, int remainingBytes) {
         if (newestFirst.isEmpty() || historyTurns <= 0) return messages;
         int budget = Math.min(CHARS, 64000 - messages.stream().mapToInt(m -> m.content().length()).sum());
         int count = 0;
@@ -123,7 +128,9 @@ public record Conversation(UUID id, UUID parent, int turn) {
             // 数据库查询也有限制。在模型边界再次约束轮数，其他调用者不能绕过上下文窗口。
             if (count == Math.min(WINDOW, historyTurns)) break;
             budget -= pair.question().length() + pair.answer().length();
-            if (budget < 0 || messages.size() + 2 * (count + 1) > 16) break;
+            remainingBytes -= pair.question().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                    + pair.answer().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            if (remainingBytes < 0 || budget < 0 || messages.size() + 2 * (count + 1) > 16) break;
             count++;
         }
         var result = new ArrayList<Message>();

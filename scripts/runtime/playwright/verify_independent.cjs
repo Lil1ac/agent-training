@@ -83,6 +83,45 @@ async function verifyStepPreview(browser) {
   await page.close()
 }
 
+async function verifyTrajectoryEditor(browser) {
+  const page = await open(browser, 'teacher', 'workspace/task-manage')
+  let toolRequests = 0
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.endsWith('/lab/workflow/capabilities')) toolRequests++
+  })
+  const search = page.getByPlaceholder('搜索任务名称')
+  await search.fill('用计算器核对乘法')
+  await search.press('Enter')
+  await page.getByRole('button', { name: '选择任务 用计算器核对乘法', exact: true }).click()
+  await page.getByText('预览与发布', { exact: true }).click()
+  const area = page.locator('.generic-case').first()
+  const policy = area.locator('.trajectory')
+  await policy.getByText('math.calculate', { exact: true }).first().waitFor()
+  const first = policy.locator('fieldset').first()
+  assert.equal(await first.locator('input[aria-label=left]').inputValue(), '9')
+  assert.equal(await first.locator('input[aria-label=right]').inputValue(), '5')
+  await policy.getByRole('button', { name: '添加等价路径' }).click()
+  const other = policy.locator('fieldset').nth(1)
+  await other.locator('.el-select').first().click()
+  await page.locator('.el-select-dropdown__item:visible').filter({ hasText: 'math.calculate' }).first().click()
+  await other.locator('input[aria-label=left]').fill('5')
+  await other.locator('input[aria-label=right]').fill('9')
+  await other.getByRole('button', { name: '移除路径' }).click()
+  assert.equal(await policy.locator('fieldset').count(), 1)
+  // 两份用例共用同一份工具签名。复制或新增路径不应重复向 Lab 查询。
+  assert.equal(await page.locator('.generic-case .trajectory').count(), 2)
+  assert.equal(toolRequests, 1)
+  await preview(policy, 'agent-trajectory')
+  const sent = page.waitForResponse(r => r.url().includes('/generic-grading/') && r.url().endsWith('/preview'))
+  await area.getByRole('button', { name: '用参考工作流试判' }).click()
+  const data = (await (await sent).json()).data
+  assert.equal(data?.status, 'PASSED')
+  assert.equal(data?.judgments?.[0]?.evidence, '45')
+  await area.locator('.generic-preview').getByText('规则检查', { exact: true }).waitFor()
+  assert.deepEqual(failures, [])
+  await page.close()
+}
+
 async function publish(browser, file) {
   const teacher = await open(browser, 'teacher', 'workspace/task-manage')
   await teacher.getByRole('button', { name: '导入工作流', exact: true }).waitFor()
@@ -202,6 +241,16 @@ async function verifyToolPanels(page) {
   await preview(params.locator('.model-params-dialog'), 'ecnu-params')
   await params.getByRole('button', { name: '取消' }).click()
   await params.waitFor({ state: 'hidden' })
+  const budget = panel.locator('.el-form-item').filter({ hasText: '上下文上限（字节）' }).last()
+  const input = budget.getByRole('spinbutton')
+  assert.equal(await input.inputValue(), '32768')
+  await input.fill('4096')
+  await input.press('Tab')
+  await closeNode()
+  await openNode('查询章节内容')
+  assert.equal(await input.inputValue(), '4096')
+  await budget.getByText('回读原文占一轮决策', { exact: false }).waitFor()
+  await preview(budget, 'agent-context')
   await closeNode()
 }
 
@@ -232,6 +281,41 @@ async function exercise(browser, file, cases) {
     } catch (error) {
       throw new Error(`${file} 未展示预期结果。\n${error.message}`)
     }
+    if (file === 'mcp-workflow.json') {
+      // 避免面板仅更新本地输入框，序列化时又把上限还原。
+      const nodes = stream.request().postDataJSON().graph.graph.nodes
+      assert.equal(nodes.find(n => n.data.type === 'agent')?.data.context_bytes, 4096)
+      const frames = (await stream.text()).split('\n').filter(s => /^data:\s*\{/.test(s)).map(s => JSON.parse(s.slice(5)))
+      const decisions = frames.filter(f => f.event === 'node_finished' && f.data.execution_metadata?.agent_phase === 'model')
+      assert.equal(decisions.length, 2)
+      for (const step of decisions) {
+        const size = step.data.outputs.context.bytes
+        assert.ok(size > 0 && size <= 4096)
+      }
+    }
+    if (file === 'offline-workflow.json' && !firstRunId) {
+      const frames = (await stream.text()).split('\n').filter(s => /^data:\s*\{/.test(s)).map(s => JSON.parse(s.slice(5)))
+      const previous = frames.find(f => f.event === 'run_receipt')?.data.runId
+      assert.ok(previous)
+      const rerun = page.waitForResponse(r => r.url().includes('/execute/stream') && r.request().method() === 'POST')
+      const trial = panel.getByRole('button', { name: '增量试跑', exact: true })
+      await trial.hover()
+      const hint = page.getByRole('tooltip').filter({ hasText: '模型回答' }).first()
+      await hint.waitFor()
+      assert.doesNotMatch(await hint.innerText(), /交卷/)
+      await trial.click()
+      await page.mouse.move(0, 0)
+      await hint.waitFor({ state: 'hidden' })
+      const replay = await rerun
+      assert.equal(replay.request().postDataJSON().baseRunId, previous)
+      const repeated = (await replay.text()).split('\n').filter(s => /^data:\s*\{/.test(s)).map(s => JSON.parse(s.slice(5)))
+      const summary = repeated.find(f => f.event === 'workflow_finished')?.data
+      assert.equal(summary?.base_run_id, previous)
+      assert.ok(summary?.reused_nodes > 1)
+      await panel.getByText('本次试跑复用 ' + summary.reused_nodes + ' 个节点实例。', { exact: true }).waitFor()
+      await preview(panel, 'incremental-run')
+      firstRunId = previous
+    }
     if (file === 'independent-workflow.json') {
       if (!firstRunId) {
         const frames = (await stream.text()).split('\n').filter(s => /^data:\s*\{/.test(s)).map(s => JSON.parse(s.slice(5)))
@@ -252,7 +336,7 @@ async function exercise(browser, file, cases) {
     await page.getByText('清理主题 · 2 轮', { exact: true }).first().waitFor()
   }
   await page.close()
-  if (firstRunId) await verifyHistory(browser, firstRunId)
+  if (firstRunId && file === 'independent-workflow.json') await verifyHistory(browser, firstRunId)
   assert.deepEqual(failures, [])
 }
 
@@ -541,6 +625,7 @@ async function main() {
       if (sample) await documents(browser)
       return
     }
+    if (!offline) await verifyTrajectoryEditor(browser)
     await verifyStepPreview(browser)
     await exercise(browser, 'offline-workflow.json', [
       [[' 搜索 , 评估 ', '20'], ['可在九十分钟内完成三轮练习', '搜索、评估']],

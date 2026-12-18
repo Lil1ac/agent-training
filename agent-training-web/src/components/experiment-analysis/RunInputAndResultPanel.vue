@@ -1,9 +1,10 @@
 <template>
-  <div class="run-input-result-panel">
+  <div class="run-input-result-panel" @keydown="runShortcut">
     <!-- 字段标题与值分行，保持键名完整，也给长文本和枚举留足宽度。 -->
     <div class="panel-input-box">
       <div class="input-box-header">
         <h4 class="input-box-title">实验输入</h4>
+        <small v-if="practice">Ctrl + Enter 试运行</small>
         <el-button v-if="editableParams" link type="primary" size="small" @click="$emit('addParam')">
           <el-icon><Plus /></el-icon> 添加参数
         </el-button>
@@ -16,6 +17,7 @@
               <span v-else>{{ param.label || param.key }}</span>
               <code v-if="!editableParams && param.label && param.label !== param.key">{{ param.key }}</code>
               <span v-if="param.required" class="param-required">必填</span>
+              <ImportDocumentText v-if="param.controlType==='paragraph'" :limit="param.maxLength" :disabled="!!runLoading" @apply="param.value=$event" />
               <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove"
                 :aria-label="`删除参数 ${param.key || index + 1}`" @click="$emit('removeParam', index)">
                 <el-icon><Delete /></el-icon>
@@ -63,11 +65,17 @@
 
     <div class="panel-actions">
       <el-button type="primary" :icon="VideoPlay" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
+      <el-tooltip v-if="allowReplay" :content="replayHint" placement="top">
+        <el-button :disabled="!canRun || runLoading" @click="$emit('replay')">增量试跑</el-button>
+      </el-tooltip>
       <el-button v-if="showStop" type="warning" plain :icon="VideoPause" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
       <h4 class="section-title">回答</h4>
+      <p v-if="reusedCount != null && !runLoading" class="replay-summary" role="status">
+        本次试跑复用 {{ reusedCount }} 个节点实例。<template v-if="requireFullRun">交卷前请点击「运行」。</template>
+      </p>
       <div v-if="lastRunError" class="result-error">
         <el-alert type="error" :title="workflowErrorToChinese(lastRunError)" show-icon />
       </div>
@@ -115,6 +123,7 @@ import type { WorkflowOutputField } from '@/utils/workflowEvents'
 import { Plus, Delete, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
+import ImportDocumentText from '@/components/workflow/ImportDocumentText.vue'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
 import { extractThinkBlock, extractAllThinkBlocks, getDisplayableResultText } from '@/utils/traceOutput'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
@@ -123,6 +132,7 @@ interface InputParam {
   key: string
   value: any
   fixedKey?: boolean
+  maxLength?: number
   label?: string
   required?: boolean
   controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox'
@@ -134,9 +144,13 @@ const props = withDefaults(
     inputList: InputParam[]
     lastRunResultText: string
     outputFields?: WorkflowOutputField[]
+    practice?: boolean
     runLoading: boolean
     /** 入队不等于引擎开始执行，等待期间显示独立文案。 */
     runQueued?: boolean
+    allowReplay?: boolean
+    reusedCount?: number
+    requireFullRun?: boolean
     stopLoading?: boolean
     canRun?: boolean
     runHint?: string
@@ -174,8 +188,9 @@ const props = withDefaults(
   }
 )
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'run'): void
+  (e: 'replay'): void
   (e: 'stop'): void
   (e: 'addParam'): void
   (e: 'removeParam', index: number): void
@@ -183,6 +198,16 @@ defineEmits<{
   (e: 'file-clear'): void
 }>()
 
+// 仅当焦点在本题试运行区时响应，避免在提示词、笔记或确认框里误触发模型调用。
+function runShortcut(event: KeyboardEvent) {
+  if (!props.practice || !props.canRun || props.runLoading || event.isComposing || event.defaultPrevented ||
+      event.repeat || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  emit('run')
+}
+
+const replayHint = computed(() => '复用上次成功运行中未变更的结果，包括模型回答。' +
+  (props.requireFullRun ? '交卷前须完整运行。' : ''))
 const displayableResultText = computed(() => getDisplayableResultText(props.lastRunResultText))
 
 const lastRunResultHtml = computed(() => {
@@ -305,6 +330,12 @@ const lastRunThinkParts = computed(() => {
   font-weight: 600;
   color: var(--student-text);
   letter-spacing: 0.02em;
+}
+
+.replay-summary {
+  color: var(--text-color-secondary);
+  font-size: 12px;
+  margin: 0 0 8px;
 }
 
 .panel-actions {

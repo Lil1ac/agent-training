@@ -105,6 +105,30 @@ public class StudentRunStore {
                 read(row.getString(4), JsonNode.class)), claim.run().id());
     }
 
+    /** 只读取准入事务批准并冻结的基线，不能按浏览器传来的任意 ID 直接读取其他人的事件。 */
+    public Map<String, Event> baseline(Claim claim) {
+        if (claim.run().baseRunId() == null) return Map.of();
+        var entries = new java.util.HashMap<String, Event>();
+        jdbc.query("""
+                SELECT e.dag_node_id,e.dag_fingerprint,e.data
+                  FROM lab_workflow_run r
+                  JOIN lab_workflow_run b ON b.id=r.base_run_id AND b.status='SUCCEEDED'
+                    AND b.user_id=r.user_id AND b.task_id=r.task_id AND b.mode=r.mode
+                    AND b.progress_id=r.progress_id AND b.task_version_id=r.task_version_id
+                    AND b.chat_id IS NULL AND b.exam_id IS NULL
+                  JOIN lab_run_queue_event e ON e.run_id=b.id AND e.event_type='node_finished'
+                 WHERE r.id=? AND r.dag_token=? AND r.status='RUNNING' AND r.exam_id IS NULL AND r.chat_id IS NULL
+                """, row -> {
+            var data = read(row.getString(3), JsonNode.class);
+            if ("succeeded".equals(data.at("/data/status").asText()) && data.path("data").hasNonNull("outputs")) {
+                String node = row.getString(1);
+                entries.put(node, new Event("node_finished", node, row.getString(2), data));
+            }
+        }, claim.run().id(), claim.token());
+        if (entries.isEmpty()) throw new IllegalArgumentException("增量基线证据不完整");
+        return entries;
+    }
+
     public void append(Claim claim, Event event) {
         String data = event.body().toString();
         int bytes = data.getBytes(StandardCharsets.UTF_8).length;

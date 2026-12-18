@@ -33,6 +33,10 @@ sequenceDiagram
 3. `StudentNodeJournal` 按节点实例记录事件。相同节点的不同迭代、循环轮次与 Agent 决策有独立标识。运行中途退出后，由下一位租约持有者核对节点日志。详见[恢复边界](../../../docs/adr/ADR-002-workflow-engine.md)。
 4. `WorkflowRunQueueStream` 从数据库中继读取节点事件。阻塞和流式接口共用运行单，浏览器查询和[停止](workflow-stop-capacity.md)均使用 `runId`，不依赖请求命中的 Lab 实例。
 
+## 增量试跑
+
+学员显式选择增量试跑时，新运行附带 `baseRunId`。受理阶段锁定进度并校验基线，运行时重新检查资源绑定，按步骤依赖及实例编号读取上次成功的输出。命中仍会写当前运行的开始与结束事件，输出不重复计算旧模型用量。模型结果可能含有上轮采样，正式交卷要求当前图的完整成功运行。相同运行内的崩溃恢复和前端重连分别走原有检查点和事件重放。规则和排除项见[复用边界](../../../docs/adr/ADR-007-agent-evaluation-and-replay.md#四种请求的区别)。
+
 ## 聊天、工具与文件
 
 `workflowMode` 取 `workflow` 或 `chat`。聊天在开始节点提供保留输入 `query`，以回答节点结束。续聊引用上一次成功运行，服务端核对本人、任务、模式、图与会话链。脚本由隔离执行服务处理，HTTP 和 MCP 只允许使用已登记的端点。详见[扩展能力](../../../docs/adr/ADR-005-native-chat-sandbox-tools-documents.md)。

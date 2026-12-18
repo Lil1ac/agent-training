@@ -1,5 +1,7 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.workflow.client.NodeRuntimeClient.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -45,14 +47,14 @@ class DirectModelClientTest {
             var url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             var direct = new DirectModelClient(json, new ModelEndpoint(url, "model", "fixture", "embed", 1L, "", ""));
             var model = direct.binding("llm");
-            var prompt = new Prompt(UUID.randomUUID(), model, List.of(new Message("user", "问")), Map.of("max_tokens", 12));
+            var prompt = new Prompt(UUID.randomUUID(), model, List.of(new Message("user", "问")), Map.of("max_tokens", 12), Workload.INTERACTIVE, OutputContract.TEXT);
             assertThat(direct.complete(prompt)).isEqualTo(new Completion("独立运行", 10L, 2L));
             var newer = new DirectModelClient(json, new ModelEndpoint(url, "model", "fixture", "embed", 2L, "", ""));
             assertThat(newer.binding("llm").id()).isEqualTo(model.id());
             assertThatThrownBy(() -> newer.complete(prompt)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> direct.complete(new Prompt(prompt.actor(), model, prompt.messages(),
-                    Map.of("unsupported", 12)))).isInstanceOf(IllegalArgumentException.class);
-            var vectors = direct.embed(List.of("甲", "乙"));
+                    Map.of("unsupported", 12), Workload.INTERACTIVE, OutputContract.TEXT))).isInstanceOf(IllegalArgumentException.class);
+            var vectors = direct.embed(List.of("甲", "乙"), Workload.INTERACTIVE);
             assertThat(vectors.get(0)).containsExactly(1f, 0f);
             assertThat(vectors.get(1)).containsExactly(0f, 1f);
             assertThat(count).hasValue(2);

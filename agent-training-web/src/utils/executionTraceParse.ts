@@ -32,6 +32,7 @@ export function nativeInstance(meta: Record<string, unknown> | null | undefined)
 function instanceTitle(title: string, meta: Record<string, unknown> | null | undefined): string {
   if (nativeInstance(meta) && meta?.agent_step != null) {
     if (meta.agent_phase === 'model') return `${title} · 决策 ${meta.agent_step}`
+    if (meta.observation_read) return title + ' · 回读 ' + meta.agent_step
     if (meta.agent_phase === 'tool') return `${title} · 工具 ${meta.agent_step}`
   }
   return title

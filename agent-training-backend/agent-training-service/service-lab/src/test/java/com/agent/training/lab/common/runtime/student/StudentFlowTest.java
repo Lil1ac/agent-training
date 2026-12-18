@@ -1,5 +1,6 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.common.runtime.NodeCapabilities;
 import com.agent.training.lab.common.runtime.dag.NodeJournal;
@@ -61,7 +62,7 @@ class StudentFlowTest {
         return engine.execute(actor, prepare(graph, inputs), "run", Duration.ofSeconds(5), NodeJournal.NONE);
     }
 
-    private static final String BRANCH = """
+    static final String BRANCH = """
             {"flowVersion":"training.flow/1","nodes":[
               {"id":"s","data":{"type":"start","variables":[{"variable":"n","type":"number"}]}},
               {"id":"check","data":{"type":"if-else","cases":[
@@ -92,9 +93,9 @@ class StudentFlowTest {
         assertThat(hit.output("c")).isNull();
         assertThat(run(BRANCH, Map.of("n", 1)).output("end").path("answer").asText()).isEqualTo("中");
         verifyNoInteractions(calls);
-        when(calls.complete(eq(actor), any(), any(), any())).thenReturn(new NodeCapabilities.Completion("小", 1L, 1L));
+        when(calls.complete(eq(actor), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion("小", 1L, 1L));
         assertThat(run(BRANCH, Map.of("n", 0)).output("end").path("answer").asText()).isEqualTo("小");
-        verify(calls).complete(eq(actor), any(), any(), any());
+        verify(calls).complete(eq(actor), any(), any(), any(), eq(Workload.INTERACTIVE), any());
     }
 
     @Test
@@ -114,7 +115,7 @@ class StudentFlowTest {
         verifyNoInteractions(models, calls);
     }
 
-    private static final String ITEMS = """
+    static final String ITEMS = """
             {"nodes":[
               {"id":"s","data":{"type":"start","variables":[{"variable":"q","type":"paragraph"}]}},
               {"id":"split","data":{"type":"tool","tool":"text.split","arguments":{"text":{"ref":["s","q"]},"separator":","}}},
@@ -194,7 +195,7 @@ class StudentFlowTest {
                 new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "model", 1L));
         var second = new java.util.concurrent.CountDownLatch(1);
         var finish = new java.util.concurrent.CopyOnWriteArrayList<String>();
-        when(calls.complete(any(), any(), any(), any())).thenAnswer(call -> {
+        when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(call -> {
             String message = call.<java.util.List<NodeCapabilities.Message>>getArgument(2).get(0).content();
             if (message.startsWith("慢")) assertThat(second.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             finish.add(message);
@@ -244,7 +245,7 @@ class StudentFlowTest {
         when(models.resolveChat("p", "m")).thenReturn(
                 new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 1L));
         var number = new java.util.concurrent.atomic.AtomicInteger();
-        when(calls.complete(any(), any(), any(), any())).thenAnswer(call -> {
+        when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(call -> {
             if (number.incrementAndGet() == 1) return new NodeCapabilities.Completion(CALCULATE, 8L, 2L);
             var messages = call.<java.util.List<NodeCapabilities.Message>>getArgument(2);
             assertThat(messages.get(messages.size() - 1).content()).contains("\"value\":42");
@@ -267,13 +268,141 @@ class StudentFlowTest {
                 FINAL + FINAL, FINAL.replace("\"type\":", "\"type\":\"tool\",\"type\":"), "I don't know"
         }) {
             clearInvocations(calls);
-            when(calls.complete(any(), any(), any(), any())).thenReturn(new NodeCapabilities.Completion(bad, 1L, 1L));
+            when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion(bad, 1L, 1L));
             assertThat(run(AGENT, Map.of()).output("z")).isNull();
-            verify(calls).complete(any(), any(), any(), any());
+            verify(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
         }
         clearInvocations(calls);
-        when(calls.complete(any(), any(), any(), any())).thenReturn(new NodeCapabilities.Completion(CALCULATE, 1L, 1L));
+        when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion(CALCULATE, 1L, 1L));
         assertThat(run(AGENT.replace("\"max_steps\":3", "\"max_steps\":1"), Map.of()).output("z")).isNull();
-        verify(calls).complete(any(), any(), any(), any());
+        verify(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+    }
+
+    static final String LIMITED = AGENT.replace("math.calculate", "text.trim")
+            .replace("\"max_steps\":3", "\"max_steps\":4,\"context_bytes\":4096");
+    static final String LONG = "🍀".repeat(1300) + "尾部标记42";
+    static final String TRIM = """
+            {"type":"tool","name":"text.trim","arguments":{"text":"  %s  "}}
+            """.formatted(LONG);
+    static final String READ = """
+            {"type":"read_observation","step":1,"offset":1300}
+            """;
+
+    private void agentModel() {
+        when(models.resolveChat("p", "m")).thenReturn(
+                new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 1L));
+    }
+
+    @Test void limitsActualUtf8MessagesButKeepsOriginalEvidenceAndReadsUnicodeByCodePoint() throws Exception {
+        agentModel();
+        var messages = new java.util.ArrayList<String>();
+        var answers = new java.util.ArrayDeque<>(java.util.List.of(TRIM, READ, FINAL));
+        when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(inv -> {
+            var rows = inv.<java.util.List<NodeCapabilities.Message>>getArgument(2);
+            var sent = rows.stream().map(NodeCapabilities.Message::content).collect(java.util.stream.Collectors.joining());
+            assertThat(sent.getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(4096);
+            assertThat(sent).contains("根据计算结果回答", "六乘七");
+            messages.add(sent);
+            return new NodeCapabilities.Completion(answers.remove(), 10L, 2L);
+        });
+        var result = run(LIMITED, Map.of());
+        assertThat(result.output("z")).isNotNull();
+        assertThat(messages).hasSize(3);
+        assertThat(messages.get(0)).doesNotContain("read_observation");
+        assertThat(messages.get(1)).contains("read_observation", "\"step\":1", "\"length\":1306").doesNotContain("尾部标记");
+        // 引擎只告诉模型如何取末页，不能把末尾答案直接放进预览。
+        assertThat(messages.get(1)).contains("""
+                {"type":"read_observation","step":1,"offset":1050}""");
+        assertThat(messages.get(2)).contains("尾部标记42");
+        var stats = result.output("m:model:2").path("context");
+        assertThat(stats.path("bytes").asInt()).isEqualTo(messages.get(1).getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        assertThat(stats.path("full_bytes").asInt()).isGreaterThan(10_000);
+        assertThat(stats.path("compressed_steps").toString()).isEqualTo("[1]");
+        assertThat(result.output("m").path("tool_calls").asInt()).isEqualTo(1);
+        assertThat(result.output("m").path("observation_reads").asInt()).isEqualTo(1);
+        var proof = AgentEvidence.from(result, "m");
+        assertThat(proof.totalTokens()).isEqualTo(36L);
+        assertThat(proof.calls()).hasSize(1);
+        assertThat(proof.calls().get(0).result().path("text").asText()).isEqualTo(LONG);
+    }
+
+    @Test void neverTruncatesAnOversizedGoalOrChargesForAnUnsendablePrompt() throws Exception {
+        agentModel();
+        var result = run(LIMITED.replace("六乘七", "题".repeat(1600)), Map.of());
+        assertThat(result.nodes().get("m:model:1").hint()).contains("上下文");
+        verifyNoInteractions(calls);
+        for (String invalid : new String[]{"0", "4095", "64001", "4200.1", "\"8192\""}) {
+            assertThatThrownBy(() -> prepare(LIMITED.replace("4096", invalid), Map.of()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test void cannotReadMissingFullFutureOrDuplicateObservationsOrReadOnFinalTurn() throws Exception {
+        agentModel();
+        for (var sequence : java.util.List.of(
+                java.util.List.of(READ), java.util.List.of(TRIM.replace(LONG, "短"), READ.replace("1300", "0")),
+                java.util.List.of(TRIM, READ.replace("1300", "-1")), java.util.List.of(TRIM, READ.replace("1300", "1306")),
+                java.util.List.of(TRIM, READ.replace(":1,", ":2,")), java.util.List.of(TRIM, READ, READ),
+                java.util.List.of(TRIM, READ, READ.replace(":1,", ":2,").replace("1300", "0")),
+                java.util.List.of(TRIM, READ, READ.replace("1300", "1"), READ.replace("1300", "2")))) {
+            var replies = new java.util.ArrayDeque<>(sequence);
+            doAnswer(inv -> new NodeCapabilities.Completion(replies.isEmpty() ? FINAL : replies.remove(), 1L, 1L))
+                    .when(calls).complete(any(), any(), any(), any(), any(), any());
+            var result = run(LIMITED, Map.of());
+            assertThat(result.output("z")).isNull();
+            assertThat(replies).isEmpty();
+        }
+    }
+
+    @Test void chatContextKeepsOnlyWholeRecentPairsAfterAgentEvidence() throws Exception {
+        agentModel();
+        var prepared = prepare(LIMITED, Map.of());
+        var history = java.util.List.of(new Conversation.Pair("最新一轮", "回答"),
+                new Conversation.Pair("旧问题", LONG), new Conversation.Pair("旧旧问题", "旧旧回答"));
+        var withHistory = new StudentWorkflowEngine.Prepared(prepared.plan(), prepared.inputs(),
+                prepared.bindings(), history, prepared.workload());
+        when(calls.complete(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            var rows = inv.<java.util.List<NodeCapabilities.Message>>getArgument(2);
+            assertThat(rows).extracting(NodeCapabilities.Message::role).containsExactly("system", "user", "assistant", "user");
+            assertThat(rows.get(1).content()).isEqualTo("最新一轮");
+            assertThat(rows.get(2).content()).isEqualTo("回答");
+            assertThat(rows.get(3).content()).isEqualTo("六乘七");
+            return new NodeCapabilities.Completion(FINAL, 1L, 1L);
+        });
+        var result = engine.execute(actor, withHistory, "chat", Duration.ofSeconds(5), NodeJournal.NONE);
+        assertThat(result.output("m:model:1").at("/context/history_turns").intValue()).isEqualTo(1);
+    }
+
+    @Test void offersObservationReadOnlyWhileACompressedSourceIsAvailable() throws Exception {
+        agentModel();
+        var shortCall = TRIM.replace(LONG, "短文本");
+        for (String call : java.util.List.of(shortCall, TRIM)) {
+            var systems = new java.util.ArrayList<String>();
+            var answers = new java.util.ArrayDeque<>(java.util.List.of(call, FINAL));
+            doAnswer(inv -> {
+                var rows = inv.<java.util.List<NodeCapabilities.Message>>getArgument(2);
+                systems.add(rows.get(0).content());
+                return new NodeCapabilities.Completion(answers.remove(), 1L, 1L);
+            }).when(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any());
+            // 短结果已在当前消息中。长结果进入末轮时也没有额外的决策机会。
+            var graph = call.equals(shortCall) ? LIMITED : LIMITED.replace("\"max_steps\":4", "\"max_steps\":2");
+            var result = run(graph, Map.of());
+            assertThat(result.output("z")).isNotNull();
+            assertThat(systems).hasSize(2).allSatisfy(s -> assertThat(s).doesNotContain("read_observation"));
+        }
+    }
+
+    @Test void readingTheTailDoesNotOfferTheSamePageAgain() throws Exception {
+        agentModel();
+        var messages = new java.util.ArrayList<String>();
+        var answers = new java.util.ArrayDeque<>(java.util.List.of(TRIM, READ.replace("1300", "1050"), FINAL));
+        when(calls.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenAnswer(inv -> {
+            var rows = inv.<java.util.List<NodeCapabilities.Message>>getArgument(2);
+            messages.add(rows.get(0).content());
+            return new NodeCapabilities.Completion(answers.remove(), 1L, 1L);
+        });
+        assertThat(run(LIMITED, Map.of()).output("z")).isNotNull();
+        assertThat(messages.get(1)).contains("\"step\":1,\"offset\":1050");
+        assertThat(messages.get(2)).doesNotContain("\"step\":1,\"offset\":1050");
     }
 }

@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.service.impl;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.core.validation.WorkflowResourceAuthorization;
@@ -97,7 +98,7 @@ class LabWorkflowServiceImplTest {
         progress.setTaskVersionId(task.getPublishedVersionId());
         when(student.prepareAdmission(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean()))
                 .thenReturn(new StudentWorkflowEngine.Prepared(null, null,
-                        new StudentWorkflowEngine.Bindings(Map.of(), Map.of()), java.util.List.of()));
+                        new StudentWorkflowEngine.Bindings(Map.of(), Map.of()), java.util.List.of(), Workload.INTERACTIVE));
         when(progressService.getForUpdate(userId, taskId, "standard")).thenReturn(progress);
 
         // 统一入口先校验图非空，再进入标准步骤校验；用最小图抵达原测试边界。

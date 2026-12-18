@@ -1,5 +1,7 @@
 package com.agent.training.lab.common.runtime;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.model.dto.PlatformModelBinding;
 
 import java.util.List;
@@ -25,6 +27,7 @@ public interface NodeCapabilities {
     String document(UUID actor, UUID dataset, UUID document, String revision);
 
     List<Passage> search(UUID actor, UUID dataset, Search method, String question, int topK,
-                         PlatformModelBinding reranker, String revision);
-    Completion complete(UUID actor, PlatformModelBinding model, List<Message> messages, Map<String, Number> parameters);
+                         PlatformModelBinding reranker, String revision, Workload workload);
+    Completion complete(UUID actor, PlatformModelBinding model, List<Message> messages,
+                        Map<String, Number> parameters, Workload workload, OutputContract contract);
 }

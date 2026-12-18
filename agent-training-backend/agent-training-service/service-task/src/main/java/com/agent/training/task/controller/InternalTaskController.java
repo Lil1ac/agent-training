@@ -40,6 +40,12 @@ public class InternalTaskController implements TaskClient {
     }
 
     @Override
+    @GetMapping("/practice-versions")
+    public List<UUID> getPracticeVersions() {
+        return publications.practiceVersions();
+    }
+
+    @Override
     @GetMapping("/{id}")
     public TaskDTO getTaskById(@PathVariable("id") UUID id) {
         var task = taskService.getTaskById(id);
@@ -93,6 +99,12 @@ public class InternalTaskController implements TaskClient {
                                                               @RequestBody GenericGradingPreview.Request request) {
         requireLabService();
         return genericGrading.preparePreview(id, request);
+    }
+
+    @PostMapping("/{id}/generic-grading/complete")
+    public void completePracticeTrial(@PathVariable("id") UUID id, @RequestBody GenericGradingPreview.Completion completion) {
+        requireLabService();
+        genericGrading.completeTrial(id, completion);
     }
 
     private static void requireLabService() {

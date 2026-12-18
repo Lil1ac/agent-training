@@ -25,6 +25,7 @@ import authApi from '@/api/auth'
 import PlatformBrand from '@/components/layout/PlatformBrand.vue'
 
 const router = useRouter()
+document.title = '水杉登录 · Agent 学习平台'
 const error = ref('')
 
 onMounted(() => {
@@ -90,18 +91,19 @@ function parseJwtPayload(token: string): Record<string, any> {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at center, var(--auth-orbit), var(--auth-sky));
+  background: var(--student-shell-bg);
 }
 
 .sso-callback-content {
   display: grid;
   justify-items: center;
-  gap: 28px;
-  width: min(340px, calc(100vw - 80px));
-  padding: 32px 18px;
+  gap: 24px;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 36px));
+  padding: 32px 24px;
   border: 1px solid var(--student-border);
-  border-radius: 22px;
-  box-shadow: var(--portal-float-shadow);
+  border-radius: var(--portal-radius);
+  box-shadow: var(--portal-shadow);
   background: var(--student-surface);
   text-align: center;
 }
@@ -129,13 +131,15 @@ function parseJwtPayload(token: string): Record<string, any> {
   to { transform: rotate(360deg); }
 }
 
-.sso-error h1 { margin: 0; font-size: 23px; color: var(--student-text); }
-.sso-error p, .sso-loading p { margin: 0; }
+.sso-error h1 { margin: 0; font-size: 21px; color: var(--student-text); }
+.sso-error p, .sso-loading p { margin: 0; color: var(--student-muted); line-height: 1.6; overflow-wrap: anywhere; }
+.sso-error .el-button { min-height: 40px; padding-inline: 24px; margin-top: 8px; }
 .sso-error {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   color: var(--status-fail-color);
   font-family: var(--font-body);
 }

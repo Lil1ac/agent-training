@@ -68,16 +68,32 @@ final class GenericEvaluationRules {
             case FIELD_TYPE -> typeMatches(value, rule.valueType());
             case EQUALS -> equivalent(value, expected(rule.expected(), mapper));
             case IN_SET -> rule.values().stream().anyMatch(candidate -> equivalent(value, candidate));
+            case JSON_EQUALS -> value.equals(rule.expected());
+            case EXCLUDES -> !contains(value, expected(rule.expected(), mapper));
             case CONTAINS -> contains(value, expected(rule.expected(), mapper));
             default -> throw new IllegalArgumentException("Unsupported rule type");
         };
         return check(rule, passes ? Status.PASSED : Status.FAILED,
                 passes ? "符合配置要求" : switch (rule.type()) {
                     case FIELD_TYPE -> "输出字段类型不符合要求";
-                    case EQUALS -> "输出字段值不符合要求";
+                    case EQUALS, JSON_EQUALS -> "输出字段值不符合要求";
+                    case EXCLUDES -> "输出包含需要排除的内容";
                     case IN_SET -> "输出字段值不在允许范围内";
                     default -> "输出缺少指定内容";
                 });
+    }
+
+    static MeetingNotesEvaluation.Check practice(GenericGradingConfig.Check rule, List<GenericGradingConfig.Check> rules,
+                                                  JsonNode outputs, Map<String, JsonNode> sources, UUID dataset,
+                                                  ObjectMapper mapper) {
+        var result = deterministic(rule, outputs, sources, dataset, mapper);
+        if (result.status() == Status.PASSED && rule.type() == CheckType.CONTAINS) {
+            var actual = target(rule, outputs, mapper).value();
+            if (actual.isTextual() && PracticeFacts.conflicts(actual.asText(), rule, rules)) {
+                return check(rule, Status.FAILED, "同一字段包含互相冲突的书名、数量、楼层或时间，请只保留本次查询的结果");
+            }
+        }
+        return result;
     }
 
     private static MeetingNotesEvaluation.Check retrieval(GenericGradingConfig.Check rule, JsonNode outputs,
@@ -161,7 +177,7 @@ final class GenericEvaluationRules {
     }
 
     private static boolean contains(JsonNode value, JsonNode expected) {
-        if (value.isTextual() && expected.isTextual()) return value.textValue().contains(expected.textValue());
+        if (value.isTextual() && expected.isTextual()) return PracticeFacts.contains(value.textValue(), expected.textValue());
         if (value.isArray()) for (JsonNode element : value) if (equivalent(element, expected)) return true;
         return false;
     }

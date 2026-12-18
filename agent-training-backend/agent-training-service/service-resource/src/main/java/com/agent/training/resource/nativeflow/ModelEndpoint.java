@@ -1,5 +1,6 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -68,6 +69,33 @@ final class ModelEndpoint {
         if (parameters.getOrDefault("temperature", 0).doubleValue() > 1) {
             throw new IllegalArgumentException("华东师大模型的温度范围为 0 到 1");
         }
+    }
+
+    /** 仅向已声明支持约束解码的校方端点发固定协议，不接受学生自定义的 schema。 */
+    Map<String, Object> format(OutputContract contract) {
+        if (contract == null) throw new IllegalArgumentException("缺少输出协议");
+        if (!ecnu || contract.equals(OutputContract.TEXT)) return Map.of();
+        if (contract.equals(OutputContract.OBJECT)) return Map.of("type", "json_object");
+        if (contract.kind() == OutputContract.Kind.PRACTICE)
+            return PracticeOutputSchema.format(contract.practiceProfile());
+        var fields = new java.util.LinkedHashMap<String, Object>();
+        fields.put("code", Map.of("type", "string", "enum", contract.codes()));
+        fields.put("status", Map.of("type", "string", "enum", List.of("PASSED", "FAILED", "ERROR")));
+        fields.put("message", Map.of("type", "string", "maxLength", 240));
+        if (contract.evidenceIds().isEmpty()) {
+            fields.put("evidence", Map.of("type", "string", "maxLength", 240));
+        } else {
+            var ids = new ArrayList<>(contract.evidenceIds());
+            ids.add(""); // 证据不足可放弃，服务端仍会核验编号是否属于当前评分项。
+            fields.put("evidence", Map.of("type", "string", "enum", ids));
+        }
+        var item = Map.of("type", "object", "properties", fields,
+                "required", List.copyOf(fields.keySet()), "additionalProperties", false);
+        var schema = Map.of("type", "object", "properties",
+                Map.of("judgments", Map.of("type", "array", "items", item,
+                        "minItems", contract.codes().size(), "maxItems", contract.codes().size())),
+                "required", List.of("judgments"), "additionalProperties", false);
+        return Map.of("type", "json_schema", "json_schema", Map.of("name", "grading", "schema", schema));
     }
 
     boolean acceptsDimension(int size) {

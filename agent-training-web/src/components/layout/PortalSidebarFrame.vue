@@ -1,10 +1,13 @@
 <template>
   <aside class="portal-sidebar">
-    <header class="sidebar-brand"><PlatformBrand :space="space" /></header>
-    <nav class="nav-menu" :aria-label="space + '导航'"><slot /></nav>
+    <header class="sidebar-brand"><PlatformBrand /></header>
+    <nav class="nav-menu" :aria-label="space + '导航'">
+      <span class="nav-section-label">{{ space }}</span>
+      <slot />
+    </nav>
     <footer class="sidebar-footer">
-      <span class="avatar">{{ user?.username?.slice(0, 1)?.toUpperCase() || roleLabel.slice(0, 1) }}</span>
-      <div class="account"><strong>{{ user?.username || roleLabel }}</strong><span>{{ roleLabel }}</span></div>
+      <span class="avatar" aria-hidden="true">{{ user?.username?.slice(0, 1)?.toUpperCase() || roleLabel.slice(0, 1) }}</span>
+      <div class="account"><strong :title="user?.username">{{ user?.username || roleLabel }}</strong><span v-if="user?.username">{{ roleLabel }}</span></div>
       <button type="button" class="logout-btn" title="退出登录" aria-label="退出登录" @click="logout"><el-icon><SwitchButton /></el-icon></button>
     </footer>
   </aside>
@@ -37,14 +40,18 @@ const roleLabel = computed(() => {
   color: var(--student-text);
   font-family: var(--font-body);
 }
-.sidebar-brand { padding: 22px 20px 25px; }
-html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
+.sidebar-brand {
+  min-height: var(--portal-header-height);
+  display: flex;
+  align-items: center;
+  padding-inline: 20px;
+}
 .nav-menu {
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 2px 14px 16px;
+  padding: 4px 12px 16px;
   scrollbar-width: thin;
 }
 .nav-menu :deep(.nav-item) {
@@ -52,14 +59,13 @@ html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
   display: flex;
   align-items: center;
   width: 100%;
-  position: relative;
-  gap: 13px;
-  min-height: 44px;
-  padding: 9px 12px;
-  margin-bottom: 5px;
+  gap: 11px;
+  min-height: 41px;
+  padding: 8px 12px;
+  margin-bottom: 3px;
   background: transparent;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--el-border-radius-base);
   color: var(--portal-secondary);
   transition: background 140ms ease, color 140ms ease;
   font: 500 14px/1.45 var(--font-body);
@@ -67,7 +73,7 @@ html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
   text-decoration: none;
   cursor: pointer;
 }
-.nav-menu :deep(.nav-item > .el-icon) { font-size: 19px; flex: none; }
+.nav-menu :deep(.nav-item > .el-icon) { font-size: 18px; flex: none; }
 @media (hover: hover) {
   .nav-menu :deep(.nav-item:hover) { color: var(--student-text); background: var(--student-hover); }
   .logout-btn:hover { background: var(--status-fail-bg); color: var(--status-fail-color); }
@@ -77,33 +83,26 @@ html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
   color: var(--student-accent);
   font-weight: 650;
 }
-.nav-menu :deep(.nav-item.active::before) {
-  position: absolute;
-  content: '';
-  width: 3px;
-  height: 17px;
-  left: 0;
-  border-radius: 0 3px 3px 0;
-  background: var(--student-accent);
-}
-.nav-menu :deep(.nav-section-label) { display: block; margin: 21px 12px 8px; font-size: 12px; font-weight: 600; color: var(--student-muted); }
+.nav-menu :deep(.nav-section-label) { display: block; margin: 20px 12px 7px; font-size: 12px; font-weight: 500; color: var(--student-muted); }
+.nav-menu .nav-section-label:first-child { margin-top: 12px; }
 .sidebar-footer {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 0 16px;
-  padding: 18px 4px;
+  padding: 15px 4px;
   border-top: 1px solid var(--student-border);
 }
 .avatar {
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: var(--brand-gradient);
-  color: var(--brand-on-solid);
+  border-radius: 50%;
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
+  font-size: 14px;
   font-weight: 650;
 }
 .account { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -121,10 +120,13 @@ html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
   font-size: 18px;
   cursor: pointer;
 }
-@media (max-height: 800px) {
-  .sidebar-brand { padding-block: 16px; }
+@media (max-height: 800px) and (min-width: 901px) {
   .nav-menu :deep(.nav-section-label) { margin-top: 13px; }
   .nav-menu :deep(.nav-item) { min-height: 38px; padding-block: 7px; margin-bottom: 2px; }
   .sidebar-footer { padding-block: 12px; }
+}
+@media (max-width: 900px) {
+  .nav-menu :deep(.nav-item) { min-height: 44px; }
+  .logout-btn { width: 44px; height: 44px; }
 }
 </style>

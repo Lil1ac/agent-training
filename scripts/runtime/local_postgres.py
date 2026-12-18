@@ -9,6 +9,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import time
 from tempfile import mkdtemp
 
 from verify_release_smoke import ROOT, SYSTEM_ENV_KEYS
@@ -45,6 +46,21 @@ class LocalPostgres:
         # 复用容器验收中的授权清单和 SQL，直接由本轮指定的 psql 执行。
         roles = runpy.run_path(str(ROOT / "scripts/database/service_roles.py"))
         self.sql(roles["build_sql"]("apply").encode("utf-8"))
+
+
+def remove_stopped_cluster(work, cache):
+    # Windows 在 pg_ctl 已确认退出后仍可能短暂占用数据文件。重试前重新核对范围与进程标记。
+    for attempt in range(5):
+        if (work.resolve().parent != cache or not work.name.startswith("classroom-pg-")
+                or work.resolve() != work or (work / "data" / "postmaster.pid").exists()):
+            raise RuntimeError("未能确认本次临时 PostgreSQL 已退出，保留测试目录")
+        try:
+            shutil.rmtree(work)
+            return
+        except OSError as error:
+            if getattr(error, "winerror", None) not in (5, 32, 145) or attempt == 4:
+                raise
+            time.sleep(0.1 * (2 ** attempt))
 
 
 @contextmanager
@@ -84,6 +100,4 @@ def postgres_instance(bin_dir, schema):
         # 只回收本函数创建的随机目录。停止失败时保留现场，避免清理正在使用的实例。
         if (data / "postmaster.pid").exists():
             db.command("pg_ctl", "stop", "-m", "fast", "-w", "-t", "45", "-D", str(data))
-        if work.resolve().parent != cache or not work.name.startswith("classroom-pg-") or (data / "postmaster.pid").exists():
-            raise RuntimeError("未能确认本次临时 PostgreSQL 已退出，保留测试目录")
-        shutil.rmtree(work)
+        remove_stopped_cluster(work, cache)

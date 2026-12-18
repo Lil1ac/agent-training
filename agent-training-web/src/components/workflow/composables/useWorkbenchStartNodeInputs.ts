@@ -14,6 +14,7 @@ export interface InputParamLike {
   label?: string
   required?: boolean
   controlType?: InputParamControlType
+  maxLength?: number
   options?: string[]
 }
 
@@ -91,6 +92,7 @@ function makeInputFromStartVariable(v: any, currentMap: Map<string, any>): Input
     label: (v?.label ?? key).trim(),
     required: v?.required === true,
     controlType,
+    maxLength: Number(v.max_length) > 0 ? Math.min(12000,Number(v.max_length)) : 12000,
     options: v.options
   }
 }

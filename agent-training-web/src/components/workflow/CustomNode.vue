@@ -13,7 +13,8 @@
     :style="{ '--node-ink': getNodeColor(normalizedType), '--branch-height': (72 + sourceHandles.length * 24) + 'px' }"
     @mouseleave="onMouseLeave"
   >
-    <Handle v-if="normalizedType !== 'start'" id="target" type="target" :position="Position.Left" class="custom-target-handle" />
+    <Handle v-if="normalizedType !== 'start'" id="target" type="target" :position="Position.Left" class="custom-target-handle"
+      :title="readOnly ? undefined : '输入端口 · 将上游连线拖到这里'" />
     <div class="node-header">
       <el-icon class="node-icon"><component :is="getIcon(normalizedType)" /></el-icon>
       <div class="node-heading">
@@ -48,11 +49,23 @@
         <el-icon class="node-prompt-preview-icon"><Document /></el-icon>
         <span>{{ promptPreviewText }}</span>
       </div>
+      <!-- 让每条判断与实际出口同高。执行状态留在最后一条判断下方。 -->
+      <div v-else-if="normalizedType === 'if-else'" class="branch-rules">
+        <div
+          v-for="(handle, index) in sourceHandles"
+          :key="handle.id"
+          class="branch-rule"
+          :style="{ top: branchPortTop(index) }"
+          :title="handle.label + ' · ' + nodeCardSummaryLines[index]"
+        >{{ nodeCardSummaryLines[index] }}</div>
+      </div>
       <!-- 各节点类型画布 card 摘要：仅展示第一行，多行时完整内容放 hover Popover（LLM/template 已用徽章/预览） -->
       <template v-else-if="nodeCardSummaryLines.length && normalizedType !== 'llm' && normalizedType !== 'template-transform'">
         <div class="node-desc node-card-summary">
           <div class="branch-line" :title="nodeCardSummaryLines[0]">{{ nodeCardSummaryLines[0] }}</div>
-          <el-popover v-if="nodeCardSummaryLines.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
+          <div v-if="normalizedType === 'agent' && nodeCardSummaryLines.length > 1" class="branch-line agent-tools"
+              :title="nodeCardSummaryLines[1]">{{ nodeCardSummaryLines[1] }}</div>
+            <el-popover v-else-if="nodeCardSummaryLines.length > 1" placement="top" :width="260" trigger="hover" popper-class="node-summary-detail-popover">
             <template #reference>
               <span class="summary-detail-trigger" title="查看详情">…</span>
             </template>
@@ -87,6 +100,11 @@
       </template>
     </div>
 
+    <div v-if="fields.length" class="output-fields nodrag nopan nowheel" @click.stop>
+      <span v-for="field in fields" :key="field.value" draggable="true"
+        :title="field.label + ' · ' + field.type + '，可拖到右侧高亮参数'"
+        @dragstart="drag.start($event,id,field)" @dragend="drag.end">{{ field.label }}</span>
+    </div>
     <!-- 多出口（if-else / question-classifier）：handle 直接带 top 内联样式 -->
     <template v-if="showMultiSourceHandles">
       <!-- 标签层：纯展示，不影响 handle 布局 -->
@@ -106,6 +124,7 @@
         type="source"
         :position="Position.Right"
         class="custom-source-handle if-else-handle"
+        :title="readOnly ? undefined : h.label + ' 出口 · 拖到下一节点左侧的输入端口'"
         :style="{ top: branchPortTop(idx) }"
       />
     </template>
@@ -115,6 +134,7 @@
       type="source"
       :position="Position.Right"
       class="custom-source-handle"
+      :title="readOnly ? undefined : '输出端口 · 拖到下一节点左侧的输入端口'"
     >
       <el-icon class="plus-icon"><Plus /></el-icon>
     </Handle>
@@ -126,6 +146,7 @@ import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
 import { nodeLabel } from '@/utils/workflowGraphSpec'
+import { useVariableDrag } from './composables/useVariableDrag'
 import { getCanvasSummary, getNodeColor, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
@@ -144,6 +165,9 @@ const props = withDefaults(
   { breakpointNodeIds: () => [] }
 )
 
+const drag = useVariableDrag()
+const fields = computed(() => drag.scope?.enabled.value
+  ? drag.scope.fields.value.find(g => g.id === props.id)?.options ?? [] : [])
 const showMenu = ref(false)
 const { removeNodes } = useVueFlow()
 const { canDeleteNode } = useWorkflowPermission()
@@ -204,7 +228,9 @@ const normalizedType = computed(() => {
 
 /** 标签和连接点共享行坐标，确保分支较多时仍能逐项对齐 */
 function branchPortTop(index: number): string {
-  return `${68 + index * 24}px`
+  // 条件摘要的首行给标题分隔线留白，分类节点沿用原来的端口位置。
+  const first = normalizedType.value === 'if-else' ? 76 : 68
+  return `${first + index * 24}px`
 }
 
 /** 多分支节点出口：if-else 为 IF/ELIF/ELSE，question-classifier 为每个分类一个出口（id=class.id） */
@@ -319,6 +345,15 @@ const executionPopoverMeta = computed(() => {
 
 <style scoped>
 /* 类型色集中在图标上，边框用于表示选中和执行状态。 */
+.output-fields {
+  display:flex; gap:5px; max-height:60px; overflow:auto; flex-wrap:wrap; margin-top:9px;
+}
+.output-fields span {
+  font-size:12px; padding:3px 7px; border:1px solid var(--practice-rule); color:var(--practice-accent);
+  background:var(--practice-paper); border-radius:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  cursor:grab; max-width:100%;
+}
+.output-fields span:hover { background:var(--practice-soft); }
 .custom-node {
   position: relative;
   width: 204px;
@@ -490,6 +525,21 @@ const executionPopoverMeta = computed(() => {
 }
 
 /* 标签层：绝对定位覆盖节点，pointer-events:none 不拦截交互 */
+.branch-rules {
+  min-height: calc(var(--branch-height) - 78px);
+}
+.branch-rule {
+  position: absolute;
+  left: 12px;
+  right: 58px;
+  transform: translateY(-50%);
+  color: var(--student-text);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .if-else-handle-labels {
   position: absolute;
   top: 0;
@@ -513,6 +563,10 @@ const executionPopoverMeta = computed(() => {
   max-width: 74px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.node-card-summary .agent-tools {
+  color: var(--practice-deep);
+  font-weight: 500;
 }
 .summary-detail-trigger {
   margin-left: 4px;

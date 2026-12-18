@@ -38,6 +38,7 @@ export interface ConversationSnapshot {
 // 统一的运行请求
 export interface LabRunRequest {
   requestId?: string
+  baseRunId?: string
   userId: string
   taskId: string
   inputs?: Record<string, any>
@@ -452,7 +453,7 @@ export function createLabApi(exam?: { id: string; taskId: string }) {
     }),
 
   previewGenericEvaluation: (taskId: string, draft: {
-    datasetId?: string | null; judgeModelId?: string | null; testCase: GenericGradingCase
+    datasetId?: string | null; judgeModelId?: string | null; testCase: GenericGradingCase; practice?: import('@/types/Practice').PracticeSettings | null; useTemplate?: boolean
   }, signal: AbortSignal) =>
     request.post<unknown, EvaluationCaseResult>(`/lab/generic-grading/${taskId}/preview`, draft, {
       signal, sensitive: true, silentError: true, timeout: 145_000

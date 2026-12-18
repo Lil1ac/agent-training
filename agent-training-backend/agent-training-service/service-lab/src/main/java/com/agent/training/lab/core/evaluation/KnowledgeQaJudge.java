@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.evaluation;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.task.dto.KnowledgeQaGradingConfig;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -32,6 +33,8 @@ class KnowledgeQaJudge {
             只返回 JSON，不要 Markdown。形状为 {"judgments":[{"code":"CORRECTNESS","status":"PASSED",
             "message":"简短中文理由","evidence":"学生答案或检索片段中的原文，可为空"}]}，三个项目各出现一次。
             状态仅允许 PASSED、FAILED 或 ERROR。理由最多 240 字，证据最多 240 字。
+            仅输出一行紧凑 JSON，字段间不留空白，不要缩进。理由和引文尽量各不超过 40 字，理由中不加引号。
+            证据只选一段连续原文，优先摘录学生作答中的结论，不能改写或拼接。
             """;
     private static final UUID SCOPE = UUID.nameUUIDFromBytes("agent-training/knowledge-qa-judge".getBytes(StandardCharsets.UTF_8));
     private static final Pattern MARKDOWN_JSON = Pattern.compile("(?is)^\\s*```(?:json)?\\s*(\\{.*})\\s*```\\s*$");
@@ -54,7 +57,7 @@ class KnowledgeQaJudge {
             data.put("retrievedEvidence", evidence);
             String payload = mapper.writeValueAsString(data);
             String text = runtime.judge(SCOPE, config.judgeModelId(), config.judgeProvider(), config.judgeModel(),
-                    config.judgeModelRevision(), PROMPT, payload);
+                    config.judgeModelRevision(), PROMPT, payload, OutputContract.judgments(CRITERIA));
             if (!matches(config)) return unavailable("模型评审未返回有效结果");
             return parse(text, answer, evidence);
         } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
@@ -75,8 +78,14 @@ class KnowledgeQaJudge {
     List<Judgment> parse(String text, String answer, List<Evidence> evidence) throws java.io.IOException {
         if (text == null || text.length() > 10_000) return unavailable("模型评审结果格式无效");
         var fenced = MARKDOWN_JSON.matcher(text);
-        JsonNode result = mapper.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                .readTree(fenced.matches() ? fenced.group(1) : text);
+        JsonNode result;
+        try {
+            result = mapper.reader().with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                    .readTree(fenced.matches() ? fenced.group(1) : text);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+            return unavailable("模型评审未返回有效的 JSON");
+        }
         JsonNode items = result == null ? null : result.path("judgments");
         if (items == null || !items.isArray() || items.size() != CRITERIA.size()) {
             return unavailable("模型评审项目不完整");

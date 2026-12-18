@@ -7,6 +7,7 @@
   ],
   "agent_task": [
     "task_repository",
+    "practice_authoring_job",
     "task_publication",
     "task_exam",
     "task_exam_question",
@@ -16,6 +17,8 @@
     "student_workflow",
     "lab_workflow_run",
     "lab_workflow_submission",
+    "lab_practice_draft",
+    "lab_practice_favorite",
     "lab_submission_notice_outbox",
     "lab_workflow_evaluation",
     "lab_workflow_evaluation_case",
@@ -36,6 +39,7 @@
     "execution_notice_outbox"
   ],
   "agent_resource": [
+    "resource_practice_entry",
     "student_dataset",
     "student_dataset_document",
     "knowledge_document_archive",

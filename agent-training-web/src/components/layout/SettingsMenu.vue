@@ -6,17 +6,7 @@
         <span class="sm-avatar">{{ avatarText }}</span>
         <div class="sm-user-info">
           <span class="sm-name">{{ user?.username || '未命名用户' }}</span>
-          <span class="sm-role">{{ roleLabel }}</span>
-        </div>
-      </div>
-      <div class="sm-meta">
-        <div class="sm-meta-row">
-          <el-icon><Monitor /></el-icon>
-          <span>{{ { admin: '管理端', teacher: '教师端', student: '学生端' }[props.audience] }}</span>
-        </div>
-        <div class="sm-meta-row">
-          <el-icon><Connection /></el-icon>
-          <span>{{ loginMethodLabel }}</span>
+          <span class="sm-role">{{ roleLabel }} · {{ loginMethodLabel }}</span>
         </div>
       </div>
     </div>
@@ -58,9 +48,6 @@
         </button>
       </div>
 
-      <div class="sm-hint">
-        <kbd>Ctrl</kbd> + <kbd>K</kbd> 打开命令面板
-      </div>
     </div>
 
     <el-divider class="sm-divider" />
@@ -79,7 +66,7 @@
         刷新当前页面
       </button>
 
-      <button class="sm-action" type="button" @click="clearCache">
+      <button class="sm-action" type="button" @click="confirmClearCache">
         <el-icon><Delete /></el-icon>
         清理本地缓存
       </button>
@@ -110,11 +97,6 @@
     <!-- Section 4: Account -->
     <div class="sm-section">
       <div class="sm-section-title">账号</div>
-
-      <button class="sm-action" type="button" @click="goProfile">
-        <el-icon><User /></el-icon>
-        个人资料
-      </button>
 
       <button v-if="isLocalAccount" class="sm-action" type="button" @click="showPwdDialog = true">
         <el-icon><Lock /></el-icon>
@@ -157,10 +139,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { confirmClearCache } from '@/utils/clearCache'
 import {
   Connection, Delete, Link, Lock, Monitor, Moon, Refresh, Setting,
-  Sunny, Switch, SwitchButton, User
+  Sunny, Switch, SwitchButton
 } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
 import { useSystemStatus } from '@/composables/useSystemStatus'
@@ -285,30 +268,6 @@ function switchPortal() {
   emit('close')
 }
 
-async function clearCache() {
-  try {
-    await ElMessageBox.confirm('将清除本地缓存并刷新页面，登录状态会保留。确定继续？', '清理缓存', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    // Keep auth tokens, clear everything else
-    const token = localStorage.getItem('custom_auth_token')
-    const refreshToken = localStorage.getItem('custom_refresh_token')
-    const user = localStorage.getItem('custom_user')
-    localStorage.clear()
-    if (token) localStorage.setItem('custom_auth_token', token)
-    if (refreshToken) localStorage.setItem('custom_refresh_token', refreshToken)
-    if (user) localStorage.setItem('custom_user', user)
-    location.reload()
-  } catch { /* cancelled */ }
-}
-
-function goProfile() {
-  ElMessage.info('个人资料页面即将上线')
-  emit('close')
-}
-
 async function handleLogout() {
   emit('close')
   logout()
@@ -348,11 +307,9 @@ async function changePassword() {
 }
 
 .sm-section-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-color-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color);
   margin-bottom: 2px;
 }
 
@@ -365,9 +322,7 @@ async function changePassword() {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--panel-bg);
+  padding: 6px 0;
 }
 
 .sm-avatar {
@@ -376,41 +331,31 @@ async function changePassword() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--topbar-accent);
-  color: var(--workbench-on-accent);
+  border-radius: 50%;
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
   font-weight: 700;
   font-size: 15px;
   flex-shrink: 0;
 }
 
 .sm-user-info {
+  min-width: 0;
+  gap: 3px;
   display: flex;
   flex-direction: column;
 }
 
 .sm-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 14px;
   font-weight: 700;
   color: var(--text-color);
 }
 
 .sm-role {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-}
-
-.sm-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 8px;
-}
-
-.sm-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   font-size: 12px;
   color: var(--text-color-secondary);
 }
@@ -431,7 +376,6 @@ async function changePassword() {
 .sm-theme-card {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -448,14 +392,7 @@ async function changePassword() {
   transition: border-color 0.15s, color 0.15s;
 }
 
-.sm-theme-card span {
-  display: block;
-  width: 100%;
-}
-
-.sm-theme-card:hover {
-  border-color: var(--topbar-accent);
-}
+.sm-theme-card span { white-space: nowrap; }
 
 .sm-theme-card--active {
   border-color: var(--topbar-accent);
@@ -490,33 +427,11 @@ async function changePassword() {
   transition: border-color 0.15s, color 0.15s;
 }
 
-.sm-radio-btn:hover {
-  border-color: var(--topbar-accent);
-}
-
 .sm-radio-btn--active {
   border-color: var(--topbar-accent);
   color: var(--topbar-accent);
   background: var(--primary-light);
   font-weight: 600;
-}
-
-/* ---- hint ---- */
-.sm-hint {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--placeholder-color);
-  margin-top: 4px;
-}
-
-.sm-hint kbd {
-  padding: 1px 5px;
-  border: 1px solid var(--topbar-border);
-  border-radius: 3px;
-  font-size: 10px;
-  font-family: inherit;
 }
 
 /* ---- actions ---- */
@@ -536,20 +451,13 @@ async function changePassword() {
   text-align: left;
 }
 
-.sm-action:hover {
-  background: var(--panel-hover);
+@media (hover: hover) {
+  .sm-action:hover { background: var(--panel-hover); }
+  .sm-theme-card:hover, .sm-radio-btn:hover { border-color: var(--topbar-accent); }
 }
 
 .sm-action--danger {
   color: var(--status-fail-color);
-}
-
-.sm-action--static {
-  cursor: default;
-}
-
-.sm-action--static:hover {
-  background: transparent;
 }
 
 /* ---- status panel ---- */
@@ -580,7 +488,7 @@ async function changePassword() {
 
 .sm-status-summary {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
@@ -614,10 +522,6 @@ async function changePassword() {
   transition: background 0.15s ease;
 }
 
-.sm-status-row:hover {
-  background: var(--panel-hover);
-}
-
 .sm-status-row-icon {
   font-size: 14px;
   color: var(--text-color-secondary);
@@ -630,13 +534,15 @@ async function changePassword() {
 }
 
 .sm-status-row-badge {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-left: auto;
   padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 11px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 600;
 }
 

@@ -150,6 +150,38 @@ class ExecutionTracePostgresTest {
         }
     }
 
+    @Test
+    void previewPreservesChineseAndWhitespaceAndDropsControlCharacters() throws Exception {
+        String schema = "execution_preview_it_" + UUID.randomUUID().toString().replace("-", "");
+        var admin = new JdbcTemplate(dataSource());
+        admin.execute("CREATE SCHEMA " + schema);
+        try {
+            var isolated = dataSource();
+            isolated.setCurrentSchema(schema);
+            var jdbc = new JdbcTemplate(isolated);
+            jdbc.execute(new ClassPathResource("schema.sql").getContentAsString(StandardCharsets.UTF_8));
+            var task = UUID.randomUUID();
+            var student = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO execution_trace(task_id, user_id, status, inputs, outputs, deleted)
+                    VALUES (?, ?, 'SUCCEEDED', jsonb_build_object('text', ?::text), jsonb_build_object('answer', ?::text), 0)
+                    """, task, student, "查阅《活着》", "木星\t第 5 颗🪐\001");
+            var config = new MybatisConfiguration();
+            config.setMapUnderscoreToCamelCase(true);
+            config.getTypeHandlerRegistry().register(MyUUIDTypeHandler.class);
+            config.addMapper(ExecutionTraceMapper.class);
+            var factory = new MybatisSqlSessionFactoryBean();
+            factory.setDataSource(isolated);
+            factory.setConfiguration(config);
+            var mapper = new SqlSessionTemplate(factory.getObject()).getMapper(ExecutionTraceMapper.class);
+            var row = mapper.searchTraces(student, task, null, null, null, 10, 0).get(0);
+            assertThat(row.getInputPreview()).isEqualTo("查阅《活着》");
+            assertThat(row.getOutputPreview()).isEqualTo("木星\t第 5 颗🪐");
+        } finally {
+            admin.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
+    }
+
     private static PGSimpleDataSource dataSource() {
         var source = new PGSimpleDataSource();
         source.setURL(System.getenv("LAB_RUN_TEST_JDBC_URL"));

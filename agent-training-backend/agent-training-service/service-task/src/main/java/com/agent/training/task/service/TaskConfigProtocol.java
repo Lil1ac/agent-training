@@ -43,7 +43,7 @@ final class TaskConfigProtocol {
             Map.entry("assigner", Set.of("data.items")),
             Map.entry("tool", Set.of("data.tool", "data.arguments")),
             Map.entry("http-request", Set.of("data.endpoint", "data.arguments")),
-            Map.entry("agent", Set.of("data.model", "data.instruction", "data.query", "data.tools", "data.max_steps")),
+            Map.entry("agent", Set.of("data.model", "data.instruction", "data.query", "data.tools", "data.max_steps", "data.context_bytes")),
             Map.entry("question-classifier", Set.of("data.model", "data.instruction", "data.query", "data.classes")),
             Map.entry("parameter-extractor", Set.of("data.model", "data.instruction", "data.query", "data.parameters")),
             Map.entry("list-operator", Set.of("data.selector", "data.order", "data.unique", "data.offset", "data.limit")),

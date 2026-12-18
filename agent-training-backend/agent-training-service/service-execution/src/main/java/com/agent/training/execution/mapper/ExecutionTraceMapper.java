@@ -36,6 +36,7 @@ public interface ExecutionTraceMapper extends BaseMapper<ExecutionTrace> {
     ExecutionTrace selectTraceIdentity(@Param("id") UUID id);
 
     // 先对 ID 分页，只有命中当前页的轨迹才读取 JSONB 并计算预览。
+    // C 区域设置下 [:print:] 不能识别中文。只移除非空白控制字符，保留学生的多语言输入和回答。
     @Select("""
             <script>
             WITH trace_page AS MATERIALIZED (
@@ -56,14 +57,14 @@ public interface ExecutionTraceMapper extends BaseMapper<ExecutionTrace> {
                    conversation_id, created_at, updated_at,
                    LEFT(run_id, 8) AS runIdShort,
                    COALESCE(
-                     NULLIF(REGEXP_REPLACE(COALESCE(inputs->>'text', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(inputs->>'text', ''), '(?![[:space:]])[[:cntrl:]]', '', 'g'), ''),
                      COALESCE(inputs->>'query', '')
                    ) AS inputPreview,
                    COALESCE(
-                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'text', ''), '[^[:print:][:space:]]', '', 'g'), ''),
-                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'answer', ''), '[^[:print:][:space:]]', '', 'g'), ''),
-                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'result', ''), '[^[:print:][:space:]]', '', 'g'), ''),
-                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'output', ''), '[^[:print:][:space:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'text', ''), '(?![[:space:]])[[:cntrl:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'answer', ''), '(?![[:space:]])[[:cntrl:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'result', ''), '(?![[:space:]])[[:cntrl:]]', '', 'g'), ''),
+                     NULLIF(REGEXP_REPLACE(COALESCE(outputs->>'output', ''), '(?![[:space:]])[[:cntrl:]]', '', 'g'), ''),
                      ''
                    ) AS outputPreview,
                    (parsed_logs #>> '{summary,total_tokens}')::bigint AS totalTokens

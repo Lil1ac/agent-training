@@ -1,0 +1,73 @@
+[ {
+  "serialUs" : 102917,
+  "parallelUs" : 27831
+}, {
+  "parallelUs" : 28353,
+  "serialUs" : 107607
+}, {
+  "serialUs" : 103789,
+  "parallelUs" : 25960
+}, {
+  "parallelUs" : 27321,
+  "serialUs" : 105586
+}, {
+  "serialUs" : 102279,
+  "parallelUs" : 25848
+}, {
+  "parallelUs" : 27060,
+  "serialUs" : 103557
+}, {
+  "serialUs" : 102723,
+  "parallelUs" : 27231
+}, {
+  "parallelUs" : 25888,
+  "serialUs" : 103627
+}, {
+  "serialUs" : 102673,
+  "parallelUs" : 26045
+}, {
+  "parallelUs" : 25538,
+  "serialUs" : 101778
+}, {
+  "serialUs" : 104461,
+  "parallelUs" : 25771
+}, {
+  "parallelUs" : 26532,
+  "serialUs" : 102626
+}, {
+  "serialUs" : 104987,
+  "parallelUs" : 27119
+}, {
+  "parallelUs" : 25856,
+  "serialUs" : 102645
+}, {
+  "serialUs" : 104035,
+  "parallelUs" : 28688
+}, {
+  "parallelUs" : 28893,
+  "serialUs" : 104642
+}, {
+  "serialUs" : 102739,
+  "parallelUs" : 26150
+}, {
+  "parallelUs" : 25633,
+  "serialUs" : 103150
+}, {
+  "serialUs" : 104436,
+  "parallelUs" : 27182
+}, {
+  "parallelUs" : 25431,
+  "serialUs" : 103143
+}, {
+  "serialUs" : 104992,
+  "parallelUs" : 27159
+}, {
+  "parallelUs" : 27652,
+  "serialUs" : 102823
+}, {
+  "serialUs" : 105766,
+  "parallelUs" : 27176
+}, {
+  "parallelUs" : 27140,
+  "serialUs" : 103006
+} ]

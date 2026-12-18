@@ -114,6 +114,22 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend") -
             assert sql("SELECT current_user;", role) == role
         passed("idempotent apply and five independent password logins")
 
+        # 模型额度改存 Redis。新库不建表，升级只撤销旧账号权限，不删除历史数据。
+        assert sql("SELECT to_regclass('public.model_quota_call') IS NULL "
+                   "AND to_regclass('public.model_quota_hour') IS NULL;") == "t"
+        sql("CREATE TABLE model_quota_call(tokens bigint); INSERT INTO model_quota_call VALUES (31);"
+            "CREATE TABLE model_quota_hour(tokens bigint); INSERT INTO model_quota_hour VALUES (31);"
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON model_quota_call TO agent_resource;")
+        sql(build_sql("check"), expect_error="invalid SELECT on model_quota_call")
+        sql(build_sql("apply"))
+        sql("GRANT SELECT(tokens) ON model_quota_hour TO agent_resource;")
+        sql(build_sql("check"), expect_error="unexpected column grant on model_quota_hour")
+        sql(build_sql("apply"))
+        for table in ("model_quota_call", "model_quota_hour"):
+            assert sql(f"SELECT tokens FROM {table};") == "31"
+            sql(denied(f"SELECT tokens FROM {table}"), "agent_resource")
+        passed("legacy quota data preserved without table or column privileges for runtime roles")
+
         # 真实 INSERT/JSONB/触发器/行锁/序列，以及五个服务各自的读写。
         sql("""INSERT INTO users(username) VALUES ('isolation-student');
                INSERT INTO audit_log(action) VALUES ('ROLE_ISOLATION');

@@ -22,6 +22,8 @@ BEGIN
     SELECT string_agg(c.relname, ', ' ORDER BY c.relname) INTO problem
     FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f')
+      -- 旧版模型配额已迁至 Redis。仅允许原来的普通表留档，授权清单不再给它们分配运行账号。
+      AND NOT (c.relkind='r' AND c.relname IN ('model_quota_call','model_quota_hour'))
       AND NOT EXISTS (SELECT 1 FROM service_table_owner o WHERE o.table_name=c.relname);
     IF problem IS NOT NULL THEN
         RAISE EXCEPTION 'role_isolation: unclassified relations: %', problem;

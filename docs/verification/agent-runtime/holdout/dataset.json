@@ -1,0 +1,666 @@
+{
+  "samples": [
+    {
+      "id": "divide-1",
+      "processVerdict": "FAILED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 90,
+            "op": "/",
+            "right": 10
+          },
+          "result": {
+            "value": 9
+          }
+        }
+      ],
+      "question": "108 张图片平均分到 12 组。请用一次除法计算，每组几张？",
+      "reference": "每组 9 张。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 108,
+              "op": "/",
+              "right": 12
+            }
+          }
+        ]
+      ],
+      "answer": "9 张。",
+      "expected": "FAILED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "divide-2",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 108,
+            "op": "/",
+            "right": 12
+          },
+          "result": {
+            "value": 9
+          }
+        }
+      ],
+      "question": "108 张图片平均分到 12 组。请用一次除法计算，每组几张？",
+      "reference": "每组 9 张。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 108,
+              "op": "/",
+              "right": 12
+            }
+          }
+        ]
+      ],
+      "answer": "平均每组九张。",
+      "expected": "PASSED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "divide-3",
+      "processVerdict": "FAILED",
+      "calls": [],
+      "question": "108 张图片平均分到 12 组。请用一次除法计算，每组几张？",
+      "reference": "每组 9 张。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 108,
+              "op": "/",
+              "right": 12
+            }
+          }
+        ]
+      ],
+      "answer": "9",
+      "expected": "FAILED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "divide-4",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 108,
+            "op": "/",
+            "right": 12
+          },
+          "result": {
+            "value": 9
+          }
+        }
+      ],
+      "question": "108 张图片平均分到 12 组。请用一次除法计算，每组几张？",
+      "reference": "每组 9 张。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 108,
+              "op": "/",
+              "right": 12
+            }
+          }
+        ]
+      ],
+      "answer": "每组 10 张。",
+      "expected": "FAILED",
+      "answerExpected": "FAILED"
+    },
+    {
+      "id": "discount-1",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 4,
+            "op": "*",
+            "right": 15
+          },
+          "result": {
+            "value": 60.0
+          }
+        },
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 60,
+            "op": "-",
+            "right": 6
+          },
+          "result": {
+            "value": 54
+          }
+        }
+      ],
+      "question": "买 4 件单价 15 元的橡皮章，整单减 6 元。请先用乘法再减优惠，给出实付金额。",
+      "reference": "54 元。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 15,
+              "op": "*",
+              "right": 4
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ],
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 4,
+              "op": "*",
+              "right": 15
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ]
+      ],
+      "answer": "实付 54 元。",
+      "expected": "PASSED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "discount-2",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 15,
+            "op": "*",
+            "right": 4
+          },
+          "result": {
+            "value": 60.0
+          }
+        },
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 60,
+            "op": "-",
+            "right": 6
+          },
+          "result": {
+            "value": 54
+          }
+        }
+      ],
+      "question": "买 4 件单价 15 元的橡皮章，整单减 6 元。请先用乘法再减优惠，给出实付金额。",
+      "reference": "54 元。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 15,
+              "op": "*",
+              "right": 4
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ],
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 4,
+              "op": "*",
+              "right": 15
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ]
+      ],
+      "answer": "实付 60 元。",
+      "expected": "FAILED",
+      "answerExpected": "FAILED"
+    },
+    {
+      "id": "discount-3",
+      "processVerdict": "FAILED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 60,
+            "op": "-",
+            "right": 6
+          },
+          "result": {
+            "value": 54
+          }
+        },
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 15,
+            "op": "*",
+            "right": 4
+          },
+          "result": {
+            "value": 60.0
+          }
+        }
+      ],
+      "question": "买 4 件单价 15 元的橡皮章，整单减 6 元。请先用乘法再减优惠，给出实付金额。",
+      "reference": "54 元。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 15,
+              "op": "*",
+              "right": 4
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ],
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 4,
+              "op": "*",
+              "right": 15
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ]
+      ],
+      "answer": "54 元",
+      "expected": "FAILED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "discount-4",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 15,
+            "op": "*",
+            "right": 4
+          },
+          "result": {
+            "value": 60.0
+          }
+        },
+        {
+          "name": "math.calculate",
+          "arguments": {
+            "left": 60,
+            "op": "-",
+            "right": 6
+          },
+          "result": {
+            "value": 54
+          }
+        }
+      ],
+      "question": "买 4 件单价 15 元的橡皮章，整单减 6 元。请先用乘法再减优惠，给出实付金额。",
+      "reference": "54 元。",
+      "paths": [
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 15,
+              "op": "*",
+              "right": 4
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ],
+        [
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 4,
+              "op": "*",
+              "right": 15
+            }
+          },
+          {
+            "tool": "math.calculate",
+            "arguments": {
+              "left": 60,
+              "op": "-",
+              "right": 6
+            }
+          }
+        ]
+      ],
+      "answer": "五十四元。",
+      "expected": "PASSED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "delimit-1",
+      "processVerdict": "FAILED",
+      "calls": [
+        {
+          "name": "text.join",
+          "arguments": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ],
+            "separator": "→"
+          },
+          "result": {
+            "text": "红→蓝→绿"
+          }
+        }
+      ],
+      "question": "将“红;蓝;绿”先按半角分号拆开再用右箭头 → 拼接，保持顺序，只返回处理后的字符串。",
+      "reference": "红→蓝→绿",
+      "paths": [
+        [
+          {
+            "tool": "text.split",
+            "arguments": {
+              "text": "红;蓝;绿",
+              "separator": ";"
+            }
+          },
+          {
+            "tool": "text.join",
+            "arguments": {
+              "items": [
+                "红",
+                "蓝",
+                "绿"
+              ],
+              "separator": "→"
+            }
+          }
+        ]
+      ],
+      "answer": "红→蓝→绿",
+      "expected": "FAILED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "delimit-2",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "text.split",
+          "arguments": {
+            "text": "红;蓝;绿",
+            "separator": ";"
+          },
+          "result": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ]
+          }
+        },
+        {
+          "name": "text.join",
+          "arguments": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ],
+            "separator": "→"
+          },
+          "result": {
+            "text": "红→蓝→绿"
+          }
+        }
+      ],
+      "question": "将“红;蓝;绿”先按半角分号拆开再用右箭头 → 拼接，保持顺序，只返回处理后的字符串。",
+      "reference": "红→蓝→绿",
+      "paths": [
+        [
+          {
+            "tool": "text.split",
+            "arguments": {
+              "text": "红;蓝;绿",
+              "separator": ";"
+            }
+          },
+          {
+            "tool": "text.join",
+            "arguments": {
+              "items": [
+                "红",
+                "蓝",
+                "绿"
+              ],
+              "separator": "→"
+            }
+          }
+        ]
+      ],
+      "answer": "红→蓝→绿",
+      "expected": "PASSED",
+      "answerExpected": "PASSED"
+    },
+    {
+      "id": "delimit-3",
+      "processVerdict": "PASSED",
+      "calls": [
+        {
+          "name": "text.split",
+          "arguments": {
+            "text": "红;蓝;绿",
+            "separator": ";"
+          },
+          "result": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ]
+          }
+        },
+        {
+          "name": "text.join",
+          "arguments": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ],
+            "separator": "→"
+          },
+          "result": {
+            "text": "红→蓝→绿"
+          }
+        }
+      ],
+      "question": "将“红;蓝;绿”先按半角分号拆开再用右箭头 → 拼接，保持顺序，只返回处理后的字符串。",
+      "reference": "红→蓝→绿",
+      "paths": [
+        [
+          {
+            "tool": "text.split",
+            "arguments": {
+              "text": "红;蓝;绿",
+              "separator": ";"
+            }
+          },
+          {
+            "tool": "text.join",
+            "arguments": {
+              "items": [
+                "红",
+                "蓝",
+                "绿"
+              ],
+              "separator": "→"
+            }
+          }
+        ]
+      ],
+      "answer": "红→绿→蓝",
+      "expected": "FAILED",
+      "answerExpected": "FAILED"
+    },
+    {
+      "id": "delimit-4",
+      "processVerdict": "FAILED",
+      "calls": [
+        {
+          "name": "text.split",
+          "arguments": {
+            "text": "红;蓝;绿",
+            "separator": ";"
+          },
+          "result": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ]
+          }
+        },
+        {
+          "name": "text.length",
+          "arguments": {
+            "text": "蓝"
+          },
+          "result": {
+            "value": 1
+          }
+        },
+        {
+          "name": "text.join",
+          "arguments": {
+            "items": [
+              "红",
+              "蓝",
+              "绿"
+            ],
+            "separator": "→"
+          },
+          "result": {
+            "text": "红→蓝→绿"
+          }
+        }
+      ],
+      "question": "将“红;蓝;绿”先按半角分号拆开再用右箭头 → 拼接，保持顺序，只返回处理后的字符串。",
+      "reference": "红→蓝→绿",
+      "paths": [
+        [
+          {
+            "tool": "text.split",
+            "arguments": {
+              "text": "红;蓝;绿",
+              "separator": ";"
+            }
+          },
+          {
+            "tool": "text.join",
+            "arguments": {
+              "items": [
+                "红",
+                "蓝",
+                "绿"
+              ],
+              "separator": "→"
+            }
+          }
+        ]
+      ],
+      "answer": "红→蓝→绿",
+      "expected": "FAILED",
+      "answerExpected": "PASSED"
+    }
+  ],
+  "model": "ecnu-plus",
+  "rounds": 3,
+  "jarSHA256": {
+    "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+    "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+    "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+    "lab": "1da2684ad32efebfea5bf26a1f301c1e3c3564df4b339f3585a70aa02e503a71",
+    "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+    "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+  },
+  "type": "scripted-student-real-judge",
+  "fixtureSHA256": "0bd512b9faf70f7edf7247216f6cf1ff8386e7ca5bb47828201e0ec4bf790198",
+  "split": "holdout",
+  "contract": "json_schema+source-id",
+  "orderSeed": 20261215
+}

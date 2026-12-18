@@ -13,6 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableFeignClients(clients = {com.agent.training.task.client.TaskClient.class, com.agent.training.task.client.ExamClient.class,
         com.agent.training.user.client.AuditClient.class, com.agent.training.execution.client.ExecutionClient.class,
         com.agent.training.workflow.client.NodeRuntimeClient.class,
+        com.agent.training.resource.client.PracticeDataClient.class,
         com.agent.training.resource.client.KnowledgeAccessClient.class, com.agent.training.model.client.PlatformModelClient.class})
 @org.springframework.context.annotation.Import(com.agent.training.api.audit.FeignAuditRecorder.class)
 @MapperScan("com.agent.training.lab.common.progress.mapper")

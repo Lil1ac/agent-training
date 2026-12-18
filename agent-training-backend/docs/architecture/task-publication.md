@@ -33,8 +33,20 @@
 | `POST /agent/api/task/manage/config/preview` | 校验导入配置，返回 `draft` 和 `warnings`。 |
 | `POST /agent/api/task/manage/config/generate` | 接收 `requirement` 和可选的 `modelId`，生成并返回同样的预览。 |
 | `POST /agent/api/task/manage/config` | 复验配置，创建状态为 `DRAFT` 的任务。 |
+| `POST /agent/api/task/manage/practice/jobs` | 提交批量出题或已保存题目的后台试评，返回可恢复的任务摘要列表。 |
+| `GET /agent/api/task/manage/practice/jobs/{id}` | 提交教师读取该任务的用例进度、反例报告和复试结果。 |
+| `POST /agent/api/task/manage/practice/scenarios` | 用环境种子预览公开及隐藏用例，不落库。 |
+| `POST /agent/api/task/manage/practice/generate` | 兼容原同步单题入口，返回新建题库草稿的 UUID。 |
 
 教师可在任务配置页编辑草稿并手动发布。学生详情和批量接口提供发布版的学生模板，参考答案图保留在教师端。教师的学生任务进度表汇总两种模式，任一模式提交后，该学生的任务条目即显示「已提交」。
+
+### 题库 AI 出题与审核
+
+教师从题库管理提交自然语言需求。Task 按教师与请求编号去重，通过模型目录解析平台模型，使用受限方案构造 `training.flow/1` 学生起始图和教师参考图，生成题号、判题检查项和可选行为要求。模型不可传入发布状态、服务地址、图协议或任意执行代码。草稿、规则和进度在同一事务落库。出题推理、判题资源检查和 Lab 试评在事务外完成。
+
+Task 把进度写入 `practice_authoring_job`，逐例请求 Lab 的 `/internal/practice-authoring/trial`。每次只领取一步，失去租约的工作进程不能写回。候选修正只允许更新仍归本人且未更改的草稿参考图，必须按原规则全量复试通过。单条用例、起始图与编辑中的用例仍可调用原预览接口。试评不产生学生提交。
+
+发布前对当前参考图、每个用例、资源限制和相关资源版本核验 `practice_trials`。重新试评开始时生成新的回执，旧响应无法覆盖。验证通过后仍由教师显式发布。发布快照中不包含后台队列、凭据或反例报告。完整请求、状态和迁移步骤见[题库自动出题与试评](../../../docs/guides/Agent题库自动出题与试评.md)。
 
 ## 学生单任务详情缓存
 

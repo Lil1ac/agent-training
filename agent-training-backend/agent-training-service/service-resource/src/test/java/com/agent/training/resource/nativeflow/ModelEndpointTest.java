@@ -1,5 +1,7 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.workflow.client.NodeRuntimeClient.Message;
 import com.agent.training.workflow.client.NodeRuntimeClient.Prompt;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,7 +42,7 @@ class ModelEndpointTest {
         assertThat(second.binding("llm")).isNotEqualTo(chat);
         assertThat(second.binding("text-embedding")).isEqualTo(first.binding("text-embedding"));
         assertThatThrownBy(() -> first.complete(new Prompt(UUID.randomUUID(), chat,
-                List.of(new Message("user", "示例")), Map.of("temperature", 1.1))))
+                List.of(new Message("user", "示例")), Map.of("temperature", 1.1), Workload.INTERACTIVE, OutputContract.TEXT)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("温度");
     }
 
@@ -89,7 +91,7 @@ class ModelEndpointTest {
         }).build();
         ReflectionTestUtils.setField(direct, "client", mocked);
         var prompt = new Prompt(UUID.randomUUID(), direct.binding("llm"),
-                List.of(new Message("user", "主题")), Map.of());
+                List.of(new Message("user", "主题")), Map.of(), Workload.INTERACTIVE, OutputContract.TEXT);
         for (int i = 0; i < 3; i++) {
             assertThatThrownBy(() -> direct.complete(prompt)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessageNotContaining("private").hasNoCause();
@@ -109,5 +111,64 @@ class ModelEndpointTest {
         var custom = new ModelEndpoint("http://127.0.0.1:8000/v1", "chat", "token", "vec", 1, "", "");
         assertThat(custom.batches(rows)).containsExactly(rows);
         assertThat(custom.acceptsDimension(4)).isTrue();
+    }
+
+    @Test void internalContractOnlyConstrainsStructuredCampusCalls() {
+        var custom = new ModelEndpoint("http://127.0.0.1:9000/v1", "other", "", "", 1, "", "");
+        var judgments = OutputContract.judgments(List.of("qa", "source-2"));
+        assertThat(custom.format(judgments)).isEmpty();
+        for (var keys : List.of(List.<String>of(), List.of("whole", "whole"), List.of("bad/name"),
+                java.util.stream.IntStream.range(0, 13).mapToObj(Integer::toString).toList())) {
+            assertThatThrownBy(() -> OutputContract.judgments(keys)).isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String name : List.of("ecnu-plus", "ecnu-max")) {
+            var endpoint = campus(name);
+            assertThat(endpoint.format(OutputContract.TEXT)).isEmpty();
+            assertThat(endpoint.format(OutputContract.OBJECT)).containsExactlyEntriesOf(Map.of("type", "json_object"));
+            var format = json.valueToTree(endpoint.format(judgments));
+            var numbered = new OutputContract(OutputContract.Kind.JUDGMENTS, List.of("x"), List.of("E001", "E002"));
+            var refs = json.valueToTree(endpoint.format(numbered))
+                    .at("/json_schema/schema/properties/judgments/items/properties/evidence/enum");
+            assertThat(refs).isEqualTo(json.valueToTree(List.of("E001", "E002", "")));
+            var list = format.at("/json_schema/schema/properties/judgments");
+            assertThat(list.path("minItems").asInt()).isEqualTo(2);
+            assertThat(list.path("maxItems").asInt()).isEqualTo(2);
+            assertThat(list.at("/items/properties/code/enum")).isEqualTo(json.valueToTree(judgments.codes()));
+            assertThat(format.path("type").asText()).isEqualTo("json_schema");
+            var entry = format.at("/json_schema/schema/properties/judgments/items");
+            assertThat(entry.get("additionalProperties").booleanValue()).isFalse();
+            assertThat(entry.path("required")).isEqualTo(json.valueToTree(List.of("code", "status", "message", "evidence")));
+            assertThat(entry.at("/properties/status/enum"))
+                    .isEqualTo(json.valueToTree(List.of("PASSED", "FAILED", "ERROR")));
+        }
+    }
+
+    @Test void practiceContractsAreClosedAndDoNotAcceptCustomSchemas() {
+        var campus = campus("ecnu-plus");
+        var contract = OutputContract.practice("branch");
+        var schema = json.valueToTree(campus.format(contract)).at("/json_schema/schema");
+        var proposal = schema.at("/anyOf/0/properties");
+        assertThat(proposal.at("/workflow/properties/kind/enum/0").asText()).isEqualTo("branch");
+        assertThat(proposal.at("/cases/items/properties/public/type").asText()).isEqualTo("boolean");
+        assertThat(proposal.at("/workflow/additionalProperties").asBoolean(true)).isFalse();
+        assertThat(schema.at("/anyOf/1/properties/unsupported/enum/0").asBoolean()).isTrue();
+        var history = json.valueToTree(campus.format(OutputContract.practice("dialogue")))
+                .at("/json_schema/schema/anyOf/0/properties/cases/items/properties/dialogue/items/properties");
+        assertThat(history.has("question")).isTrue();
+        assertThat(history.has("expected")).isFalse();
+        var repair = json.valueToTree(campus.format(OutputContract.practice("repair_prompt")))
+                .at("/json_schema/schema");
+        assertThat(repair.at("/properties/workflow/properties/instruction/type").asText()).isEqualTo("string");
+        assertThat(repair.at("/required")).isEqualTo(json.valueToTree(List.of("analysis")));
+        assertThat(repair.at("/properties/cases").isMissingNode()).isTrue();
+        var order = json.valueToTree(campus.format(OutputContract.practice("environment_order")))
+                .at("/json_schema/schema/anyOf/0/properties/cases/items/properties/scenario/properties");
+        assertThat(order.has("format")).isFalse();
+        var row = order.at("/rows/items/properties");
+        assertThat(row.has("place")).isFalse();
+        assertThat(row.at("/value/enum")).isEqualTo(json.valueToTree(List.of("待发货", "已发货", "已取消")));
+        assertThatThrownBy(() -> OutputContract.practice("http")).isInstanceOf(IllegalArgumentException.class);
+        var custom = new ModelEndpoint("http://127.0.0.1:9000/v1", "other", "", "", 1, "", "");
+        assertThat(custom.format(contract)).isEmpty();
     }
 }

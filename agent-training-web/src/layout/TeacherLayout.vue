@@ -1,6 +1,6 @@
 <template>
   <PortalLayout audience="teacher" :title="title" :edge-to-edge="route.name === 'workspace-task-manage'"
-    :page-handles-padding="!['workspace-exams', 'workspace-exam'].includes(String(route.name))">
+    :page-handles-padding="!['workspace-exams', 'workspace-exam', 'workspace-practice'].includes(String(route.name))">
     <template #navigation><TeacherSidebar /></template>
   </PortalLayout>
 </template>
@@ -16,6 +16,7 @@ const titles: Record<string, string> = {
   'workspace-exams': '测试管理',
   'workspace-exam': '测试详情',
   'workspace-dashboard': '教师工作台',
+  'workspace-practice': '题库管理',
   'workspace-statistics': '执行统计',
   'workspace-task-manage': '任务配置',
   'workspace-execution-manage': '执行记录与报表',

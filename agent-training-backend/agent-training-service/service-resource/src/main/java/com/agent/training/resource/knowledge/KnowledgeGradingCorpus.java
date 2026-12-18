@@ -12,6 +12,25 @@ import java.util.UUID;
 public class KnowledgeGradingCorpus {
     private final JdbcTemplate jdbc;
 
+    /** 教师主动绑定的共享资料才可用于出题。版本校验与取样必须读取同一个已就绪的快照。 */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true,
+            isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.agent.training.resource.client.KnowledgeAccessClient.PracticeSource practiceSource(UUID id) {
+        var revision = revision(id);
+        var passages = jdbc.queryForList("""
+                SELECT left(s.body, 800)
+                FROM knowledge_native_segment s
+                JOIN student_dataset_document d ON d.dataset_id=s.dataset_id AND d.document_id=s.document_id AND d.deleted=0
+                JOIN knowledge_sync_job j ON j.dataset_id=s.dataset_id AND j.source_id=s.document_id
+                    AND j.kind='document' AND NOT j.deleted AND j.status='READY' AND j.revision=s.sync_revision
+                WHERE s.dataset_id=?
+                ORDER BY row_number() OVER (PARTITION BY s.document_id ORDER BY s.segment_id), s.document_id
+                LIMIT 6
+                """, String.class, id.toString());
+        if (passages.isEmpty()) throw new BusinessException(409, "当前共享知识库没有可用于出题的段落");
+        return new com.agent.training.resource.client.KnowledgeAccessClient.PracticeSource(revision, passages);
+    }
+
     public String revision(UUID id) {
         return revision(id, null, null);
     }

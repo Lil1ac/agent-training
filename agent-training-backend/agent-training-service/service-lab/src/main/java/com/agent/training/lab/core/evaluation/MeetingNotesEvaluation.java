@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.evaluation;
 
+import com.agent.training.lab.common.runtime.student.GradingUsage;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -50,14 +51,27 @@ public final class MeetingNotesEvaluation {
     @JsonIgnoreProperties("requiresReview")
     public record Case(String name, Status status, Map<String, String> inputs, String output,
                        List<Check> checks, String reason, List<Evidence> evidence, List<Judgment> judgments,
-                       String referenceText, String expectedFacts, String referenceCitation, RetryMode retryMode) {
+                       String referenceText, String expectedFacts, String referenceCitation, RetryMode retryMode,
+                       GradingUsage.Snapshot usage) {
+        public Case(String name, Status status, Map<String, String> inputs, String output,
+                    List<Check> checks, String reason, List<Evidence> evidence, List<Judgment> judgments,
+                    String referenceText, String expectedFacts, String referenceCitation, RetryMode retryMode) {
+            this(name, status, inputs, output, checks, reason, evidence, judgments, referenceText,
+                    expectedFacts, referenceCitation, retryMode, null);
+        }
+
+        Case withUsage(GradingUsage.Snapshot metrics) {
+            return new Case(name, status, inputs, output, checks, reason, evidence, judgments, referenceText,
+                    expectedFacts, referenceCitation, retryMode, metrics);
+        }
+
         Case withRetryMode(boolean hasAnswer) {
             if (status != Status.ERROR) return this;
             // 旧答卷上的评语可以展示，却不足以构造当时使用的完整模型输入。
             var mode = hasAnswer ? RetryMode.GRADE
                     : retryMode == RetryMode.GRADE || judgments != null ? RetryMode.UNAVAILABLE : RetryMode.RUN;
             return new Case(name, status, inputs, output, checks, reason, evidence, judgments, referenceText,
-                    expectedFacts, referenceCitation, mode);
+                    expectedFacts, referenceCitation, mode, usage);
         }
 
         public Case(String name, Status status, Map<String, String> inputs, String output,

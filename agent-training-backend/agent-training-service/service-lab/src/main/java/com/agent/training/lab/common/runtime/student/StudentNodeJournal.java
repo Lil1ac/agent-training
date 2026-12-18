@@ -34,6 +34,9 @@ final class StudentNodeJournal implements NodeJournal {
     private boolean failed;
     private boolean unknown;
     private int restored;
+    private int reused;
+    private ReplayKeys keys;
+    private Map<String, Event> baseline = Map.of();
     private Long totalTokens = 0L;
 
     StudentNodeJournal(StudentRunStore store, Claim claim, WorkflowPlan plan, ObjectMapper json) {
@@ -47,6 +50,8 @@ final class StudentNodeJournal implements NodeJournal {
     }
 
     void bind(WorkflowPlan plan) {
+        keys = new ReplayKeys(json, plan, claim);
+        baseline = store.baseline(claim);
         for (var step : plan.allSteps()) {
             steps.put(step.id(), step);
             indices.put(step.id(), steps.size());
@@ -65,7 +70,9 @@ final class StudentNodeJournal implements NodeJournal {
                 String status = data.path("status").asText();
                 unknown |= "unknown".equals(status);
                 failed |= !"succeeded".equals(status);
-                if ((java.util.Set.of("llm", "question-classifier", "parameter-extractor").contains(data.path("node_type").asText())
+                if (data.at("/execution_metadata/reused_from_run_id").isTextual()) {
+                    reused++;
+                } else if ((java.util.Set.of("llm", "question-classifier", "parameter-extractor").contains(data.path("node_type").asText())
                         || "model".equals(data.at("/execution_metadata/agent_phase").asText())) && totalTokens != null) {
                     var usage = data.at("/outputs/usage");
                     if (usage.hasNonNull("prompt_tokens") && usage.hasNonNull("completion_tokens")) {
@@ -93,17 +100,19 @@ final class StudentNodeJournal implements NodeJournal {
     boolean outcomeUnknown() {
         // 启动记录先于网络请求。中断后无法判断远端是否完成或计费，连只读检索也不自动重发。
         return unknown || pending.values().stream().anyMatch(event ->
-                event.body().at("/data/execution_metadata/external").asBoolean()
+                !event.body().at("/data/execution_metadata/reused_from_run_id").isTextual()
+                && (event.body().at("/data/execution_metadata/external").asBoolean()
                 || switch (event.body().at("/data/node_type").asText()) {
             case "agent" -> "model".equals(event.body().at("/data/execution_metadata/agent_phase").asText());
             case "start", "template-transform", "if-else", "variable-aggregator", "end", "answer", "code",
                     "loop", "loop-start", "loop-end", "assigner", "iteration", "iteration-start", "tool", "list-operator" -> false;
             default -> true;
-        });
+        }));
     }
 
     boolean failed() { return failed; }
     int restored() { return restored; }
+    int reused() { return reused; }
 
     void start() {
         if (!started) emit("workflow_started", "", WorkflowPlan.ENGINE_VERSION, json.createObjectNode()
@@ -112,26 +121,45 @@ final class StudentNodeJournal implements NodeJournal {
 
     @Override
     public WorkflowDag.Entry begin(WorkflowDag.Node node, String key) {
+        String eventKey = keys.key(node, key);
         var previous = finished.get(node.id());
         if (previous != null) {
-            if (!previous.key().equals(key) || !"succeeded".equals(previous.body().at("/data/status").asText())) {
+            if (!previous.key().equals(eventKey) || !"succeeded".equals(previous.body().at("/data/status").asText())) {
                 throw new IllegalStateException("恢复节点配置或状态不一致");
             }
             restored++;
             return new WorkflowDag.Entry(key, previous.body().at("/data/outputs"));
         }
         var prior = pending.get(node.id());
-        if (prior == null) emit("node_started", node.id(), key, nodeData(node));
-        else {
-            if (!prior.key().equals(key)) throw new IllegalStateException("恢复节点配置不一致");
+        var source = baseline.get(node.id());
+        boolean hit = source != null && eventKey.equals(source.key());
+        if (prior == null) {
+            var data = nodeData(node);
+            if (hit) markReused(data);
+            emit("node_started", node.id(), eventKey, data);
+        } else {
+            if (!prior.key().equals(eventKey) ||
+                    hit != prior.body().at("/data/execution_metadata/reused_from_run_id").isTextual()) {
+                throw new IllegalStateException("恢复节点配置不一致");
+            }
             if (store.stopRequested(claim)) throw new StopRequested();
         }
-        return null;
+        if (!hit) return null;
+        // 模型旧样本只能沿用文本。不能把上次调用的用量再次记入本次审核和费用统计。
+        JsonNode output = source.body().at("/data/outputs").deepCopy();
+        if (output instanceof ObjectNode value && claim.bindings().models().containsKey(node.location().source())) {
+            value.remove("usage");
+        }
+        return new WorkflowDag.Entry(key, output);
+    }
+
+    private void markReused(ObjectNode data) {
+        data.withObject("/execution_metadata").put("reused_from_run_id", claim.run().baseRunId().toString());
     }
 
     @Override
     public void commit(WorkflowDag.Node node, String key, WorkflowDag.Trace trace, JsonNode output) {
-        if (trace.status() == WorkflowDag.Status.REUSED) return;
+        if (trace.status() == WorkflowDag.Status.REUSED && finished.containsKey(node.id())) return;
         String status = trace.status().succeeded() ? "succeeded"
                 : trace.status() == WorkflowDag.Status.UNKNOWN ? "unknown" : "failed";
         var data = nodeData(node).put("status", status).put("elapsed_time", trace.elapsedMillis() / 1000.0);
@@ -140,7 +168,8 @@ final class StudentNodeJournal implements NodeJournal {
                 trace.problem() == null ? reason(trace.status()) : trace.hint());
         data.withObject("/execution_metadata").put("attempt", claim.attempt())
                 .put("outcome", trace.status().name());
-        emit("node_finished", node.id(), key, data);
+        if (trace.status() == WorkflowDag.Status.REUSED) markReused(data);
+        emit("node_finished", node.id(), keys.key(node, key), data);
     }
 
     private String reason(WorkflowDag.Status status) {
@@ -170,8 +199,13 @@ final class StudentNodeJournal implements NodeJournal {
             var decision = finished.get(node.id().substring(0, node.id().lastIndexOf(":tool:"))
                     + ":model:" + location.turn());
             if (decision == null) throw new IllegalStateException("缺少工具调用对应的模型决策");
-            var tool = decision.body().at("/data/outputs/action/name").asText();
-            meta.put("tool", tool).put("external", ToolCatalog.external(tool));
+            var action = decision.body().at("/data/outputs/action");
+            if ("read_observation".equals(action.path("type").asText())) {
+                meta.put("observation_read", true).put("external", false);
+            } else {
+                var tool = action.path("name").asText();
+                meta.put("tool", tool).put("external", ToolCatalog.external(tool));
+            }
         }
         if (location.phase() != null) {
             meta.put("agent_phase", location.phase()).put("agent_step", location.turn().intValue());
@@ -199,7 +233,7 @@ final class StudentNodeJournal implements NodeJournal {
         long elapsed = Math.max(0, System.currentTimeMillis() - claim.startMillis());
         var data = json.createObjectNode().put("id", engineId).put("engine", WorkflowPlan.ENGINE_VERSION)
                 .put("status", status.name().toLowerCase(java.util.Locale.ROOT)).put("elapsed_time", elapsed / 1000.0)
-                .put("total_steps", finished.size()).put("restored_nodes", restored).put("attempt", claim.attempt())
+                .put("total_steps", finished.size()).put("restored_nodes", restored).put("reused_nodes", reused).put("attempt", claim.attempt())
                 .put("created_at", claim.startMillis() / 1000).put("finished_at", System.currentTimeMillis() / 1000);
         // 只有确认成功的回答才是下一轮合法的父消息，失败事件不能推进客户端游标。
         if (claim.chat().active() && status == WorkflowRun.Status.SUCCEEDED) {
@@ -210,8 +244,12 @@ final class StudentNodeJournal implements NodeJournal {
         if (totalTokens != null) data.put("total_tokens", totalTokens.longValue());
         data.set("outputs", outputs == null ? json.createObjectNode() : outputs);
         var summary = json.createObjectNode().put("engine", WorkflowPlan.ENGINE_VERSION).put("attempt", claim.attempt())
-                .put("total_steps", finished.size()).put("restored_nodes", restored)
+                .put("total_steps", finished.size()).put("restored_nodes", restored).put("reused_nodes", reused)
                 .put("workflow_status", data.path("status").asText()).put("workflow_error", error);
+        if (run.baseRunId() != null) {
+            data.put("base_run_id", run.baseRunId().toString());
+            summary.put("base_run_id", run.baseRunId().toString());
+        }
         var end = auditSteps.addObject().put("event", "workflow_finished").put("status", data.path("status").asText())
                 .put("at", data.path("finished_at").longValue()).put("total_steps", finished.size());
         if (error != null) end.put("error", error);

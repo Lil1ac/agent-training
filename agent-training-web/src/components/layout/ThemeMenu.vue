@@ -36,15 +36,16 @@ function setTheme(value: typeof app.theme) { app.theme = value }
   place-items: center;
   width: 38px;
   height: 38px;
-  border: 1px solid var(--student-border);
-  border-radius: 11px;
-  background: var(--student-surface);
+  border: 1px solid transparent;
+  border-radius: var(--el-border-radius-base);
+  background: transparent;
   color: var(--portal-secondary);
   font-size: 18px;
   cursor: pointer;
 }
 .theme-label { min-width: 74px; }
 .theme-check { color: var(--student-accent); }
+.theme-trigger[aria-expanded="true"] { background: var(--student-accent-soft); color: var(--student-accent); }
 @media (hover: hover) {
   .theme-trigger:hover { background: var(--student-accent-soft); color: var(--student-accent); }
 }

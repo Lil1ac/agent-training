@@ -68,6 +68,8 @@ public final class WorkflowDag {
         SCRIPT_LIMIT("脚本输出过大，请缩小返回内容"),
         SCRIPT_DEADLINE("脚本执行超时，已终止本次计算"),
         SCRIPT_DISABLED("执行服务或语言镜像不可用，请联系平台管理员"),
+        AGENT_CONTEXT("Agent 上下文空间不足，请缩短目标或调大上下文上限"),
+        AGENT_READ("只能回读本次 Agent 已压缩的工具结果，且不能重复读取同一位置"),
         TOOL_FAILED("第三方工具未能完成请求，请检查工具参数和可用性");
 
         private final String hint;

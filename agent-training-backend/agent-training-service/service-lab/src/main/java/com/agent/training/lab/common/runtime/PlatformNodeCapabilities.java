@@ -1,5 +1,7 @@
 package com.agent.training.lab.common.runtime;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.model.dto.PlatformModelBinding;
 import com.agent.training.workflow.client.NodeRuntimeClient;
 import lombok.RequiredArgsConstructor;
@@ -39,13 +41,13 @@ public class PlatformNodeCapabilities implements NodeCapabilities {
 
     @Override
     public List<Passage> retrieve(UUID actor, UUID dataset, Search method, String question, int topK) {
-        return search(actor, dataset, method, question, topK, null, null);
+        return search(actor, dataset, method, question, topK, null, null, Workload.INTERACTIVE);
     }
 
     @Override
     public List<Passage> search(UUID actor, UUID dataset, Search method, String question, int topK,
-                                PlatformModelBinding reranker, String revision) {
-        var request = new NodeRuntimeClient.Query(actor, dataset, method.name(), question, topK, reranker, revision);
+                                PlatformModelBinding reranker, String revision, Workload workload) {
+        var request = new NodeRuntimeClient.Query(actor, dataset, method.name(), question, topK, reranker, revision, workload);
         return invoke(() -> client.search(request)).stream()
                 .map(p -> new Passage(p.datasetId(), p.documentId(), p.segmentId(), p.text())).toList();
     }
@@ -54,13 +56,14 @@ public class PlatformNodeCapabilities implements NodeCapabilities {
     public String generate(UUID actor, PlatformModelBinding model, String instruction, String question, List<Passage> context) {
         var material = String.join("\n\n", context.stream().map(Passage::text).toList());
         return complete(actor, model, List.of(new Message("system", instruction),
-                new Message("user", "问题\n" + question + "\n\n参考资料\n" + material)), Map.of("max_tokens", 1024)).text();
+                new Message("user", "问题\n" + question + "\n\n参考资料\n" + material)), Map.of("max_tokens", 1024), Workload.INTERACTIVE, OutputContract.TEXT).text();
     }
 
     @Override
-    public Completion complete(UUID actor, PlatformModelBinding model, List<Message> messages, Map<String, Number> parameters) {
+    public Completion complete(UUID actor, PlatformModelBinding model, List<Message> messages,
+                        Map<String, Number> parameters, Workload workload, OutputContract contract) {
         var request = new NodeRuntimeClient.Prompt(actor, model, messages.stream()
-                .map(m -> new NodeRuntimeClient.Message(m.role(), m.content())).toList(), parameters);
+                .map(m -> new NodeRuntimeClient.Message(m.role(), m.content())).toList(), parameters, workload, contract);
         var answer = invoke(() -> client.complete(request));
         return new Completion(answer.text(), answer.inputTokens(), answer.outputTokens());
     }

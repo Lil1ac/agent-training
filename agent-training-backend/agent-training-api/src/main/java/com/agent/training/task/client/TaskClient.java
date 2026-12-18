@@ -20,6 +20,10 @@ public interface TaskClient {
     @GetMapping("/summaries")
     List<TaskListDTO> getTaskSummaries();
 
+    /** 排行榜只采纳当前已上架的题目版本，由 Task 确认可见性。 */
+    @GetMapping("/practice-versions")
+    List<UUID> getPracticeVersions();
+
     @GetMapping("/{id}")
     TaskDTO getTaskById(@PathVariable("id") UUID id);
 
@@ -45,6 +49,9 @@ public interface TaskClient {
     @PostMapping("/{id}/generic-grading/preview")
     GenericGradingPreview prepareGenericGradingPreview(@PathVariable("id") UUID id,
                                                        @RequestBody GenericGradingPreview.Request request);
+
+    @PostMapping("/{id}/generic-grading/complete")
+    void completePracticeTrial(@PathVariable("id") UUID id, @RequestBody GenericGradingPreview.Completion completion);
 
     @PostMapping("/batch")
     List<TaskDTO> getTasksByIds(@RequestBody List<UUID> ids);

@@ -69,6 +69,24 @@ class GenericGradingDraftTest {
                 """).judgeModelId()).isNull();
     }
 
+    @Test
+    void freezesAlternativeToolPathsAndRejectsAmbiguousMocks() throws Exception {
+        var check = """
+                {"id":"trace","label":"用工具取得证据","type":"TRAJECTORY","output":"answer",
+                 "expected":{"agentId":"agent","maxCalls":2,"maxTokens":5000,"paths":[
+                   [{"tool":"text.length","arguments":{"text":"书目"},"cite":"value"}],
+                   [{"tool":"mcp.catalog","arguments":{"query":"书目"},"response":"命中两条","cite":"text"}]
+                 ]}}
+                """;
+        var draft = rule(check);
+        assertThat(draft.cases().get(0).checks().get(0).expected().path("paths")).hasSize(2);
+        assertThatThrownBy(() -> rule(check.replace("maxCalls", "unknown"))).hasMessageContaining("字段");
+        assertThatThrownBy(() -> rule(check.replace("response", "missing"))).hasMessageContaining("字段");
+        assertThatThrownBy(() -> rule(check.replace("5000", "0"))).hasMessageContaining("maxTokens");
+        assertThatThrownBy(() -> rule(check.replace("text.length", "mcp.lookup"))).hasMessageContaining("模拟");
+        assertThatThrownBy(() -> rule(check.replace("text.length", "math.calculate"))).hasMessageContaining("工具");
+    }
+
     private GenericGradingDraft rule(String check) throws Exception {
         return GenericGradingDraft.validate(mapper.readTree("""
                 {"enabled":true,"cases":[{"name":"隐藏","inputs":{},"checks":[%s]}]}

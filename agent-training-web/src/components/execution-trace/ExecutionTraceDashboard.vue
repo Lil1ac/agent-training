@@ -1,17 +1,17 @@
 <template>
   <div class="dashboard-bar">
     <div class="dashboard-bar__item">
-      <span class="dashboard-bar__value">{{ stats?.todayCount ?? '-' }}</span>
-      <span class="dashboard-bar__label">今日执行</span>
+      <span class="dashboard-bar__value">{{ stats?.todayCount ?? '—' }}</span>
+      <span class="dashboard-bar__label">今日运行</span>
     </div>
     <div class="dashboard-bar__divider" />
     <div class="dashboard-bar__item">
       <span class="dashboard-bar__value dashboard-bar__value--accent">{{ successRateText }}</span>
-      <span class="dashboard-bar__label">平均成功率</span>
+      <span class="dashboard-bar__label">运行成功率</span>
     </div>
     <div class="dashboard-bar__divider" />
     <div class="dashboard-bar__item">
-      <span class="dashboard-bar__value">{{ avgTokenTimeText }}</span>
+      <span class="dashboard-bar__value">{{ avgDurationText }}</span>
       <span class="dashboard-bar__label">平均耗时</span>
     </div>
   </div>
@@ -27,13 +27,13 @@ const props = defineProps<{
 
 const successRateText = computed(() => {
   const r = props.stats?.successRate
-  if (r == null) return '-'
+  if (r == null) return '—'
   return `${(r * 100).toFixed(1)}%`
 })
 
-const avgTokenTimeText = computed(() => {
+const avgDurationText = computed(() => {
   const ms = props.stats?.avgDurationMs
-  if (ms == null) return '-'
+  if (ms == null) return '—'
   if (ms < 1000) return `${Math.round(ms)} ms`
   return `${(ms / 1000).toFixed(2)} s`
 })
@@ -55,7 +55,7 @@ const avgTokenTimeText = computed(() => {
 }
 
 .dashboard-bar__item:first-child {
-  padding-left: 4px;
+  padding-left: 0;
 }
 
 .dashboard-bar__value {
@@ -85,17 +85,11 @@ const avgTokenTimeText = computed(() => {
 
 @media (max-width: 600px) {
   .dashboard-bar {
-    flex-wrap: wrap;
-    gap: 8px 0;
+    justify-content: space-between;
+    gap: 8px;
   }
-
-  .dashboard-bar__item {
-    flex: 1 1 auto;
-    padding: 4px 8px;
-  }
-
-  .dashboard-bar__divider {
-    display: none;
-  }
+  .dashboard-bar__item { padding: 0; }
+  .dashboard-bar__value { font-size: 17px; white-space: nowrap; }
+  .dashboard-bar__divider { display: none; }
 }
 </style>

@@ -81,6 +81,11 @@ export interface StudentDatasetDocumentRecord {
 
 /** 后端决定可用格式，画布不猜测当前部署是否已配置隔离解析器。 */
 const knowledgeApi = {
+  extractPracticeText: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request.post<unknown, {text:string;pages:number;format:string}>('/knowledge/student/extract-text', form, { timeout: 90000 })
+  },
   uploadFormats: () => request.get<unknown, string[]>('/knowledge/student/upload-formats'),
   getSettings: (userId: string, datasetId: string) => request.get<unknown, KnowledgeSettingsView>(
     `/knowledge/student/datasets/${datasetId}/settings`, { params: { userId } }),

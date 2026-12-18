@@ -1,0 +1,697 @@
+[ {
+  "full" : {
+    "elapsedUs" : 249468,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 205272,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 353392,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 251864,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 250099,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 332619,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 189173,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 207930,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 218029,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 187713,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 342250,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 257711,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 261168,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 403348,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 212296,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 224821,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 235981,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 192161,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 339615,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 275570,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 265516,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 345788,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 237693,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 276030,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 198123,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 192070,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 358500,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 251655,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 239292,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 365173,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 222020,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 214880,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 195644,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 187496,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 317177,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 226517,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 229638,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 314406,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 172695,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 193155,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 207865,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 184259,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 339206,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 285468,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 268752,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 326743,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 247181,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 197763,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 198506,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 202515,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 314702,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 242718,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 233381,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 321890,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 178951,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 201812,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 206343,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 212115,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 340007,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 227484,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 244957,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 390162,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 199655,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 201942,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 200915,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 186605,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 304417,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 246097,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 238165,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 335927,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 173403,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 193327,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 196785,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 175084,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 305373,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 253455,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 239355,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 311974,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 171079,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 199492,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 190173,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 182259,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 324301,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 235966,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 229833,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 308948,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 170513,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 201818,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+}, {
+  "full" : {
+    "elapsedUs" : 202172,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 192975,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "restart" : {
+    "elapsedUs" : 336338,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "restore" : {
+    "elapsedUs" : 252260,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  }
+}, {
+  "restore" : {
+    "elapsedUs" : 239280,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 2,
+    "reused" : 0
+  },
+  "restart" : {
+    "elapsedUs" : 331111,
+    "modelCalls" : 3,
+    "reportedTokens" : 27,
+    "restored" : 0,
+    "reused" : 0
+  },
+  "incremental" : {
+    "elapsedUs" : 186848,
+    "modelCalls" : 1,
+    "reportedTokens" : 9,
+    "restored" : 0,
+    "reused" : 2
+  },
+  "full" : {
+    "elapsedUs" : 201636,
+    "modelCalls" : 2,
+    "reportedTokens" : 18,
+    "restored" : 0,
+    "reused" : 0
+  }
+} ]

@@ -1,5 +1,6 @@
 package com.agent.training.lab.common.runtime;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.handler.MyUUIDTypeHandler;
 import com.agent.training.resource.client.KnowledgeAccessClient;
@@ -226,7 +227,7 @@ class WorkflowRunPostgresTest {
         var models = mock(PlatformModelClient.class);
         when(models.resolveChat("p", "m")).thenReturn(new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 1L));
         var nodes = mock(NodeCapabilities.class);
-        when(nodes.complete(any(), any(), any(), any())).thenReturn(new NodeCapabilities.Completion("回答", 7L, 2L));
+        when(nodes.complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), any())).thenReturn(new NodeCapabilities.Completion("回答", 7L, 2L));
         var resources = mock(WorkflowResourceAuthorization.class);
         var converter = new StudentTaskProgressConverter();
         var steps = mock(StandardStepValidator.class);
@@ -286,7 +287,7 @@ class WorkflowRunPostgresTest {
                 store.acknowledgeAudit(audit);
                 assertThat(store.find(run.id(), userId, mode).auditDelivered()).isTrue();
                 assertThat(store.claimAudit(run.id())).isNull();
-                org.mockito.Mockito.verify(nodes).complete(eq(userId), any(), any(), any());
+                org.mockito.Mockito.verify(nodes).complete(eq(userId), any(), any(), any(), eq(Workload.INTERACTIVE), any());
             } finally {
                 worker.close();
             }
@@ -1001,4 +1002,14 @@ class WorkflowRunPostgresTest {
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
     static class TransactionConfiguration {}
+
+    @Test
+    void incrementalRunsCannotBecomeSubmissionEvidence() {
+        var graph = Map.<String, Object>of("nodes", java.util.List.of(Map.of("id", "trial")), "edges", java.util.List.of());
+        var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "sample")).run();
+        jdbc.update("UPDATE lab_workflow_run SET base_run_id=? WHERE id=?", UUID.randomUUID(), run.id());
+        finish(run, WorkflowRun.Status.SUCCEEDED);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> submit(graph)).hasMessageContaining("完整运行");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lab_workflow_submission", Integer.class)).isZero();
+    }
 }

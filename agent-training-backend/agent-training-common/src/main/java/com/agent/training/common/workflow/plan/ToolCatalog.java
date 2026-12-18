@@ -23,7 +23,7 @@ public final class ToolCatalog {
     public record Signature(String name, String description, Map<String, Kind> inputs, Map<String, Kind> outputs) {}
     private static final Map<String, Kind> TEXT = Map.of("text", Kind.TEXT);
     private static final Map<String, Kind> VALUE = Map.of("value", Kind.NUMBER);
-    private static final List<Signature> TOOLS = List.of(
+    private static final List<Signature> TOOLS = java.util.stream.Stream.concat(java.util.stream.Stream.of(
             new Signature("text.split", "按分隔符拆分文本，空文本产生空列表",
                     Map.of("text", Kind.TEXT, "separator", Kind.TEXT), Map.of("items", Kind.TEXTS)),
             new Signature("text.join", "使用分隔符拼接文本列表",
@@ -31,7 +31,7 @@ public final class ToolCatalog {
             new Signature("text.length", "返回文本的 Unicode 码点数", TEXT, VALUE),
             new Signature("text.trim", "去掉文本两端的空白", TEXT, TEXT),
             new Signature("math.calculate", "计算两个数，op 可用 +、-、*、/",
-                    Map.of("left", Kind.NUMBER, "right", Kind.NUMBER, "op", Kind.TEXT), VALUE));
+                    Map.of("left", Kind.NUMBER, "right", Kind.NUMBER, "op", Kind.TEXT), VALUE)), PracticeTools.list().stream()).toList();
 
     public static List<Signature> list() { return TOOLS; }
 
@@ -131,12 +131,20 @@ public final class ToolCatalog {
 
     /** Agent 的每次实际调用也走相同输入校验。缺少、多传或类型不符都不执行。 */
     public static ObjectNode invoke(String name, JsonNode args) {
+        return invoke(name, args, null);
+    }
+
+    public static ObjectNode invoke(String name, JsonNode args, PracticeWorld world) {
         var fn = signature(name);
         require(args.isObject() && args.size() == fn.inputs().size(), "工具参数不匹配");
         var input = JsonNodeFactory.instance.objectNode();
         fn.inputs().forEach((key, type) -> input.set(key, checked(type, args.path(key))));
         var out = JsonNodeFactory.instance.objectNode();
         String text = input.path("text").asText();
+        if (world != null) {
+            String reply = world.invoke(name, text);
+            if (reply != null) return out.put("text", reply);
+        }
         String separator = input.path("separator").asText();
         require(separator.length() <= 64, "分隔符过长");
         switch (name) {
@@ -158,7 +166,7 @@ public final class ToolCatalog {
             case "text.length" -> out.put("value", text.codePointCount(0, text.length()));
             case "text.trim" -> out.put("text", text.strip());
             case "math.calculate" -> out.set("value", calculate(input.get("left"), input.get("right"), input.get("op").asText()));
-            default -> throw new IllegalArgumentException("未知工具");
+            default -> { return PracticeTools.invoke(name, text, out); }
         }
         return out;
     }

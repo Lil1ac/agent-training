@@ -1,5 +1,6 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.workflow.plan.WorkflowPlan;
 import com.agent.training.model.dto.PlatformModelBinding;
 import com.agent.training.workflow.client.NodeRuntimeClient.Completion;
@@ -33,6 +34,7 @@ public class DirectModelClient {
     private final PlatformModelBinding reranker;
     private final Semaphore rerankSlots = new Semaphore(2);
     private final ModelEndpoint endpoint;
+    private final ModelQuota quota;
     private final Semaphore inferenceSlots;
     private final Semaphore embeddingSlots = new Semaphore(4);
 
@@ -43,9 +45,15 @@ public class DirectModelClient {
         this(json, endpoint, "");
     }
 
+    DirectModelClient(ObjectMapper json, ModelEndpoint endpoint, String customRerank) {
+        this(json, endpoint, customRerank, null);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     DirectModelClient(ObjectMapper json, ModelEndpoint endpoint,
-                      @org.springframework.beans.factory.annotation.Value("${workflow.model.rerank:}") String customRerank) {
+                      @org.springframework.beans.factory.annotation.Value("${workflow.model.rerank:}") String customRerank,
+                      ModelQuota quota) {
+        this.quota = quota;
         this.json = json;
         this.endpoint = endpoint;
         this.inferenceSlots = new Semaphore(endpoint.chatLimit());
@@ -111,8 +119,11 @@ public class DirectModelClient {
         body.set("messages", json.valueToTree(prompt.messages()));
         var parameters = WorkflowPlan.modelParameters(json.valueToTree(prompt.parameters()));
         endpoint.validate(parameters);
+        var format = endpoint.format(prompt.contract());
+        if (!format.isEmpty()) body.set("response_format", json.valueToTree(format));
         parameters.forEach((name, value) -> body.set(name, json.valueToTree(value)));
-        var result = request(inferenceSlots, "/chat/completions", body, 50);
+        var result = request(inferenceSlots, "/chat/completions", body, 50, prompt.workload(),
+                chat.model(), endpoint.chatLimit(), parameters.getOrDefault("max_tokens", 4096).intValue());
         var text = result.at("/choices/0/message/content");
         if (!text.isTextual() || text.asText().isBlank() || text.asText().length() > 64000
                 || text.asText().indexOf('\0') >= 0) throw new Uncertain();
@@ -125,14 +136,14 @@ public class DirectModelClient {
     }
 
     /** 只接受位置与分数，返回的正文和来源始终取自授权后的数据库候选。 */
-    List<Integer> rerank(String question, List<String> documents, int limit) {
+    List<Integer> rerank(String question, List<String> documents, int limit, Workload workload) {
         if (reranker == null || question == null || question.isBlank() || documents == null || limit < 1
                 || limit > documents.size() || limit > 10 || documents.size() > 16
                 || documents.stream().anyMatch(text -> text == null || text.isBlank() || text.length() > 4000)) {
             throw new IllegalArgumentException("请检查重排模型或候选资料");
         }
         var result = request(rerankSlots, "/rerank", Map.of("model", reranker.model(), "query", question,
-                "documents", documents, "return_documents", false, "top_n", limit), 12).path("results");
+                "documents", documents, "return_documents", false, "top_n", limit), 12, workload, reranker.model(), 2, 0).path("results");
         if (!result.isArray() || result.size() != limit) throw new Uncertain();
         var scores = new java.util.HashMap<Integer, Double>();
         for (var item : result) {
@@ -146,21 +157,22 @@ public class DirectModelClient {
                 .reversed().thenComparingInt(i -> i)).toList();
     }
 
-    public List<float[]> embed(List<String> texts) {
+    public List<float[]> embed(List<String> texts, Workload workload) {
         if (embedding == null || texts == null || texts.isEmpty() || texts.size() > 32
                 || texts.stream().anyMatch(text -> text == null || text.length() > 4000 || text.isBlank())) {
             throw new IllegalArgumentException("请检查向量模型和输入文本");
         }
         var batches = endpoint.batches(texts);
-        if (batches.size() == 1) return embedBatch(texts);
+        if (batches.size() == 1) return embedBatch(texts, workload);
         // 每批响应从 index=0 开始编号。全部批次成功后再交给索引写入方。
         var ordered = new java.util.ArrayList<float[]>(texts.size());
-        for (var batch : batches) ordered.addAll(embedBatch(batch));
+        for (var batch : batches) ordered.addAll(embedBatch(batch, workload));
         return ordered;
     }
 
-    private List<float[]> embedBatch(List<String> texts) {
-        var response = request(embeddingSlots, "/embeddings", Map.of("model", embedding.model(), "input", texts), 15);
+    private List<float[]> embedBatch(List<String> texts, Workload workload) {
+        var response = request(embeddingSlots, "/embeddings", Map.of("model", embedding.model(), "input", texts),
+                15, workload, embedding.model(), 4, 0);
         var data = response.path("data");
         if (!data.isArray() || data.size() != texts.size()) throw new Uncertain();
         int size = data.get(0).path("embedding").size();
@@ -189,17 +201,33 @@ public class DirectModelClient {
         return Arrays.asList(result);
     }
 
-    private JsonNode request(Semaphore slots, String path, Object body, int seconds) {
+    private JsonNode request(Semaphore slots, String path, Object body, int seconds, Workload workload,
+                             String model, int limit, int outputAllowance) {
+        if (workload == null) throw new IllegalArgumentException("缺少内部请求来源");
         if (!slots.tryAcquire()) throw new Busy();
+        ModelQuota.Ticket ticket = null;
+        ModelQuota.Outcome outcome = ModelQuota.Outcome.UNKNOWN;
+        JsonNode usage = null;
         try {
+            // 使用发送体 UTF-8 字节数保守估算，不能把它当作供应商实际报告的输入 token。
+            if (quota != null) {
+                int estimate = json.valueToTree(body).toString().getBytes(StandardCharsets.UTF_8).length;
+                ticket = quota.acquire(model, workload, limit, estimate, outputAllowance, seconds);
+            }
             var result = client.post().uri(path).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                     .retrieve().bodyToMono(JsonNode.class).block(Duration.ofSeconds(seconds));
             if (result == null) throw new Uncertain();
+            usage = result.path("usage");
+            outcome = ModelQuota.Outcome.CONFIRMED;
             return result;
+        } catch (Busy beforeSend) {
+            throw beforeSend;
         } catch (WebClientResponseException response) {
             // 仅使用校方明确约定的拒绝码。不能透传供应商正文，也不能把断流或服务端故障当成未执行。
             if (endpoint.ecnu) {
-                switch (response.getStatusCode().value()) {
+                int status = response.getStatusCode().value();
+                if (status == 429 || status == 401 || status == 403 || status == 422) outcome = ModelQuota.Outcome.REJECTED;
+                switch (status) {
                     case 429 -> throw new Busy();
                     case 401, 403, 422 -> throw new IllegalArgumentException("校方模型拒绝请求，请检查令牌、访问权限或模型参数");
                 }
@@ -209,7 +237,11 @@ public class DirectModelClient {
             // 网络异常可能包含供应商响应和请求内容。只传播未确认状态，不自动重发。
             throw new Uncertain();
         } finally {
-            slots.release();
+            try {
+                if (ticket != null) quota.settle(ticket, outcome, usage);
+            } finally {
+                slots.release();
+            }
         }
     }
 }

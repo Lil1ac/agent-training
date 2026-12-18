@@ -64,7 +64,20 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'dashboard',
         name: 'learning-dashboard',
-        component: TrainingDashboard
+        alias: 'problems',
+        component: () => import('@/views/practice/PracticeHub.vue')
+      },
+      {
+        path: 'overview', name: 'learning-overview', component: TrainingDashboard
+      },
+      {
+        path: 'problems/:taskId', name: 'learning-problem', component: () => import('@/views/practice/ProblemPage.vue')
+      },
+      {
+        path:'problems/:taskId/experiment',name:'learning-problem-lab',component:()=>import('@/views/practice/PracticeLab.vue')
+      },
+      {
+        path: 'submissions/:runId', name: 'learning-submission', component: () => import('@/views/practice/SubmissionPage.vue')
       },
       {
         path: 'tests', alias: 'exams', name: 'learning-exams', component: () => import('@/views/exam/ExamList.vue')
@@ -194,6 +207,9 @@ const routes: Array<RouteRecordRaw> = [
       },
       {
         path: 'tests/:examId', alias: 'exams/:examId', name: 'workspace-exam', component: () => import('@/views/exam/ExamRoom.vue')
+      },
+      {
+        path: 'problems', name: 'workspace-practice', component: () => import('@/views/practice/PracticeManage.vue')
       },
       {
         path: 'task-manage',

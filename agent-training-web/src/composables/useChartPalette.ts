@@ -11,7 +11,7 @@ function readPalette() {
   return {
     text, muted, surface, grid,
     primary: read('--student-accent'),
-    accent: read('--portal-mint'),
+    accent: read('--chart-secondary'),
     success: read('--status-success-color'),
     danger: read('--status-fail-color'),
     font: read('--font-body'),

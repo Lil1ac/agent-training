@@ -1,5 +1,6 @@
 package com.agent.training.resource.nativeflow;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.resource.knowledge.KnowledgeGradingCorpus;
 import com.agent.training.resource.service.StudentKnowledgeDatasetService;
 import com.agent.training.model.dto.PlatformModelBinding;
@@ -34,17 +35,17 @@ class HybridSearchTest {
                 "text-embedding", "platform", "vec", 3L));
         when(index.vectorCount(dataset, 3L)).thenReturn(3);
         var q = new float[]{1, 0};
-        when(models.embed(List.of("提问"))).thenReturn(List.of(q));
+        when(models.embed(List.of("提问"), Workload.INTERACTIVE)).thenReturn(List.of(q));
         when(index.semantic(eq(dataset), eq(3L), same(q), anyInt())).thenReturn(List.of(c, b));
         when(index.lexical(eq(dataset), eq("提问"), anyInt())).thenReturn(List.of(a, b));
-        var merged = search.search(new Query(actor, dataset, "HYBRID", "提问", 3, null, "r1"));
+        var merged = search.search(new Query(actor, dataset, "HYBRID", "提问", 3, null, "r1", Workload.INTERACTIVE));
         assertThat(merged).hasSize(3);
         assertThat(merged.get(0).segmentId()).isEqualTo(b.segment());
         assertThat(merged.get(0).documentId()).isEqualTo(b.document());
         assertThat(merged.get(0).datasetId()).isEqualTo(dataset);
         when(models.binding("rerank")).thenReturn(rerank);
-        when(models.rerank(eq("提问"), anyList(), eq(1))).thenReturn(List.of(1));
-        var result = search.search(new Query(actor, dataset, "HYBRID", "提问", 1, rerank, "r1"));
+        when(models.rerank(eq("提问"), anyList(), eq(1), eq(Workload.INTERACTIVE))).thenReturn(List.of(1));
+        var result = search.search(new Query(actor, dataset, "HYBRID", "提问", 1, rerank, "r1", Workload.INTERACTIVE));
         assertThat(result).containsExactly(merged.get(1));
     }
 
@@ -52,12 +53,12 @@ class HybridSearchTest {
         when(corpus.readableRevision(dataset, actor)).thenReturn("r1", "r2");
         when(models.binding("rerank")).thenReturn(rerank);
         when(index.lexical(any(), any(), anyInt())).thenReturn(List.of(row("私有正文"), row("其他")));
-        var request = new Query(actor, dataset, "FULL_TEXT", "问", 1, rerank, "r1");
+        var request = new Query(actor, dataset, "FULL_TEXT", "问", 1, rerank, "r1", Workload.INTERACTIVE);
         assertThatThrownBy(() -> search.search(request)).isInstanceOf(IllegalArgumentException.class);
         when(corpus.readableRevision(dataset, actor)).thenReturn("r1");
         when(models.binding("rerank")).thenReturn(null);
         assertThatThrownBy(() -> search.search(request)).isInstanceOf(IllegalArgumentException.class);
-        verify(models, never()).rerank(any(), any(), anyInt());
+        verify(models, never()).rerank(any(), any(), anyInt(), eq(Workload.INTERACTIVE));
     }
 
     @Test void cohereContractValidatesPositionsAndNeverRetriesMalformedAnswers() throws Exception {
@@ -86,8 +87,8 @@ class HybridSearchTest {
             var endpoint = new ModelEndpoint("http://127.0.0.1:" + server.getAddress().getPort() + "/v1",
                     "chat", "", "embed", 1L, "", "");
             var direct = new DirectModelClient(json, endpoint, "rank");
-            assertThat(direct.rerank("问", List.of("甲", "乙"), 2)).containsExactly(1, 0);
-            for (int i = 0; i < 2; i++) assertThatThrownBy(() -> direct.rerank("问", List.of("甲", "乙"), 2))
+            assertThat(direct.rerank("问", List.of("甲", "乙"), 2, Workload.INTERACTIVE)).containsExactly(1, 0);
+            for (int i = 0; i < 2; i++) assertThatThrownBy(() -> direct.rerank("问", List.of("甲", "乙"), 2, Workload.INTERACTIVE))
                     .isInstanceOf(DirectModelClient.Uncertain.class);
             assertThat(calls).hasValue(3);
         } finally {

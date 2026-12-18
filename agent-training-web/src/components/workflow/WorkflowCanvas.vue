@@ -1,5 +1,12 @@
 <template>
-  <div class="workflow-canvas-wrap" :class="{ 'is-external-graph': isExternalGraph, 'is-running': hasRunningExecution }">
+  <div
+    class="workflow-canvas-wrap"
+    :class="{
+      'is-external-graph': isExternalGraph,
+      'is-running': hasRunningExecution,
+      'workbench-ports': workbenchView || (teachingTools && canConnectNodes)
+    }"
+  >
     <div v-if="isExternalGraph && (props.warnings?.length ?? 0) > 0" class="warnings-bar">
       <el-icon class="warn-icon"><WarningFilled /></el-icon>
       <span v-for="(w, i) in (props.warnings || [])" :key="i" class="warn-text">{{ w }}</span>
@@ -41,8 +48,11 @@
         @zoom-end="syncViewportToStore"
       >
         <Background :variant="workbenchView ? 'dots' : 'lines'" :gap="20" :size="workbenchView ? 1.5 : 1"
-          :pattern-color="workbenchView ? 'var(--workbench-grid-dot)' : gridColor" />
+          :pattern-color="workbenchView ? 'var(--workbench-grid-dot)' : 'var(--student-border)'" />
         <Controls :show-interactive="!props.readOnly" />
+        <template #edge-insertable="edge">
+          <InsertEdge v-bind="edge" :editable="allowInsert" @choose="insertId = $event" />
+        </template>
         <template #node-custom="nodeProps">
           <CustomNode v-bind="nodeProps" :read-only="props.readOnly" :step-policy="effectiveStepPolicy" :breakpoint-node-ids="props.breakpointNodeIds || []" />
         </template>
@@ -59,6 +69,15 @@
           <IterationStartNode v-bind="nodeProps" />
         </template>
       </VueFlow>
+      <el-dialog :model-value="!!insertId" title="在连线上插入节点" width="min(530px,94vw)" append-to-body
+        @close="insertId = ''">
+        <p class="insert-description">插入后会保留原有变量。请检查下游需要使用哪一步的输出。分支和容器请先拖到空白处，再分别连线。</p>
+        <div class="insert-options">
+          <button v-for="kind in insertTypes" :key="kind" type="button" @click="chooseInsert(kind)">
+            <b>{{ nodeGuide[kind]?.[0] }}</b><small>{{ nodeGuide[kind]?.[1] }}</small>
+          </button>
+        </div>
+      </el-dialog>
     </div>
   </div>
 </template>
@@ -70,11 +89,14 @@ import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { WarningFilled } from '@element-plus/icons-vue'
 import CustomNode from './CustomNode.vue'
+import { practiceNodeWarning, usePracticeContext } from './composables/usePracticeContext'
+import { toolLabel, toolMime, toolNames, nodeGuide } from './nodeGuide'
+import { insertionPosition, makesCycle, splitConnection } from './insertion'
+import InsertEdge from './InsertEdge.vue'
 import LoopContainerNode from './nodes/loop/LoopContainerNode.vue'
 import LoopStartNode from './nodes/loop-start/LoopStartNode.vue'
 import IterationContainerNode from './nodes/iteration/IterationContainerNode.vue'
 import IterationStartNode from './nodes/iteration-start/IterationStartNode.vue'
-import { useAppStore } from '@/stores/appStore'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { graphToVueFlow } from '@/utils/workflowTransformer'
@@ -94,6 +116,10 @@ const emit = defineEmits<{
 const props = withDefaults(defineProps<{
   readOnly?: boolean
   workbenchView?: boolean
+  /** 节点实验优先展示所选节点，首次测量后再定位，后续缩放交给学生。 */
+  initialFocusNodeId?: string
+  teachingTools?: boolean
+  grading?: boolean
   stepPolicy?: any
   currentStep?: any
   graph?: { nodes: any[]; edges: any[] }
@@ -121,7 +147,6 @@ const props = withDefaults(defineProps<{
   selectedNode: undefined
 })
 
-const appStore = useAppStore()
 const taskStore = useTaskStore()
 const { canAddNode } = useWorkflowPermission()
 const { project, fitView, getViewport, removeEdges } = useVueFlow()
@@ -184,6 +209,11 @@ function fitWorkbenchOnOpen() {
   // 只在首次测量后定位。窄画布先读起点，之后增删节点和手动缩放都保留学员视角。
   requestAnimationFrame(() => {
     if (!canvasEl.value?.isConnected) return
+    const focus = props.initialFocusNodeId
+    if (focus && nodes.value.some(node => node.id === focus)) {
+      focusNodeById(focus, true)
+      return
+    }
     if (canvasEl.value.clientWidth <= 480) {
       const first = nodes.value.find(node => (node.data?.originalType || node.data?.type) === 'start') ?? nodes.value[0]
       if (first) void fitView({ nodes: [first.id], padding: 0.2, maxZoom: 1 })
@@ -202,11 +232,6 @@ watch(() => props.selectedNode, () => {
 }, { flush: 'post' })
 
 const isExternalGraph = computed(() => !!props.graph && Array.isArray(props.graph.nodes))
-
-const gridColor = computed(() => {
-  const isDark = appStore.theme === 'dark' || (appStore.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-  return isDark ? '#30363d' : '#e2e8f0'
-})
 
 const hasRunningExecution = computed(() => {
   const map = props.nodeExecutionByNodeId || {}
@@ -342,11 +367,15 @@ const onConnect = (params: any) => {
     ElMessage.warning('不能连接自身或重复连线')
     return
   }
+  if (makesCycle(edges.value, params.source, params.target)) {
+    ElMessage.warning('这条线会回到上游。需要重复执行时，请用循环节点设置每轮操作和退出条件。')
+    return
+  }
   // 连线只记录端点和出口，容器归属由两个节点共同确定。
   edges.value.push({
     ...params,
     id: edgeId,
-    type: 'default',
+    type: props.teachingTools && !sourceNode?.parentNode ? 'insertable' : 'default',
     class: 'edge-data-packet',
     zIndex: sourceNode?.parentNode ? 1002 : 0,
     selectable: true
@@ -471,37 +500,87 @@ const onDrop = (event: DragEvent) => {
   event.preventDefault()
   if (!event.dataTransfer) return
 
-  const typeStr = event.dataTransfer.getData('application/vueflow')
+  // 同一工具拖到 Agent 是授予可选权限，拖到空白处则成为独立的固定调用节点。
+  const tool = props.teachingTools ? event.dataTransfer.getData(toolMime) : ''
+  if (tool && !Object.prototype.hasOwnProperty.call(toolNames, tool)) return
+  const targetId = (event.target as Element)?.closest<HTMLElement>('.vue-flow__node')?.dataset.id
+  const target = nodes.value.find(node => node.id === targetId)
+  if (tool && target && !['loop','iteration'].includes(target.data?.type)) {
+    attachTool(target.id, tool)
+    return
+  }
+  const typeStr = tool ? '{"type":"tool"}' : event.dataTransfer.getData('application/vueflow')
   if (!typeStr) return
 
-  const nodeTypeInfo = JSON.parse(typeStr)
-  if (!canAddNode(nodeTypeInfo.type)) {
-    ElMessage.warning('本步骤不允许添加该节点')
+  let type: string
+  try {
+    type = JSON.parse(typeStr).type
+  } catch { return }
+  if (!type) return
+  const wire = (event.target as Element)?.closest<HTMLElement>('[data-insert-edge]')?.dataset.insertEdge
+  if (wire) {
+    placeNode(type, { x: 0, y: 0 }, tool, wire)
+    return
+  }
+  const { left, top } = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  placeNode(type, project({ x: event.clientX - left, y: event.clientY - top }), tool)
+}
+
+const practiceContext = usePracticeContext()
+const insertId = ref('')
+const insertTypes = computed(() => [
+  'llm', 'agent', 'tool', 'template-transform', 'parameter-extractor', 'list-operator', 'variable-aggregator',
+  'knowledge-retrieval', 'code', ...(!props.grading ? ['http-request','document-extractor'] : [])
+].filter(type => canAddNode(type) && !practiceNodeWarning(type, practiceContext.value)))
+const allowInsert = computed(() => !!(props.teachingTools && !taskStore.stepPolicy
+  && canConnectNodes.value && canDeleteEdges.value && insertTypes.value.length))
+
+function chooseInsert(type:string) {
+  const wire = insertId.value
+  insertId.value = ''
+  if (wire) placeNode(type, { x: 0, y: 0 }, '', wire)
+}
+
+function placeNode(type:string, position:{x:number;y:number}, tool='', wire?:string) {
+  if (isExternalGraph.value || props.readOnly) return
+  const unavailable = practiceNodeWarning(type, practiceContext.value)
+  if (!canAddNode(type) || unavailable) {
+    ElMessage.warning(unavailable || '本步骤不允许添加该节点')
     return
   }
 
-  const { left, top } = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  const position = project({ x: event.clientX - left, y: event.clientY - top })
-
-  const loopContainer = findLoopContainerAtPosition(position)
-  const iterationContainer = findIterationContainerAtPosition(position)
-// 单轮回答是终点，不能在 End 之外再追加一个。
-if (['end', 'answer'].includes(nodeTypeInfo.type)
-  && nodes.value.some(n => ['end', 'answer'].includes(n.data?.type))) {
-  ElMessage.warning('结束和回答节点只能选一个，请先移除现有终点')
-  return
-}
-if ((loopContainer || iterationContainer) && ['start', 'end', 'answer', 'loop', 'iteration'].includes(nodeTypeInfo.type)) {
-  ElMessage.warning('开始、结束、回答、循环和迭代节点只能放在最外层')
-  return
-}
-if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(nodeTypeInfo.type)) {
-  ElMessage.warning('请将该节点拖入循环容器')
-  return
-}
+  if (type === 'start' && nodes.value.some(node => node.data?.type === 'start')) {
+    ElMessage.warning('只需一个用户输入节点。要接收更多字段，请选中已有节点添加输入。')
+    return
+  }
+  const extra = type === 'loop' || type === 'iteration' ? 2 : 1
+  if (props.grading && nodes.value.length + extra > 10) {
+    ElMessage.warning('自动判题最多支持 10 个节点，循环或迭代的内部起点也占一个位置。请先合并或删除不需要的步骤。')
+    return
+  }
+  const edge = wire ? edges.value.find(e => e.id === wire) : undefined
+  if (wire && (!edge || !allowInsert.value || !insertTypes.value.includes(type))) {
+    ElMessage.warning('该节点需要单独连线。请先拖到空白处，再连接各个出口。')
+    return
+  }
+  const loopContainer = edge ? null : findLoopContainerAtPosition(position)
+  const iterationContainer = edge ? null : findIterationContainerAtPosition(position)
+  // 单轮回答和结束输出都属于终点。容器内的节点结束本轮后，流程回到容器本身。
+  if (['end', 'answer'].includes(type) && nodes.value.some(n => ['end', 'answer'].includes(n.data?.type))) {
+    ElMessage.warning('结束和回答节点只能选一个，请先移除现有终点')
+    return
+  }
+  if ((loopContainer || iterationContainer) && ['start', 'end', 'answer', 'loop', 'iteration'].includes(type)) {
+    ElMessage.warning('开始、结束、回答、循环和迭代节点只能放在最外层')
+    return
+  }
+  if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(type)) {
+    ElMessage.warning('请将该节点拖入循环容器')
+    return
+  }
 
   // 拖入循环节点：创建循环容器 + loop-start 子节点
-  if (nodeTypeInfo.type === 'loop') {
+  if (type === 'loop') {
     const loopId = resolveNodeIdForStep('loop') ?? generateId()
     const loopStartId = getStartNodeIdForNewLoop(loopId)
     const loopData = getDefaultDataForType('loop')
@@ -542,7 +621,7 @@ if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(
   }
 
   // 拖入迭代节点：创建迭代容器 + iteration-start 子节点
-  if (nodeTypeInfo.type === 'iteration') {
+  if (type === 'iteration') {
     const iterationId = resolveNodeIdForStep('iteration') ?? generateId()
     const iterStartId = getStartNodeIdForNewIteration(iterationId)
     const iterData = getDefaultDataForType('iteration')
@@ -584,14 +663,19 @@ if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(
 
   // 普通节点使用容器局部坐标。
 
-  const preferredId = resolveNodeIdForStep(nodeTypeInfo.type)
+  const preferredId = resolveNodeIdForStep(type)
   const data: Record<string, any> = {
-    ...getDefaultDataForType(nodeTypeInfo.type),
-    originalType: nodeTypeInfo.type,
+    ...getDefaultDataForType(type),
+    originalType: type,
     isNew: true
   }
 
-  if (['agent', 'parameter-extractor', 'question-classifier'].includes(nodeTypeInfo.type)) {
+  if (tool) {
+    data.tool = tool
+    data.title = toolLabel(tool)
+    data.arguments = {}
+  }
+  if (['agent', 'parameter-extractor', 'question-classifier'].includes(type)) {
     data.model = { ...getDefaultLlmModel(), mode: 'chat', completion_params: { max_tokens: 1024 } }
   }
 
@@ -610,8 +694,34 @@ if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(
     newNode.position = position
   }
 
+  if (edge) {
+    const boxes = nodes.value.filter(n=>!n.parentNode).map(n=>({
+      id:n.id, ...n.position,
+      width:n.dimensions?.width || parseFloat(n.style?.width) || 240,
+      height:n.dimensions?.height || parseFloat(n.style?.height) || 140,
+      locked:!canMoveNodes.value || n.draggable === false || !!taskStore.graphConfig?.nodes?.[n.id]?.lockPosition
+    }))
+    const layout = insertionPosition(boxes, edge, 240)
+    if (!layout) return
+    newNode.position = layout.position
+    // 同一帧内完成移位、增点和换线，便于整体撤销。分支出口只传给前一段连线。
+    for (const move of layout.moves) {
+      const node = nodes.value.find(n=>n.id === move.id)
+      node.position = move.position
+      taskStore.recordChange(move.id, 'position', move.position)
+    }
+    edges.value = edges.value.filter(e=>e.id !== wire)
+  }
   nodes.value.push(newNode)
   taskStore.addNode(newNode)
+  if (edge) {
+    for (const link of splitConnection(edge, newNode.id)) onConnect(link)
+    nextTick(() => {
+      emit('node-select', newNode)
+      void fitView({padding:0.1,maxZoom:1.2,duration:250})
+    })
+    ElMessage.success({ message: '已插入节点。原有变量引用保留，请检查下游输入。', grouping: true })
+  }
 }
 
 function mergeExecutionIntoNodes(nodeList: any[], execMap?: Record<string, any>): any[] {
@@ -633,11 +743,14 @@ watch(
     const newGraph = taskStore.originalGraph
     if (newGraph) {
       const { nodes: newNodes, edges: newEdges } = graphToVueFlow(newGraph)
+      if (props.grading && nodes.value.length !== newNodes.length) initialViewFitted = false
       const existingIds = new Set(newNodes.map((n: any) => n.id))
       const added = (taskStore.addedNodes || []).filter((n: any) => n?.id && !existingIds.has(n.id))
       const mergedNodes = [...newNodes, ...added]
       nodes.value = mergeExecutionIntoNodes(mergedNodes, props.nodeExecutionByNodeId)
-      edges.value = newEdges
+      edges.value = props.teachingTools ? newEdges.map(edge =>
+        mergedNodes.find(n => n.id === edge.source)?.parentNode ? edge : { ...edge, type: 'insertable' }
+      ) : newEdges
     } else {
       nodes.value = []
       edges.value = []
@@ -702,10 +815,11 @@ watch(
 )
 
 /** 由步骤点击等调用：定位到节点并打开悬浮检查器 */
-function focusNodeById(nodeId: string) {
+function focusNodeById(nodeId: string, initial = false) {
   const node = nodes.value.find((n: any) => n.id === nodeId)
   if (!node) return
-  fitView({ nodes: [nodeId], duration: 400, padding: 0.8, maxZoom: 1.2 })
+  const container = ['loop','iteration'].includes(node.data?.type)
+  fitView({ nodes: [nodeId], duration: initial ? 0 : 400, padding: container ? 0.08 : initial ? 0.45 : 0.8, maxZoom: 1.2 })
   nextTick(() => {
     emit('node-select', node)
     const rect = computeNodeScreenRect(node)
@@ -713,7 +827,61 @@ function focusNodeById(nodeId: string) {
   })
 }
 
-defineExpose({ focusNodeById })
+function attachTool(id: string, tool: string) {
+  if (!props.teachingTools || props.readOnly || isExternalGraph.value || !Object.prototype.hasOwnProperty.call(toolNames, tool)) return
+  const agent = nodes.value.find(node => node.id === id && node.data?.type === 'agent')
+  if (!agent) return ElMessage.info('请把工具拖到智能体节点上，或拖到空白区域单独调用')
+  const current = taskStore.changedData[id]?.['data.tools'] ?? agent.data.tools ?? []
+  if (current.includes(tool)) return ElMessage.info('该智能体已经可以使用这个工具')
+  if (current.length >= 8) return ElMessage.warning('每个智能体最多可选 8 个工具')
+  const tools = [...current, tool]
+  taskStore.recordChange(id, 'data.tools', tools)
+  agent.data.tools = tools
+  emit('node-select', { ...agent, data: { ...agent.data, tools } })
+  ElMessage.success('已允许智能体使用' + toolLabel(tool))
+}
+function fitToViewport() {
+  return fitView({ padding: 0.1, maxZoom: 1.2, duration: 240 })
+}
+// 单击添加也走拖放的权限、容器和节点上限检查。先找一处不覆盖已有节点的位置。
+function insertInView(type:string) {
+  if (!canvasEl.value || props.readOnly || isExternalGraph.value) return
+  const selected = props.selectedNode
+  const id = selected?.parentNode || selected?.parentId || selected?.id
+  const container = nodes.value.find(n => n.id === id && ['custom-loop','custom-iteration'].includes(n.type))
+  const inBody = container && !['loop','iteration','start','end','answer'].includes(type)
+  const width = ['loop','iteration'].includes(type)?800:245
+  const height = width===800 ? 300 : 118
+  const center = project({x:canvasEl.value.clientWidth/2,y:canvasEl.value.clientHeight/2})
+  const anchor=nodes.value.find(n=>n.id===id&&!n.parentNode&&!n.parentId) || (nodes.value.length===1?nodes.value[0]:null)
+  let point = anchor ? {x:anchor.position.x+(anchor.dimensions?.width||250)+85,y:anchor.position.y} :
+    {x:center.x-width/2,y:center.y-height/2}
+  if(inBody){
+    const count=nodes.value.filter(n=>n.parentNode===id||n.parentId===id).length
+    point={x:container.position.x+Math.min(150+Math.max(0,count-1)*260, (parseFloat(container.style?.width)||380)-70),
+           y:container.position.y+85}
+  } else {
+    const boxes=nodes.value.filter(n=>!n.parentNode&&!n.parentId).map(n=>({
+      x:n.position.x,y:n.position.y,w:n.dimensions?.width||parseFloat(n.style?.width)||n.width||250,
+      h:n.dimensions?.height||parseFloat(n.style?.height)||n.height||110
+    }))
+    search: for(let radius=0;radius<=boxes.length+2;radius++){
+      for(let x=-radius;x<=radius;x++)for(let y=-radius;y<=radius;y++){
+        if(Math.max(Math.abs(x),Math.abs(y))!==radius)continue
+        const at={x:point.x+x*(width+36),y:point.y+y*(height+45)}
+        if(boxes.every(b=>at.x+width+22<b.x||b.x+b.w+22<at.x||at.y+height+22<b.y||b.y+b.h+22<at.y)){
+          point=at
+          break search
+        }
+      }
+    }
+  }
+  const size=nodes.value.length
+  placeNode(type,point)
+  const inserted=nodes.value[size]
+  if(inserted)nextTick(()=>focusNodeById(inserted.id))
+}
+defineExpose({ focusNodeById, attachTool, fitToViewport, insertInView })
 
 const onNodeClick = (event: any) => {
   if (!(isExternalGraph.value && props.readOnly) && taskStore.skipNextNodeSelect) {
@@ -737,6 +905,12 @@ const focusCanvas = (event: MouseEvent) => {
 
 const onKeyDown = (event: KeyboardEvent) => {
   if (isExternalGraph.value || props.readOnly) return
+  if (event.key.toLowerCase() === 'f' && !event.ctrlKey && !event.metaKey && !event.altKey
+      && !(event.target as HTMLElement)?.closest('input,textarea,[contenteditable=true]')) {
+    event.preventDefault()
+    void fitToViewport()
+    return
+  }
   if (event.key !== 'Backspace' && event.key !== 'Delete') return
 
   // 优先处理选中连线的删除
@@ -769,6 +943,35 @@ const onKeyDown = (event: KeyboardEvent) => {
 </script>
 
 <style scoped>
+/* 节点实验、实训工作台和教师题库共用端口样式。拖线时目标入口也要保持可见。 */
+/* 端口中心贴在卡片边缘，额外命中面积由伪元素提供，不改变连线的锚点。 */
+.workbench-ports :deep(.custom-node .vue-flow__handle) {
+  opacity: 1;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--workbench-connector);
+  border-radius: 50%;
+  background: var(--student-surface);
+  box-shadow: none;
+}
+.workbench-ports :deep(.custom-node .vue-flow__handle::before) {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.workbench-ports :deep(.custom-node .custom-target-handle) { left: 0; }
+.workbench-ports :deep(.custom-node .custom-source-handle) { right: 0; transform: translate(50%, -50%); }
+.workbench-ports :deep(.custom-node .custom-source-handle .plus-icon) { display: none; }
+.workbench-ports :deep(.custom-node:hover .vue-flow__handle),
+.workbench-ports :deep(.custom-node.is-selected .vue-flow__handle) { border-color: var(--student-accent); }
+
+.insert-description { color:var(--student-muted); font-size:13px; line-height:1.7; }
+.insert-options { display:grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-top:14px; }
+.insert-options button { text-align:left; border:1px solid var(--student-border); border-radius:8px;
+  background:var(--student-surface); color:var(--student-text); cursor:pointer; padding:12px; }
+.insert-options button:hover { background:var(--practice-paper); border-color:var(--practice-accent); }
+.insert-options small { display:block; margin-top:5px; color:var(--student-muted); }
 .workflow-canvas-wrap {
   display: flex;
   flex-direction: column;

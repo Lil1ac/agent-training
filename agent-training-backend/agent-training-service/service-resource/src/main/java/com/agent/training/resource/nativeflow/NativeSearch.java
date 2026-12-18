@@ -21,7 +21,7 @@ public class NativeSearch {
     private final Semaphore slots = new Semaphore(4);
 
     public List<Passage> search(Query query) {
-        if (query == null || query.actor() == null || query.dataset() == null || query.limit() < 1 || query.limit() > 10
+        if (query == null || query.workload() == null || query.actor() == null || query.dataset() == null || query.limit() < 1 || query.limit() > 10
                 || query.method() == null || !Set.of("FULL_TEXT", "SEMANTIC", "HYBRID").contains(query.method())
                 || query.question() == null || query.question().isBlank()
                 || query.question().codePointCount(0, query.question().length()) > 2000) {
@@ -45,7 +45,7 @@ public class NativeSearch {
                 // 读取索引期间可能撤销共享。发给重排服务前再次校验，不发送对象键、文档 ID 或原文件。
                 checkRevision(before, query);
                 var selected = candidates.subList(0, Math.min(16, candidates.size()));
-                var order = models.rerank(query.question(), selected.stream().map(NativeIndexStore.Entry::body).toList(), size);
+                var order = models.rerank(query.question(), selected.stream().map(NativeIndexStore.Entry::body).toList(), size, query.workload());
                 candidates = order.stream().map(selected::get).toList();
             }
             checkRevision(before, query);
@@ -62,7 +62,7 @@ public class NativeSearch {
         if (model == null) throw new IllegalArgumentException("请先配置向量模型");
         if (index.vectorCount(query.dataset(), model.revision()) == 0) return List.of();
         var lexical = hybrid ? index.lexical(query.dataset(), query.question(), window) : List.<NativeIndexStore.Entry>of();
-        var question = models.embed(List.of(query.question())).get(0);
+        var question = models.embed(List.of(query.question()), query.workload()).get(0);
         var semantic = index.semantic(query.dataset(), model.revision(), question, window);
         return hybrid ? fuse(lexical, semantic) : semantic;
     }

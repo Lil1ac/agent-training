@@ -1,0 +1,506 @@
+/* 题库使用现有门户的导航、主题、字体和控件。作用域限定到题库，避免影响画布与管理页面。 */
+.oj {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  min-width: 0;
+  color: var(--student-text);
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.oj,
+.oj *,
+.oj *::before,
+.oj *::after {
+  box-sizing: border-box;
+}
+.oj h1,
+.oj h2,
+.oj h3,
+.oj p {
+  margin: 0;
+}
+.oj h1 {
+  font-size: var(--portal-title-size);
+  line-height: 1.4;
+  font-weight: 650;
+}
+.oj h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.oj h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.oj :is(h1, h2, h3, p, summary) { overflow-wrap: anywhere; }
+.oj h1 small {
+  margin-left: 6px;
+}
+.oj small,
+.oj .muted {
+  color: var(--student-muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.oj a {
+  text-decoration: none;
+  color: inherit;
+}
+.oj :where(button:not([class*='el-']), select) {
+  font-family: inherit;
+  cursor: pointer;
+  font-size: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.oj button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.oj :is(button, a, select, summary):focus-visible {
+  outline: 2px solid var(--practice-accent);
+  outline-offset: 2px;
+}
+.oj .oj-nav :focus-visible { outline-offset: -2px; }
+.oj :is(button, a).oj-link,
+.oj-link,
+.oj-overline {
+  color: var(--practice-accent);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+@media (hover: hover) {
+  .oj .oj-link:not(:disabled):hover,
+  .oj a.oj-run:hover b,
+  .oj .oj-question-link:hover b {
+    color: var(--practice-deep);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+.oj :is(button, a).oj-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 14px;
+  min-height: 36px;
+  font-weight: 550;
+  font-size: 14px;
+  flex-shrink: 0;
+  border-radius: var(--el-border-radius-base);
+  line-height: 1.45;
+  color: var(--student-text);
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.oj :is(button, a).oj-button.primary {
+  color: var(--practice-on-solid);
+  background: var(--practice-accent);
+  border-color: var(--practice-accent);
+}
+@media (hover: hover) {
+  .oj :is(button, a).oj-button:not(.primary, :disabled):hover {
+    border-color: var(--practice-accent);
+    color: var(--practice-accent);
+  }
+  .oj :is(button, a).oj-button.primary:not(:disabled):hover {
+    background: var(--practice-deep);
+  }
+}
+.oj-nav,
+.oj-actions,
+.oj-between,
+.oj-heading,
+.oj-top,
+.oj-filters,
+.oj-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.oj-between,
+.oj-heading,
+.oj-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.oj-top {
+  border-bottom: 1px solid var(--student-border);
+  margin-bottom: 21px;
+}
+.oj-top > .oj-link {
+  padding-bottom: 14px;
+}
+.oj-heading {
+  margin-bottom: 17px;
+}
+.oj-heading .el-input {
+  width: min(25vw, 300px);
+  height: 40px;
+}
+.oj-nav {
+  gap: clamp(14px, 2.2vw, 36px);
+  color: var(--portal-secondary);
+  max-width: 100%;
+  overflow-x: auto;
+}
+.oj-nav :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  padding: 6px 2px 11px;
+  font-size: 14px;
+}
+.oj .oj-nav .selected {
+  color: var(--practice-accent);
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+.oj-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 23vw, 325px);
+  gap: 21px;
+}
+.oj-paper {
+  min-width: 0;
+  border-radius: var(--portal-radius);
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
+  box-shadow: var(--portal-shadow);
+}
+.oj-pad {
+  padding: clamp(16px, 1.5vw, 24px);
+}
+.oj-rail {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.oj-number {
+  font-size: 30px;
+  font-weight: 700;
+  margin-top: 12px;
+}
+.oj-bars,
+.oj-meter {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 9px;
+  margin: 9px 0;
+}
+.oj-bars i,
+.oj-meter {
+  flex: 1;
+  background: var(--student-border);
+  border-radius: 3px;
+}
+.oj-bars i,
+.oj-meter i {
+  height: 100%;
+}
+.oj-meter {
+  height: 8px;
+}
+.oj-meter i,
+.oj-bars i.p3 {
+  background: var(--practice-accent);
+  border-radius: inherit;
+}
+.oj-bars i.p2 {
+  background: var(--book-gold);
+}
+.oj-filters {
+  padding: 15px 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.oj-toggle {
+  margin-right: auto;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.oj .oj-toggle button {
+  padding: 7px 11px;
+  border-radius: 8px;
+}
+.oj .oj-toggle button.active,
+.oj-rank.mine {
+  background: var(--practice-soft);
+  color: var(--practice-accent);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .oj .oj-toggle button:not(.active, :disabled):hover { background: var(--student-hover); }
+  .oj .oj-nav :is(a, button):hover { color: var(--practice-accent); }
+}
+.oj-question,
+.oj-run,
+.oj-rank,
+.oj-skill {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 84px 72px 34px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--portal-line);
+  text-align: center;
+}
+.oj .oj-run {
+  grid-template-columns: 78px minmax(0, 1fr) 92px 65px 74px 16px;
+}
+.oj-rank {
+  grid-template-columns: 15% 1fr 20% 18%;
+}
+.oj-skill {
+  grid-template-columns: minmax(100px, 1fr) 110px minmax(100px, 2fr) 80px 104px;
+  text-align: left;
+  padding: 18px 24px;
+}
+.oj-question:last-child,
+.oj-run:last-child,
+.oj-rank:last-child {
+  border-radius: 0 0 var(--portal-radius) var(--portal-radius);
+}
+.oj :is(article.oj-question, .oj-run):hover {
+  background: var(--practice-paper);
+}
+.oj-id {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  color: var(--student-muted);
+  overflow-wrap: anywhere;
+}
+.oj-question .oj-id {
+  min-width: 48px;
+  max-width: 26%;
+}
+.oj .oj-question-link {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+.oj-flex {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.oj-flex b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.oj-indicator {
+  display: grid;
+  justify-items: center;
+  font-size: 20px;
+}
+.oj-indicator > i:not(.el-icon) {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--portal-control-border);
+}
+.oj .oj-save {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  width: 34px;
+  height: 34px;
+  color: var(--student-muted);
+}
+.oj .oj-save:is(.saved, :hover) {
+  color: var(--practice-warm);
+}
+.oj .oj-labels {
+  font-size: 12px;
+  color: var(--student-muted);
+  background: var(--practice-paper);
+  padding-block: 8px;
+}
+.oj-rank:first-child {
+  border-radius: var(--portal-radius) var(--portal-radius) 0 0;
+  border-top: none;
+}
+.oj-labels span:nth-child(2) {
+  text-align: left;
+}
+.oj-level,
+.oj-status {
+  font-size: 13px;
+}
+.oj .full,
+.oj-indicator.p3,
+.oj-level.d0,
+.oj-status.is-PASSED {
+  color: var(--practice-accent);
+}
+.oj-level.d1,
+.oj-indicator.p2,
+.oj-status.is-PENDING,
+.oj-status.is-RUNNING {
+  color: var(--practice-warm);
+}
+.oj-level.d2,
+.oj-status.is-FAILED,
+.oj-status.is-ERROR {
+  color: var(--status-fail-color);
+}
+.oj .el-pagination {
+  justify-content: center;
+  margin: 22px 0;
+}
+.oj .oj-prose {
+  overflow-wrap: anywhere;
+  line-height: 1.85;
+}
+.oj-prose > * + *,
+.oj .oj-prose p + p {
+  margin-top: 12px;
+}
+.oj-prose h3 {
+  margin: 22px 0 8px;
+}
+.oj-prose pre,
+.oj .oj-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+  background: var(--student-hover);
+  border-radius: 8px;
+  line-height: 1.7;
+}
+.oj.oj-gap,
+.oj .oj-gap {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.oj .oj-stack {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.oj .oj-note {
+  font-size: 13px;
+  color: var(--student-muted);
+}
+.oj details > summary {
+  cursor: pointer;
+}
+@media (max-width: 1180px) {
+  .oj-grid {
+    grid-template-columns: minmax(0, 1fr) 246px;
+    gap: 14px;
+  }
+  .oj-question {
+    grid-template-columns: 30px minmax(0, 1fr) 55px 55px 30px;
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .oj-toggle {
+    width: 100%;
+  }
+}
+@media (max-width: 1020px) {
+  .oj-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oj-rail {
+    grid-template-columns: repeat(auto-fit, minmax(246px, 1fr));
+    align-items: start;
+  }
+}
+@media (max-width: 680px) {
+  .oj-top {
+    margin-bottom: 14px;
+  }
+  .oj-nav {
+    gap: 16px;
+  }
+  .oj-nav .el-icon {
+    display: none;
+  }
+  .oj-nav :is(a, button) {
+    font-size: 14px;
+  }
+  .oj-heading .oj-actions {
+    width: 100%;
+  }
+  .oj-heading .el-input {
+    flex: 1;
+  }
+  .oj .oj-toggle button {
+    padding: 6px 8px;
+  }
+  .oj .oj-question {
+    grid-template-columns: 28px minmax(0, 1fr) 43px 54px 24px;
+    gap: 4px;
+  }
+  .oj .oj-question.oj-labels {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .oj .oj-question-link {
+    display: grid;
+    gap: 0;
+  }
+  .oj .oj-question .oj-id {
+    max-width: none;
+  }
+  .oj .oj-flex b {
+    font-size: 14px;
+  }
+  .oj .oj-flex small {
+    font-size: 12px;
+  }
+  .oj .oj-save {
+    width: 26px;
+  }
+  .oj .oj-run {
+    grid-template-columns: minmax(0, 1fr) 52px 54px;
+    text-align: right;
+    gap: 6px;
+    padding: 12px;
+  }
+  .oj-run > :is(.oj-id, .el-icon, span:nth-child(4)) {
+    display: none;
+  }
+  .oj-skill {
+    grid-template-columns: 1fr auto auto;
+    gap: 8px;
+    padding: 14px;
+  }
+  .oj-skill .oj-meter {
+    grid-column: span 2;
+    grid-row: 2;
+  }
+  .oj-rank {
+    font-size: 12px;
+    grid-template-columns: 36px 1fr 52px 42px;
+    padding: 12px 8px;
+    gap: 6px;
+  }
+  .oj .oj-rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

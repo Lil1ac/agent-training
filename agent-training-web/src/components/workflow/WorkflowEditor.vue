@@ -1,5 +1,11 @@
 <template>
-  <WorkflowWorkbenchLayout ref="layoutRef" v-if="taskId" :workbench="workbenchContext">
+  <el-result v-if="experimentLoadError" icon="warning" title="画布暂时无法打开" :sub-title="experimentLoadError">
+    <template #extra>
+      <el-button v-if="practice" @click="router.push(problemRoute(taskId))">返回题面</el-button>
+      <el-button type="primary" @click="experimentHandleTaskSelect(effectiveTaskId)">重新加载</el-button>
+    </template>
+  </el-result>
+  <WorkflowWorkbenchLayout ref="layoutRef" v-else-if="taskId" :workbench="workbenchContext">
     <template #header-actions>
       <el-tag v-if="isStandardMode && viewData?.state?.status" :type="taskStatusTagType" effect="plain" class="header-status-tag">{{ taskStatusLabel }}</el-tag>
       <el-button
@@ -12,7 +18,20 @@
       <el-button v-if="!examId" type="default" plain :disabled="isStandardMode ? !viewData : !studentWorkflow?.id" @click="runHistoryDrawerVisible = true">运行记录</el-button>
       <el-button v-if="examId" plain :icon="ArrowLeft" @click="router.push({ name: 'learning-exam', params: { examId } })">返回测试</el-button>
       <el-button v-else-if="isStandardMode" type="success" plain @click="goToFreeMode">进入自由实验</el-button>
+      <template v-else-if="practice">
+        <el-button plain @click="router.push(problemRoute(taskId))">返回题面</el-button>
+        <el-button class="practice-submit" type="success" :disabled="!draftReady||experimentRunLoading||practiceBusy||experimentVersionOutdated"
+          @click="bench?.submit()">提交评测</el-button>
+      </template>
       <el-button v-else type="info" plain @click="goToStandardMode">返回标准演练</el-button>
+    </template>
+    <template v-if="practice && currentTask" #problem>
+      <div class="oj"><ProblemStatement :task="currentTask" compact :readonly="!canFillSample || practiceBusy" @try="bench?.choose($event)" /></div>
+    </template>
+    <template v-if="practice && currentTask" #practice-bench>
+      <PracticeBench ref="bench" v-model:note="draftNote" :task="currentTask" :source="source"
+        :sample-index="practiceSampleIndex" :disabled="!canFillSample" :run-full="runForPractice"
+        @fill="fillPractice" @busy="practiceBusy=$event" @focus="locatePracticeNode" />
     </template>
     <template #guide-suggested-input>
       <TaskTestCasesPanel
@@ -46,7 +65,39 @@
       </el-button-group>
       <el-tag v-if="isExperimentMode && experimentVersionOutdated" type="warning">任务已发布新版本，请在“更多”中重置为模板；历史运行记录仍可查看</el-tag>
       <!-- 自由实验工具栏 -->
-      <el-button-group v-if="isExperimentMode">
+      <template v-if="practice && !experimentVersionOutdated">
+        <el-dropdown trigger="click">
+          <el-button :disabled="experimentRunLoading||practiceBusy||!draftReady">
+            {{ source==='blank'?'自主搭建':'初始画布' }} <el-icon><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item @click="switchStart">{{ source==='blank'?'切换到初始画布':'切换到自主搭建' }}</el-dropdown-item>
+              <el-dropdown-item @click="draft.reset">重置当前草稿</el-dropdown-item>
+              <el-dropdown-item @click="bench?.notes()">实验笔记</el-dropdown-item>
+              <el-dropdown-item @click="draft.save">保存到服务器</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button-group>
+          <el-button title="撤销 Ctrl+Z" :disabled="!draft.undoable.value" @click="draft.undo()">撤销</el-button>
+          <el-button title="重做 Ctrl+Y" :disabled="!draft.redoable.value" @click="draft.redo()">重做</el-button>
+        </el-button-group>
+        <el-dropdown trigger="click" @command="(id: string) => layoutRef?.focusNodeById?.(id)">
+          <el-button :disabled="!draftReady || !locatable.length">定位节点<el-icon><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="item in locatable" :key="item.id" :command="item.id">
+                {{ item.parentId ? '↳ ' : '' }}{{ item.title }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button text class="draft-state" :disabled="!draftReady || practiceBusy || experimentRunLoading"
+          :type="['conflict','offline'].includes(draft.sync.state.value)?'warning':'default'"
+          :title="draft.sync.reason.value||'立即同步草稿与笔记'" @click="draft.save">{{ draft.sync.status.value }}</el-button>
+      </template>
+      <el-button-group v-else-if="isExperimentMode">
         <el-button @click="handleRestoreSaved" :icon="Refresh" :loading="restoreLoading" :disabled="experimentRunLoading">恢复保存</el-button>
         <el-button type="primary" @click="saveWorkflow" :loading="experimentSaveLoading" :disabled="experimentRunLoading || experimentVersionOutdated" :icon="Check">保存</el-button>
         <el-dropdown trigger="click" @command="(cmd: string) => cmd === 'resetToTemplate' && handleResetToTemplate()">
@@ -95,11 +146,16 @@
       <RunInputAndResultPanel
         v-else
         :input-list="rightPanelInputList"
+        :practice="!!practice"
         :last-run-result-text="rightPanelResultText"
         :output-fields="lastRunOutputFields"
         :last-run-error="lastRunError"
         :user-input-summary="lastRunInputSummary"
         :run-loading="rightPanelRunLoading"
+        :allow-replay="!!baselineRunId && !examId && !hasFileUpload"
+        :reused-count="reusedCount"
+        :require-full-run="!isExperimentMode"
+        @replay="runIncremental"
         :run-queued="currentRunStatus === 'QUEUED' || currentRunStatus === 'CLAIMED'"
         :can-run="rightPanelCanRun"
         :run-hint="rightPanelRunHint"
@@ -110,7 +166,7 @@
         :run-just-finished="isStandardMode ? runJustFinished : undefined"
         :stop-loading="stopLoading"
         :show-stop="true"
-        :editable-params="isExperimentMode"
+        :editable-params="isExperimentMode && !practice"
         @run="rightPanelRunHandler"
         @stop="stopRunClick()"
         @add-param="isExperimentMode && addInputParam()"
@@ -162,6 +218,14 @@ import { generateDiff, processGraphData, validateWorkflowGraph } from '@/utils/w
 import { useRunHistory, type InputParam } from '@/components/experiment-analysis/composables/useRunHistory'
 
 import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
+import { providePracticeContext } from './composables/usePracticeContext'
+import PracticeBench from '@/views/practice/PracticeBench.vue'
+import ProblemStatement from '@/views/practice/ProblemStatement.vue'
+import { problemRoute, solveRoute } from '@/views/practice/practice'
+import { nodeGuide } from './nodeGuide'
+import { provideVariableDrag } from './composables/useVariableDrag'
+import { usePracticeDraft } from '@/views/practice/usePracticeDraft'
+import type { PracticeSample, StartFrom } from '@/types/Practice'
 import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
 import type { WorkbenchLayoutContext } from '@/components/workflow/WorkflowWorkbenchLayout.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
@@ -186,7 +250,7 @@ import { useWorkflowChat } from '@/components/workflow/composables/useWorkflowCh
 import {
   evaluationStatusLabels, evaluationTagType, useEvaluationResult
 } from '@/components/workflow/composables/useEvaluationResult'
-import { deepClone } from '@/utils/workflowGraph'
+import { deepClone, stableStringify } from '@/utils/workflowGraph'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 
 const props = withDefaults(defineProps<{ taskId?: string; examId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
@@ -250,6 +314,7 @@ const showGuide = ref(true)
 
 /** 实验模式：学员工作流数据 */
 const studentWorkflow = ref<StudentWorkflow | null>(null)
+const experimentLoadError = ref('')
 /** 实验模式：本地记录的已完成步骤 ID（不调校验接口，仅前端标记） */
 const freeModeCompletedSteps = ref<string[]>([])
 const experimentSaveLoading = ref(false)
@@ -278,6 +343,24 @@ const runLoading = ref(false)
 const resetLoading = ref(false)
 const currentRunId = ref<string | null>(null)
 const currentRunStatus = ref('')
+const baselineRunId = ref<string>()
+const reusedCount = ref<number>()
+let baselineTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearBaseline() {
+  clearTimeout(baselineTimer)
+  baselineRunId.value = undefined
+  reusedCount.value = undefined
+}
+
+watch([currentUserId, effectiveTaskId, effectiveMode, () => props.examId], clearBaseline)
+onUnmounted(clearBaseline)
+
+function runIncremental() {
+  const base = baselineRunId.value
+  if (!base || isChatWorkflow.value || props.examId || hasFileUpload.value) return
+  return isExperimentMode.value ? runWorkflow(base) : runStandard(base)
+}
 const runAbortController = ref<AbortController | null>(null)
 const stopLoading = ref(false)
 const {
@@ -366,6 +449,13 @@ function handleSSEEvent(eventData: any) {
     },
     onFinished: (status, error) => {
       clearActiveOnFinish()
+      if (status === 'succeeded' && !isChatWorkflow.value && !props.examId && currentRunId.value) {
+        clearBaseline()
+        baselineRunId.value = currentRunId.value
+        if (eventData.data?.base_run_id) reusedCount.value = Number(eventData.data.reused_nodes) || 0
+        // 服务端保留 55 分钟选择窗口，提前关闭入口；后端仍须独立校验时效和所有权。
+        baselineTimer = setTimeout(() => { baselineRunId.value = undefined }, 54 * 60 * 1000)
+      }
       if (status === 'failed') lastRunError.value = workflowErrorToChinese(error || '执行失败')
       if (status === 'unknown') lastRunError.value = '运行结果待核对，请先查看运行记录，避免重复调用外部服务。'
       if (stopLoading.value) {
@@ -379,14 +469,84 @@ function handleSSEEvent(eventData: any) {
 
 /** ========== 实验模式专用变量 ========== */
 const experimentRunLoading = ref(false)
+// 对比本次运行提交的图。撤销到运行时的版本后，原有的结果仍然有效。
+const practiceRunGraph = ref('')
 const experimentInputList = ref<InputParam[]>([])
+const bench = ref<InstanceType<typeof PracticeBench>>()
+const practiceBusy = ref(false)
+const practice = computed(() => isExperimentMode.value && !props.examId ? currentTask.value?.practice : null)
+// 切换起点时工作台按 fullPath 重建。卸载时不能把旧图写入新起点的草稿。
+const source: StartFrom = route.query.from === 'blank' ? 'blank' : 'starter'
+const draft = usePracticeDraft(currentUserId, currentTask, source, () => {
+  selectedNode.value = null
+  clearBaseline()
+  syncInputParams()
+})
+const { note: draftNote, ready: draftReady } = draft
+const practiceSampleIndex = ref(Number(route.query.sample ?? 0))
+const canFillSample = computed(() => draftReady.value && !experimentVersionOutdated.value && !experimentRunLoading.value)
+providePracticeContext(computed(() => practice.value ? { student: true, datasetId: practice.value.datasetId } : null))
+provideVariableDrag(computed(() => !!practice.value && draftReady.value && !practiceBusy.value && !experimentRunLoading.value))
+// 仅从学生可见的起始图和样例推荐工具。切到自主搭建也保留这些提示。
+const preferredTools = computed(() => {
+  if (!practice.value) return []
+  const names = new Set<string>()
+  for (const sample of practice.value.samples) {
+    const action = sample.action?.match(/^tools?:(.+)$/)
+    action?.[1]?.split(',').forEach(name => names.add(name))
+  }
+  for (const { data } of processGraphData(currentTask.value?.templateGraph)?.nodes ?? []) {
+    if (data.type === 'tool' && data.tool) names.add(data.tool)
+    if (data.type === 'agent' && Array.isArray(data.tools)) {
+      for (const name of data.tools) if (typeof name === 'string') names.add(name)
+    }
+  }
+  return Array.from(names)
+})
+// 大图可以直接跳到容器内步骤，避免先找小节点再放大。
+const locatable = computed(() => !draftReady.value ? [] : generateDiff().nodes
+  .filter(n=>!['iteration-start','loop-start'].includes(n.data.type))
+  .map(n=>({id:n.id, parentId:n.parentId, title:n.data.title || nodeGuide[n.data.type]?.[0] || n.data.type})))
+function switchStart() {
+  draft.flush()
+  void router.push(solveRoute(taskId.value, source === 'blank' ? 'starter' : 'blank'))
+}
+async function locatePracticeNode(id: string) {
+  await nextTick()
+  if (!generateDiff().nodes?.some((n: any) => n.id === id)) {
+    ElMessage.info('当前草稿中已没有这个节点，可在原提交中回放')
+    return
+  }
+  layoutRef.value?.focusNodeById?.(id)
+}
+
+function fillPractice(sample: PracticeSample) {
+  syncInputParams()
+  experimentInputList.value.forEach(p => { p.value = sample.inputs[p.key] ?? '' })
+  // 草稿加载、手动选样例和提交前的完整运行共用此入口，保证高亮与填入的样例一致。
+  practiceSampleIndex.value = sample.index
+  layoutRef.value?.showRunPanel?.()
+}
+async function runForPractice() {
+  const sample = practice.value?.samples[0]
+  if (!sample || experimentRunLoading.value || experimentVersionOutdated.value || !studentWorkflow.value?.id) return
+  if (!(await assertPreflightNotRunning('experiment')) || experimentRunLoading.value) return
+  fillPractice(sample)
+  draft.flush()
+  // 保留发起运行这一刻的图，等待 SSE 确认成功后提交同一版本。运行中的编辑仍属于下一版。
+  const graph = deepClone(currentWorkflow())
+  const previous = baselineRunId.value
+  await executeWorkflowRun({ userId: currentUserId.value, taskId: taskId.value, graph, inputs: sample.inputs }, 'experiment', false)
+  if (!baselineRunId.value || baselineRunId.value === previous || reusedCount.value != null) return
+  return { runId: baselineRunId.value, graph }
+}
 
 /** ========== 右侧面板统一数据（两模式共用） ========== */
 const rightPanelInputList = computed(() => isExperimentMode.value ? experimentInputList.value : inputList.value)
 const rightPanelResultText = lastRunResultText
 const rightPanelRunLoading = computed(() => isExperimentMode.value ? experimentRunLoading.value : runLoading.value)
 const rightPanelCanRun = computed(() => isExperimentMode.value
-  ? (!experimentVersionOutdated.value && !!studentWorkflow.value?.id && !!studentWorkflow.value?.graphData)
+  ? (!practiceBusy.value && !experimentVersionOutdated.value && !!studentWorkflow.value?.id && !!studentWorkflow.value?.graphData)
   : canRun.value)
 // 只解释已有的运行条件，运行前仍由各模式的处理函数进行校验。
 const rightPanelRunHint = computed(() => {
@@ -468,6 +628,7 @@ function getRunFailureMessage(error: any, contextText: string): string {
 /** 四种运行组合共用状态与清理流程；聊天消息入列仍由聊天入口负责。 */
 async function executeWorkflowRun(payload: LabRunRequest, mode: 'standard' | 'experiment', chat: boolean): Promise<void> {
   const loading = mode === 'standard' ? runLoading : experimentRunLoading
+  if (practice.value) practiceRunGraph.value = stableStringify(payload.graph)
   // 结果只引用发起这次请求时的表单入参；之后编辑草稿不能改写旧输出的上下文。
   const formKeys = new Set(rightPanelInputList.value.map(field => field.key.trim()))
   const fields = Object.entries(payload.inputs ?? {}).filter(([key]) => formKeys.has(key))
@@ -476,6 +637,7 @@ async function executeWorkflowRun(payload: LabRunRequest, mode: 'standard' | 'ex
     return fields.length === 1 ? text : `${key}：${text}`
   }).join('\n')
   loading.value = true
+  reusedCount.value = undefined
   currentRunId.value = null
   runAbortController.value = null
   detailTraceRef.value = null
@@ -641,10 +803,15 @@ const workbenchContext = computed(() => {
       })
     })()
     return {
-      hasContent: !!currentTask.value,
+      // 先恢复学生所选起点的草稿。提前展示通用进度会短暂出现另一张图，还可能丢失刚做的修改。
+      hasContent: !!currentTask.value && (!practice.value || draftReady.value || experimentVersionOutdated.value),
       isStandardMode: false,
       headerTitle: currentTask.value?.name || '自由实验',
-      headerTagLabel: '自由实验',
+      headerTagLabel: practice.value?.settings.code || '自由实验',
+      practice: !!practice.value,
+      practiceGraphChanged: !!practice.value && !!practiceRunGraph.value && !experimentRunLoading.value &&
+        !displayedTrace.value && stableStringify(currentWorkflow()) !== practiceRunGraph.value,
+      preferredTools: preferredTools.value,
       headerTagType: 'info' as const,
       canvasReadOnly: experimentVersionOutdated.value,
       canvasStepPolicy: undefined,
@@ -828,6 +995,18 @@ const guidedSteps = computed<GuideStep[]>(() => {
 const experimentVersionOutdated = computed(() => !!studentWorkflow.value && !!currentTask.value &&
   (studentWorkflow.value.taskVersionId ?? null) !== (currentTask.value.publishedVersionId ?? null))
 
+watch([practice, studentWorkflow, currentUserId, experimentVersionOutdated], async () => {
+  if (!practice.value || !studentWorkflow.value?.id || !currentUserId.value || experimentVersionOutdated.value || draftReady.value) return
+  await nextTick()
+  if (currentTask.value?.id !== taskId.value || !practice.value || experimentVersionOutdated.value) return
+  await draft.initialize()
+  if (!draftReady.value || !practice.value) return
+  await nextTick()
+  const sample = practice.value.samples.find(s => String(s.index) === route.query.sample) || practice.value.samples[0]
+  if (sample) fillPractice(sample)
+  if (typeof route.query.focus === 'string') await locatePracticeNode(route.query.focus)
+}, { flush: 'post' })
+
 // 只有独立的自由实验向检索节点提供调试上下文，公开测试、标准演练和教师画布不提供。
 provide(experimentTrialKey, computed(() => {
   const versionId = studentWorkflow.value?.taskVersionId
@@ -868,7 +1047,7 @@ const taskStatusTagType = computed(() => {
 
 /** 可提交：进行中且步骤已完成 */
 const canSubmit = computed(() => {
-  return viewData.value?.state?.status === 'IN_PROGRESS' && canRun.value
+  return viewData.value?.state?.status === 'IN_PROGRESS' && canRun.value && reusedCount.value == null
 })
 
 const submitLoading = ref(false)
@@ -981,6 +1160,7 @@ const handleReset = async () => {
     
   // 重置进度后，旧会话中的消息与当前图不再匹配。
     _clearChat()
+    clearBaseline()
     resetRunOutput()
     lastRunInputSummary.value = ''
     lastRunError.value = ''
@@ -1234,7 +1414,7 @@ const handleStepComplete = async () => {
   await completeStep()
 }
 
-const runStandard = async () => {
+const runStandard = async (baseRunId?: string) => {
   if (!currentUserId.value || runLoading.value) return
   if (!canRun.value) {
     ElMessage.warning('请先完成所有步骤')
@@ -1247,7 +1427,7 @@ const runStandard = async () => {
   const runtimeGraph = currentWorkflow()
 
   await executeWorkflowRun(
-    { userId: currentUserId.value, taskId: taskId.value, inputs, graph: runtimeGraph }, 'standard', false)
+    { userId: currentUserId.value, taskId: taskId.value, inputs, graph: runtimeGraph, baseRunId }, 'standard', false)
 }
 
 /** 聊天工作流：发送消息并流式接收回复（使用同一运行生命周期，保留 query 和会话标识） */
@@ -1351,6 +1531,7 @@ watch(() => effectiveMode.value, (newMode) => {
 
 /** 处理任务选择（实验模式） */
 const experimentHandleTaskSelect = async (id: string) => {
+  experimentLoadError.value = ''
   clearLogEntries()
   experimentInputList.value = []
   studentWorkflow.value = null
@@ -1371,6 +1552,10 @@ const experimentHandleTaskSelect = async (id: string) => {
       localTask.value = null
     }
     await fetchStudentWorkflow()
+    if (practice.value && (!studentWorkflow.value || !currentTask.value?.publishedVersionId)) {
+      experimentLoadError.value = '未能读取本题进度，请检查网络后重新加载。已保存的草稿仍会保留。'
+      return
+    }
     const reRun = (window.history.state as any)?.reRunInputs
     if (reRun && typeof reRun === 'object') {
       const map = new Map(Object.entries(reRun).map(([k, v]) => [k, String(v ?? '')]))
@@ -1382,6 +1567,7 @@ const experimentHandleTaskSelect = async (id: string) => {
       }
     }
   } catch (error) {
+    experimentLoadError.value = '未能读取题目，请检查网络和访问权限后重试。'
     console.error('获取任务详情失败', error)
   }
 }
@@ -1461,6 +1647,7 @@ const handleResetToTemplate = async () => {
     await fetchStudentWorkflow()
     syncInputParams()
     _clearChat()
+    clearBaseline()
     resetRunOutput()
     lastRunError.value = ''
     clearLogEntries()
@@ -1507,7 +1694,7 @@ const saveWorkflow = async () => {
 }
 
 /** 实验模式：普通工作流执行 */
-const runWorkflow = async () => {
+const runWorkflow = async (baseRunId?: string) => {
   if (experimentVersionOutdated.value) {
     ElMessage.warning('任务已更新，请先重置为模板')
     return
@@ -1522,6 +1709,7 @@ const runWorkflow = async () => {
   addUploadedFile(inputs)
   const req: LabRunRequest = {
     inputs,
+    baseRunId,
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
     graph: currentWorkflow()
@@ -1605,6 +1793,11 @@ const normalizeProtocol = (raw: any): StandardStepProtocol | null => {
 </script>
 
 <style scoped>
+.draft-state { color:var(--student-muted); font-size:12px; white-space:nowrap; }
+.practice-submit { --el-button-text-color:var(--practice-on-solid); --el-button-hover-text-color:var(--practice-on-solid);
+  --el-button-bg-color:var(--practice-accent); --el-button-border-color:var(--practice-accent);
+  --el-button-hover-bg-color:var(--practice-deep); --el-button-hover-border-color:var(--practice-deep); }
+
 .text-secondary {
   color: var(--text-color-secondary);
   font-size: 13px;

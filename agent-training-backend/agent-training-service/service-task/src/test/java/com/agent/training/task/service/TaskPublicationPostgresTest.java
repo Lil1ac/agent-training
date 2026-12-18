@@ -93,6 +93,8 @@ class TaskPublicationPostgresTest {
                 namedJdbc, mapper, corpus, models));
         context.registerBean(GenericGradingService.class, () -> new GenericGradingService(tasks, converter,
                 namedJdbc, mapper, corpus, models));
+        context.registerBean(PracticeTemplates.class, () -> new PracticeTemplates(mapper,
+                new TaskConfigImportService(mapper, converter, drafts), context.getBean(GenericGradingService.class), namedJdbc));
         context.registerBean(TaskPublicationService.class, () -> new TaskPublicationService(tasks, converter,
                 namedJdbc, mapper, context.getBean(MeetingNotesGradingService.class),
                 context.getBean(KnowledgeQaGradingService.class), context.getBean(GenericGradingService.class), context));
@@ -367,6 +369,217 @@ class TaskPublicationPostgresTest {
         assertThat(knowledgeGrading.getVersion(id, first).datasetRevision()).isEqualTo("corpus-v1");
         assertThat(knowledgeGrading.getVersion(id, second).datasetRevision()).isEqualTo("corpus-v2");
         assertThat(knowledgeGrading.getVersion(id, second).judgeModelRevision()).isEqualTo(3L);
+    }
+
+    @Test
+    void rollsBackTheWholeGeneratedDraftWhenGradingCannotBindToItsGraph() {
+        var templates = context.getBean(PracticeTemplates.class);
+        var source = templates.materialize(new PracticeTemplates.Create("A1007", null, null, null));
+        // 两张图都能导入，但检查项绑定了不存在的输出，必须回滚已经写入的任务。
+        source.grading().withObject("/cases/0/checks/0").put("output", "missing_output");
+        assertThatThrownBy(() -> templates.savePackage(source, UUID.randomUUID()))
+                .isInstanceOf(com.agent.training.common.exception.BusinessException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_repository", Long.class)).isZero();
+        assertThat(count()).isZero();
+    }
+
+    private com.agent.training.task.dto.GenericGradingPreview startTrial(UUID id, int index, boolean starter) {
+        var mapper = new ObjectMapper();
+        var saved = genericGrading.getDraft(id);
+        return genericGrading.preparePreview(id, new com.agent.training.task.dto.GenericGradingPreview.Request(
+                saved.datasetId(), saved.judgeModelId(), mapper.valueToTree(saved.cases().get(index)),
+                mapper.valueToTree(saved.practice()), starter));
+    }
+
+    private void confirmTrials(UUID id) {
+        for (int i = 0; i < genericGrading.getDraft(id).cases().size(); i++) {
+            var trial = startTrial(id, i, false);
+            genericGrading.completeTrial(id, new com.agent.training.task.dto.GenericGradingPreview.Completion(trial.receipt(), true));
+        }
+    }
+
+    @Test
+    void publishingChecksEachCurrentCaseAndRejectsLateReceipts() {
+        var id = context.getBean(PracticeTemplates.class).create(
+                new PracticeTemplates.Create("A1007", null, null, null), UUID.randomUUID());
+        assertThat(startTrial(id, 0, true).receipt()).isNull();
+        confirmTrials(id);
+        var late = startTrial(id, 0, false);
+        var latest = startTrial(id, 0, false);
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("参考图");
+        genericGrading.completeTrial(id, new com.agent.training.task.dto.GenericGradingPreview.Completion(latest.receipt(), false));
+        assertThatThrownBy(() -> genericGrading.completeTrial(id,
+                new com.agent.training.task.dto.GenericGradingPreview.Completion(late.receipt(), true)))
+                .hasMessageContaining("已被更新");
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("参考图");
+        confirmTrials(id);
+        assertThat(publish(id).getPublishedVersionId()).isNotNull();
+        var edited = new ObjectMapper().valueToTree(genericGrading.getDraft(id));
+        edited.withObject("/practice").put("maxSteps", 20);
+        genericGrading.saveDraft(id, edited);
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("参考图");
+        confirmTrials(id);
+        jdbc.update("UPDATE task_repository SET reference_graph=jsonb_set(reference_graph, '{graph,nodes,0,data,title}', '\"改过\"') WHERE id=?", id);
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("参考图");
+    }
+
+    @Test
+    void untestedPracticeCannotBePublished() {
+        var id = context.getBean(PracticeTemplates.class).create(
+                new PracticeTemplates.Create("A1007", null, null, null), UUID.randomUUID());
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("参考图");
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void copyPracticePreservesBothGraphsAndRulesButCreatesANewUnpublishedTask() {
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var templates = new PracticeTemplates(mapper, new TaskConfigImportService(mapper, converter, drafts),
+                genericGrading, new NamedParameterJdbcTemplate(jdbc));
+        UUID author = UUID.randomUUID();
+        UUID original = templates.create(new PracticeTemplates.Create("A1007", null, null, null), author);
+        confirmTrials(original);
+        var published = publish(original);
+        UUID teacher = UUID.randomUUID();
+        assertThatThrownBy(() -> templates.copy(original, "A 10", teacher))
+                .isInstanceOf(com.agent.training.common.exception.BusinessException.class);
+        assertThatThrownBy(() -> templates.copy(original, "a1007", teacher))
+                .isInstanceOf(com.agent.training.common.exception.BusinessException.class);
+        UUID duplicate = templates.copy(original, "B2007", teacher);
+        var copy = drafts.getTaskById(duplicate);
+        assertThat(duplicate).isNotEqualTo(original);
+        assertThat(copy.getPublishStatus()).isEqualTo("DRAFT");
+        assertThat(copy.getPublishedVersionId()).isNull();
+        // 正常任务查询不回显监控人；通过授权查询确认归属，不能放开实体字段的读取。
+        assertThat(drafts.canReadRuntimeMetrics(original, author)).isTrue();
+        assertThat(drafts.canReadRuntimeMetrics(duplicate, teacher)).isTrue();
+        assertThat(drafts.canReadRuntimeMetrics(duplicate, author)).isFalse();
+        assertThat(copy.getTemplateGraph()).isEqualTo(published.getTemplateGraph());
+        assertThat(copy.getReferenceGraph()).isEqualTo(published.getReferenceGraph());
+        var source = genericGrading.getDraft(original);
+        var rules = genericGrading.getDraft(duplicate);
+        assertThat(source.practice().code()).isEqualTo("A1007");
+        assertThat(rules.practice().code()).isEqualTo("B2007");
+        assertThat(rules.cases()).isEqualTo(source.cases());
+        assertThat(count()).isEqualTo(1);
+        drafts.deleteTask(duplicate);
+        assertThatThrownBy(() -> templates.copy(duplicate, "B2008", teacher))
+                .isInstanceOf(com.agent.training.common.exception.BusinessException.class);
+    }
+
+    private PracticeJobs jobs() {
+        return new PracticeJobs(new NamedParameterJdbcTemplate(jdbc), new ObjectMapper().findAndRegisterModules(),
+                genericGrading, context.getBean(PracticeTemplates.class),
+                new TransactionTemplate(context.getBean(PlatformTransactionManager.class)));
+    }
+
+    @Test
+    void durableTrialDoesNotDispatchACancelledOrStaleCase() {
+        var jobs = jobs();
+        var author = UUID.randomUUID();
+        var task = context.getBean(PracticeTemplates.class).create(new PracticeTemplates.Create("A1007", null, null, null), author);
+        var id = jobs.submit(author, new PracticeJobs.Request(UUID.randomUUID(), null, null, null, 1, false, task)).get(0).id();
+        jobs.prepare(jobs.claim());
+        var pending = jobs.claim();
+        assertThat(jobs.stop(author, id).stopping()).isTrue();
+        assertThat(jobs.begin(pending, pending.data().snapshot.reference(), 0)).isNull();
+        assertThat(jobs.detail(author, id).job().status()).isEqualTo("CANCELLED");
+        jobs.resume(author, id);
+        var stale = jobs.claim();
+        jdbc.update("UPDATE task_repository SET name='已修改的草稿' WHERE id=?", task);
+        assertThat(jobs.begin(stale, stale.data().snapshot.reference(), 0)).isNull();
+        var report = jobs.detail(author, id).job();
+        assertThat(report.status()).isEqualTo("REVIEW");
+        assertThat(report.stale()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT practice_trials::text FROM task_repository WHERE id=?", String.class, task))
+                .isEqualTo("{}");
+    }
+
+    @Test
+    void durableTrialNeverWritesALateRepairOverATeacherEdit() {
+        var jobs = jobs();
+        var author = UUID.randomUUID();
+        var mapper = new ObjectMapper();
+        var id = jobs.submit(author, new PracticeJobs.Request(UUID.randomUUID(), "测试修正", null, null, null, true, null)).get(0).id();
+        var draft = PracticeTemplates.materialize(new PracticeTemplates.Create("A1007", null, null, null), mapper);
+        jobs.generated(jobs.claim(), new PracticeAiService.Proposal(draft, null, mapper.createObjectNode()), null);
+        jobs.prepare(jobs.claim());
+        var report = jobs.detail(author, id).job();
+        var taskId = report.taskId();
+        for (int i = 0; i < report.total(); i++) {
+            var initial = jobs.claim();
+            var ticket = jobs.begin(initial, initial.data().snapshot.reference(), i);
+            jobs.recorded(initial, ticket, new com.agent.training.task.dto.PracticeTrial.Answer(
+                    mapper.createObjectNode().put("status", "FAILED"), List.of()));
+        }
+        var repair = jobs.claim();
+        var candidate = (com.fasterxml.jackson.databind.node.ObjectNode) repair.data().snapshot.reference().deepCopy();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) candidate.at("/graph/nodes/0/data")).put("title", "修正提议");
+        jobs.repaired(repair, new PracticeAiService.Repair("尝试修正", candidate));
+        for (int i = 0; i < report.total(); i++) {
+            var retest = jobs.claim();
+            var ticket = jobs.begin(retest, retest.data().candidate, i);
+            if (i == report.total() - 1) {
+                jdbc.update("""
+                        UPDATE task_repository SET reference_graph=jsonb_set(reference_graph,
+                        '{graph,nodes,0,data,title}',to_jsonb('教师最新版本'::text)) WHERE id=?
+                        """, taskId);
+            }
+            jobs.recorded(retest, ticket, new com.agent.training.task.dto.PracticeTrial.Answer(
+                    mapper.createObjectNode().put("status", "PASSED"), List.of()));
+        }
+        var finished = jobs.detail(author, id);
+        assertThat(finished.job().status()).isEqualTo("REVIEW");
+        assertThat(finished.job().repaired()).isFalse();
+        assertThat(finished.job().stale()).isTrue();
+        assertThat(finished.answers()).hasSize(report.total());
+        assertThat(finished.retryAnswers()).hasSize(report.total());
+        assertThat(jdbc.queryForObject("SELECT reference_graph#>>'{graph,nodes,0,data,title}' FROM task_repository WHERE id=?",
+                String.class, taskId)).isEqualTo("教师最新版本");
+        assertThat(count()).isZero();
+    }
+
+    @Test
+    void durableTrialIsIdempotentOwnerOnlyAndResumesAtTheFirstUnfinishedCase() throws Exception {
+        apply("db/migration/V20261216_02_practice_authoring.sql");
+        var jobs = jobs();
+        var author = UUID.randomUUID();
+        var task = context.getBean(PracticeTemplates.class).create(new PracticeTemplates.Create("A1007", null, null, null), author);
+        var request = new PracticeJobs.Request(UUID.randomUUID(), null, null, null, 1, false, task);
+        var id = jobs.submit(author, request).get(0).id();
+        assertThat(jobs.submit(author, request).get(0).id()).isEqualTo(id);
+        assertThatThrownBy(() -> jobs.detail(UUID.randomUUID(), id)).hasMessageContaining("不存在");
+        assertThatThrownBy(() -> jobs.stop(UUID.randomUUID(), id)).hasMessageContaining("不存在");
+        var calls = new java.util.ArrayList<Integer>();
+        var client = mock(com.agent.training.task.client.PracticeTrialClient.class);
+        when(client.trial(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            com.agent.training.task.dto.PracticeTrial.Request trial = invocation.getArgument(0);
+            calls.add(trial.index());
+            return new com.agent.training.task.dto.PracticeTrial.Answer(new ObjectMapper().createObjectNode()
+                    .put("name", trial.config().cases().get(trial.index()).name()).put("status", "PASSED"), List.of());
+        });
+        var worker = new PracticeJobRunner(jobs, mock(PracticeAiService.class), client, corpus);
+        worker.runNext();
+        worker.runNext();
+        assertThat(jobs.detail(author, id).job().completed()).isEqualTo(1);
+        var claim = jobs.claim();
+        assertThat(claim).isNotNull();
+        assertThat(jobs.claim()).isNull();
+        jdbc.update("UPDATE practice_authoring_job SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", id);
+        assertThat(jobs.claim()).isNull();
+        assertThat(jobs.detail(author, id).job().status()).isEqualTo("UNKNOWN");
+        jobs.resume(author, id);
+        jobs.stop(author, id);
+        assertThat(jobs.detail(author, id).job().status()).isEqualTo("CANCELLED");
+        jobs.resume(author, id);
+        var restarted = new PracticeJobRunner(jobs(), mock(PracticeAiService.class), client, corpus);
+        for (int i = 0; i < 15 && restarted.runNext(); i++) { /* 逐例领取 */ }
+        var done = jobs.detail(author, id).job();
+        assertThat(done.status()).isEqualTo("PASSED");
+        assertThat(calls).containsExactlyElementsOf(java.util.stream.IntStream.range(0, done.total()).boxed().toList());
+        assertThat(count()).isZero();
+        assertThat(publish(task).getPublishedVersionId()).isNotNull();
     }
 
     private TaskRepository create() {

@@ -6,8 +6,8 @@
         <el-button type="primary" :icon="Plus" @click="openCreate">新增用户</el-button>
       </template>
       <template #filters>
-        <el-input v-model="filters.keyword" class="collection-keyword" placeholder="搜索用户名或邮箱" aria-label="搜索用户名或邮箱" clearable :prefix-icon="Search" />
-        <el-select v-model="filters.role" placeholder="全部角色" aria-label="按角色筛选" clearable>
+        <el-input v-model="filters.keyword" class="collection-keyword" placeholder="搜索用户名或邮箱" @clear="applyFilters" aria-label="搜索用户名或邮箱" clearable :prefix-icon="Search" />
+        <el-select v-model="filters.role" placeholder="全部角色" aria-label="按角色筛选" clearable @change="applyFilters">
           <el-option label="学生" value="student" />
           <el-option label="教师" value="teacher" />
           <el-option label="管理员" value="admin" />
@@ -20,7 +20,7 @@
         <el-table-column label="用户" min-width="230" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="user-cell">
-              <span class="user-avatar" :class="avatarClass(row.role)">{{ (row.username || '?').charAt(0).toUpperCase() }}</span>
+              <span class="user-avatar" aria-hidden="true">{{ (row.username || '?').charAt(0).toUpperCase() }}</span>
               <div class="user-cell__info">
                 <span class="user-name">{{ row.username || '-' }}</span>
                 <span class="user-email">{{ row.email || '-' }}</span>
@@ -61,7 +61,7 @@
     <el-dialog v-model="editorVisible" :title="editorMode === 'create' ? '新增用户' : '编辑用户'" width="min(520px, calc(100vw - 24px))" destroy-on-close class="user-dialog" @close="resetEditor">
       <div class="user-dialog-body">
         <div v-if="editingUser" class="user-dialog-profile">
-          <span class="user-dialog-avatar" :class="avatarClass(editingUser.role)">{{ (editingUser.username || '?').charAt(0).toUpperCase() }}</span>
+          <span class="user-dialog-avatar" aria-hidden="true">{{ (editingUser.username || '?').charAt(0).toUpperCase() }}</span>
           <div>
             <div class="user-dialog-username">{{ editingUser.username || '-' }}</div>
             <div class="user-dialog-email">{{ editingUser.email || '' }}</div>
@@ -143,15 +143,7 @@ function roleLabel(role: string | undefined) {
 function roleClass(role: string | undefined) {
   const r = (role || '').toLowerCase()
   if (r === 'admin') return 'role-tag--admin'
-  if (r === 'teacher') return 'role-tag--teacher'
-  return 'role-tag--student'
-}
-
-function avatarClass(role: string | undefined) {
-  const r = (role || '').toLowerCase()
-  if (r === 'admin') return 'user-avatar--admin'
-  if (r === 'teacher') return 'user-avatar--teacher'
-  return 'user-avatar--student'
+  return ''
 }
 
 async function loadList() {
@@ -310,7 +302,7 @@ loadList()
 
 .user-avatar,
 .user-dialog-avatar {
-  border-radius: 10px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -330,19 +322,9 @@ loadList()
   font-size: 16px;
 }
 
-.user-avatar--student {
-  background: var(--status-success-bg);
-  color: var(--status-success-color);
-}
-
-.user-avatar--teacher {
-  background: var(--status-running-bg);
-  color: var(--status-running-color);
-}
-
-.user-avatar--admin {
-  background: var(--admin-warning-soft);
-  color: var(--student-warning);
+.user-avatar, .user-dialog-avatar {
+  background: var(--student-accent-soft);
+  color: var(--student-accent);
 }
 
 .user-cell__info {
@@ -370,28 +352,8 @@ loadList()
   color: var(--student-muted);
 }
 
-.role-tag {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.role-tag--student {
-  background: var(--status-success-bg);
-  color: var(--status-success-color);
-}
-
-.role-tag--teacher {
-  background: var(--status-running-bg);
-  color: var(--status-running-color);
-}
-
-.role-tag--admin {
-  background: var(--admin-warning-soft);
-  color: var(--student-warning);
-}
+.role-tag { font-size: 13px; color: var(--student-text); }
+.role-tag--admin { color: var(--student-accent); font-weight: 600; }
 
 .user-dialog-body {
   display: flex;
@@ -407,6 +369,8 @@ loadList()
   background: var(--panel-bg);
   border-radius: 10px;
 }
+
+.user-dialog-profile > div { min-width: 0; overflow-wrap: anywhere; }
 
 .user-dialog-username {
   font-size: 15px;

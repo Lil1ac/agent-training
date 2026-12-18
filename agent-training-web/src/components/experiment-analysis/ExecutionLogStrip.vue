@@ -5,9 +5,11 @@
         <svg class="exec-strip__icon" viewBox="0 0 16 16" fill="none">
           <path d="M2 8h12M10 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="exec-strip__title">执行流</span>
+        <span class="exec-strip__title">{{ practiceGraphChanged && displayItems.length ? '上次执行 · 画布已修改' : '执行流' }}</span>
       </div>
       <div class="exec-strip__head-right">
+        <PracticeReplay v-if="practice && reportStatus && displayItems.length" :items="displayItems"
+          :trace="trace" :workflow-mode="workflowMode" />
         <el-button
           v-if="reportStatus"
           type="primary"
@@ -43,7 +45,7 @@
               <el-icon class="exec-node__icon"><component :is="getIcon(item.step.node_type ?? '')" /></el-icon>
               <span class="exec-node__name">{{ stripItemName(item) }}</span>
               <span class="exec-node__meta">
-                <span class="exec-node__outcome" :class="'outcome--' + getStatusTagType(stepStatus(item.step))">{{ traceStatusLabel(stepStatus(item.step)) }}</span>
+                <span class="exec-node__outcome" :class="'outcome--' + getStatusTagType(stepStatus(item.step))">{{ item.step.execution_metadata?.reused_from_run_id ? '已复用' : traceStatusLabel(stepStatus(item.step)) }}</span>
                 <span v-if="item.step.elapsed_time != null">{{ formatDurationSeconds(item.step.elapsed_time) }}</span>
               </span>
             </button>
@@ -137,6 +139,7 @@ import { formatDurationSeconds, getStatusTagType, traceStatusLabel } from '@/uti
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
 import type { ParsedStep } from '@/api/types'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
+import PracticeReplay from '@/views/practice/PracticeReplay.vue'
 
 type LogEntry =
   | { type: 'log'; time: string; message: string; logType: string; isStream?: boolean }
@@ -144,6 +147,8 @@ type LogEntry =
 
 const props = withDefaults(
   defineProps<{
+    practice?: boolean
+    practiceGraphChanged?: boolean
     logEntries: LogEntry[]
     activeNodeId?: string | null
     /** 调试暂停时，数据流停在此节点之后，连接线闪烁「等待确认」 */

@@ -59,7 +59,9 @@ function cellStyle({ column }: { column: { label?: string; type: string } }): CS
     padding: 16px;
     border-top: 1px solid var(--student-border);
   }
-  .record-table :deep(.el-table__row:hover) { background: var(--student-hover); }
+  @media (hover: hover) {
+    .record-table :deep(.el-table__row:hover) { background: var(--student-hover); }
+  }
   .record-table :deep(.el-table__row td.el-table__cell) {
     position: static !important;
     display: grid;
@@ -106,7 +108,7 @@ function cellStyle({ column }: { column: { label?: string; type: string } }): CS
     gap: 10px;
   }
   .record-table :deep(.el-table__row td.el-table-column--selection .cell) { width: auto !important; }
-  .record-table :deep(.el-checkbox) { height: 24px; }
-  .record-table :deep(.el-button.is-link) { min-height: 28px; font-size: 13px; }
+  .record-table :deep(.el-checkbox) { min-height: 32px; }
+  .record-table :deep(.el-button.is-link) { min-height: 36px; font-size: 14px; }
 }
 </style>

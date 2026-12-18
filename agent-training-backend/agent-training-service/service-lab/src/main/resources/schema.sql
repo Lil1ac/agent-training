@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS student_workflow (
     protocol_version VARCHAR(32),
     last_run_id VARCHAR(255),
     graph_revision BIGINT NOT NULL DEFAULT 0,
+    replay_floor BIGINT NOT NULL DEFAULT 0,
     last_run_sequence BIGINT NOT NULL DEFAULT 0,
     submitted_run_id UUID,
     status VARCHAR(50),
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS lab_workflow_run (
     dispatch_attempts INTEGER NOT NULL DEFAULT 0,
     queue_event_count INTEGER NOT NULL DEFAULT 0,
     queue_event_bytes BIGINT NOT NULL DEFAULT 0,
+    base_run_id UUID,
     dag_input JSONB,
     dag_bindings JSONB,
     dag_token UUID,
@@ -71,10 +73,37 @@ CREATE INDEX IF NOT EXISTS ix_lab_workflow_run_reconcile
     ON lab_workflow_run (reconcile_at) WHERE status = 'RUNNING';
 
 -- 交卷独立于可重置的进度，引用受理时冻结的运行图。
+-- 作答草稿独立于受理运行时冻结的 student_workflow。不同题目版本、起点或用户不能互相覆盖。
+CREATE TABLE IF NOT EXISTS lab_practice_draft (
+    user_id UUID NOT NULL,
+    task_id UUID NOT NULL,
+    version_id UUID NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('starter','blank','solution')),
+    revision BIGINT NOT NULL CHECK (revision > 0),
+    graph JSONB NOT NULL CHECK (jsonb_typeof(graph)='object'),
+    note TEXT NOT NULL DEFAULT '' CHECK (char_length(note)<=20000),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY(user_id, task_id, version_id, source)
+);
+
+-- 取消收藏也保留修订号，另一台设备不能用旧请求把已取消的收藏加回来。
+CREATE TABLE IF NOT EXISTS lab_practice_favorite (
+    user_id UUID NOT NULL,
+    task_id UUID NOT NULL,
+    active BOOLEAN NOT NULL,
+    revision BIGINT NOT NULL CHECK (revision > 0),
+    PRIMARY KEY(user_id, task_id)
+);
+
 CREATE TABLE IF NOT EXISTS lab_workflow_submission (
     submitted_run_id UUID PRIMARY KEY REFERENCES lab_workflow_run(id),
     submitted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 作答快照只存题号、标题、起点、公开样例和权重。旧交卷为空，沿用原有交卷语义。
+ALTER TABLE lab_workflow_submission ADD COLUMN IF NOT EXISTS practice JSONB;
+CREATE INDEX IF NOT EXISTS ix_lab_practice_history
+    ON lab_workflow_submission (submitted_at DESC, submitted_run_id) WHERE practice IS NOT NULL;
 
 -- 判题单与交卷独立，隐藏用例及运行证据不会写入普通学生运行轨迹。
 CREATE TABLE IF NOT EXISTS lab_workflow_evaluation (
@@ -213,6 +242,8 @@ CREATE TABLE IF NOT EXISTS lab_run_queue_event (
 CREATE INDEX IF NOT EXISTS ix_lab_run_queue_event_cursor ON lab_run_queue_event(run_id,id);
 
 -- 直接受理或队列派发后，工作线程按租约领取运行单。
+CREATE INDEX IF NOT EXISTS ix_lab_active_replay ON lab_workflow_run(base_run_id)
+    WHERE base_run_id IS NOT NULL AND status IN ('QUEUED','CLAIMED','RUNNING');
 CREATE INDEX IF NOT EXISTS ix_lab_dag_ready ON lab_workflow_run(dag_lease_until, run_sequence)
     WHERE status='RUNNING';
 

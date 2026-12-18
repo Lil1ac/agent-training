@@ -18,7 +18,7 @@
         <el-button size="small" :loading="saveLoading" :disabled="!task" @click="$emit('save')">保存草稿</el-button>
       </el-tooltip>
       <el-tooltip content="将当前草稿发布为学生可见版本" placement="bottom">
-        <el-button size="small" :type="publishButtonType" :loading="publishLoading" :disabled="!task" @click="$emit('publish')">
+        <el-button size="small" :type="publishButtonType" :loading="publishLoading" :disabled="!task || publishDisabled" @click="$emit('publish')">
           {{ publishButtonText }}
         </el-button>
       </el-tooltip>
@@ -35,6 +35,7 @@ const props = defineProps<{
   isDirty: boolean
   saveLoading: boolean
   publishLoading: boolean
+  publishDisabled?: boolean
 }>()
 
 defineEmits<{

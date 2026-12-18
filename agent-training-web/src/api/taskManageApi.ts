@@ -52,8 +52,21 @@ export interface KnowledgeQaGradingConfig {
   cases: KnowledgeQaGradingCase[]
 }
 
-export type GenericGradingCheckType = 'FIELD_TYPE' | 'EQUALS' | 'IN_SET' | 'CONTAINS' | 'RETRIEVED' | 'CITATION' | 'SEMANTIC'
+export type GenericGradingCheckType = 'FIELD_TYPE' | 'EQUALS' | 'JSON_EQUALS' | 'EXCLUDES' | 'IN_SET' | 'CONTAINS' | 'RETRIEVED' | 'CITATION' | 'SEMANTIC' | 'TRAJECTORY' | 'LIVE_RESULT'
 export type GradingPrimitive = string | number | boolean | null
+
+export interface TrajectoryAction {
+  tool: string
+  arguments: Record<string, string | string[] | number | boolean>
+  response?: string
+  cite?: string
+}
+export interface TrajectoryRule {
+  agentId: string
+  paths: TrajectoryAction[][]
+  maxCalls?: number
+  maxTokens?: number
+}
 
 export interface GenericGradingCheck {
   id: string
@@ -63,7 +76,7 @@ export interface GenericGradingCheck {
   path?: string | null
   outputFormat?: 'TEXT' | 'JSON' | null
   valueType?: 'STRING' | 'NUMBER' | 'BOOLEAN' | 'ARRAY' | 'OBJECT' | 'STRING_ARRAY' | null
-  expected?: GradingPrimitive
+  expected?: GradingPrimitive | TrajectoryRule | GradingPrimitive[] | Record<string, unknown>
   values?: GradingPrimitive[] | null
   criterion?: string | null
   retrievalNodeId?: string | null
@@ -71,13 +84,28 @@ export interface GenericGradingCheck {
   referenceText?: string | null
 }
 
+export interface PracticeScenario {
+  kind: 'stock' | 'room' | 'order' | 'travel' | 'lookup'
+  target: string
+  rows: { key: string; value: string; place?: string; time?: string }[]
+  format?: 'count'
+  evidence: boolean
+}
+
 export interface GenericGradingCase {
+  dialogue?:Array<{question:string;expected?:string|null}>|null
+  scenario?: PracticeScenario | null
+  sample?: string | null
+  weight?: number | null
+  action?: string | null
+  exactTools?: number | null
   name: string
   inputs: Record<string, string>
   checks: GenericGradingCheck[]
 }
 
 export interface GenericGradingConfig {
+  practice?: import('@/types/Practice').PracticeSettings | null
   enabled: boolean
   datasetId?: string | null
   judgeModelId?: string | null

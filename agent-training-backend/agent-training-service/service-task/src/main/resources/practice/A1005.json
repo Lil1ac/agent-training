@@ -1,0 +1,285 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "城市摄影时间助手",
+    "mode": "workflow",
+    "difficulty": "中等",
+    "tags": [
+      "智能体",
+      "工具调用",
+      "工具选择"
+    ],
+    "description": "摄影社要安排明日拍摄。根据同学问的是日出、日落还是一句问候，选择合适的工具，避免多余查询。",
+    "taskType": "插件工具",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "摄影咨询",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "agent",
+            "position": {
+              "x": 400,
+              "y": 240
+            },
+            "data": {
+              "type": "agent",
+              "title": "智能体 · 拍摄时间",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "query": "{{#start.question#}}",
+              "instruction": "只处理日出、日落和问候。问日出调用 sun.rise，问日落调用 sun.set，参数 text 只填原问题中的城市中文名。收到观察后立即原样输出 HH:mm 时间，保留前导零，不加其他文字。问候时不调用工具，只回答“你好”。",
+              "tools": [
+                "sun.rise",
+                "sun.set"
+              ],
+              "max_steps": 2,
+              "context_bytes": 8192
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 730,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "agent",
+                    "text"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-agent",
+            "source": "start",
+            "target": "agent",
+            "port": "source"
+          },
+          {
+            "id": "agent-end",
+            "source": "agent",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "agent": {
+      "tools": [
+        "sun.rise"
+      ],
+      "instruction": "用户问日出或日落时，调用对应工具查询城市，参数 text 只填城市。只输出 HH:mm，保留前导零。问候时直接回答“你好”。"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1005",
+      "inputFormat": "一个关于明日日出、日落的问题，或一句问候。城市范围为杭州、苏州、南京、上海、北京、广州。",
+      "outputFormat": "日出用“日出时间”，日落用“日落时间”，均只查询一次。按 Open-Meteo 返回的北京时间输出 HH:mm，保留前导零。问候只回复“你好”，不查工具。",
+      "hints": [
+        "先比较日出和日落两个样例，看哪一个缺少相应工具。",
+        "把缺少的时间查询工具拖入智能体。",
+        "每次查询占一轮，还要为最终回答留出一轮。"
+      ],
+      "solution": "授权两种时间查询。根据日出或日落选择一个，只把城市名传给工具，再将时间原样输出。问候不查工具。",
+      "maxSteps": 48,
+      "maxModels": 2,
+      "maxTools": 1
+    },
+    "cases": [
+      {
+        "name": "查日出",
+        "inputs": {
+          "question": "杭州明天日出是几点？"
+        },
+        "sample": "实际日出时间，格式如 06:39",
+        "weight": 1,
+        "action": "tool:sun.rise",
+        "checks": [
+          {
+            "id": "rule-1-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.rise"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "查日落",
+        "inputs": {
+          "question": "苏州明天日落时间？"
+        },
+        "sample": "实际日落时间，格式如 17:15",
+        "weight": 1,
+        "action": "tool:sun.set",
+        "checks": [
+          {
+            "id": "rule-2-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.set"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "问候",
+        "inputs": {
+          "question": "你好！"
+        },
+        "sample": "你好",
+        "weight": 1,
+        "action": "no-tool",
+        "checks": [
+          {
+            "id": "rule-3-live",
+            "label": "简短问候",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "你好"
+          }
+        ],
+        "exactTools": 0
+      },
+      {
+        "name": "南京日落",
+        "inputs": {
+          "question": "明天想拍南京日落，几点？"
+        },
+        "weight": 1,
+        "action": "tool:sun.set",
+        "checks": [
+          {
+            "id": "rule-4-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.set"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "上海日出",
+        "inputs": {
+          "question": "明天上海日出时间"
+        },
+        "weight": 1,
+        "action": "tool:sun.rise",
+        "checks": [
+          {
+            "id": "rule-5-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.rise"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "广州日落",
+        "inputs": {
+          "question": "广州的日落明天几点？"
+        },
+        "weight": 1,
+        "action": "tool:sun.set",
+        "checks": [
+          {
+            "id": "rule-6-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.set"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "北京日出",
+        "inputs": {
+          "question": "北京明天日出呢？"
+        },
+        "weight": 1,
+        "action": "tool:sun.rise",
+        "checks": [
+          {
+            "id": "rule-7-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "sun.rise"
+          }
+        ],
+        "exactTools": 1
+      },
+      {
+        "name": "招呼",
+        "inputs": {
+          "question": "嗨，下午好！"
+        },
+        "weight": 1,
+        "action": "no-tool",
+        "checks": [
+          {
+            "id": "rule-8-live",
+            "label": "简短问候",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "你好"
+          }
+        ],
+        "exactTools": 0
+      }
+    ]
+  }
+}

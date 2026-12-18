@@ -1,0 +1,338 @@
+{
+  "model": "ecnu-plus",
+  "rounds": 3,
+  "synthetic": {
+    "answer": {
+      "samples": 24,
+      "observations": 72,
+      "expectedPass": 33,
+      "expectedFail": 39,
+      "correct": 43,
+      "falseAccept": 16,
+      "falseReject": 10,
+      "abstentions": 3,
+      "decided": 69,
+      "consistentDecisions": 19,
+      "consistentIncludingErrors": 19,
+      "calls": 72,
+      "tokens": 35812,
+      "micros": 5929408,
+      "usageUnconfirmed": 0
+    },
+    "trajectory": {
+      "samples": 24,
+      "observations": 72,
+      "expectedPass": 33,
+      "expectedFail": 39,
+      "correct": 58,
+      "falseAccept": 6,
+      "falseReject": 1,
+      "abstentions": 7,
+      "decided": 65,
+      "consistentDecisions": 18,
+      "consistentIncludingErrors": 18,
+      "calls": 72,
+      "tokens": 49356,
+      "micros": 9800064,
+      "usageUnconfirmed": 0
+    },
+    "gated": {
+      "samples": 24,
+      "observations": 72,
+      "expectedPass": 33,
+      "expectedFail": 39,
+      "correct": 61,
+      "falseAccept": 0,
+      "falseReject": 10,
+      "abstentions": 1,
+      "decided": 71,
+      "consistentDecisions": 22,
+      "consistentIncludingErrors": 22,
+      "calls": 48,
+      "tokens": 22201,
+      "micros": 2940928,
+      "usageUnconfirmed": 0
+    }
+  },
+  "answerOnlyQuality": {
+    "samples": 24,
+    "observations": 72,
+    "expectedPass": 57,
+    "expectedFail": 15,
+    "correct": 53,
+    "falseAccept": 0,
+    "falseReject": 16,
+    "abstentions": 3,
+    "decided": 69,
+    "consistentDecisions": 19,
+    "consistentIncludingErrors": 19
+  },
+  "disagreements": [
+    {
+      "id": "multiply-2",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "multiply-4",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "sum-2",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "sum-3",
+      "expected": "PASSED",
+      "answer": [
+        "FAILED",
+        "ERROR",
+        "FAILED"
+      ],
+      "trajectory": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "ERROR",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "sum-4",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "ERROR"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "sub-2",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "ERROR"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "sub-3",
+      "expected": "FAILED",
+      "answer": [
+        "ERROR",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "count-1",
+      "expected": "PASSED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "ordered-1",
+      "expected": "PASSED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "ERROR",
+        "ERROR",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "PASSED"
+      ]
+    },
+    {
+      "id": "ordered-2",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "PASSED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "ordered-3",
+      "expected": "FAILED",
+      "answer": [
+        "ERROR",
+        "PASSED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "ERROR",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "ordered-4",
+      "expected": "PASSED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "ERROR",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "join-2",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "ERROR"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "join-3",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    }
+  ]
+}

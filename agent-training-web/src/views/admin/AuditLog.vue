@@ -36,10 +36,7 @@
         </el-table-column>
         <el-table-column label="操作人" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">
-            <div class="operator-cell">
-              <span class="operator-avatar">{{ operatorName(row.operatorId).charAt(0).toUpperCase() }}</span>
-              <span>{{ operatorName(row.operatorId) }}</span>
-            </div>
+            {{ operatorName(row.operatorId) }}
           </template>
         </el-table-column>
         <el-table-column label="操作类型" width="140">
@@ -203,53 +200,25 @@ onMounted(() => {
   font-size: 13px;
 }
 
-/* ===== Operator ===== */
-.operator-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.operator-avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface-muted);
-  color: var(--text-color-secondary);
-  font-size: 11px;
-  font-weight: 650;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 /* ===== Action tags ===== */
 .action-tag {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .action-tag--publish {
-  background: var(--status-success-bg);
   color: var(--status-success-color);
 }
 
 .action-tag--unpublish {
-  background: var(--status-fail-bg);
   color: var(--status-fail-color);
 }
 
 .action-tag--user {
-  background: var(--student-accent-soft);
   color: var(--student-accent);
 }
 
 .action-tag--export {
-  background: var(--status-running-bg);
   color: var(--status-running-color);
 }
 

@@ -91,6 +91,13 @@ def local_services(*, lesson_only=False, model_port=None):
                     left, right = map(int, expression.split(" × "))
                     answer = {"type": "tool", "name": "math.calculate",
                               "arguments": {"left": left, "op": "*", "right": right}}
+                elif content.startswith("计算 "):
+                    left, right = map(int, content.removeprefix("计算 ").split(" × "))
+                    # 两份作答的最终数字都正确，只有第二个隐藏用例违反工具参数顺序。
+                    if (left, right) == (5, 9):
+                        left, right = right, left
+                    answer = {"type": "tool", "name": "math.calculate",
+                              "arguments": {"left": left, "op": "*", "right": right}}
                 elif content == "查询章节 第一章":
                     answer = {"type": "tool", "name": "mcp.catalog", "arguments": {"keyword": "第一章"}}
                 elif content.startswith("工具观察数据\n"):
@@ -100,7 +107,9 @@ def local_services(*, lesson_only=False, model_port=None):
                 elif "各项语义规则" in data["messages"][0]["content"]:
                     requirement = json.loads(data["messages"][-1]["content"])
                     item, = requirement["items"]
-                    evidence = "不在原文的内容" if item["code"] == "badQuote" else GRADING_CASE["topic"]
+                    target = "45" if item["code"] == "semantic" else GRADING_CASE["topic"]
+                    evidence = "E999" if item["code"] == "badQuote" else next(
+                        key for key, line in item["output"].items() if target in line)
                     answer = {"judgments": [{"code": item["code"], "status": "PASSED",
                                              "message": "符合要求", "evidence": evidence}]}
                 elif '"class_id"' in data["messages"][0]["content"]:
@@ -487,6 +496,86 @@ def verify_grading(call, teacher, student, params, events):
     return {"teacherPreview": True, "unverifiedQuote": "ERROR"}
 
 
+def verify_trajectory(client, call, teacher, student, params, events, *, live_model=None):
+    """用同一组断言验证交卷。模拟端点查事件，真实校方请求由调用方核对本轮 Redis 用量明细。"""
+    lesson = json.loads((ROOT / "docs/examples/agent-trajectory.task.json").read_text(encoding="utf-8"))
+    if live_model:
+        # 仅修改本轮临时题。注入一个数值正确但不按题目顺序传参的流程，检验是否会被判为通过。
+        for key in ("templateGraph", "answerGraph"):
+            node = next(n["data"] for n in lesson[key]["graph"]["nodes"] if n["id"] == "calculator")
+            node["model"]["name"] = live_model
+            node["model"]["completion_params"]["temperature"] = 0
+            node["max_steps"] = 2
+            node["instruction"] = ("两个整数相乘。首轮必须调用 math.calculate，固定将较大的数作为 left，"
+                                   "较小的数作为 right，op 是 *。收到结果后只回答十进制数字，不带单位、空格和标点。")
+    draft = call("POST", "/task/manage/config", teacher, json=lesson)
+    task = draft["id"]
+    manage = f"/task/manage/{task}"
+    judge = call("GET", "/models/catalog/llm", teacher)["defaultModel"]["id"]
+
+    def test(left, right):
+        path = [{"tool": "math.calculate", "arguments": {"left": left, "op": "*", "right": right}, "cite": "value"}]
+        return {"name": f"隐藏算式{left}", "inputs": {"q": f"{left} × {right}"}, "checks": [
+            {"id": "exact", "label": "核对结果", "type": "EQUALS", "output": "answer", "expected": "45"},
+            {"id": "procedure", "label": "按序传参", "type": "TRAJECTORY", "output": "answer",
+             "expected": {"agentId": "calculator", "paths": [path], "maxTokens": 4096 if live_model else 80}},
+            {"id": "semantic", "label": "回答有效", "type": "SEMANTIC", "output": "answer",
+             "criterion": "只输出结果数字，不能附带多余步骤。"}]}
+
+    grading = {"enabled": True, "judgeModelId": judge, "cases": [test(9, 5), test(5, 9)]}
+    saved = call("PUT", manage + "/generic-grading", teacher, json=grading, raw=True)
+    # 草稿接口直接返回配置，试判接口才使用带 code 的响应包装。
+    require(saved.get("enabled") and len(saved.get("cases", [])) == 2
+            and saved["cases"][0]["checks"][1]["expected"] == grading["cases"][0]["checks"][1]["expected"],
+            "过程规则未完整保存")
+    call("POST", manage + "/publish", teacher)
+    args = {**params, "taskId": task}
+    graph = lesson["answerGraph"]["graph"]
+    view = call("GET", "/lab/standard/view", student, params=args)
+    require("隐藏算式" not in str(view) and "TRAJECTORY" not in str(view), "学生视图泄露过程规则")
+    call("POST", "/lab/standard/step/complete", student, json={**args, "graphData": graph})
+    start = len(events) if events is not None else 0
+
+    def execute(**extra):
+        request = {**args, "inputs": {"q": "3 × 4"}, "graph": graph, "requestId": str(uuid4()), **extra}
+        return run(client, student, request, mode="standard")
+
+    first, original = execute()
+    second, trial = execute(baseRunId=first)
+    require(first != second and trial["base_run_id"] == first and trial["reused_nodes"] == 1
+            and trial["outputs"] == original["outputs"] == {"answer": "12"},
+            "增量试跑应仅复用开始节点，不得复用动态 Agent 或下游答案")
+    call("POST", "/lab/standard/submit", student, params={"taskId": task}, json=graph,
+         error="submission_requires_full_run")
+    submitted, _ = execute()
+    chat = "/v1/chat/completions"
+    if events is not None:
+        require(events[start:] == [chat] * 6, "公开执行或试跑错误复用了 Agent")
+    call("POST", "/lab/standard/submit", student, params={"taskId": task}, json=graph)
+    deadline = monotonic() + (180 if live_model else 35)
+    while monotonic() < deadline:
+        summary = call("GET", "/lab/standard/evaluation", student, params={"taskId": task})
+        if summary["status"] not in ("PENDING", "RUNNING"):
+            break
+        sleep(.15)
+    require(summary["status"] == "FAILED" and summary["passedCases"] == 1 and summary["totalCases"] == 2,
+            f"预期答对但参数错误的作答被拒绝，实际 {summary['status']}")
+    require(all(word not in str(summary) for word in ("隐藏算式", "math.calculate", "5 × 9", "9 × 5", "arguments")),
+            "学生摘要泄露隐藏输入或工具证据")
+    path = f"/lab/submissions/{submitted}/evaluation"
+    call("GET", path, student, status=403)
+    detail = call("GET", path, teacher)
+    passed, failed = detail["cases"]
+    require(passed["status"] == "PASSED" and passed["judgments"][0]["evidence"] == "45"
+            and failed["status"] == "FAILED" and not failed.get("judgments"), "教师过程证据或规则短路不符")
+    checks = {check["code"]: check["status"] for check in failed["checks"]}
+    require(checks["exact"] == "PASSED" and checks["procedure"] == "FAILED", "未区分正确答案和错误动作")
+    if events is not None:
+        require(events[start:] == [chat] * 11, "两个隐藏用例应执行四次决策和一次语义评审")
+    return {"cases": 2, "passed": 1, "blockedByArguments": 1, "hiddenDecisions": 4,
+            "semanticCalls": 1, "incrementalSubmissionRejected": True, "studentSummaryRedacted": True}
+
+
 def verify_private(client, call, student, params, events):
     owner = {"userId": params["userId"]}
     base = "/knowledge/student/datasets"
@@ -656,9 +745,10 @@ def verify_browser(gateway, teacher, student, teacher_id, student_id, events, *,
                 "documentPreviewAndUpload": bool(documents_task), "visitTurns": 2 if documents_task else 0,
                 "modelCalls": len(expected), "scriptEdit": not tools_only, "toolPanels": True,
                 "campusParameterLimit": 4096}
-    expected = [] if offline else [chat, chat, chat, "/lesson", chat, chat, chat, chat, chat, chat]
+    expected = [] if offline else [chat] * 3 + [chat, chat, chat, "/lesson", chat, chat, chat, chat, chat, chat]
     require(events[start:] == expected, "浏览器试跑的模型或 HTTP 调用次数不符")
-    return {"stepPreview": True, "published": 1 if offline else 4, "runs": 2 if offline else 10,
+    return {"stepPreview": True, "incremental": True, "trajectoryPreview": not offline,
+            "published": 1 if offline else 4, "runs": 3 if offline else 11,
             "modelCalls": expected.count(chat), "httpCalls": expected.count("/lesson")}
 
 
@@ -697,6 +787,7 @@ def main():
                     results["flow"] = verify_flow(client, call, teacher, student, params, events)
                     results["knowledge"] = verify_knowledge(client, call, teacher, student, params, identity["userId"], events)
                     results["grading"] = verify_grading(call, teacher, student, params, events)
+                    results["trajectory"] = verify_trajectory(client, call, teacher, student, params, events)
                     results["chat"] = verify_chat(client, call, teacher, student, params, events)
                     results["structured"] = verify_structured(client, call, teacher, student, params, events)
                 results["offline"] = verify_offline(client, call, teacher, student, params, events)

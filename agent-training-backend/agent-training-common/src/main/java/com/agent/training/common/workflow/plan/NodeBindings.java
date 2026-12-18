@@ -126,7 +126,10 @@ final class NodeBindings {
         var model = chat(settings);
         declare("steps", Kind.NUMBER);
         declare("tool_calls", Kind.NUMBER);
-        return new Agent(model, List.copyOf(tools), limit);
+        declare("observation_reads", Kind.NUMBER);
+        int bytes = ContainerPlan.bounded(data, "context_bytes", 32768, 64000);
+        require(bytes >= 4096, "Agent 上下文至少需要 4096 字节");
+        return new Agent(model, List.copyOf(tools), limit, bytes);
     }
 
     private Merge merge(JsonNode data) {

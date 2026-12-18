@@ -1,5 +1,7 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.common.runtime.NodeCapabilities;
 import com.agent.training.lab.common.runtime.dag.NodeJournal;
@@ -63,7 +65,7 @@ class StructuredNodeTest {
                 new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 1L));
         var count = new java.util.concurrent.atomic.AtomicInteger();
         doAnswer(inv -> new NodeCapabilities.Completion(answers[count.getAndIncrement()], 8L, 2L))
-                .when(calls).complete(any(), any(), any(), any());
+                .when(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
     }
 
     @Test
@@ -75,11 +77,11 @@ class StructuredNodeTest {
         assertThat(result.output("p").path("rush").isBoolean()).isTrue();
         assertThat(result.output("p").path("cost").isNumber()).isTrue();
         assertThat(result.output("p").at("/usage/prompt_tokens").asLong()).isEqualTo(8);
-        verify(calls, times(2)).complete(any(), any(), any(), any());
+        verify(calls, times(2)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
         clearInvocations(calls);
         model("{\"class_id\":\"chat\"}");
         assertThat(run(CLASSIFY, Map.of("q", "如何办理？")).output("z").path("answer").asText()).isEqualTo("请咨询客服");
-        verify(calls).complete(any(), any(), any(), any());
+        verify(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
     }
 
     @Test
@@ -95,7 +97,7 @@ class StructuredNodeTest {
                         && messages.get(0).content().contains("{\"class_id\":\"chat\"}")
                         && messages.get(0).content().contains("售后\\n咨询")
                         && !messages.get(0).content().contains(input)
-                        && messages.get(1).equals(new NodeCapabilities.Message("user", input))), any());
+                        && messages.get(1).equals(new NodeCapabilities.Message("user", input))), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
     }
 
     @Test
@@ -110,14 +112,14 @@ class StructuredNodeTest {
                 "{\"class_id\":\"chat\",\"class_id\":\"order\"}"}) {
             model(answer);
             assertThat(run(CLASSIFY, Map.of("q", "x")).output("z")).isNull();
-            verify(calls).complete(any(), any(), any(), any());
+            verify(calls).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
             clearInvocations(calls);
         }
         for (String answer : new String[]{DATA.replace("false", "\"false\""), DATA.replace("12.5", "1e5000"),
                 DATA.replace("12.5", "null"), DATA + "[]", DATA.replace("}", ",\"extra\":1}"), "{}"}) {
             model(ORDER, answer);
             assertThat(run(CLASSIFY, Map.of("q", "x")).output("z")).isNull();
-            verify(calls, times(2)).complete(any(), any(), any(), any());
+            verify(calls, times(2)).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.OBJECT));
             clearInvocations(calls);
         }
     }

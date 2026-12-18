@@ -28,7 +28,7 @@ public final class WorkflowCompiler {
             Map.entry("knowledge-retrieval", Set.of("query_variable_selector", "dataset_id", "retrieval")),
             Map.entry("document-extractor", Set.of("dataset_id", "document_id")),
             Map.entry("llm", Set.of("model", "prompt_template", "context", "history_turns")),
-            Map.entry("agent", Set.of("model", "instruction", "query", "tools", "max_steps", "history_turns")),
+            Map.entry("agent", Set.of("model", "instruction", "query", "tools", "max_steps", "history_turns", "context_bytes")),
             Map.entry("question-classifier", Set.of("model", "instruction", "query", "classes")),
             Map.entry("parameter-extractor", Set.of("model", "instruction", "query", "parameters")),
             Map.entry("http-request", Set.of("endpoint", "arguments")),

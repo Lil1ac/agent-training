@@ -117,6 +117,7 @@ import { nativeOutputs, nodeLabel, workflowDatasetsKey } from '@/utils/workflowG
 import type { DatasetItem } from '@/api/knowledgeApi'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
+import { useVariableDrag } from './composables/useVariableDrag'
 import { getConfigComponent, getIcon, getNodeColor, getNodeTypeLabel, normalizeNodeFormData } from './nodes'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 import { applyChangedData, deepClone, getActiveWorkflowNodes, getPredecessorNodeIds, setByPath } from '@/utils/workflowGraph'
@@ -232,6 +233,16 @@ const { promptVariableGroups } = usePromptVariableGroups(
   workflowModeRef,
   editingNodeRef,
 )
+
+const { scope: drag } = useVariableDrag()
+if (drag) {
+  watch(promptVariableGroups, (groups, _, onCleanup) => {
+    drag.fields.value = groups
+    onCleanup(() => {
+      if (drag.fields.value === groups) drag.fields.value = []
+    })
+  }, {immediate: true})
+}
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
 const llmVariableGroups = computed(() => {

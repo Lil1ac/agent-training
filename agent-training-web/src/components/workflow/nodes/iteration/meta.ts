@@ -15,6 +15,9 @@ export const defaultData = () => ({
   iterator_selector: ['', ''] as [string, string],
   /** [节点id, 输出变量] 收集迭代内该节点的输出 */
   output_selector: ['', ''] as [string, string],
+  // 新建节点采用较小的实训用量，导入未声明的旧图按引擎缺省值显示。
+  limit: 8,
+  parallel_nums: 2,
   is_parallel: false,
   iterator_input_type: 'array[string]' as string,
   output_type: 'array[string]' as string

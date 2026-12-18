@@ -12,7 +12,8 @@
             <label class="filter-field__label">搜索</label>
             <el-input
               v-model="searchKeyword"
-              placeholder="搜索任务名称、描述或标签"
+              aria-label="搜索任务名称、描述或标签"
+              placeholder="任务名称、描述或标签"
               clearable
             >
               <template #prefix>
@@ -22,13 +23,13 @@
           </div>
           <div class="filter-field">
             <label class="filter-field__label">任务</label>
-            <el-select v-model="selectedTaskId" clearable filterable placeholder="全部任务">
+            <el-select v-model="selectedTaskId" aria-label="按任务筛选" clearable filterable placeholder="全部任务">
               <el-option v-for="task in tasks" :key="task.id" :label="task.name || task.id" :value="task.id" />
             </el-select>
           </div>
           <div class="filter-field">
             <label class="filter-field__label">排序</label>
-            <el-select v-model="sortKey">
+            <el-select v-model="sortKey" aria-label="任务排序">
               <el-option label="按演练次数" value="total" />
               <el-option label="按成功率" value="successRate" />
               <el-option label="按平均耗时" value="avgDuration" />
@@ -36,7 +37,6 @@
             </el-select>
           </div>
           <div class="filter-field filter-field--actions">
-
             <div class="filter-actions">
               <span v-if="lastLoadedAt" class="exec-stats__updated">更新于 {{ lastLoadedAt }}</span>
               <el-button :loading="loading" @click="loadTasksAndStats">
@@ -54,10 +54,10 @@
     <div v-loading="loading" class="exec-stats__body">
       <template v-if="!loading && filteredTaskRows.length > 0">
         <TeacherMetricStrip label="演练指标" :items="[
-          { label: '总演练次数', icon: DataLine, value: aggregate.total.toLocaleString(), note: '覆盖 ' + aggregate.activeTaskCount + ' 个有数据任务' },
-          { label: '整体成功率', icon: CircleCheck, tone: 'success', value: aggregate.successRateText },
-          { label: '平均耗时', icon: Timer, tone: 'violet', value: aggregate.avgDurationText, note: '按任务执行量加权' },
-          { label: '待关注任务', icon: Warning, tone: 'warning', value: aggregate.attentionCount, note: '成功率低于 60%' }
+          { label: '总演练次数', value: aggregate.total.toLocaleString(), note: '涉及 ' + aggregate.activeTaskCount + ' 个任务' },
+          { label: '整体成功率', value: aggregate.successRateText },
+          { label: '平均耗时', value: aggregate.avgDurationText, note: '按任务执行量加权' },
+          { label: '待关注任务', value: aggregate.attentionCount, note: '成功率低于 60%' }
         ]" />
 
         <!-- Charts Grid -->
@@ -65,6 +65,7 @@
           <article class="panel panel--trend">
             <div class="panel__head">
               <h3 class="panel__title">近 14 天演练趋势</h3>
+              <span class="panel__scope">全部任务</span>
             </div>
             <div class="panel__chart">
               <v-chart v-if="dailyStats.length" class="chart" :option="trendOption" autoresize />
@@ -84,6 +85,7 @@
           <article class="panel">
             <div class="panel__head">
               <h3 class="panel__title">演练模式分布</h3>
+              <span class="panel__scope">全部任务</span>
             </div>
             <div class="panel__chart">
               <v-chart v-if="modePieData.length" class="chart" :option="modePieOption" autoresize />
@@ -93,45 +95,12 @@
 
           <article class="panel panel--bar">
             <div class="panel__head">
-              <h3 class="panel__title">任务参与度排行</h3>
-              <p class="panel__desc">当前筛选范围内执行量最高的任务</p>
+              <h3 class="panel__title">演练次数排行</h3>
+              <span v-if="aggregate.activeTaskCount > 10" class="panel__scope">前 10 个任务</span>
             </div>
             <div class="panel__chart">
-              <v-chart class="chart" :option="taskBarOption" autoresize />
-            </div>
-          </article>
-        </div>
-
-        <!-- Insights -->
-        <div class="insight-row">
-          <article class="insight-card">
-            <span class="insight-card__icon">
-              <el-icon :size="16"><Top /></el-icon>
-            </span>
-            <div class="insight-card__body">
-              <span class="insight-card__label">最高参与</span>
-              <span class="insight-card__title">{{ topTask?.name || '暂无' }}</span>
-              <span class="insight-card__meta">{{ topTask ? `${topTask.total} 次演练` : '当前筛选范围无执行数据' }}</span>
-            </div>
-          </article>
-          <article class="insight-card insight-card--danger">
-            <span class="insight-card__icon">
-              <el-icon :size="16"><WarningFilled /></el-icon>
-            </span>
-            <div class="insight-card__body">
-              <span class="insight-card__label">需要排查</span>
-              <span class="insight-card__title">{{ attentionTask?.name || '暂无' }}</span>
-              <span class="insight-card__meta">{{ attentionTask ? `成功率 ${formatRate(attentionTask)}` : '暂无低成功率任务' }}</span>
-            </div>
-          </article>
-          <article class="insight-card">
-            <span class="insight-card__icon">
-              <el-icon :size="16"><PieChart /></el-icon>
-            </span>
-            <div class="insight-card__body">
-              <span class="insight-card__label">模式占比</span>
-              <span class="insight-card__title">{{ dominantModeText }}</span>
-              <span class="insight-card__meta">标准 {{ statsByMode.standard }} 次，自由 {{ statsByMode.experiment }} 次</span>
+              <v-chart v-if="aggregate.activeTaskCount" class="chart" :option="taskBarOption" autoresize />
+              <el-empty v-else description="暂无演练记录" :image-size="48" class="panel__empty" />
             </div>
           </article>
         </div>
@@ -140,22 +109,22 @@
         <div class="task-panel">
           <div class="task-panel__head">
             <div>
-              <h3 class="task-panel__title">任务健康度</h3>
+              <h3 class="task-panel__title">任务明细</h3>
               <p class="task-panel__desc">共 {{ filteredTaskRows.length }} 个任务</p>
             </div>
           </div>
-          <el-table :data="filteredTaskRows" stripe class="task-table">
-            <el-table-column label="任务" min-width="220">
+          <ResponsiveTable :data="filteredTaskRows" class="task-table">
+            <el-table-column label="任务" min-width="205" show-overflow-tooltip>
               <template #default="{ row }">
                 <div class="task-name-cell">
                   <span class="task-name-cell__title">{{ row.name }}</span>
-                  <span v-if="row.description" class="task-name-cell__desc">{{ row.description }}</span>
+                  <span v-if="row.summary" class="task-name-cell__desc">{{ row.summary }}</span>
                 </div>
               </template>
             </el-table-column>
             <el-table-column label="难度" width="92">
               <template #default="{ row }">
-                <span class="diff-badge" :class="difficultyBadgeClass(row.difficulty)">{{ difficultyLabel(row.difficulty) }}</span>
+                {{ difficultyLabel(row.difficulty) }}
               </template>
             </el-table-column>
             <el-table-column prop="total" label="演练" width="92" align="right" sortable />
@@ -170,28 +139,30 @@
             <el-table-column prop="succeeded" label="成功" width="82" align="right" sortable />
             <el-table-column prop="failed" label="失败" width="82" align="right" sortable>
               <template #default="{ row }">
-                <span class="failed-text">{{ row.failed }}</span>
+                <span :class="{ 'failed-text': row.failed > 0 }">{{ row.failed }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="stopped" label="停止" width="82" align="right" sortable />
             <el-table-column label="平均耗时" width="116" align="right">
-              <template #default="{ row }">{{ formatDurationMs(row.avgDurationMs || 0) }}</template>
+              <template #default="{ row }">{{ row.avgDurationMs == null ? '—' : formatDurationMs(row.avgDurationMs) }}</template>
             </el-table-column>
             <el-table-column label="状态" width="110">
               <template #default="{ row }">
                 <span class="health-badge" :class="'health-badge--' + row.healthType">{{ row.healthText }}</span>
               </template>
             </el-table-column>
-          </el-table>
+          </ResponsiveTable>
         </div>
       </template>
 
       <el-empty
         v-else-if="!loading && filteredTaskRows.length === 0"
-        description="暂无任务或未匹配到任务，发布任务后学生端的演练数据将在此统计"
+        :description="tasks.length ? '未找到匹配的任务' : '暂无可统计的任务'"
         :image-size="76"
         class="exec-stats__empty"
-      />
+      >
+        <el-button v-if="tasks.length" @click="searchKeyword = ''; selectedTaskId = ''">清空筛选</el-button>
+      </el-empty>
     </div>
   </div>
 </template>
@@ -200,14 +171,15 @@
 import { ref, onMounted, computed } from 'vue'
 import { distributionOption, useChartPalette } from '@/composables/useChartPalette'
 import { useRoute } from 'vue-router'
-import { PieChart, Refresh, Search, Top, WarningFilled } from '@element-plus/icons-vue'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
+import { Refresh, Search } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
-import { DataLine, CircleCheck, Timer, Warning } from '@element-plus/icons-vue'
 import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import TaskRuntimeMetricsPanel from '@/components/teacher/TaskRuntimeMetricsPanel.vue'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
+import { splitMarkdownByHeadings } from '@/utils/markdown'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart as EchartsPieChart } from 'echarts/charts'
@@ -229,6 +201,7 @@ interface TaskRow extends TaskStats {
   id: string
   name: string
   description: string
+  summary?: string
   difficulty: string
   tags: string[]
   successRate: number
@@ -258,6 +231,8 @@ const taskRows = computed<TaskRow[]>(() => tasks.value.map(task => {
     id: task.id,
     name: task.name || task.id,
     description: task.description || '',
+    // 表格只展示首段正文，搜索仍然匹配完整任务描述。
+    summary: splitMarkdownByHeadings(task.description || '').find(section => section.content)?.content.split('\n')[0],
     difficulty: task.difficulty || '',
     tags: task.tags || [],
     total: stats.total,
@@ -333,25 +308,11 @@ const aggregate = computed(() => {
   }
 })
 
-const topTask = computed(() => filteredTaskRows.value.find(row => row.total > 0))
-const attentionTask = computed(() => {
-  return [...filteredTaskRows.value]
-    .filter(row => row.total > 0 && row.successRate < 60)
-    .sort((a, b) => a.successRate - b.successRate || b.total - a.total)[0]
-})
-
-const dominantModeText = computed(() => {
-  const { standard, experiment } = statsByMode.value
-  if (standard + experiment === 0) return '暂无数据'
-  if (standard === experiment) return '两种模式持平'
-  return standard > experiment ? '标准演练为主' : '自由实验为主'
-})
-
 const trendOption = computed(() => {
   const list = dailyStats.value
   const dates = list.map(item => item.date.slice(5))
   return {
-    color: [chartPalette.value.primary, chartPalette.value.success, chartPalette.value.danger],
+    color: [chartPalette.value.text, chartPalette.value.success, chartPalette.value.danger],
     animation: chartPalette.value.animation,
     tooltip: { ...chartPalette.value.tooltip, trigger: 'axis' },
     legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: chartPalette.value.muted } },
@@ -374,16 +335,16 @@ const trendOption = computed(() => {
         name: '演练次数',
         type: 'line',
         data: list.map(item => item.count),
-        smooth: true,
+        smooth: 0.18,
         symbol: 'circle',
         symbolSize: 6,
-        areaStyle: { opacity: 0.12 }
+        lineStyle: { type: 'dashed' }
       },
       {
         name: '成功',
         type: 'line',
         data: list.map(item => item.succeeded),
-        smooth: true,
+        smooth: 0.18,
         symbol: 'circle',
         symbolSize: 5
       },
@@ -391,7 +352,7 @@ const trendOption = computed(() => {
         name: '失败',
         type: 'line',
         data: list.map(item => item.failed),
-        smooth: true,
+        smooth: 0.18,
         symbol: 'circle',
         symbolSize: 5
       }
@@ -422,7 +383,9 @@ const modePieData = computed(() => {
 const modePieOption = computed(() => distributionOption('模式', modePieData.value, chartPalette.value))
 
 const taskBarOption = computed(() => {
-  const rows = filteredTaskRows.value.filter(row => row.total > 0).slice(0, 10).reverse()
+  // 表格可以按成功率等排序，图表始终按演练次数取前十。
+  const rows = filteredTaskRows.value.filter(row => row.total > 0)
+    .sort((a, b) => b.total - a.total).slice(0, 10).reverse()
   const labels = rows.map(row => truncate(row.name, 14))
   return {
     color: [chartPalette.value.primary],
@@ -467,14 +430,6 @@ function difficultyLabel(difficulty: string) {
   return difficulty || '—'
 }
 
-function difficultyBadgeClass(difficulty: string) {
-  const value = difficulty.toLowerCase()
-  if (value === 'easy' || value === '简单') return 'diff-badge--easy'
-  if (value === 'medium' || value === '中等') return 'diff-badge--medium'
-  if (value === 'hard' || value === '困难') return 'diff-badge--hard'
-  return ''
-}
-
 function formatRate(row: Pick<TaskRow, 'finished' | 'successRate'>) {
   return row.finished === 0 ? '—' : `${row.successRate}%`
 }
@@ -502,7 +457,7 @@ async function loadTasksAndStats() {
   try {
     const list = await taskApi.getAllTasks()
     tasks.value = list || []
-    if (route.query.taskId && tasks.value.some(task => task.id === route.query.taskId)) {
+    if (!lastLoadedAt.value && route.query.taskId && tasks.value.some(task => task.id === route.query.taskId)) {
       selectedTaskId.value = String(route.query.taskId)
     }
     if (!tasks.value.length) {
@@ -547,8 +502,6 @@ onMounted(loadTasksAndStats)
   --es-border: var(--student-border);
   --es-shadow: var(--portal-shadow);
   --es-hover: var(--student-hover);
-  --es-primary: var(--student-accent);
-  --es-primary-soft: var(--student-accent-soft);
   --es-danger: var(--status-fail-color);
   --es-danger-soft: var(--status-fail-bg);
   --es-success: var(--status-success-color);
@@ -556,11 +509,9 @@ onMounted(loadTasksAndStats)
   --es-warning: var(--el-color-warning);
   --es-warning-soft: color-mix(in srgb, var(--student-warning) 10%, var(--student-surface));
   --es-radius: var(--portal-radius);
-  --es-radius-sm: 8px;
-  height: 100%;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
-  min-height: 0;
   gap: var(--portal-gap);
   box-sizing: border-box;
   padding: var(--portal-gutter);
@@ -623,9 +574,6 @@ onMounted(loadTasksAndStats)
 /* ═══ Body ═══ */
 
 .exec-stats__body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: var(--portal-gap);
@@ -639,7 +587,7 @@ onMounted(loadTasksAndStats)
 .charts-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--portal-gap);
 }
 
 .panel {
@@ -657,22 +605,20 @@ onMounted(loadTasksAndStats)
 }
 
 .panel__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   margin-bottom: 12px;
 }
+.panel__scope { font-size: 12px; color: var(--es-muted); }
 
 .panel__title {
   margin: 0;
   color: var(--es-text);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
   line-height: 1.35;
-}
-
-.panel__desc {
-  margin: 4px 0 0;
-  color: var(--es-muted);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .panel__chart {
@@ -694,74 +640,13 @@ onMounted(loadTasksAndStats)
   padding: 28px 0;
 }
 
-/* ═══ Insight Row ═══ */
-
-.insight-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.insight-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 18px;
-  background: var(--es-surface);
-  border: 1px solid var(--es-border);
-  border-radius: var(--es-radius);
-  box-shadow: var(--es-shadow);
-  min-width: 0;
-}
-
-.insight-card--danger {
-  border-left: 3px solid var(--es-danger);
-}
-
-.insight-card__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: var(--es-primary-soft);
-  color: var(--es-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.insight-card--danger .insight-card__icon {
-  background: var(--es-danger-soft);
-  color: var(--es-danger);
-}
-
-.insight-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.insight-card__label {
-  color: var(--es-muted);
-  font-size: 12px;
-}
-
-.insight-card__title {
-  color: var(--es-text);
-  font-size: 16px;
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.insight-card__meta {
-  color: var(--es-muted);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@media (min-width: 1280px) {
+  /* 统计范围相同的趋势、模式分布排在一起。 */
+  .charts-grid { grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); gap: var(--portal-gap); }
+  .panel--trend, .panel--bar { grid-column: 1; }
+  .charts-grid .panel:nth-child(3) { grid-row: 1; grid-column: 2; }
+  .charts-grid .panel:nth-child(2) { grid-row: 2; grid-column: 2; }
+  .panel__chart { height: 280px; }
 }
 
 /* ═══ Task Panel ═══ */
@@ -800,7 +685,7 @@ onMounted(loadTasksAndStats)
   color: var(--es-muted);
   font-weight: 650;
   font-size: 12px;
-  border-bottom: 2px solid var(--es-border);
+  border-bottom: 1px solid var(--es-border);
 }
 
 .task-table :deep(.el-table__row:hover > td.el-table__cell) {
@@ -830,35 +715,6 @@ onMounted(loadTasksAndStats)
   white-space: nowrap;
 }
 
-.diff-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 999px;
-  color: var(--es-muted);
-  background: var(--panel-bg);
-  font-size: 12px;
-  line-height: 1;
-}
-
-.diff-badge--easy {
-  color: var(--es-success);
-  background: var(--es-success-soft);
-}
-
-.diff-badge--medium {
-  color: var(--es-warning);
-  background: var(--es-warning-soft);
-}
-
-.diff-badge--hard {
-  color: var(--es-danger);
-  background: var(--es-danger-soft);
-}
-
 .rate-cell {
   display: grid;
   grid-template-columns: 48px minmax(60px, 1fr);
@@ -886,7 +742,7 @@ onMounted(loadTasksAndStats)
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 5px;
   font-size: 12px;
   font-weight: 500;
 }
@@ -921,10 +777,7 @@ onMounted(loadTasksAndStats)
 @media (max-width: 768px) {
   .charts-grid { grid-template-columns: minmax(0, 1fr); }
   .filter-actions { flex-wrap: wrap; }
-  .exec-stats { height: auto; }
-  .exec-stats__body { overflow: visible; }
-  .insight-row {
-    grid-template-columns: 1fr;
-  }
+  .filter-field:first-child, .filter-field--actions { grid-column: 1 / -1; }
+  .filter-actions { justify-content: space-between; }
 }
 </style>

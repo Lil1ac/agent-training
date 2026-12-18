@@ -8,7 +8,8 @@
     popper-class="variable-selector-popper"
   >
     <template #reference>
-      <div class="variable-input-wrapper" :class="{ 'is-focus': visible }">
+      <div class="variable-input-wrapper" :class="{ 'is-focus': visible, 'variable-drop-target': canDrop }"
+        @dragover="drag.over($event,canDrop)" @drop="dropField">
         <div v-if="displayValue" class="selected-value">
           <span class="node-tag" v-if="selectedNodeName">{{ selectedNodeName }}</span>
           <span class="var-tag">{{ selectedVarName }}</span>
@@ -50,7 +51,7 @@
         </template>
         
         <div v-if="filteredGroups.length === 0" class="empty-state">
-          无匹配变量
+          {{ acceptTypes?.length ? '没有类型匹配的变量，请检查上游输出和连线。' : '无匹配变量' }}
         </div>
       </div>
     </div>
@@ -61,12 +62,14 @@
 import { ref, computed, watch, inject, type Ref } from 'vue'
 import { ArrowDown, Search, Operation, Document, Close } from '@element-plus/icons-vue'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
+import { useVariableDrag } from './composables/useVariableDrag'
 
 
 const props = defineProps<{
   modelValue: [string, string] // [nodeId, variableKey]
   sourceNodes: any[]
   disabled?: boolean
+  acceptTypes?: string[]
 }>()
 
 const workflowModeRef = inject<Ref<string | undefined>>('workflowMode')
@@ -83,11 +86,20 @@ const { promptVariableGroups: variableGroups } = usePromptVariableGroups(
 )
 const filteredGroups = computed(() => {
   const keyword = searchText.value.toLowerCase()
-  if (!keyword) return variableGroups.value
+  const allowed = props.acceptTypes?.map(t=>t.toLowerCase())
+  if (!keyword && !allowed?.length) return variableGroups.value
   return variableGroups.value
-    .map(group => ({ ...group, options: group.options.filter(option => option.label.toLowerCase().includes(keyword)) }))
+    .map(group => ({ ...group, options: group.options.filter(option => option.label.toLowerCase().includes(keyword)
+      && (!allowed?.length || allowed.includes((option.type || '').toLowerCase()))) }))
     .filter(group => group.options.length > 0)
 })
+
+const drag = useVariableDrag()
+const canDrop = computed(() => !props.disabled && !!drag.match(filteredGroups.value))
+function dropField(e:DragEvent) {
+  const item = drag.take(e, props.disabled ? [] : filteredGroups.value)
+  if (item) selectVariable(item.node, item.key, item.type)
+}
 
 // 显示值处理
 const displayValue = computed(() => {

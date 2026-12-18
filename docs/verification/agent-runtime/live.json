@@ -1,0 +1,328 @@
+{
+  "submission": {
+    "assertions": {
+      "chatModel": "ecnu-plus",
+      "agentGrading": {
+        "cases": 2,
+        "passed": 1,
+        "blockedByArguments": 1,
+        "hiddenDecisions": 4,
+        "semanticCalls": 1,
+        "incrementalSubmissionRejected": true,
+        "studentSummaryRedacted": true,
+        "ledger": [
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 206,
+            "micros": 44960
+          },
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 208,
+            "micros": 38560
+          },
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 206,
+            "micros": 44960
+          },
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 208,
+            "micros": 10912
+          },
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 206,
+            "micros": 44960
+          },
+          {
+            "lane": "INTERACTIVE",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 208,
+            "micros": 10912
+          },
+          {
+            "lane": "GRADING",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 206,
+            "micros": 26528
+          },
+          {
+            "lane": "GRADING",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 208,
+            "micros": 38560
+          },
+          {
+            "lane": "GRADING",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 317,
+            "micros": 69920
+          },
+          {
+            "lane": "GRADING",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 206,
+            "micros": 26528
+          },
+          {
+            "lane": "GRADING",
+            "state": "CONFIRMED",
+            "model": "ecnu-plus",
+            "tokens": 208,
+            "micros": 38560
+          }
+        ]
+      }
+    },
+    "jarSHA256": {
+      "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+      "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+      "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+      "lab": "62d68b3fa4d6b9b9f1a9a6aee6fbb03a9c19a4ccf7a02e0ff96d17d9a62c89fa",
+      "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+      "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+    }
+  },
+  "chat": {
+    "assertions": {
+      "chatModel": "ecnu-plus",
+      "embedding": {
+        "model": "ecnu-embedding-small",
+        "indexed": true,
+        "semanticRetrieval": true,
+        "replayedRuns": 1
+      },
+      "chat": {
+        "verifiedAnswers": 2,
+        "replayedRuns": 2,
+        "modelRequestsObserved": false
+      }
+    },
+    "jarSHA256": {
+      "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+      "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+      "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+      "lab": "62d68b3fa4d6b9b9f1a9a6aee6fbb03a9c19a4ccf7a02e0ff96d17d9a62c89fa",
+      "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+      "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+    }
+  },
+  "reranking": {
+    "assertions": {
+      "rerank": {
+        "model": "ecnu-rerank",
+        "candidates": 2,
+        "sameReferences": true,
+        "answerRankBefore": 1,
+        "answerRankAfter": 1,
+        "replayedRuns": 2,
+        "modelRequestsObserved": false
+      }
+    },
+    "jarSHA256": {
+      "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+      "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+      "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+      "lab": "62d68b3fa4d6b9b9f1a9a6aee6fbb03a9c19a4ccf7a02e0ff96d17d9a62c89fa",
+      "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+      "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+    }
+  },
+  "documentMcp": {
+    "assertions": {
+      "chatModel": "ecnu-plus",
+      "embedding": {
+        "model": "ecnu-embedding-small",
+        "indexed": true,
+        "semanticRetrieval": true,
+        "replayedRuns": 1
+      },
+      "visit": {
+        "documentParses": 1,
+        "scriptCalls": 3,
+        "mcpCalls": 3,
+        "staleTurnRejected": true,
+        "modelRequestsObserved": false,
+        "verifiedAnswers": 3,
+        "replayedRuns": 3
+      }
+    },
+    "jarSHA256": {
+      "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+      "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+      "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+      "lab": "62d68b3fa4d6b9b9f1a9a6aee6fbb03a9c19a4ccf7a02e0ff96d17d9a62c89fa",
+      "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+      "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+    }
+  },
+  "context": {
+    "assertions": {
+      "chatModel": "ecnu-plus",
+      "agentContext": {
+        "full": {
+          "answer": "7391",
+          "toolCalls": 1,
+          "reads": 0,
+          "modelCalls": 2,
+          "readOffsets": [],
+          "inputBytes": [
+            826,
+            8185
+          ],
+          "uncompressedSecondBytes": 8185,
+          "totalTokens": 1855
+        },
+        "bounded": {
+          "answer": "7391",
+          "toolCalls": 1,
+          "reads": 1,
+          "modelCalls": 3,
+          "readOffsets": [
+            2155
+          ],
+          "inputBytes": [
+            826,
+            1510,
+            1887
+          ],
+          "uncompressedSecondBytes": 8185,
+          "totalTokens": 1125
+        }
+      }
+    },
+    "jarSHA256": {
+      "user": "28203e6868703225a69c3a73af4d9ee984da353c2d00eccd6add9bd883854866",
+      "task": "54a7d322670ee4cf8d2e30b19ff35747646c2a2448adb4f4055eb42c8693236f",
+      "execution": "9408e5badbe73592347ffdc8b56aa40f85b2e91a1cde6c2ad92b38991f288d3b",
+      "lab": "897b850142a1829df3d7170621aa697a965a9ffd7593a91541776c42d2f1fbad",
+      "resource": "fb7acc61255f459c3265ad84f574d4bd34297cc8efbd765e65c1d1a0bb544331",
+      "gateway": "f873c9198bf1e0566218e03205616dd8d4809fe2fa4eec1a7b3ca1858ff836d1"
+    }
+  },
+  "contextExtensions": {
+    "assertions": {
+      "chatModel": "ecnu-plus",
+      "agentContext": {
+        "星空目录": {
+          "bounded": {
+            "answer": "8254",
+            "toolCalls": 1,
+            "reads": 1,
+            "modelCalls": 3,
+            "readOffsets": [
+              1352
+            ],
+            "inputBytes": [
+              832,
+              1516,
+              1893
+            ],
+            "uncompressedSecondBytes": 5785,
+            "totalTokens": 1165
+          },
+          "full": {
+            "answer": "8254",
+            "toolCalls": 1,
+            "reads": 0,
+            "modelCalls": 2,
+            "readOffsets": [],
+            "inputBytes": [
+              832,
+              5785
+            ],
+            "uncompressedSecondBytes": 5785,
+            "totalTokens": 1593
+          }
+        },
+        "地质目录": {
+          "full": {
+            "answer": "3618",
+            "toolCalls": 1,
+            "reads": 0,
+            "modelCalls": 2,
+            "readOffsets": [],
+            "inputBytes": [
+              832,
+              10488
+            ],
+            "uncompressedSecondBytes": 10488,
+            "totalTokens": 2504
+          },
+          "bounded": {
+            "answer": "3618",
+            "toolCalls": 1,
+            "reads": 1,
+            "modelCalls": 3,
+            "readOffsets": [
+              2878
+            ],
+            "inputBytes": [
+              832,
+              1518,
+              1904
+            ],
+            "uncompressedSecondBytes": 10488,
+            "totalTokens": 1150
+          }
+        },
+        "艺术目录": {
+          "bounded": {
+            "answer": "5647",
+            "toolCalls": 1,
+            "reads": 1,
+            "modelCalls": 3,
+            "readOffsets": [
+              4177
+            ],
+            "inputBytes": [
+              832,
+              1498,
+              1737
+            ],
+            "uncompressedSecondBytes": 11848,
+            "totalTokens": 1102
+          },
+          "full": {
+            "answer": "5647",
+            "toolCalls": 1,
+            "reads": 0,
+            "modelCalls": 2,
+            "readOffsets": [],
+            "inputBytes": [
+              832,
+              11848
+            ],
+            "uncompressedSecondBytes": 11848,
+            "totalTokens": 2649
+          }
+        }
+      }
+    },
+    "jarSHA256": {
+      "user": "28203e6868703225a69c3a73af4d9ee984da353c2d00eccd6add9bd883854866",
+      "task": "54a7d322670ee4cf8d2e30b19ff35747646c2a2448adb4f4055eb42c8693236f",
+      "execution": "9408e5badbe73592347ffdc8b56aa40f85b2e91a1cde6c2ad92b38991f288d3b",
+      "lab": "897b850142a1829df3d7170621aa697a965a9ffd7593a91541776c42d2f1fbad",
+      "resource": "fb7acc61255f459c3265ad84f574d4bd34297cc8efbd765e65c1d1a0bb544331",
+      "gateway": "f873c9198bf1e0566218e03205616dd8d4809fe2fa4eec1a7b3ca1858ff836d1"
+    }
+  }
+}

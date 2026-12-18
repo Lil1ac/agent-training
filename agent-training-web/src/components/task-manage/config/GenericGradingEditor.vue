@@ -2,14 +2,26 @@
   <section ref="editor" aria-label="通用判题" class="generic-grading">
     <header class="generic-grading__header">
       <div>
-        <h3>通用判题</h3>
-        <p>为本任务配置隐藏输入、输出检查和可选的模型评审。</p>
+        <h3>{{ model?.practice ? '题库判题' : '通用判题' }}</h3>
+        <p v-if="model?.practice">按输入和期望答案生成检查项，展开单个用例可调整权重和执行要求。</p>
+        <p v-else>设置测试用例和评分规则，可用参考工作流预先验证。</p>
       </div>
-      <el-switch :model-value="model?.enabled ?? false" aria-label="启用通用判题"
-        :disabled="!model || disabled || (!!unavailable && !model.enabled)"
+      <el-button v-if="model?.practice && model.enabled && canSimulate" :disabled="disabled || !!unavailable"
+        @click="openScene()">模拟环境</el-button>
+      <el-button v-if="model?.practice && model.enabled" type="primary" :disabled="disabled || !!unavailable || !inputs.length"
+        @click="batchOpen = true">批量生成规则</el-button>
+      <el-switch v-else :model-value="model?.enabled ?? false" aria-label="启用通用判题"
+        :disabled="!model || disabled || !!model.practice || (!!unavailable && !model.enabled)"
         @update:model-value="setEnabled(Boolean($event))" />
     </header>
 
+    <PracticeScenarioEditor v-if="sceneOpen && model?.practice" :key="taskId" :cases="model.cases"
+      :editing="sceneCase" @close="sceneOpen = false" @apply="applyScene" />
+    <PracticeBatchEditor v-if="batchOpen && model?.practice" :key="taskId"
+      :task-id="taskId" :config="model" :inputs="inputs" :outputs="outputs"
+      :reference-dirty="referenceDirty" :disabled="disabled || !!unavailable"
+      @close="batchOpen = false" @apply="applyBatch" />
+    <PracticeSettingsEditor :teacher-graph="teacherGraph" v-if="model" v-model="model" :disabled="disabled" :trial="trial" :reference-dirty="referenceDirty" />
     <div v-if="loadFailed" class="generic-grading__body" role="status">
       <p>判题配置暂时无法加载。</p>
       <el-button size="small" @click="$emit('reload')">重试</el-button>
@@ -18,7 +30,7 @@
     <div v-else-if="model.enabled || model.cases.length || unavailable" class="generic-grading__body">
       <p v-if="unavailable" role="status">{{ unavailable }}</p>
       <template v-if="model.enabled || model.cases.length">
-        <el-form v-if="needsResources" label-position="top" size="small" class="generic-grading__grid">
+        <el-form v-if="showDataset || showJudge" label-position="top" size="small" class="generic-grading__grid">
           <el-form-item v-if="showDataset" label="判题共享知识库">
             <el-select v-model="model.datasetId" aria-label="判题共享知识库" filterable clearable :value-on-clear="null"
               :loading="resourcesLoading" :disabled="disabled">
@@ -41,7 +53,48 @@
           <el-button size="small" :loading="resourcesLoading" @click="loadResources">刷新资源</el-button>
         </div>
         <fieldset v-for="(item, index) in model.cases" :key="caseState(item).id" class="generic-case" :disabled="disabled">
-          <legend>隐藏用例 {{ index + 1 }}</legend>
+          <legend>{{ model.practice && item.sample != null ? '公开样例' : '隐藏用例' }} {{ index + 1 }}</legend>
+          <button v-if="model.practice" type="button" class="generic-case__summary" :disabled="disabled"
+            :aria-expanded="expanded.has(caseState(item).id)" @click="toggleCase(item)">
+            <strong>{{ item.name || '未命名' }}</strong>
+            <span>{{ Object.values(item.inputs).join(' · ') || '待填写输入' }}</span>
+            <span>{{ caseSummary(item) }}</span>
+            <b>{{ expanded.has(caseState(item).id) ? '收起' : '编辑' }}</b>
+          </button>
+          <template v-if="!model.practice || expanded.has(caseState(item).id)">
+          <el-form v-if="model.practice" class="generic-grading__grid" label-position="top" size="small" :disabled="disabled">
+            <el-form-item label="学生可见">
+              <el-switch :model-value="item.sample != null" :aria-label="'公开样例 ' + (index + 1)" active-text="公开输入和期望输出"
+                @change="item.sample = $event ? (item.scenario ? String(item.checks[0]?.expected ?? '') : '') : null" />
+            </el-form-item>
+            <el-form-item label="分值权重">
+              <el-input-number v-model="item.weight" :min="1" :max="100" :precision="0" placeholder="默认 1" />
+            </el-form-item>
+            <el-form-item label="执行要求">
+              <el-select v-model="item.action" filterable clearable :value-on-clear="null" placeholder="不限节点">
+                <el-option v-for="(name, key) in actionNames" :key="key" :value="key" :label="name" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="工具调用次数（精确匹配）">
+              <el-input-number v-model="item.exactTools" :min="0" :max="256" :precision="0" placeholder="不限" />
+            </el-form-item>
+            <div v-if="inputs.length===1&&!item.scenario" class="dialogue">
+              <div>
+                <b>多轮对话</b>
+                <el-button size="small" link type="primary" :disabled="(item.dialogue?.length||0)>=4"
+                  @click="addQuestion(item)">增加前置提问</el-button>
+              </div>
+              <p v-if="item.dialogue?.length">按顺序运行同一张图，再用下方输入进行最后一轮。模型历史只包含实际回答。前置回答留空时只检查最后一轮。</p>
+              <div class="exchange" v-for="(turn,j) in item.dialogue" :key="j">
+                <el-input :aria-label="'第 '+(j+1)+' 轮问题'" v-model="turn.question" maxlength="2000" :placeholder="'第 '+(j+1)+' 轮问题'"/>
+                <el-input v-model="turn.expected" maxlength="2000" placeholder="本轮预期原文（选填）"/>
+                <el-button link @click="item.dialogue?.splice(j,1)">删除</el-button>
+              </div>
+            </div>
+            <el-form-item v-if="item.sample != null" label="期望输出（展示给学生，实际得分依据下方检查项）" style="grid-column:1/-1">
+              <el-input v-model="item.sample" type="textarea" :rows="2" maxlength="4000" :readonly="!!item.scenario" />
+            </el-form-item>
+          </el-form>
           <el-form label-position="top" size="small" class="generic-grading__grid">
             <el-form-item label="用例名称" :for="`generic-grading-case-${index}`">
               <el-input v-model="item.name" :id="`generic-grading-case-${index}`" maxlength="80" :disabled="disabled" />
@@ -50,11 +103,25 @@
               :for="`generic-grading-input-${index}-${input.name}`">
               <el-input v-model="item.inputs[input.name]" :id="`generic-grading-input-${index}-${input.name}`"
                 :type="input.multiline ? 'textarea' : 'text'" :rows="2" :maxlength="input.maxLength" :disabled="disabled" />
+              <ImportDocumentText v-if="input.multiline" :limit="input.maxLength" :disabled="disabled" @apply="item.inputs[input.name]=$event" />
             </el-form-item>
           </el-form>
-          <GenericGradingCheckEditor v-for="(check, checkIndex) in item.checks" :key="check.id" v-model="item.checks[checkIndex]"
-            :disabled="disabled" :position="checkIndex + 1" :outputs="outputs" :retrieval-nodes="retrievalNodes"
-            @remove="item.checks.splice(checkIndex, 1)" />
+          <template v-for="(check, checkIndex) in item.checks" :key="check.id">
+            <div v-if="item.scenario && check.id === 'scenario-answer'" class="generic-grading__row scene-answer">
+              <div>
+                <strong>环境推导答案　{{ check.expected }}</strong>
+                <p>{{ item.scenario.target }} · {{ item.scenario.rows.length }} 行数据
+                  {{ item.scenario.evidence ? ' · 核验工具证据' : '' }}
+                  {{ ['room', 'order'].includes(item.scenario.kind) ? ' · 核对全部记录的最终状态' : '' }}
+                </p>
+              </div>
+              <el-button size="small" :disabled="disabled" @click="openScene(item)">编辑模拟环境</el-button>
+            </div>
+            <GenericGradingCheckEditor v-else :practice="!!model.practice" v-model="item.checks[checkIndex]"
+              :disabled="disabled" :position="checkIndex + 1" :outputs="outputs" :retrieval-nodes="retrievalNodes" :agent-nodes="agentNodes"
+              :catalog="toolCatalog" :loading="resourcesLoading"
+              @remove="item.checks.splice(checkIndex, 1)" />
+          </template>
           <div class="generic-grading__row">
             <div class="generic-grading__actions">
               <el-button plain size="small" :disabled="disabled || item.checks.length >= MAX_CHECKS" @click="addCheck(item)">添加检查项</el-button>
@@ -126,6 +193,7 @@
               </template>
             </template>
           </section>
+          </template>
         </fieldset>
         <div class="generic-grading__row">
           <el-button size="small" type="primary" plain :disabled="disabled || model.cases.length >= MAX_CASES" @click="addCase">添加隐藏用例</el-button>
@@ -166,6 +234,7 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
+import ImportDocumentText from '@/components/workflow/ImportDocumentText.vue'
 import knowledgeApi, { type DatasetItem } from '@/api/knowledgeApi'
 import labApi, { type EvaluationCaseResult } from '@/api/labApi'
 import { modelCatalogApi, type WorkflowModel } from '@/api/modelCatalogApi'
@@ -173,27 +242,85 @@ import type { GenericGradingCase, GenericGradingCheck, GenericGradingConfig } fr
 import { evaluationStatusLabels, evaluationTagType } from '@/components/workflow/composables/useEvaluationResult'
 import useAuth from '@/composables/useAuth'
 import type { ApiResponse } from '@/utils/request'
+import type { WorkflowToolCatalog } from '@/utils/workflowGraphSpec'
 import { randomUUID } from '@/utils/uuid'
 import { deepClone, stableStringify } from '@/utils/workflowGraph'
+import PracticeSettingsEditor from './PracticeSettingsEditor.vue'
+import type { PracticeTrial } from '@/views/practice/practiceTrial'
+import PracticeBatchEditor from './PracticeBatchEditor.vue'
+import PracticeScenarioEditor from './PracticeScenarioEditor.vue'
+import { practiceLimit, type PracticeInput } from './practiceBatch'
+import { actionNames } from '@/views/practice/practice'
+import type { TrajectoryRule } from '@/api/taskManageApi'
 import GenericGradingCheckEditor from './GenericGradingCheckEditor.vue'
 
 const model = defineModel<GenericGradingConfig | null>({ required: true })
 const props = defineProps<{
+  teacherGraph?: unknown
+  trial: PracticeTrial
   disabled: boolean
   unavailable?: string
   loadFailed: boolean
   taskId: string
-  inputs: Array<{ name: string; label: string; required: boolean; multiline: boolean; maxLength: number }>
+  referenceDirty: boolean
+  inputs: PracticeInput[]
   outputs: string[]
+  agentNodes: Array<{ id: string; title: string; tools: string[] }>
   retrievalNodes: Array<{ id: string; title: string }>
 }>()
 defineEmits<{ reload: [] }>()
 
-const MAX_CASES = 6
+const MAX_CASES = computed(() => model.value?.practice ? practiceLimit : 6)
 const MAX_CHECKS = 12
 const MAX_NAME_LENGTH = 80
 const editor = ref<HTMLElement>()
 const caseStates = new WeakMap<GenericGradingCase, { id: string; placeholder?: { id: string; signature: string } }>()
+const batchOpen = ref(false)
+const sceneOpen = ref(false)
+const sceneCase = shallowRef<GenericGradingCase>()
+const canSimulate = computed(() => props.inputs.length === 1 && props.inputs[0]?.name === 'question' && props.outputs.includes('answer'))
+const expanded = ref(new Set<string>())
+
+watch([() => props.taskId, () => model.value], () => {
+  batchOpen.value = false
+  sceneOpen.value = false
+  sceneCase.value = undefined
+  expanded.value.clear()
+})
+
+function openScene(item?: GenericGradingCase) {
+  sceneCase.value = item
+  sceneOpen.value = true
+}
+
+function applyScene(items: GenericGradingCase[]) {
+  if (!sceneOpen.value || !model.value?.practice || props.disabled || props.unavailable) return
+  const index = sceneCase.value ? model.value.cases.indexOf(sceneCase.value) : -1
+  model.value.cases = items
+  if (index >= 0 && items[index]) expanded.value.add(caseState(items[index]).id)
+  sceneOpen.value = false
+}
+
+function applyBatch(items: GenericGradingCase[]) {
+  if (!batchOpen.value || !model.value?.practice || props.disabled || props.unavailable) return
+  // 一次写回，追加时保留原检查项及其标识。已有试评结果由草稿变更监听器清空。
+  model.value.cases = items
+  batchOpen.value = false
+}
+
+function toggleCase(item: GenericGradingCase) {
+  const id = caseState(item).id
+  if (expanded.value.has(id)) expanded.value.delete(id)
+  else expanded.value.add(id)
+}
+
+function caseSummary(item: GenericGradingCase) {
+  const first = item.checks[0]
+  const rule = first && item.checks.length === 1
+    ? checkTypeLabels[first.type] + ' · ' + previewCondition(first)
+    : item.checks.length + ' 条检查项'
+  return [item.scenario && '模拟环境', item.action && actionNames[item.action], rule].filter(Boolean).join(' · ')
+}
 
 function caseState(item: GenericGradingCase) {
   const raw = toRaw(item)
@@ -232,7 +359,7 @@ const reuseCapacity = computed(() => reuseTarget.value ? remainingChecks(reuseTa
 
 const checkTypeLabels = {
   FIELD_TYPE: '字段存在且类型正确', EQUALS: '等于指定值', IN_SET: '属于允许值', CONTAINS: '包含指定文本',
-  RETRIEVED: '检查检索结果', CITATION: '检查引用', SEMANTIC: '模型语义评审'
+  JSON_EQUALS: 'JSON 结构和值相等', EXCLUDES: '不包含指定文本', TRAJECTORY: 'Agent 调用过程', LIVE_RESULT: '本次工具查询结果', RETRIEVED: '检查检索结果', CITATION: '检查引用', SEMANTIC: '模型语义评审'
 }
 
 const fieldTypeLabels = { STRING: '文本', NUMBER: '数字', BOOLEAN: '布尔值', ARRAY: '数组', OBJECT: '对象', STRING_ARRAY: '文本数组' }
@@ -240,7 +367,7 @@ const fieldTypeLabels = { STRING: '文本', NUMBER: '数字', BOOLEAN: '布尔�
 const reuseOptions = computed(() => {
   const targetNames = useExistingCheckNames(reuseTarget.value)
   const selectedIds = new Set(selectedCheckIds.value)
-  const sourceChecks = reuseSource.value?.checks ?? []
+  const sourceChecks = reuseSource.value?.checks.filter(c => !reuseSource.value?.scenario || c.id !== 'scenario-answer') ?? []
   const selectedNames = new Set(sourceChecks.filter(check => selectedIds.has(check.id)).map(check => check.label.trim()).filter(Boolean))
   return sourceChecks.map(check => {
     const name = check.label.trim()
@@ -295,7 +422,7 @@ async function runPreview(item: GenericGradingCase) {
   previewLoading.value = true
   try {
     const result = await labApi.previewGenericEvaluation(props.taskId, {
-      testCase: deepClone(item), datasetId: config.datasetId, judgeModelId: config.judgeModelId
+      testCase: deepClone(item), practice: config.practice, datasetId: config.datasetId, judgeModelId: config.judgeModelId
     }, request.signal)
     if (!request.signal.aborted) previewResult.value = result
   } catch (error) {
@@ -317,12 +444,16 @@ async function runPreview(item: GenericGradingCase) {
 
 const { user } = useAuth()
 const checks = computed(() => model.value?.cases.flatMap(item => item.checks) ?? [])
-const needsDataset = computed(() => Boolean(model.value?.enabled && props.retrievalNodes.length > 0) || checks.value.some(check =>
+const needsDataset = computed(() => Boolean(model.value?.enabled && (props.retrievalNodes.length > 0 ||
+  model.value.cases.some(item => item.action === 'knowledge-retrieval'))) || checks.value.some(check =>
   check.type === 'RETRIEVED' || check.type === 'CITATION' || !!check.retrievalNodeId))
 const needsJudge = computed(() => checks.value.some(check => check.type === 'SEMANTIC'))
 const showDataset = computed(() => needsDataset.value || !!model.value?.datasetId)
 const showJudge = computed(() => needsJudge.value || !!model.value?.judgeModelId)
-const needsResources = computed(() => showDataset.value || showJudge.value)
+// 同一份判题草稿的所有用例共享工具签名，复制检查项不会重复加载。
+const needsTools = computed(() => checks.value.some(check => check.type === 'TRAJECTORY'))
+const needsResources = computed(() => showDataset.value || showJudge.value || needsTools.value)
+const toolCatalog = shallowRef<WorkflowToolCatalog>(new Map())
 const datasets = ref<DatasetItem[]>([])
 const judges = ref<Array<WorkflowModel & { id: string }>>([])
 const resourcesLoading = ref(false)
@@ -336,11 +467,13 @@ async function loadResources() {
   resourcesFailed.value = false
   try {
     if (showDataset.value && !userId) throw new Error('缺少登录用户')
-    const [sources, catalogue] = await Promise.all([
+    const [sources, catalogue, capabilities] = await Promise.all([
       showDataset.value && userId ? knowledgeApi.listStudentDatasets({ userId, taskId: props.taskId }) : Promise.resolve([]),
-      showJudge.value ? modelCatalogApi.get('llm') : Promise.resolve(null)
+      showJudge.value ? modelCatalogApi.get('llm') : Promise.resolve(null),
+      needsTools.value ? labApi.getWorkflowCapabilities() : Promise.resolve(null)
     ])
     if (request !== resourceRequest) return
+    toolCatalog.value = new Map((capabilities?.tools ?? []).map(tool => [tool.name, tool]))
     datasets.value = (sources ?? []).filter(item => item.visibility === 'TEACHER_SHARED' && item.syncStatus === 'READY'
       && !item.rebuilding && (item.readyDocuments ?? 0) > 0 && item.readyDocuments === item.totalDocuments)
     judges.value = (catalogue?.models ?? []).filter((item): item is WorkflowModel & { id: string } => Boolean(item.id))
@@ -351,8 +484,19 @@ async function loadResources() {
   }
 }
 
-watch([showDataset, showJudge, () => props.taskId], () => {
+watch([showDataset, showJudge, needsTools, () => props.taskId], (_, previous) => {
+  // 切换任务时丢弃上一份草稿的资源以及仍在返回中的旧请求。
+  if (previous[3] !== props.taskId) {
+    toolCatalog.value = new Map()
+    datasets.value = []
+    judges.value = []
+  }
   if (needsResources.value) void loadResources()
+  else {
+    resourceRequest++
+    resourcesLoading.value = false
+    resourcesFailed.value = false
+  }
 }, { immediate: true })
 onBeforeUnmount(() => { resourceRequest += 1 })
 
@@ -361,12 +505,13 @@ function setEnabled(enabled: boolean) {
 }
 
 function addCase() {
-  if (!model.value || model.value.cases.length >= MAX_CASES) return
+  if (!model.value || model.value.cases.length >= MAX_CASES.value) return
   const item: GenericGradingCase = { name: '', inputs: {}, checks: [] }
   addCheck(item)
   const check = item.checks[0]
   caseState(item).placeholder = { id: check.id, signature: stableStringify(check) }
   model.value.cases.push(item)
+  expanded.value.add(caseState(item).id)
 }
 
 function addCheck(item: GenericGradingCase) {
@@ -392,11 +537,13 @@ function cloneCheck(check: GenericGradingCheck): GenericGradingCheck {
 }
 
 async function copyCase(source: GenericGradingCase) {
-  if (props.disabled || cases.value.length >= MAX_CASES) return
+  if (props.disabled || cases.value.length >= MAX_CASES.value) return
   const sourceIndex = cases.value.indexOf(source)
   if (sourceIndex < 0) return
-  const copy = { name: uniqueCopyName(source.name), inputs: deepClone(source.inputs), checks: source.checks.map(cloneCheck) }
+  const copy = { ...deepClone(source), name: uniqueCopyName(source.name),
+    checks: source.checks.map(check => source.scenario && check.id === 'scenario-answer' ? deepClone(check) : cloneCheck(check)) }
   cases.value.splice(sourceIndex + 1, 0, copy)
+  expanded.value.add(caseState(copy).id)
   await nextTick()
   const index = cases.value.findIndex(item => toRaw(item) === copy)
   if (index >= 0) editor.value?.querySelector<HTMLInputElement>(`#generic-grading-case-${index}`)?.focus()
@@ -443,14 +590,24 @@ function applyReuse() {
   closeReuse()
 }
 
+function addQuestion(item:GenericGradingCase) {
+  const questions=item.dialogue??[]
+  if(questions.length<4) item.dialogue=[...questions,{question:''}]
+}
+
 function previewCondition(check: GenericGradingCheck) {
   const output = check.output ? [check.output, check.path].filter(Boolean).join(' → ') : ''
   const reference = check.retrievalNodeId ? props.retrievalNodes.find(node => node.id === check.retrievalNodeId)?.title || check.retrievalNodeId : ''
   const conditions = {
+    LIVE_RESULT: String(check.expected ?? ''),
     FIELD_TYPE: check.valueType && fieldTypeLabels[check.valueType],
     EQUALS: JSON.stringify(check.expected),
     IN_SET: check.values?.map(value => JSON.stringify(value)).join('、'),
     CONTAINS: JSON.stringify(check.expected),
+    EXCLUDES: JSON.stringify(check.expected),
+    JSON_EQUALS: JSON.stringify(check.expected),
+    TRAJECTORY: check.type === 'TRAJECTORY'
+      ? (check.expected as TrajectoryRule)?.paths?.map(path => path.map(step => step.tool).join(' → ')).join(' 或 ') : '',
     RETRIEVED: reference,
     CITATION: check.citation || '不引用资料',
     SEMANTIC: check.criterion
@@ -461,6 +618,10 @@ function previewCondition(check: GenericGradingCheck) {
 </script>
 
 <style scoped>
+.dialogue {grid-column:1/-1;display:grid;gap:8px}
+.dialogue p{margin:0;line-height:1.6;color:var(--student-muted)}
+.dialogue b{font-weight:500;margin-right:10px}
+.exchange{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
 .generic-grading {
   border: 1px solid var(--card-border);
   border-radius: 10px;
@@ -518,6 +679,34 @@ function previewCondition(check: GenericGradingCheck) {
 .generic-case legend {
   padding-inline: 4px;
   font-size: 12px;
+}
+
+.generic-case__summary {
+  display: grid;
+  grid-template-columns: minmax(80px, 0.6fr) minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  border: none;
+  background: transparent;
+  color: var(--student-text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 0;
+  min-width: 0;
+}
+.generic-case__summary > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.generic-case__summary span { color: var(--portal-secondary); }
+.generic-case__summary b { color: var(--practice-deep); }
+@media (max-width: 800px) {
+  .generic-case__summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .generic-case__summary span { grid-column: 1; }
+  .generic-case__summary b { grid-column: 2; grid-row: 1; }
 }
 
 .generic-grading__grid {

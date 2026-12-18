@@ -1,0 +1,316 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "研习室手册检索与引用",
+    "mode": "workflow",
+    "difficulty": "中等",
+    "tags": [
+      "RAG",
+      "知识检索",
+      "引用"
+    ],
+    "description": "访客希望查到研习室的开放日。请从教师共享的手册中找到依据，并在答案里标注原文编号。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "访客问题",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "search",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "knowledge-retrieval",
+              "title": "知识检索 · 研习室手册",
+              "query_variable_selector": [
+                "start",
+                "question"
+              ],
+              "retrieval": {
+                "top_k": 3,
+                "search_method": "full_text_search"
+              }
+            }
+          },
+          {
+            "id": "label",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "llm",
+              "title": "大语言模型 · 引用原文",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "根据研习室手册中对应场所的开放日回答，仅输出星期和方括号中的编号，形如“周日 [R-08]”。"
+                },
+                {
+                  "role": "user",
+                  "text": "资料\n{{#context#}}\n问题\n{{#start.question#}}"
+                }
+              ],
+              "context": {
+                "enabled": true,
+                "variable_selector": [
+                  "search",
+                  "result"
+                ]
+              }
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1055,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "label",
+                    "text"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-search",
+            "source": "start",
+            "target": "search",
+            "port": "source"
+          },
+          {
+            "id": "search-label",
+            "source": "search",
+            "target": "label",
+            "port": "source"
+          },
+          {
+            "id": "label-end",
+            "source": "label",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "label": {
+      "context": {
+        "enabled": false
+      },
+      "prompt_template": [
+        {
+          "role": "system",
+          "text": "回答关于研习室手册的问题。"
+        },
+        {
+          "role": "user",
+          "text": "{{#start.question#}}"
+        }
+      ]
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "X2003",
+      "inputFormat": "查询一个场所的开放日，使用题目绑定的《研习室手册》。",
+      "outputFormat": "只输出“开放日 [编号]”，例如“周日 [R-08]”。编号和内容必须出现在实际召回的原文中。",
+      "hints": [
+        "先查看知识检索的召回片段。",
+        "在模型节点中启用上下文，选择检索结果。",
+        "要求模型保留匹配场所的条款编号，核对中括号和空格。"
+      ],
+      "solution": "用问题检索手册，将片段与问题共同传入大语言模型。要求模型只按选中条目组织答案，不要自行编造编号。",
+      "maxSteps": 48,
+      "maxModels": 1,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "录音间",
+        "inputs": {
+          "question": "录音间哪天开放？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "周二 [R-01]"
+          },
+          {
+            "id": "rule-1-2",
+            "label": "召回开放日条目",
+            "type": "RETRIEVED",
+            "retrievalNodeId": "search",
+            "referenceText": "录音间每周二开放。"
+          },
+          {
+            "id": "rule-1-3",
+            "label": "核验条款引用",
+            "type": "CITATION",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "retrievalNodeId": "search",
+            "referenceText": "录音间每周二开放。",
+            "citation": "R-01"
+          }
+        ],
+        "action": "knowledge-retrieval",
+        "sample": "周二 [R-01]"
+      },
+      {
+        "name": "摄影棚",
+        "inputs": {
+          "question": "摄影棚哪天开放？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "周四 [R-02]"
+          },
+          {
+            "id": "rule-2-2",
+            "label": "召回开放日条目",
+            "type": "RETRIEVED",
+            "retrievalNodeId": "search",
+            "referenceText": "摄影棚每周四开放。"
+          },
+          {
+            "id": "rule-2-3",
+            "label": "核验条款引用",
+            "type": "CITATION",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "retrievalNodeId": "search",
+            "referenceText": "摄影棚每周四开放。",
+            "citation": "R-02"
+          }
+        ],
+        "action": "knowledge-retrieval",
+        "sample": "周四 [R-02]"
+      },
+      {
+        "name": "放映厅",
+        "inputs": {
+          "question": "放映厅哪天开放？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "周三 [R-03]"
+          },
+          {
+            "id": "rule-3-2",
+            "label": "召回开放日条目",
+            "type": "RETRIEVED",
+            "retrievalNodeId": "search",
+            "referenceText": "放映厅每周三开放。"
+          },
+          {
+            "id": "rule-3-3",
+            "label": "核验条款引用",
+            "type": "CITATION",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "retrievalNodeId": "search",
+            "referenceText": "放映厅每周三开放。",
+            "citation": "R-03"
+          }
+        ],
+        "action": "knowledge-retrieval"
+      },
+      {
+        "name": "排练室",
+        "inputs": {
+          "question": "排练室哪天开放？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "周六 [R-04]"
+          },
+          {
+            "id": "rule-4-2",
+            "label": "召回开放日条目",
+            "type": "RETRIEVED",
+            "retrievalNodeId": "search",
+            "referenceText": "排练室每周六开放。"
+          },
+          {
+            "id": "rule-4-3",
+            "label": "核验条款引用",
+            "type": "CITATION",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "retrievalNodeId": "search",
+            "referenceText": "排练室每周六开放。",
+            "citation": "R-04"
+          }
+        ],
+        "action": "knowledge-retrieval"
+      }
+    ]
+  },
+  "material": "研习室手册（练习资料）\n[R-01] 录音间每周二开放。\n[R-02] 摄影棚每周四开放。\n[R-03] 放映厅每周三开放。\n[R-04] 排练室每周六开放。"
+}

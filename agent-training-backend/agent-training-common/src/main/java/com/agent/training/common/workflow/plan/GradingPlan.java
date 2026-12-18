@@ -14,7 +14,12 @@ import static com.agent.training.common.workflow.plan.WorkflowPlan.*;
 /** 参考图发布和学生隐藏用例使用同一套编译约束。只执行通过检查的图，不重写学生的节点参数。 */
 public record GradingPlan(WorkflowPlan plan, Set<String> retrievalIds) {
     public static GradingPlan compile(JsonNode graph, UUID dataset) {
+        return compile(graph, dataset, Map.of(), false);
+    }
+
+    public static GradingPlan compile(JsonNode graph, UUID dataset, Map<String, TrajectorySpec> rules, boolean reference) {
         var plan = WorkflowCompiler.compile(graph);
+        rules.values().forEach(rule -> rule.validate(plan, reference));
         var steps = plan.allSteps();
         require(steps.size() <= 10, "自动判题最多支持 10 个节点");
         var retrievals = new HashSet<String>();
@@ -22,7 +27,8 @@ public record GradingPlan(WorkflowPlan plan, Set<String> retrievalIds) {
             // 隐藏题目不能通过第三方工具、网络或脚本离开评测范围，容器子图也必须逐一检查。
             var operation = step.operation();
             require(!(operation instanceof Http || operation instanceof Document || operation instanceof SandboxCode)
-                            && !ToolCatalog.usesExternalTool(operation),
+                            && (!ToolCatalog.usesExternalTool(operation)
+                            || operation instanceof Agent && rules.containsKey(step.id())),
                     "自动判题不能使用外部工具、HTTP、脚本或文档全文读取节点");
             if (operation instanceof Start start) {
                 require(start.variables().stream().allMatch(input -> input.kind() == Kind.TEXT

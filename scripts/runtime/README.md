@@ -10,7 +10,7 @@ python -B -X utf8 scripts/runtime/verify_independent_workflow.py --offline
 python -B -X utf8 scripts/runtime/verify_independent_workflow.py
 ```
 
-如果只验收数据库直读路径，可在下列三个入口加 `--postgres-bin`，指定本机 PostgreSQL 工具目录。目录需包含 `initdb`、`postgres`、`pg_ctl` 和 `psql`。脚本在仓库的 `.cache` 下新建临时实例，使用随机端口和口令，按同一份服务授权清单建表授权，退出时停止并清理。该模式不访问已有数据库，不覆盖 Redis 缓存与榜单。选用脚本执行或二进制文档解析时仍需 Docker。
+如果只验收数据库直读路径，可在下列三个入口加 `--postgres-bin`，指定本机 PostgreSQL 工具目录。目录需包含 `initdb`、`postgres`、`pg_ctl` 和 `psql`。脚本在仓库的 `.cache` 下新建临时实例，使用随机端口和口令，按同一份服务授权清单建表授权，退出时停止并清理。该模式不访问已有数据库，不覆盖 Redis 缓存与榜单。模拟端点搭配 `--postgres-bin` 时显式关闭共享模型配额，只保留本机并发保护。校方模型验收始终为 Resource 启动独立的 `redis:7` 配额容器。校方验收、脚本执行或二进制文档解析仍需 Docker。
 
 ```powershell
 $pgBin = 'D:\PostgreSQL\16\bin'  # 替换为本机工具目录
@@ -23,7 +23,7 @@ python -B -X utf8 scripts/runtime/verify_native_extensions.py --postgres-bin $pg
 
 省略 `--offline` 时额外启用合成端点，验证教师发布、学生试跑、隐藏用例、错误引用、分支跳过、调用重放、分类提取、数值表达式、列表、自由实验三轮问答、标准演练六轮问答与四轮窗口、跨模式和重置后的续写拒绝、过期父消息、跨账号拒绝、新会话隔离、全文与向量索引、段落顺序、停用段落、资料权限和证据复用。模型、向量与练习 HTTP 端点由本机程序模拟。
 
-附加浏览器检查需要本机 Chrome 和 Node 能解析的 Playwright。先构建前端，浏览器只从本地读取静态资源，API 走同一组真实网关和业务服务。用本轮的临时登录态导入并发布四份练习，检查学员页面十次运行结果，含聊天面板追问、刷新后从运行记录续写和新建会话。组合图还会核对 Agent 的决策与工具顺序，在历史记录中切换到第九轮，并下载 Markdown 报告检查主题和答案。两种浏览器验收都会在教师端打开会议纪要示例，前后切换演练步骤，检查变量与模板的显示时机。加上 `--offline` 时只发布无模型练习，验证两次试跑。
+附加浏览器检查需要本机 Chrome 和 Node 能解析的 Playwright。先构建前端，浏览器只从本地读取静态资源，API 走同一组真实网关和业务服务。用本轮的临时登录态导入并发布四份练习，检查学员页面的十一次运行结果，核对增量试跑的复用数量，验证聊天面板追问、刷新后从运行记录续写和新建会话。组合图还会核对 Agent 的决策与工具顺序，在历史记录中切换到第九轮，并下载 Markdown 报告检查主题和答案。启用模拟端点时还会在教师端试判乘法任务、编辑等价调用路径，核对两份用例共用一次工具签名请求。两种浏览器验收都会在教师端打开会议纪要示例，前后切换演练步骤，检查变量与模板的显示时机。加上 `--offline` 时只发布无模型练习，验证两次完整运行和一次增量试跑。
 
 ```powershell
 pnpm --dir agent-training-web build
@@ -32,7 +32,7 @@ python -B -X utf8 scripts/runtime/verify_independent_workflow.py --browser
 
 本机同时启动六个 JAR、容器和浏览器遇到系统内存不足时，可仅在验收终端设置 `TRAINING_VERIFY_COMPACT=1`，为测试 JVM 降低初始堆、线程和连接池的空闲占用。此选项只影响本地发布包验收，不能用来推算生产容量。
 
-多份前端构建共用一个工作区时，可把完整的 `agent-training-web/dist` 复制到 `.cache/resource-web-YYYYMMDD-HHmmss`，再把 `TRAINING_UI_SNAPSHOT` 设置成该目录名，例如 `resource-web-20261215-151824`。未设置时直接使用 `dist`。仅用于本机合成课程的浏览器验收。
+多份前端构建共用一个工作区时，可把完整的 `agent-training-web/dist` 复制到 `.cache/resource-web-YYYYMMDD-HHmmss`，再把 `TRAINING_UI_SNAPSHOT` 设置成该目录名，例如 `resource-web-20261215-151824`。未设置时直接使用 `dist`。仅用于本机独立工作流和 Agent 题库的浏览器验收。
 
 ### 私有桶、向量和临时附件
 
@@ -55,7 +55,7 @@ python -B -X utf8 scripts/runtime/verify_search_indexes.py
 
 ### 华东师大模型
 
-先按[本地说明](../../docs/ops/本地运行说明.md#华东师大模型)准备 `ECNU_API_KEY`。仅以下显式入口加载本项目的校方设置，向校方发送合成数据，可能消耗额度。普通回归、浏览器验收和持续集成都不应添加 `--live`。
+先按[本地说明](../../docs/ops/本地运行说明.md#华东师大模型)准备 `ECNU_API_KEY`。下列显式入口和[校准脚本](../eval/README.md)的 `live` 模式会加载项目校方设置，向校方发送合成数据，可能消耗额度。普通回归、浏览器验收和持续集成都不应添加 `--live`。
 
 ```powershell
 python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live
@@ -65,7 +65,19 @@ python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live
 
 默认脚本启动独立测试平台，在私有资料集中建立高质量索引，核对语义检索返回的文档和段落。再发布聊天练习并连续提问两轮，核对答案、回执重放和轨迹。可改为执行 `python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live --visit`，用研学活动卡的三次有效问答替换基础对话。该模式另需按[原生扩展](#原生扩展)准备 Python 和文档容器、环境变量 `RUNNER_DOCUMENT_IMAGE` 与官方 MCP SDK。
 
-校方令牌只交给资源服务，直接请求固定 HTTPS 地址，不经测试代理。结果只报告通过的业务断言和包摘要，不记录密钥、原始对话或校方账单。此入口不统计实际推理次数。需要逐条核对重放期间的请求时使用回环验收。
+校方令牌只交给资源服务，直接请求固定 HTTPS 地址，不经测试代理。结果只报告通过的业务断言和包摘要，不记录密钥、原始对话或校方账单。`--agent-grading` 用本轮 Redis 容器内置的 `redis-cli`，按该凭据池的调用索引核对请求用途、用量和估算费用。容器退出时会销毁本轮记录。隔离验收的配额不计入日常部署，请为两边共享的上游余额预留余量。其他模式中模型节点数不等同于上游成功计费的请求数。
+
+```powershell
+# 比较完整窗口和 4096 字节窗口。长目录由本地工具返回，真实模型负责选择动作和找出末尾校验码。
+python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live --agent-context
+# 固定同一回读策略，另测长度、文字和末尾校验码不同的三个样本。成功时合计 15 次模型决策。
+python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live --agent-context extended
+
+# 两份隐藏算式和三次公开执行，验收成功时账本应有 11 次请求。
+python -B -X utf8 scripts/runtime/verify_ecnu_workflow.py --live --agent-grading
+```
+
+这两个选项分别执行。在交卷测试的临时练习中故意令 Agent 把较大的因数放在左边。两个乘法结果一致，只有参数顺序符合用例的一份应进入语义判题。检查教师证据、学生摘要脱敏、跨角色拒绝以及 6 次交互决策和 5 次后台调用。见[输入、统计口径和结果](../../docs/verification/agent-runtime/README.md)。
 
 ### 其他本机模型
 
@@ -78,6 +90,38 @@ python -B -X utf8 scripts/runtime/verify_independent_model.py --model qwen2.5:0.
 该命令只连接 `127.0.0.1`，不安装模型。校验一轮问答和两道 Agent 算术题，每道题要求两轮决策且只调用一次计算器。`--structured` 另行发布结构化练习，校验三种输入的分支和计算结果，每次都以同一请求重放。`--combined` 会启动一个临时的教学 HTTP 服务，它仅回传算式。模型按工具协议选择计算器，脚本核对两组逐轮累计结果以及超出轮数时的分支。两种选项可独立使用。模型需要能按协议输出 JSON。
 
 `--count-calls` 在本机的随机回环端口记录请求路径，只将合成的聊天请求体转交给指定端口的 `/v1/chat/completions`，不转发认证头、不跟随重定向。用不需要密钥的独立本机测试服务。该模式分别检查首次运行与同一请求重放。三个选项全开时，普通问答和两道计算题共 5 次请求，结构化练习 5 次，组合图 4 次。8 个原请求分别重放，预期不增加模型或教学端点请求。模型按样本协议执行才能通过，测试不代表模型准确率。省略计数选项时平台直接连接模型，报告里未测量的模型请求数为 `null`。[验证范围](../../docs/verification/workflow-platform.md)
+
+## Agent 题库
+
+构建后端发布包后可单独验证 [题目、作答、判分、个人数据和榜单](../../docs/guides/Agent题库与自动评测.md)。本机 PostgreSQL 模式可覆盖题库榜单，榜单由 Lab 直接按发布版本查询。默认运行临时六服务和只监听回环端口的模型协议替身。附加浏览器验收时需提前构建前端，并让 Node 可解析 Playwright、系统可启动 Chrome。
+
+```powershell
+python -B -X utf8 scripts/runtime/verify_practice.py --postgres-bin $pgBin
+python -B -X utf8 scripts/runtime/verify_practice.py --postgres-bin $pgBin --browser
+python -B -X utf8 scripts/runtime/verify_practice.py --postgres-bin $pgBin --extensions-only
+python -B -X utf8 scripts/runtime/verify_practice.py --postgres-bin $pgBin --preview
+python -B -X utf8 scripts/runtime/verify_practice_authoring.py --postgres-bin $pgBin
+```
+
+`verify_practice.py` 默认验证 8 道基础题的 47 个用例、节点示例、文件解析、草稿与收藏、隐藏数据隔离和 4 道进阶题的 16 个用例。`--browser` 另查师生端体验，包括慢网下的草稿恢复、拖拽、连线、变量引用、循环退出和公开题解。`--extensions-only` 只跑进阶题与共享资料验证。`--backend` 可指定同版后端的构建目录。模型、论文、地名和天气查询均接入本机替身，不能用该结果推断真实模型的用量或正确率。真实来源和可选端点见[配置说明](../../docs/guides/题库实时判题与独立实验.md#管理员配置)。
+
+`verify_practice_authoring.py` 验证[自然语言出题与后台试评](../../docs/guides/Agent题库自动出题与试评.md)。默认使用本机模型协议替身，覆盖动态库存、预约、订单、修正复试、多输入输出、循环、迭代、查表、旅行和共享知识库问答。仅在明确允许调用校方模型并准备隔离 Redis 后，给此脚本传 `--live` 进行单题真实模型验收。该选项会消耗模型额度。
+
+### 多题型真实出题
+
+以下命令使用已打包的六个服务、独立 PostgreSQL、临时 Redis 和本地配置的校方模型。需准备本地 Redis 镜像和可用的模型额度。每道题发起独立的自然语言出题请求。模型生成、参考图中的模型节点、语义评审和学生再次执行都会使用真实额度。实时查询题还会访问公开数据源。所有账号、题目、发布与交卷都在临时实例内。
+
+```powershell
+python -B -X utf8 scripts/runtime/verify_practice_live_matrix.py --postgres-bin $pgBin --live
+# 只复测指定场景时单独记录结果
+python -B -X utf8 scripts/runtime/verify_practice_live_matrix.py --postgres-bin $pgBin --live --only extract dialogue citation
+```
+
+内存有限时，可在本次 PowerShell 会话中设置 `$env:TRAINING_VERIFY_COMPACT='1'`，单独运行验收，避免与 Maven 测试并行占用内存。`firstTrial` 表示参考图首次通过全题，`repaired` 表示平台采用了修正图。`probesPassedAll` 列出在该题所有用例都能通过的错误解法，供复核规则强度。反例未列出也可能是无法构造或没有确定结果。
+
+结果写入 `output/practice-live/<时间>/summary.json`。同目录的单题诊断含合成隐藏数据，仅供本机排查。未通过设定的规则检查、试评或正式交卷时退出码非零。统计口径和逐题结果见[真实出题验收记录](../../docs/verification/agent-oj-live-20261216.md)。
+
+用 `--preview` 体验项目时，脚本在临时库中发布八道题，分别打开学生和教师的 Chrome 窗口。两个窗口使用不同临时账号，教师发布后可在学生窗口刷新查看。关闭两个窗口后服务停止，数据随临时库清理。请保持启动终端打开。用 `--check-preview` 可无头检查这两个入口并自动退出。
 
 ## 原生扩展
 
@@ -150,7 +194,7 @@ python -B -X utf8 scripts/runtime/run_audit/verify_audit.py
 python -B -X utf8 scripts/runtime/evaluation_slots/verify_notices.py --browser
 ```
 
-审计脚本模拟消息投递与确认中断，核对模型调用、轨迹唯一性、节点快照及审计补偿。通知脚本检查站内信去重、读取权限和学生页面。模型和教学数据使用本轮测试替身。不要把临时配置或原始日志复制到部署环境。
+审计脚本模拟消息投递与确认中断，核对模型调用、轨迹唯一性、节点快照及审计补偿。脚本在首次交卷前按运行 ID 检查审计发布确认超时。之后反过来让交卷通知先阻塞共享连接，再运行六份图，核对阻塞时保存的结果和待投载荷，以及恢复后的每一条轨迹和节点数。3 秒只约束消息发出后的确认等待。通知脚本检查站内信去重、读取权限和学生页面。模型和教学数据使用本轮测试替身。不要把临时配置或原始日志复制到部署环境。
 
 ## 隐藏评测与试跑混合负载
 

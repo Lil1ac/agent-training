@@ -1,5 +1,9 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.common.workflow.plan.TrajectorySpec;
+import com.agent.training.resource.client.PracticeDataClient;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.agent.training.common.workflow.plan.PracticeWorld;
 import com.agent.training.common.workflow.plan.ToolCatalog;
 import com.agent.training.common.workflow.plan.ToolCatalog.Signature;
 import com.agent.training.common.workflow.plan.WorkflowPlan.Kind;
@@ -24,6 +28,19 @@ import java.util.TreeMap;
 public final class McpToolRegistry {
     private volatile Map<String, Tool> registered = Map.of();
     private final McpTransport transport = new McpTransport();
+    private static final Set<String> QUERY_TOOLS = Set.of("travel.weather", "travel.hours",
+            "library.stock", "library.policy", "campus.rules", "paper.title", "sun.rise", "sun.set", "geo.locate", "geo.weather");
+    private final PracticeDataClient data;
+
+    @Autowired
+    public McpToolRegistry(PracticeDataClient data) {
+        this.data = java.util.Objects.requireNonNull(data);
+    }
+
+    // 单元测试直接构造的本地执行器没有 Spring 服务。部署时只使用上面的构造器，异常不能切回样例数据。
+    public McpToolRegistry() {
+        this.data = null;
+    }
 
     public record Tool(URI url, String remoteName, String description, Map<String, String> inputs,
                        String token, String revision, int timeoutSeconds, boolean readOnly) {
@@ -87,14 +104,33 @@ public final class McpToolRegistry {
 
     /** 每个 Agent 和 Tool 只得到自己声明过的工具集合，不共享其他节点的权限。 */
     Bound bind(List<String> names) {
-        return new Bound(names, registered);
+        return new Bound(names, registered, null, null);
+    }
+
+    Bound grading(List<String> names, TrajectorySpec rule) {
+        return grading(names, rule, null);
+    }
+
+    Bound grading(List<String> names, TrajectorySpec rule, PracticeWorld world) {
+        if (rule == null && names.stream().anyMatch(ToolCatalog::external)) {
+            throw new IllegalArgumentException("禁止在隐藏用例中调用外部服务");
+        }
+        return new Bound(names, registered, rule, world);
     }
 
     final class Bound {
         private final Map<String, Signature> allowed = new LinkedHashMap<>();
         private final Map<String, Tool> remote = new TreeMap<>();
 
-        private Bound(List<String> names, Map<String, Tool> snapshot) {
+        private final TrajectorySpec simulation;
+        private final PracticeWorld world;
+        private GradingUsage usage;
+
+        void observe(GradingUsage usage) { this.usage = usage; }
+
+        private Bound(List<String> names, Map<String, Tool> snapshot, TrajectorySpec simulation, PracticeWorld world) {
+            this.simulation = simulation;
+            this.world = world;
             for (String name : names) {
                 if (!ToolCatalog.external(name)) {
                     allowed.put(name, ToolCatalog.signature(name));
@@ -104,6 +140,12 @@ public final class McpToolRegistry {
                 if (tool == null) throw new IllegalArgumentException("第三方工具尚未注册或已停用，请重新选择");
                 allowed.put(name, tool.signature(name));
                 remote.put(name, tool);
+                if (simulation != null) {
+                    var mocks = simulation.paths().stream().flatMap(List::stream)
+                            .filter(a -> name.equals(a.tool())).toList();
+                    if (mocks.isEmpty()) throw new IllegalArgumentException("缺少模拟工具响应");
+                    for (var mock : mocks) checked(name, mock.arguments());
+                }
             }
         }
 
@@ -123,16 +165,40 @@ public final class McpToolRegistry {
         }
 
         ObjectNode invoke(String name, JsonNode args) {
-            var signature = signature(name);
+            signature(name);
             var tool = remote.get(name);
-            if (tool == null) return ToolCatalog.invoke(name, args);
-            if (tool != registered.get(name) || args == null || !args.isObject()
+            // 有独立环境的用例必须从冻住的数据读取，不能把隐藏查询发给默认教学数据服务。
+            if (world == null && data != null && QUERY_TOOLS.contains(name)) {
+                if (args == null || !args.isObject() || args.size() != 1 || !args.path("text").isTextual())
+                    throw new IllegalArgumentException("请输入工具查询文本");
+                String request = args.path("text").asText();
+                var receipt = data.lookup(new PracticeDataClient.Query(name,request));
+                if (receipt == null || !name.equals(receipt.tool()) || receipt.text() == null || receipt.provider() == null)
+                    throw new IllegalStateException("工具数据来源无法核对");
+                // 只把业务值交给模型。独立保存的查询凭据不来自模型或学生图。
+                if (usage != null) usage.observe(request,receipt);
+                return JsonNodeFactory.instance.objectNode().put("text", receipt.text());
+            }
+            if (tool == null) return ToolCatalog.invoke(name, args, world);
+            var checked = checked(name, args);
+            // 模拟未命中也只返回本地观察，绝不降级为真实请求。判分时不能把未命中当作证据。
+            if (simulation != null) {
+                var text = simulation.response(name, checked);
+                return text == null ? JsonNodeFactory.instance.objectNode().put("unmatched", true)
+                        : JsonNodeFactory.instance.objectNode().put("text", text);
+            }
+            return transport.invoke(tool, checked);
+        }
+
+        private ObjectNode checked(String name, JsonNode args) {
+            var signature = signature(name);
+            if (remote.get(name) != registered.get(name) || args == null || !args.isObject()
                     || args.size() != signature.inputs().size()) {
                 throw new IllegalArgumentException("第三方工具已变更或参数不匹配");
             }
             var checked = JsonNodeFactory.instance.objectNode();
             signature.inputs().forEach((key, kind) -> checked.set(key, ToolCatalog.externalValue(kind, args.get(key))));
-            return transport.invoke(tool, checked);
+            return checked;
         }
     }
 }

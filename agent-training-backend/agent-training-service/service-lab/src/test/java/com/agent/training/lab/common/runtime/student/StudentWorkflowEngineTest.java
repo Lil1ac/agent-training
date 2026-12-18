@@ -1,5 +1,7 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.common.runtime.NodeCapabilities;
 import com.agent.training.lab.common.runtime.dag.NodeJournal;
@@ -40,21 +42,21 @@ class StudentWorkflowEngineTest {
         when(models.resolveChat("p", "test")).thenReturn(model);
         when(knowledge.getWorkflowRevision(corpus, user)).thenReturn("r1");
         var gate = new CyclicBarrier(2);
-        when(nodes.search(eq(user), eq(corpus), any(), eq("查资料"), eq(2), isNull(), eq("r1"))).thenAnswer(call -> {
+        when(nodes.search(eq(user), eq(corpus), any(), eq("查资料"), eq(2), isNull(), eq("r1"), eq(Workload.INTERACTIVE))).thenAnswer(call -> {
             gate.await(3, TimeUnit.SECONDS);
             return List.of(new NodeCapabilities.Passage(corpus, UUID.randomUUID(), UUID.randomUUID(),
                     call.getArgument(2) == NodeCapabilities.Search.FULL_TEXT ? "关键词" : "向量"));
         });
         var messages = List.of(new NodeCapabilities.Message("system", "仅依据材料"),
                 new NodeCapabilities.Message("user", "查资料/关键词/向量"));
-        when(nodes.complete(user, model, messages, Map.of("max_tokens", 2048)))
+        when(nodes.complete(user, model, messages, Map.of("max_tokens", 2048), Workload.INTERACTIVE, OutputContract.TEXT))
                 .thenReturn(new NodeCapabilities.Completion("已解答", 21L, 3L));
         var prepared = engine.prepare(user, graph(), Map.of("question", "查资料"));
         var result = engine.execute(user, prepared, "run1", Duration.ofSeconds(5), NodeJournal.NONE);
         assertThat(result.output("end").path("answer").asText()).isEqualTo("已解答");
         assertThat(result.output("chat").at("/usage/prompt_tokens").asInt()).isEqualTo(21);
         assertThat(result.output("k").at("/result/0/metadata/dataset_id").asText()).isEqualTo(corpus.toString());
-        verify(nodes).complete(user, model, messages, Map.of("max_tokens", 2048));
+        verify(nodes).complete(user, model, messages, Map.of("max_tokens", 2048), Workload.INTERACTIVE, OutputContract.TEXT);
         verify(access, atLeastOnce()).authorizeDataset(user, corpus);
     }
 
@@ -66,12 +68,12 @@ class StudentWorkflowEngineTest {
         verifyNoInteractions(nodes);
         when(models.resolveChat("p", "test")).thenReturn(model);
         var prepared = engine.prepare(user, graph(), Map.of("question", "q"));
-        when(nodes.search(any(), any(), any(), any(), anyInt(), isNull(), eq("r1"))).thenReturn(List.of(
+        when(nodes.search(any(), any(), any(), any(), anyInt(), isNull(), eq("r1"), eq(Workload.INTERACTIVE))).thenReturn(List.of(
                 new NodeCapabilities.Passage(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "foreign")));
         var result = engine.execute(user, prepared, "r", Duration.ofSeconds(2), NodeJournal.NONE);
         assertThat(result.nodes().get("k").status()).isEqualTo(WorkflowDag.Status.FAILED);
         assertThat(result.output("chat")).isNull();
-        verify(nodes, never()).complete(any(), any(), any(), any());
+        verify(nodes, never()).complete(any(), any(), any(), any(), eq(Workload.INTERACTIVE), eq(OutputContract.TEXT));
         when(knowledge.getWorkflowRevision(corpus, user)).thenReturn("r2");
         assertThatThrownBy(() -> engine.verify(user, prepared)).hasMessageContaining("版本");
     }

@@ -2,6 +2,7 @@
   <PortalSidebarFrame space="教师空间">
     <PortalNavLink name="workspace-dashboard" label="教师工作台" :icon="House" />
     <span class="nav-section-label">教学管理</span>
+    <PortalNavLink name="workspace-practice" label="题库管理" :icon="Reading" />
     <PortalNavLink name="workspace-task-manage" label="任务配置" :icon="EditPen" />
     <PortalNavLink name="workspace-exams" label="测试管理" :icon="Tickets" :active="route.name === 'workspace-exam'" />
     <PortalNavLink name="workspace-student-task-progress" label="学生任务进度" :icon="User" />
@@ -15,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { House, EditPen, Tickets, User, Clock, DataAnalysis, Monitor, Setting } from '@element-plus/icons-vue'
+import { House, Reading, EditPen, Tickets, User, Clock, DataAnalysis, Monitor, Setting } from '@element-plus/icons-vue'
 import { useRoute } from 'vue-router'
 import useAuth from '@/composables/useAuth'
 import PortalSidebarFrame from './PortalSidebarFrame.vue'

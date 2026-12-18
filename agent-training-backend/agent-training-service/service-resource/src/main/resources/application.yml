@@ -3,6 +3,16 @@ server:
   port: 8088
 
 spring:
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:16379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      database: ${SPRING_DATA_REDIS_DATABASE:0}
+      connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:2s}
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:2s}
+      repositories:
+        enabled: false
   # 资源服务直接接收知识库原件。另留表单字段和 multipart 分隔符所需空间。
   servlet:
     multipart:
@@ -42,3 +52,16 @@ workflow:
     revision: ${WORKFLOW_MODEL_REVISION:1}
     ecnu-api-key: ${ECNU_API_KEY:}
     ecnu-chat-model: ${ECNU_CHAT_MODEL:}
+    quota:
+      enabled: ${WORKFLOW_MODEL_QUOTA_ENABLED:true}
+      concurrent: ${WORKFLOW_MODEL_QUOTA_CONCURRENT:0}
+      reserved: ${WORKFLOW_MODEL_QUOTA_RESERVED:1}
+      rpm: ${WORKFLOW_MODEL_QUOTA_RPM:0}
+      tpm: ${WORKFLOW_MODEL_QUOTA_TPM:0}
+      daily-tokens: ${WORKFLOW_MODEL_QUOTA_DAILY_TOKENS:0}
+      seven-day-credits: ${WORKFLOW_MODEL_QUOTA_SEVEN_DAY_CREDITS:0}
+
+practice:
+  public-query:
+    # 默认直连。如需本机 HTTP 代理，仅向受控公开数据源建立 HTTPS 隧道。
+    proxy-port: ${PRACTICE_PUBLIC_QUERY_PROXY_PORT:0}

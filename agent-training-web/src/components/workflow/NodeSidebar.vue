@@ -2,8 +2,13 @@
   <div class="node-sidebar-root" :class="{ 'is-embedded': hideHeader }">
     <header v-if="!hideHeader" class="sidebar-header">
       <span class="sidebar-title">节点库</span>
-      <span class="sidebar-hint">拖拽到画布添加</span>
+      <button v-if="learn" type="button" class="guide-trigger" @click="showGuide = true">节点图鉴</button>
+      <span class="sidebar-hint">{{ learn ? '点击添加，或拖到画布中' : '拖到画布中添加' }}</span>
     </header>
+    <div v-if="learn" class="learn-search">
+      <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索节点或用途" aria-label="搜索节点或用途" />
+      <button v-if="hideHeader" type="button" class="guide-trigger" @click="showGuide = true">节点图鉴</button>
+    </div>
     <div class="sidebar-list">
       <section
         v-for="group in groupedNodes"
@@ -18,29 +23,62 @@
             class="node-item"
             :class="{ 'is-disabled': !isAllowed(node.type) }"
             :draggable="isAllowed(node.type)"
+            :role="learn?'button':undefined" :tabindex="learn&&isAllowed(node.type)?0:undefined"
+            :aria-disabled="!isAllowed(node.type)"
+            @keydown.enter.prevent="chooseNode(node.type)" @keydown.space.prevent="chooseNode(node.type)"
+            @click="chooseNode(node.type)"
             @dragstart="onDragStart($event, node)"
           >
             <span class="node-icon" :style="{ '--node-ink': getNodeColor(node.type) }" aria-hidden="true">
               <el-icon><component :is="node.icon" /></el-icon>
             </span>
-            <span class="node-name">{{ node.label }}</span>
+            <span class="node-name">{{ learn ? nodeGuide[node.type]?.[0] || node.label : node.label }}
+              <small v-if="learn">{{ practiceNodeWarning(node.type, practice) || nodeGuide[node.type]?.[1] }}</small>
+            </span>
             <el-icon v-if="!isAllowed(node.type)" class="lock-icon" aria-hidden="true"><Lock /></el-icon>
           </div>
         </div>
       </section>
+      <p v-if="learn && !groupedNodes.length" class="learn-empty" role="status">没有匹配的节点</p>
     </div>
+    <el-dialog v-if="learn" v-model="showGuide" title="节点图鉴" append-to-body width="min(820px, 94vw)">
+      <div class="learn-cards">
+        <article v-if="grading&&practice?.student&&route.params.taskId">
+          <b>文件输入与文字识别</b><small>OCR</small>
+          <p>试着从一张通知照片里提取正文，再检查数字和换行。</p>
+          <router-link class="guide-add guide-try" target="_blank" rel="noopener" :to="{name:'learning-problem-lab',params:{taskId:route.params.taskId},query:{node:'file'}}">独立实验 ↗</router-link>
+        </article>
+        <article v-for="(info,type) in nodeGuide" :key="type">
+          <b>{{ info[0] }}</b><small>{{ type }}</small>
+          <p>{{ info[2] }}</p>
+          <router-link v-if="grading&&practice?.student&&route.params.taskId" class="guide-add guide-try" target="_blank" rel="noopener"
+            :to="{name:'learning-problem-lab',params:{taskId:route.params.taskId},query:{node:String(type)}}">独立实验 ↗</router-link>
+          <button type="button" class="guide-add" v-if="typeToNode.has(String(type))" :disabled="!isAllowed(String(type))"
+            @click="chooseNode(String(type))">{{practiceNodeWarning(String(type), practice)||'加入画布'}}</button>
+        </article>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { nodeGuide } from './nodeGuide'
+import {useRoute} from 'vue-router'
+const route=useRoute()
+
+import { practiceNodeWarning, usePracticeContext } from './composables/usePracticeContext'
 import { loadModelCatalog } from '@/composables/useModelCatalog'
 import { useTaskStore } from '@/stores/taskStore'
 import { getActiveWorkflowNodes } from '@/utils/workflowGraph'
 import { nodeLabel } from '@/utils/workflowGraphSpec'
-import { Lock } from '@element-plus/icons-vue'
+import { Lock, Search } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { getNodeColor, NODE_DEFINITIONS } from './nodes'
+
+const keyword = ref('')
+const showGuide = ref(false)
+const practice = usePracticeContext()
 
 /** 节点分类及顺序：分类名 -> 该分类下节点 type 顺序 */
 const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = [
@@ -60,6 +98,8 @@ const props = withDefaults(defineProps<{
   selectedNode?: any
   /** 嵌入抽屉/弹层时隐藏顶部标题，由外层提供 */
   hideHeader?: boolean
+  learn?: boolean
+  grading?: boolean
 }>(), {
   stepAllowedNodeTypes: undefined,
   selectedNode: undefined,
@@ -108,6 +148,7 @@ const groupedNodes = computed(() => {
     const nodes: any[] = []
     cat.types.forEach((type) => {
       if (!supportsNode(type)) return
+      if (props.learn && ![type,...(nodeGuide[type]||[])].join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase())) return
       if (type === 'loop-end' && !inLoopContext.value) return
       const node = typeToNodeMap.get(type)
       if (node) nodes.push(node)
@@ -122,6 +163,7 @@ const groupedNodes = computed(() => {
 
 function isAllowed(type: string) {
   if (type === 'loop-end' && !inLoopContext.value) return false
+  if (practiceNodeWarning(type, practice.value)) return false
   if (!canAddNode(type)) return false
   if (props.stepAllowedNodeTypes !== undefined) {
     return props.stepAllowedNodeTypes.includes(type)
@@ -129,6 +171,12 @@ function isAllowed(type: string) {
   return true
 }
 
+const emit=defineEmits<{insert:[type:string]}>()
+function chooseNode(type:string) {
+  if(!props.learn || !isAllowed(type))return
+  showGuide.value=false
+  emit('insert',type)
+}
 function onDragStart(event: DragEvent, node: any) {
   if (!isAllowed(node.type)) return event.preventDefault()
   if (event.dataTransfer) {
@@ -144,6 +192,49 @@ function onDragStart(event: DragEvent, node: any) {
 </script>
 
 <style scoped>
+.learn-search { display: grid; gap: 6px; padding: 8px 12px 4px; }
+.guide-trigger {
+  color: var(--practice-accent);
+  border: 0;
+  background: transparent;
+  font: 500 13px/1.5 var(--font-body);
+  cursor: pointer;
+  border-radius: var(--el-border-radius-base);
+  padding: 5px 6px;
+}
+.learn-cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  max-height: 64vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.learn-cards article {
+  padding: 16px;
+  border-radius: var(--portal-radius);
+  border: 1px solid var(--student-border);
+  line-height: 1.65;
+}
+.learn-cards article p { margin: 6px 0 0; color: var(--portal-secondary); }
+.guide-add {
+  display: inline-flex;
+  border: none;
+  background: var(--practice-soft);
+  color: var(--practice-deep);
+  padding: 6px 10px;
+  border-radius: var(--el-border-radius-base);
+  margin-top: 10px;
+  font: 500 13px/1.5 var(--font-body);
+  cursor: pointer;
+}
+.guide-try { text-decoration: none; margin-right: 8px; background: transparent; padding-inline: 0 6px; }
+.guide-add:disabled { color: var(--student-muted); cursor: default; background: var(--student-hover); }
+.learn-cards small { margin-left: 8px; color: var(--student-muted); }
+.learn-empty { color: var(--student-muted); font-size: 13px; padding: 8px; }
+.node-sidebar-root .node-item .node-name:has(small) { white-space: normal; line-height: 1.5; font-weight: 600; }
+.node-name small { display: block; color: var(--student-muted); font-size: 12px; font-weight: 400; }
+
 .node-sidebar-root {
   display: flex;
   flex-direction: column;
@@ -155,10 +246,11 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .sidebar-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
   flex-shrink: 0;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--card-border);
-  background: var(--bg-color);
+  padding: 6px 8px 0 14px;
 }
 
 .sidebar-title {
@@ -169,8 +261,8 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .sidebar-hint {
-  display: block;
-  font-size: 11px;
+  grid-column: 1 / -1;
+  font-size: 12px;
   color: var(--text-color-secondary);
   margin-top: 2px;
 }
@@ -179,7 +271,8 @@ function onDragStart(event: DragEvent, node: any) {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 10px;
+  overscroll-behavior: contain;
+  padding: 8px;
 }
 
 .node-sidebar-root.is-embedded { border-right: 0; }
@@ -188,45 +281,42 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .node-group {
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 
 .node-group:last-child {
   margin-bottom: 0;
 }
 
-.group-title {
+.node-sidebar-root .group-title {
+  background: transparent;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 4px 8px 6px;
+  padding: 4px 6px;
   margin-bottom: 2px;
 }
 
 .group-items {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .node-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  border-radius: 9px;
+  gap: 8px;
+  padding: 5px;
+  border-radius: var(--el-border-radius-base);
   border: 1px solid transparent;
   background: var(--student-surface);
   cursor: grab;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.node-item:hover:not(.is-disabled) {
-  border-color: var(--el-color-primary-light-5);
-  background: var(--student-accent-soft);
-  box-shadow: var(--portal-shadow);
+@media (hover: hover) {
+  .node-item:hover:not(.is-disabled), .guide-trigger:hover, .guide-try:hover { background: var(--student-accent-soft); }
+  .guide-add:hover:not(.guide-try, :disabled) { background: var(--student-accent); color: var(--workbench-on-accent); }
 }
 
 .node-item:active:not(.is-disabled) {
@@ -234,15 +324,14 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .node-item.is-disabled {
-  opacity: 0.72;
   cursor: not-allowed;
   background: var(--bg-color);
 }
 
 .node-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;

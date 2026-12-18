@@ -19,7 +19,11 @@ spring:
             readTimeout: 2500
           taskAuthoringClient:
             connectTimeout: 1500
-            readTimeout: 43500
+            # Lab 调用资源服务最长等 53 秒，另留模型解析和内部传输时间。
+            readTimeout: 59000
+          practiceTrialClient:
+            connectTimeout: 1500
+            readTimeout: 150000
 
 mybatis-plus:
   configuration:

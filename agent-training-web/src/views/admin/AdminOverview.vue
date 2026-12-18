@@ -5,8 +5,8 @@
       <header class="entry-header">
         <h2 id="admin-entry-title">管理入口</h2>
         <div class="workspace-links">
-          <router-link :to="{ name: 'workspace-dashboard' }">进入教师工作台 <el-icon><TopRight /></el-icon></router-link>
-          <router-link :to="{ name: 'learning-dashboard' }">进入学员首页 <el-icon><TopRight /></el-icon></router-link>
+          <router-link :to="{ name: 'workspace-dashboard' }">教师工作台 <el-icon><TopRight /></el-icon></router-link>
+          <router-link :to="{ name: 'learning-dashboard' }">学生端首页 <el-icon><TopRight /></el-icon></router-link>
         </div>
       </header>
       <div class="entry-groups">
@@ -35,7 +35,7 @@ const groups = [
     title: '实训数据',
     items: [
       { name: 'admin-tasks', title: '任务数据', desc: '任务模板与发布状态', icon: Collection },
-      { name: 'admin-student-workflows', title: '学生工作流', desc: '学员图数据与实训进度', icon: Files },
+      { name: 'admin-student-workflows', title: '学生工作流', desc: '学生的工作流与实训进度', icon: Files },
       { name: 'admin-execution-traces', title: '执行轨迹', desc: '运行记录、反馈与标签', icon: DataLine },
       { name: 'admin-execution-snapshots', title: '执行快照', desc: '运行时的节点数据', icon: Document }
     ]
@@ -44,7 +44,7 @@ const groups = [
     title: '平台管理',
     items: [
       { name: 'admin-users', title: '用户管理', desc: '账号资料与角色权限', icon: User },
-      { name: 'admin-workflow-models', title: '模型配置', desc: '供应商凭据与默认模型', icon: Connection },
+      { name: 'admin-workflow-models', title: '模型配置', desc: '查看平台默认模型', icon: Connection },
       { name: 'admin-knowledge-archive', title: '知识库归档', desc: '归档状态与可下载原件', icon: FolderOpened },
       { name: 'admin-audit', title: '审计日志', desc: '按人员和操作追溯记录', icon: Histogram }
     ]
@@ -68,10 +68,10 @@ const groups = [
   gap: 12px;
   margin-bottom: 14px;
 }
-.entry-header h2 { margin: 0; color: var(--student-text); font-size: 19px; }
+.entry-header h2 { margin: 0; color: var(--student-text); font-size: 17px; }
 .workspace-links { gap: 14px; }
 .workspace-links a { gap: 4px; font-size: 13px; color: var(--student-accent); text-decoration: none; }
-.workspace-links a:hover { text-decoration: underline; }
+
 .entry-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
@@ -98,25 +98,22 @@ const groups = [
   align-items: center;
   gap: 12px;
   padding: 12px 10px;
-  border-radius: 11px;
+  border-radius: var(--el-border-radius-base);
   transition: background 160ms ease;
   color: var(--student-text);
   text-decoration: none;
 }
-.entry-link:hover, .entry-link:focus-visible { background: var(--student-hover); }
-.entry-link:hover .entry-arrow { color: var(--student-accent); transform: translateX(2px); }
-.entry-link:nth-of-type(2) { --entry-color: var(--portal-violet); }
-.entry-link:nth-of-type(3) { --entry-color: var(--portal-mint); }
-.entry-link:nth-of-type(4) { --entry-color: var(--student-warning); }
+.entry-link:focus-visible { background: var(--student-hover); }
+@media (hover: hover) {
+  .workspace-links a:hover { text-decoration: underline; }
+  .entry-link:hover { background: var(--student-hover); }
+  .entry-link:hover .entry-arrow { color: var(--student-accent); transform: translateX(2px); }
+}
 .entry-icon {
   display: grid;
-  flex: 0 0 36px;
-  height: 36px;
   place-items: center;
-  border-radius: 10px;
-  color: var(--entry-color, var(--student-accent));
-  background: color-mix(in srgb, currentColor 10%, var(--student-surface));
-  font-size: 18px;
+  color: var(--student-accent);
+  font-size: 19px;
 }
 .entry-copy { display: grid; min-width: 0; gap: 3px; }
 .entry-copy strong { font-size: 15px; font-weight: 650; }

@@ -1,0 +1,289 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "从通知附件筛出待办",
+    "mode": "workflow",
+    "difficulty": "简单",
+    "tags": [
+      "文档解析",
+      "OCR",
+      "条件分支"
+    ],
+    "description": "学生会收到一批通知，需要按正文判断是否要提交回执。可从文件提取正文，核对后运行。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "通知正文",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "choose",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "if-else",
+              "title": "条件分支 · 是否有截止要求",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "logical_operator": "and",
+                  "conditions": [
+                    {
+                      "variable_selector": [
+                        "start",
+                        "question"
+                      ],
+                      "comparison_operator": "contains",
+                      "value": "回执截止"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "todo",
+            "position": {
+              "x": 725,
+              "y": 130
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 须处理",
+              "template": "待办",
+              "variables": []
+            }
+          },
+          {
+            "id": "archive",
+            "position": {
+              "x": 725,
+              "y": 355
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换 · 仅留存",
+              "template": "存档",
+              "variables": []
+            }
+          },
+          {
+            "id": "merge",
+            "position": {
+              "x": 1055,
+              "y": 240
+            },
+            "data": {
+              "type": "variable-aggregator",
+              "title": "分支合并",
+              "output_type": "string",
+              "variables": [
+                [
+                  "todo",
+                  "output"
+                ],
+                [
+                  "archive",
+                  "output"
+                ]
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1385,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "merge",
+                    "output"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-choose",
+            "source": "start",
+            "target": "choose",
+            "port": "source"
+          },
+          {
+            "id": "choose-todo",
+            "source": "choose",
+            "target": "todo",
+            "port": "true"
+          },
+          {
+            "id": "choose-archive",
+            "source": "choose",
+            "target": "archive",
+            "port": "false"
+          },
+          {
+            "id": "todo-merge",
+            "source": "todo",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "archive-merge",
+            "source": "archive",
+            "target": "merge",
+            "port": "source"
+          },
+          {
+            "id": "merge-end",
+            "source": "merge",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "choose": {
+      "cases": [
+        {
+          "case_id": "true",
+          "logical_operator": "and",
+          "conditions": [
+            {
+              "variable_selector": [
+                "start",
+                "question"
+              ],
+              "comparison_operator": "contains",
+              "value": "回执"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "X2004",
+      "inputFormat": "一份通知的正文。可导入图片、PDF、Word 或文本。正式评分使用教师确认的文字，换行不影响判断。",
+      "outputFormat": "正文出现完整的“回执截止”时输出“待办”，否则只输出“存档”。",
+      "hints": [
+        "查看导入后的正文，注意识别错字。",
+        "条件分支选择“包含”，比较完整词组。",
+        "用“无需回执”试一下未命中的分支。"
+      ],
+      "solution": "把正文传给条件分支，检查完整触发词。两条路径用模板分别输出待办或存档，合并后作为统一结果。",
+      "maxSteps": 48,
+      "maxModels": 0,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "报名通知",
+        "inputs": {
+          "question": "实践报名通知\n回执截止 6 月 8 日，请提交登记表。"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "待办"
+          }
+        ],
+        "action": "if-else",
+        "sample": "待办"
+      },
+      {
+        "name": "例行通知",
+        "inputs": {
+          "question": "会议纪要已上传，无需回执。"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "存档"
+          }
+        ],
+        "action": "if-else",
+        "sample": "存档"
+      },
+      {
+        "name": "活动延期",
+        "inputs": {
+          "question": "活动延期，新的回执截止日期另行通知。"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "待办"
+          }
+        ],
+        "action": "if-else"
+      },
+      {
+        "name": "材料截止",
+        "inputs": {
+          "question": "材料截止时间为周五，请留存原件。"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "存档"
+          }
+        ],
+        "action": "if-else"
+      }
+    ]
+  }
+}

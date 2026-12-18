@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "mode": "workflow",
+  "name": "用计算器核对乘法",
+  "description": "## 练习目标\n将 Agent 的 text 直接绑定到结束节点的 answer。使用 math.calculate，按题目顺序传入两个数，只回答结果。",
+  "difficulty": "简单",
+  "tags": [
+    "工具调用",
+    "过程评测"
+  ],
+  "taskType": "流程编排",
+  "testCases": [
+    {
+      "question": {
+        "q": "3 × 4"
+      },
+      "hint": "12"
+    }
+  ],
+  "templateGraph": {
+    "flowVersion": "training.flow/1",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "position": {
+            "x": 80,
+            "y": 220
+          },
+          "data": {
+            "type": "start",
+            "title": "算式",
+            "variables": [
+              {
+                "variable": "q",
+                "label": "算式",
+                "type": "text-input",
+                "required": true,
+                "max_length": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "calculator",
+          "position": {
+            "x": 395,
+            "y": 220
+          },
+          "data": {
+            "type": "agent",
+            "title": "计算器复核",
+            "model": {
+              "provider": "platform",
+              "name": "ecnu-plus",
+              "mode": "chat",
+              "completion_params": {
+                "temperature": 0.1,
+                "max_tokens": 500
+              }
+            },
+            "instruction": "先按题目顺序调用 math.calculate，left 为第一个数，op 为 *，right 为第二个数。收到观察后只用结果数字回答。",
+            "query": "计算 {{#start.q#}}",
+            "tools": [
+              "math.calculate"
+            ],
+            "max_steps": 3,
+            "context_bytes": 8192
+          }
+        },
+        {
+          "id": "end",
+          "position": {
+            "x": 735,
+            "y": 220
+          },
+          "data": {
+            "type": "end",
+            "title": "输出结果",
+            "outputs": []
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "start-calculator",
+          "source": "start",
+          "target": "calculator",
+          "port": "source"
+        },
+        {
+          "id": "calculator-end",
+          "source": "calculator",
+          "target": "end",
+          "port": "source"
+        }
+      ]
+    }
+  },
+  "answerGraph": {
+    "flowVersion": "training.flow/1",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "position": {
+            "x": 80,
+            "y": 220
+          },
+          "data": {
+            "type": "start",
+            "title": "算式",
+            "variables": [
+              {
+                "variable": "q",
+                "label": "算式",
+                "type": "text-input",
+                "required": true,
+                "max_length": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "calculator",
+          "position": {
+            "x": 395,
+            "y": 220
+          },
+          "data": {
+            "type": "agent",
+            "title": "计算器复核",
+            "model": {
+              "provider": "platform",
+              "name": "ecnu-plus",
+              "mode": "chat",
+              "completion_params": {
+                "temperature": 0.1,
+                "max_tokens": 500
+              }
+            },
+            "instruction": "先按题目顺序调用 math.calculate，left 为第一个数，op 为 *，right 为第二个数。收到观察后只用结果数字回答。",
+            "query": "计算 {{#start.q#}}",
+            "tools": [
+              "math.calculate"
+            ],
+            "max_steps": 3,
+            "context_bytes": 8192
+          }
+        },
+        {
+          "id": "end",
+          "position": {
+            "x": 735,
+            "y": 220
+          },
+          "data": {
+            "type": "end",
+            "title": "输出结果",
+            "outputs": [
+              {
+                "variable": "answer",
+                "value_selector": [
+                  "calculator",
+                  "text"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "start-calculator",
+          "source": "start",
+          "target": "calculator",
+          "port": "source"
+        },
+        {
+          "id": "calculator-end",
+          "source": "calculator",
+          "target": "end",
+          "port": "source"
+        }
+      ]
+    }
+  },
+  "standardStepProtocol": {
+    "mode": "STANDARD",
+    "version": "v1",
+    "steps": [
+      {
+        "stepId": "result",
+        "index": 1,
+        "title": "绑定计算结果",
+        "guide": "打开结束节点，添加 answer，引用计算器复核的 text。",
+        "policy": {
+          "allowMoveNode": true,
+          "allowDeleteNode": false,
+          "allowEditNodeIds": [
+            "end"
+          ],
+          "editableFields": {
+            "end": [
+              "data.outputs"
+            ]
+          }
+        },
+        "validators": [
+          {
+            "type": "FIELD_EQUALS",
+            "nodeId": "end",
+            "nodeType": "end",
+            "fieldPath": "data.outputs",
+            "equalsTo": [
+              {
+                "variable": "answer",
+                "value_selector": [
+                  "calculator",
+                  "text"
+                ],
+                "value_type": "string"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

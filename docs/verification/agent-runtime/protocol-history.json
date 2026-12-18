@@ -1,0 +1,199 @@
+[
+  {
+    "version": 1,
+    "change": "自由 JSON 与原文证据",
+    "model": "ecnu-plus",
+    "rounds": 3,
+    "samples": 24,
+    "fixtureSHA256": null,
+    "jarSHA256": {
+      "user": "f1c57ef5889d6f7d660bfb48d4dee89c9355645ecc7b70a3ce87946d46ddd157",
+      "task": "d116a7825fb8ada5b8afe9307297ca92217a137be65bc486ba20552827dc7274",
+      "execution": "5a020fc70fb9a6ee77fe56b414c9eecdb0d08d54c297ead06b1ccb8cd2eccc11",
+      "lab": "0b9f54a10363b3e1c625b8c1bba4ee1979925ebd5fe129879438b431510e3798",
+      "resource": "23f99d3d62edb6b09fc77e38374d64b1806afe92afb3ef1ec250f3e4ee23ef51",
+      "gateway": "ac125d1c2723ad6c2fa52b70b1ac38287d5be613cc11c3846c159ec2ef87db06"
+    },
+    "requests": 144,
+    "status": {
+      "ERROR": 120,
+      "PASSED": 14,
+      "FAILED": 10
+    },
+    "usage": {
+      "CONFIRMED": 144
+    },
+    "errors": {
+      "模型评审暂不可用，请根据材料逐项确认": 118,
+      "模型给出的证据未能核对": 2
+    },
+    "byArm": {
+      "answer": {
+        "correct": 5,
+        "falseAccept": 6,
+        "falseReject": 1,
+        "abstentions": 60,
+        "calls": 72,
+        "tokens": 31156,
+        "micros": 5269696
+      },
+      "trajectory": {
+        "correct": 12,
+        "falseAccept": 0,
+        "falseReject": 0,
+        "abstentions": 60,
+        "calls": 72,
+        "tokens": 42423,
+        "micros": 7941120
+      }
+    }
+  },
+  {
+    "version": 2,
+    "change": "JSON Schema 与原文证据",
+    "model": "ecnu-plus",
+    "rounds": 3,
+    "samples": 24,
+    "fixtureSHA256": "c7bb56bc08cb52caca763f66861ab19e031f687a6fcd11918cd52145baaa0127",
+    "jarSHA256": {
+      "user": "4dd2d205d423fdb6aba0743e94f4fb787e210e1e2499fd44d43329719bb85cf1",
+      "task": "04b505902d0180a5655d180ae4cbb6ccfce6aa4caf44409c8fee376834fd1649",
+      "execution": "667814e7f870650b3dc8e183fdf274064e6b5b2a35d13204316b2d26fa477fda",
+      "lab": "2a5fa914c7a8fb5c1408fb050a01d8b6c5e11e1def6fa8806b49af9c9dc64640",
+      "resource": "c4a47c02b058384f9ec5dd54ee1261847c46d9910473b1d7e7c5891b25d5c738",
+      "gateway": "ac125d1c2723ad6c2fa52b70b1ac38287d5be613cc11c3846c159ec2ef87db06"
+    },
+    "requests": 144,
+    "status": {
+      "ERROR": 11,
+      "PASSED": 81,
+      "FAILED": 52
+    },
+    "usage": {
+      "CONFIRMED": 144
+    },
+    "errors": {
+      "模型评审项目不完整": 3,
+      "模型给出的证据未能核对": 3,
+      "模型评审未返回有效的 JSON": 5
+    },
+    "byArm": {
+      "answer": {
+        "correct": 40,
+        "falseAccept": 21,
+        "falseReject": 5,
+        "abstentions": 6,
+        "calls": 72,
+        "tokens": 34095,
+        "micros": 6300480
+      },
+      "trajectory": {
+        "correct": 61,
+        "falseAccept": 6,
+        "falseReject": 0,
+        "abstentions": 5,
+        "calls": 72,
+        "tokens": 44058,
+        "micros": 7842432
+      }
+    }
+  },
+  {
+    "version": 3,
+    "change": "约束项目与长度，压缩输入，核对原文",
+    "model": "ecnu-plus",
+    "rounds": 3,
+    "samples": 24,
+    "fixtureSHA256": "c7bb56bc08cb52caca763f66861ab19e031f687a6fcd11918cd52145baaa0127",
+    "jarSHA256": {
+      "user": "b7f93ad70e70deeb868fab30f0b9520305e1149eba88f8c7d23231b463a9c29a",
+      "task": "71accdf688f621ab3bd8ba4a4c83d98773be521f3394df73fb5dacfc6975dd1e",
+      "execution": "3d418afc83dc55e5ab34225d168053b941ea1a6bd378c42d76b2010c29414997",
+      "lab": "3f5cd08468591ceed0ee8456b1c8afaa78ac98f9b1bc22f763bd6c7e4067e6b4",
+      "resource": "70892d2014fb4bbda323017fbb6648b56b5d03a3bdc78836074da64f8b9f0550",
+      "gateway": "5828b6938107180391a53a1e2ca5007970aeefa0897d845337bd5e44b6dbe1fb"
+    },
+    "requests": 144,
+    "status": {
+      "PASSED": 55,
+      "ERROR": 57,
+      "FAILED": 32
+    },
+    "usage": {
+      "CONFIRMED": 144
+    },
+    "errors": {
+      "模型给出的证据未能核对": 56,
+      "最终回答中未给出任何答案，仅复述了题目，无法判定正确性": 1
+    },
+    "byArm": {
+      "answer": {
+        "correct": 42,
+        "falseAccept": 24,
+        "falseReject": 5,
+        "abstentions": 1,
+        "calls": 72,
+        "tokens": 34541,
+        "micros": 3922496
+      },
+      "trajectory": {
+        "correct": 15,
+        "falseAccept": 1,
+        "falseReject": 0,
+        "abstentions": 56,
+        "calls": 72,
+        "tokens": 44481,
+        "micros": 5376000
+      }
+    }
+  },
+  {
+    "version": 4,
+    "change": "JSON Schema 与来源编号",
+    "model": "ecnu-plus",
+    "rounds": 3,
+    "samples": 24,
+    "fixtureSHA256": "c7bb56bc08cb52caca763f66861ab19e031f687a6fcd11918cd52145baaa0127",
+    "jarSHA256": {
+      "user": "9e6a57a79ae08d4539bc6b1ffbd9b18e1f7495defe1818930aebe9d70d5ef0e0",
+      "task": "f7e1b53e6e87f53ca1150c454325993b53f05a0f8c3f2eb83a971e4e3ef86b75",
+      "execution": "27e29bda975500e1c19192c79f97b5034d1c96295a4a20b67fbb1ea25dfcd4f4",
+      "lab": "1da2684ad32efebfea5bf26a1f301c1e3c3564df4b339f3585a70aa02e503a71",
+      "resource": "daf368685ec4f82a7617ac68e914a13c52b1c40c71213ad23a764a3f12f1eb5e",
+      "gateway": "a0f27a6c31215baa205a22105b4b035053f984fac9010b2ccf05edbcb053209a"
+    },
+    "requests": 144,
+    "status": {
+      "PASSED": 73,
+      "FAILED": 61,
+      "ERROR": 10
+    },
+    "usage": {
+      "CONFIRMED": 144
+    },
+    "errors": {
+      "模型评审未返回有效的 JSON": 9,
+      "模型给出的证据未能核对": 1
+    },
+    "byArm": {
+      "answer": {
+        "correct": 43,
+        "falseAccept": 16,
+        "falseReject": 10,
+        "abstentions": 3,
+        "calls": 72,
+        "tokens": 35812,
+        "micros": 5929408
+      },
+      "trajectory": {
+        "correct": 58,
+        "falseAccept": 6,
+        "falseReject": 1,
+        "abstentions": 7,
+        "calls": 72,
+        "tokens": 49356,
+        "micros": 9800064
+      }
+    }
+  }
+]

@@ -4,7 +4,8 @@
       <div class="dataset-head">
         <div class="dataset-head__text">
           <h4>资料集</h4>
-          <p v-if="documentSource">选择本人或教师共享的资料。上传新文档后，等解析完成再选择。</p>
+          <p v-if="gradedStudent">只列出本题指定的共享知识库。请在循环和迭代外使用。</p>
+          <p v-else-if="documentSource">选择本人或教师共享的资料。上传新文档后，等解析完成再选择。</p>
           <p v-else>选择自己的资料或教师共享资料，每个节点检索一个库。</p>
         </div>
         <el-tooltip content="刷新资料集列表" placement="top">
@@ -18,16 +19,16 @@
         </el-tooltip>
       </div>
       <div class="dataset-actions">
-          <el-button v-if="canEdit('data.dataset_id')" type="primary" plain size="small" :icon="Plus" :disabled="!currentUserId" @click="openCreateDatasetDialog">
+          <el-button v-if="!gradedStudent && canEdit('data.dataset_id')" type="primary" plain size="small" :icon="Plus" :disabled="!currentUserId" @click="openCreateDatasetDialog">
             新建
           </el-button>
-          <el-button v-if="canEdit('data.dataset_id')" plain size="small" :icon="Upload" :disabled="!currentUserId || !datasetOptions.some(ds => canManageDataset(ds.id))" @click="openUploadDialog">
+          <el-button v-if="!gradedStudent && canEdit('data.dataset_id')" plain size="small" :icon="Upload" :disabled="!currentUserId || !datasetOptions.some(ds => canManageDataset(ds.id))" @click="openUploadDialog">
             上传
           </el-button>
           <el-button plain size="small" :icon="View" :disabled="!selectedDatasetId" @click="openContentDialog">
             查看内容
           </el-button>
-          <el-button v-if="canEdit('data.dataset_id')" plain size="small" type="danger" :icon="Delete" :disabled="!canDeleteSelectedDataset" @click="confirmDeleteSelectedDataset">
+          <el-button v-if="!gradedStudent && canEdit('data.dataset_id')" plain size="small" type="danger" :icon="Delete" :disabled="!canDeleteSelectedDataset" @click="confirmDeleteSelectedDataset">
             删除
           </el-button>
       </div>
@@ -41,7 +42,7 @@
         @change="onDatasetIdChange"
       >
         <el-option
-          v-for="ds in datasetOptions"
+          v-for="ds in availableDatasets"
           :key="ds.id"
           :label="ds.name"
           :value="ds.id"
@@ -346,6 +347,7 @@
 <script setup lang="ts">
 import KnowledgeDocumentContent from './KnowledgeDocumentContent.vue'
 import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue'
+import { usePracticeContext } from '../../composables/usePracticeContext'
 import { workflowDatasetsKey } from '@/utils/workflowGraphSpec'
 import { segmentSource, type KnowledgeSegment } from '@/api/knowledgeContentApi'
 import { statusLabel, statusTone } from '@/views/student/knowledge/knowledgeState'
@@ -395,6 +397,11 @@ function onQueryVariableSelectorChange(value: [string, string]) {
 const datasetsLoading = ref(false)
 const panelDatasets = inject(workflowDatasetsKey, null)
 const datasetOptions = panelDatasets && configSection.value !== 'all' ? panelDatasets : ref<DatasetItem[]>([])
+const practice = usePracticeContext()
+const gradedStudent = computed(() => !!practice.value?.student)
+const availableDatasets = computed(() => gradedStudent.value
+  ? datasetOptions.value.filter(ds => ds.id === practice.value?.datasetId && ds.visibility === 'TEACHER_SHARED')
+  : datasetOptions.value)
 const uploadFormats = ref(['txt', 'md'])
 
 const selectedDatasetId = computed<string>(() => props.formData.dataset_id || '')

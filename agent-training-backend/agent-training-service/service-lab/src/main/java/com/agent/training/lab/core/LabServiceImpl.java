@@ -197,6 +197,9 @@ public class LabServiceImpl implements LabService {
     public void submitTask(UUID userId, UUID taskId, String mode, Map<String, Object> graph) {
         if (userId == null || taskId == null) throw new BusinessException("bad_request", "userId/taskId 不能为空");
         TaskDTO task = getTaskOrThrow(taskId);
+        if ("experiment".equals(mode) && task.getPractice() != null) {
+            throw new BusinessException("use_practice_submit", "请在题库提交评测，评测后可以继续修改");
+        }
         StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) throw new BusinessException("progress_not_found", "未找到该任务的进度记录");
         progress.requireTaskVersion(task);
@@ -217,6 +220,9 @@ public class LabServiceImpl implements LabService {
         WorkflowRun run = runStore.latestForGraph(progress);
         if (run == null || run.status() != WorkflowRun.Status.SUCCEEDED) {
             throw new BusinessException("submission_requires_success", "当前图版本的最近一次运行须成功后才能提交");
+        }
+        if (run.baseRunId() != null) {
+            throw new BusinessException("submission_requires_full_run", "增量试跑仅用于调试，请完整运行成功后再交卷");
         }
         progressService.markSubmitted(progress, run.id());
         runStore.recordSubmission(run.id());

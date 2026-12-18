@@ -11,13 +11,14 @@
     <!-- Notifications -->
     <el-popover
       v-model:visible="noticeOpen"
+      :hide-after="0"
       placement="bottom-end"
       trigger="click"
       popper-class="header-action-popper"
       :width="340"
     >
       <template #reference>
-        <button class="icon-action" type="button" aria-label="查看通知">
+        <button class="icon-action" type="button" aria-label="查看通知" title="查看通知" :aria-expanded="noticeOpen">
           <el-badge :value="unreadCount" :hidden="unreadCount === 0" :max="99">
             <el-icon><Bell /></el-icon>
           </el-badge>
@@ -50,13 +51,14 @@
     <el-popover
       v-if="showActions"
       v-model:visible="settingsOpen"
+      :hide-after="0"
       placement="bottom-end"
       trigger="click"
       popper-class="header-action-popper"
       :width="300"
     >
       <template #reference>
-        <button class="icon-action" type="button" aria-label="打开设置">
+        <button class="icon-action" type="button" aria-label="打开设置" title="打开设置" :aria-expanded="settingsOpen">
           <el-icon><Setting /></el-icon>
         </button>
       </template>
@@ -196,6 +198,9 @@ const commandPalette = {
 function onGlobalKeydown(e: KeyboardEvent) {
   if (showActions.value && (e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
+    // 先关闭页头菜单，避免延迟收起时将输入焦点还给原按钮。
+    settingsOpen.value = false
+    noticeOpen.value = false
     commandPalette.toggle()
   }
 }
@@ -250,19 +255,21 @@ watch(noticeOpen, open => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
 }
 
 /* ---- search bar ---- */
 .search-bar {
   display: flex;
   align-items: center;
-  width: min(260px, 28vw);
+  width: min(240px, 27vw);
   min-width: 180px;
   padding: 8px 12px;
-  height: 38px;
+  height: 34px;
+  margin-right: 8px;
+  font-family: var(--font-body);
   border: 1px solid var(--topbar-border);
-  border-radius: 8px;
+  border-radius: var(--el-border-radius-base);
   background: var(--student-shell-bg);
   color: var(--topbar-muted);
   transition: border-color 0.2s ease, background-color 0.2s ease;
@@ -270,9 +277,11 @@ watch(noticeOpen, open => {
   gap: 8px;
 }
 
-.search-bar:hover {
-  border-color: var(--topbar-accent);
-  background: var(--topbar-control-active-bg);
+@media (hover: hover) {
+  .search-bar:hover {
+    border-color: var(--topbar-accent);
+    background: var(--topbar-control-active-bg);
+  }
 }
 
 .search-placeholder {
@@ -303,9 +312,9 @@ watch(noticeOpen, open => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--student-border);
-  border-radius: 11px;
-  background: var(--student-surface);
+  border: 1px solid transparent;
+  border-radius: var(--el-border-radius-base);
+  background: transparent;
   color: var(--topbar-muted);
   cursor: pointer;
   transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
@@ -325,10 +334,12 @@ watch(noticeOpen, open => {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.icon-action:hover {
+.icon-action[aria-expanded="true"] {
   color: var(--topbar-accent);
-  background: var(--topbar-control-bg);
-  border-color: var(--topbar-border);
+  background: var(--student-accent-soft);
+}
+@media (hover: hover) {
+  .icon-action:hover { color: var(--topbar-accent); background: var(--student-accent-soft); }
 }
 
 /* ---- responsive ---- */
@@ -348,7 +359,7 @@ watch(noticeOpen, open => {
 
 @media (max-width: 760px) {
   .header-actions {
-    gap: 6px;
+    gap: 2px;
   }
 
   .search-bar, [data-density="compact"] .search-bar {
@@ -357,6 +368,10 @@ watch(noticeOpen, open => {
     min-width: 36px;
     height: 36px;
     padding: 0;
+    margin: 0;
+    font-size: 18px;
+    border-color: transparent;
+    background: transparent;
   }
 
   .search-placeholder, .search-kbd {
@@ -371,7 +386,7 @@ watch(noticeOpen, open => {
   max-width: calc(100vw - 16px);
   max-height: min(72dvh, 680px);
   overflow-y: auto;
-  border-radius: 14px;
+  border-radius: var(--portal-radius);
   padding: 12px 14px;
   border: 1px solid var(--panel-border) !important;
   box-shadow: var(--portal-float-shadow);

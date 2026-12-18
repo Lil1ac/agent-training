@@ -17,6 +17,35 @@ class GenericEvaluationRulesTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
+    void detectsContradictionsWithinOneOutputWithoutRejectingRequestedPairs() {
+        for (String[] pair : new String[][] {{"3本", "13本"}, {"二楼", "一楼"}, {"07:30", "10:30"},
+                {"《活着》", "《边城》"}}) {
+            var rules = java.util.Arrays.stream(pair).map(word -> new Check(word, "事实", CheckType.CONTAINS,
+                    "answer", null, OutputFormat.TEXT, null, mapper.getNodeFactory().textNode(word),
+                    null, null, null, null, null)).toList();
+            var mix = mapper.createObjectNode().put("answer", pair[0] + "或" + pair[1]);
+            var rule = rules.get(0);
+            assertThat(GenericEvaluationRules.practice(rule, List.of(rule), mix, Map.of(), null, mapper).status()).isEqualTo(FAILED);
+            assertThat(GenericEvaluationRules.practice(rule, rules, mix, Map.of(), null, mapper).status()).isEqualTo(PASSED);
+        }
+    }
+
+    @Test
+    void quantitiesAndTimesCannotMatchPartOfAnotherValue() {
+        for (String[] pair : new String[][] {{"3本", "13本"}, {"3本", "1.3本"}, {"二楼", "十二楼"},
+                {"07:30", "107:30"}, {"30天", "130天"}, {"3本", "-3本"}}) {
+            var rule = new Check("n", "核对数量", CheckType.CONTAINS, "answer", null, OutputFormat.TEXT, null,
+                    mapper.getNodeFactory().textNode(pair[0]), null, null, null, null, null);
+            var wrong = mapper.createObjectNode().put("answer", pair[1]);
+            assertThat(GenericEvaluationRules.deterministic(rule, wrong, Map.of(), null, mapper).status())
+                    .as(pair[1]).isEqualTo(FAILED);
+            var right = mapper.createObjectNode().put("answer", "可用" + pair[0] + "。");
+            assertThat(GenericEvaluationRules.deterministic(rule, right, Map.of(), null, mapper).status())
+                    .isEqualTo(PASSED);
+        }
+    }
+
+    @Test
     void evaluatesTeacherSelectedPathsAndChecksWithoutAWorkflowSpecificOutputName() throws Exception {
         var outputs = mapper.createObjectNode().put("result", """
                 ```json
@@ -76,11 +105,13 @@ class GenericEvaluationRulesTest {
                 new GenericEvaluationJudge.Item(second.id(), second.criterion(), null, "文章提到巡护", List.of()));
 
         var result = judge.parse("""
-                {"judgments":[{"code":"reinvention","status":"PASSED","message":"有摘录","evidence":"巡护"},
-                {"code":"fidelity","status":"PASSED","message":"缺证据","evidence":"编造片段"}]}
+                {"judgments":[{"code":"reinvention","status":"PASSED","message":"有摘录","evidence":"E002"},
+                {"code":"fidelity","status":"PASSED","message":"引用另一项","evidence":"E002"}]}
                 """, items, Map.of(first.id(), first, second.id(), second));
         assertThat(result).extracting(MeetingNotesEvaluation.Judgment::status).containsExactly(ERROR, PASSED);
         assertThat(result).extracting(MeetingNotesEvaluation.Judgment::code).containsExactly("fidelity", "reinvention");
+        assertThat(result.get(1).evidence()).isEqualTo("文章提到巡护");
+        assertThat(result.get(0).evidence()).isNull();
     }
 
     private MeetingNotesEvaluation.Status grade(Check rule, JsonNode value) {
@@ -100,5 +131,43 @@ class GenericEvaluationRulesTest {
     private static Check semantic(String id) {
         return new Check(id, "教师量规", CheckType.SEMANTIC, "result", null, OutputFormat.TEXT,
                 null, null, null, "核对事实", null, null, null);
+    }
+
+    @Test void unescapedQuotesInJudgeResponseAreFormatErrorsAndNeverBecomeScores() throws Exception {
+        var check = semantic("result");
+        var judgments = new GenericEvaluationJudge(null, null, mapper).parse("""
+                {"judgments":[{"code":"result","status":"PASSED","message":"结果"42"正确","evidence":"42"}]}
+                """, List.of(new GenericEvaluationJudge.Item("result", "核对", null, "42", List.of())),
+                Map.of("result", check));
+        assertThat(judgments.get(0).status()).isEqualTo(ERROR);
+        assertThat(judgments.get(0).message()).contains("JSON");
+    }
+
+    @Test void citationsResolveOnlyToTheFrozenSourceNeverTheRubricOrInput() throws Exception {
+        var check = semantic("answer");
+        var judge = new GenericEvaluationJudge(null, null, mapper);
+        var item = new GenericEvaluationJudge.Item(check.id(), "依据", "不作为证据", "第一段\n\n第二段",
+                List.of(new MeetingNotesEvaluation.Evidence("R", "检索材料原文")));
+        var response = """
+                {"judgments":[{"code":"answer","status":"PASSED","message":"有依据","evidence":"E003"}]}
+                """;
+        var verdict = judge.parse(response, List.of(item), Map.of("answer", check)).get(0);
+        assertThat(verdict.evidence()).isEqualTo("检索材料原文");
+        assertThat(verdict.status()).isEqualTo(PASSED);
+        for (String invalid : List.of("不作为证据", "检索材料原文", "E004", "")) {
+            assertThat(judge.parse(response.replace("E003", invalid), List.of(item), Map.of("answer", check))
+                    .get(0).status()).isEqualTo(ERROR);
+        }
+    }
+
+    @Test void evidenceProjectionPreservesUnicodeAndOriginalLinesDeterministically() {
+        String material = "开".repeat(239) + "🌿" + "原文";
+        var row = new GenericEvaluationJudge.Item("a", "", null, material, List.of());
+        var book = new JudgeSources(List.of(row));
+        assertThat(book.resolve("a", "E001")).hasSize(239);
+        assertThat(book.resolve("a", "E002")).isEqualTo("🌿原文");
+        assertThat(book.resolve("b", "E001")).isNull();
+        assertThat(book.items()).isEqualTo(new JudgeSources(List.of(row)).items());
+        assertThat(book.contract().evidenceIds()).containsExactly("E001", "E002");
     }
 }

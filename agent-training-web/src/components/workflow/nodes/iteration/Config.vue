@@ -8,7 +8,8 @@
       <div class="selector-with-type">
         <VariableSelector
           :model-value="iteratorSelector"
-          :source-nodes="sourceNodes"
+          :source-nodes="sourceNodes" :disabled="!canEdit('data.iterator_selector')"
+          :accept-types="['array[string]', 'array[number]', 'array[boolean]', 'array[object]']"
           style="width: 100%"
           @update:model-value="onIteratorSelectorChange"
         />
@@ -22,7 +23,8 @@
       <div class="selector-with-type">
         <VariableSelector
           :model-value="outputSelector"
-          :source-nodes="iterationChildNodes"
+          :source-nodes="iterationChildNodes" :disabled="!canEdit('data.output_selector')"
+          :accept-types="['string', 'number', 'boolean']"
           style="width: 100%"
           @update:model-value="onOutputSelectorChange"
         />
@@ -34,8 +36,8 @@
     <div class="section">
       <div class="parallel-nums-row">
         <span class="field-label">最多处理项数</span>
-        <el-input-number :model-value="formData.limit ?? 8" :min="1" :max="32" size="small" step-strictly
-          :disabled="!canEdit('data.limit')" @change="updateField('data.limit', $event ?? 8)" />
+        <el-input-number :model-value="formData.limit ?? 32" :min="1" :max="32" size="small" step-strictly
+          :disabled="!canEdit('data.limit')" @change="updateField('data.limit', $event ?? 32)" />
       </div>
       <h4>并行执行</h4>
       <el-checkbox
@@ -49,7 +51,7 @@
         <div class="parallel-nums-row">
           <span class="field-label">并行数</span>
           <el-input-number
-            :model-value="formData.parallel_nums ?? 2"
+            :model-value="formData.parallel_nums ?? 4"
             :min="1"
             :max="4"
             size="small"
@@ -60,7 +62,7 @@
       </template>
     </div>
 
-    <p class="form-tip">超过项数上限或单项失败时，终止本次迭代。</p>
+    <p class="form-tip">并行只改变同时处理的数量，结果仍按输入顺序排列。列表超过项数上限时会报错，单项失败则本次迭代失败。</p>
   </div>
 </template>
 

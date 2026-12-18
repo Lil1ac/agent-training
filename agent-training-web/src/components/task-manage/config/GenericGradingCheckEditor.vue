@@ -7,6 +7,7 @@
       </el-form-item>
       <el-form-item label="判定方式">
         <el-select :model-value="check.type" aria-label="判定方式" :disabled="disabled" @change="setType">
+          <el-option v-if="practice" value="LIVE_RESULT" label="本次工具查询结果" />
           <el-option v-for="item in rules" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </el-form-item>
@@ -18,8 +19,23 @@
             <el-option v-for="output in outputs" :key="output" :label="output" :value="output" />
           </el-select>
         </el-form-item>
-        <el-form-item label="输出格式">
-          <el-select :model-value="check.outputFormat ?? 'TEXT'" aria-label="输出格式" :disabled="disabled" @change="setFormat">
+        <el-form-item v-if="check.type==='LIVE_RESULT'" label="实时校验方式">
+          <el-select v-model="primitive" aria-label="实时校验方式" :disabled="disabled">
+            <el-option label="Crossref · 论文题名或查无记录" value="paper.title" />
+            <el-option label="明日日出 · HH:mm" value="sun.rise" />
+            <el-option label="明日日落 · HH:mm" value="sun.set" />
+            <el-option label="地名定位 · 纬度,经度" value="geo.locate" />
+            <el-option label="地名定位 → 坐标天气 · 仅天气" value="geo.weather" />
+            <el-option label="校园规章 · 编号与原文 / 资料不足" value="campus.rules" />
+            <el-option label="馆藏查询 · 原文" value="library.stock" />
+            <el-option label="借阅规则 · 原文" value="library.policy" />
+            <el-option label="天气预报 · 仅天气" value="travel.weather" />
+            <el-option label="场馆 · 名称与开放时间" value="travel.hours" />
+            <el-option label="行程 · 天气、地点和时间" value="travel.plan" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else-if="check.type !== 'TRAJECTORY'" label="输出格式">
+          <el-select :model-value="check.outputFormat ?? 'TEXT'" aria-label="输出格式" :disabled="disabled || check.type === 'JSON_EQUALS'" @change="setFormat">
             <el-option label="文本或直接输出值" value="TEXT" />
             <el-option label="JSON" value="JSON" />
           </el-select>
@@ -30,17 +46,25 @@
         </el-form-item>
       </template>
 
+      <AgentTrajectoryEditor v-if="check.type === 'TRAJECTORY' && trajectory" class="rule__wide"
+        :rule="trajectory" :agents="agentNodes" :catalog="catalog" :loading="loading" :disabled="disabled" />
       <el-form-item v-if="check.type === 'FIELD_TYPE'" label="预期类型">
         <el-select v-model="check.valueType" aria-label="预期类型" :disabled="disabled">
           <el-option v-for="item in valueTypes" :key="item.value" :value="item.value" :label="item.label" />
         </el-select>
       </el-form-item>
       <el-form-item v-if="check.type === 'EQUALS'" label="预期值">
-        <GenericGradingValueInput v-model="check.expected" label="预期值" :disabled="disabled" />
+        <GenericGradingValueInput v-model="primitive" label="预期值" :disabled="disabled" />
       </el-form-item>
-      <el-form-item v-if="check.type === 'CONTAINS'" :label="check.outputFormat === 'JSON' ? '应包含的值' : '应包含的文本'">
-        <GenericGradingValueInput v-if="check.outputFormat === 'JSON'" v-model="check.expected" label="应包含的值" :disabled="disabled" />
-        <el-input v-else :model-value="String(check.expected ?? '')" aria-label="应包含的文本" type="textarea" :rows="2" :disabled="disabled"
+      <el-form-item v-if="check.type === 'JSON_EQUALS'" class="rule__wide" label="期望的 JSON 对象或数组"
+        :error="typeof check.expected !== 'object' || !check.expected ? '请填写有效的 JSON 对象或数组' : ''">
+        <el-input type="textarea" :rows="3" :disabled="disabled" :model-value="jsonText" maxlength="4000"
+          @update:model-value="editJson" />
+      </el-form-item>
+      <el-form-item v-if="check.type === 'CONTAINS' || check.type === 'EXCLUDES'"
+        :label="(check.type === 'EXCLUDES' ? '不可包含的' : '应包含的') + (check.outputFormat === 'JSON' ? '值' : '文本')">
+        <GenericGradingValueInput v-if="check.outputFormat === 'JSON'" v-model="primitive" label="应包含的值" :disabled="disabled" />
+        <el-input v-else :model-value="String(check.expected ?? '')" :aria-label="check.type === 'EXCLUDES' ? '不可包含的文本' : '应包含的文本'" type="textarea" :rows="2" :disabled="disabled"
           @update:model-value="check.expected = $event" />
       </el-form-item>
       <el-form-item v-if="check.type === 'IN_SET'" class="rule__wide" label="允许值">
@@ -78,12 +102,39 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { GenericGradingCheck, GenericGradingCheckType, GradingPrimitive } from '@/api/taskManageApi'
+import { computed, ref, watch } from 'vue'
+import type { WorkflowToolCatalog } from '@/utils/workflowGraphSpec'
+import type { GenericGradingCheck, GenericGradingCheckType, GradingPrimitive, TrajectoryRule } from '@/api/taskManageApi'
+import AgentTrajectoryEditor from './AgentTrajectoryEditor.vue'
 import GenericGradingValueInput from './GenericGradingValueInput.vue'
 
 const check = defineModel<GenericGradingCheck>({ required: true })
-defineProps<{
+const trajectory = computed(() => check.value.type === 'TRAJECTORY' ? check.value.expected as TrajectoryRule : undefined)
+// 保留输入中的换行与未闭合括号。无效文本同步到草稿，防止误保存上一次的有效值。
+const jsonText = ref('')
+watch(() => [check.value.type, check.value.id] as const, () => {
+  if (check.value.type !== 'JSON_EQUALS') return
+  const expected = check.value.expected
+  jsonText.value = typeof expected === 'string' ? expected : JSON.stringify(expected, null, 2)
+}, { immediate: true })
+function editJson(text: string) {
+  jsonText.value = text
+  try {
+    const value = JSON.parse(text)
+    check.value.expected = value && typeof value === 'object' ? value : text
+  } catch {
+    check.value.expected = text
+  }
+}
+const primitive = computed({
+  get: () => typeof check.value.expected === 'object' && check.value.expected !== null ? undefined : check.value.expected,
+  set: (value: GradingPrimitive | undefined) => { check.value.expected = value },
+})
+const props = defineProps<{
+  practice?: boolean
+  catalog: WorkflowToolCatalog
+  loading: boolean
+  agentNodes: { id: string; title: string; tools: string[] }[]
   disabled: boolean
   position: number
   outputs: string[]
@@ -96,8 +147,11 @@ const rules: { value: GenericGradingCheckType; label: string }[] = [
   { value: 'EQUALS', label: '等于指定值' },
   { value: 'IN_SET', label: '属于允许值' },
   { value: 'CONTAINS', label: '包含指定文本' },
+  { value: 'EXCLUDES', label: '不包含指定文本' },
+  { value: 'JSON_EQUALS', label: 'JSON 结构和值相等' },
   { value: 'RETRIEVED', label: '检查检索结果' },
   { value: 'CITATION', label: '检查引用' },
+  { value: 'TRAJECTORY', label: 'Agent 调用过程' },
   { value: 'SEMANTIC', label: '模型语义评审' }
 ]
 const valueTypes = [
@@ -112,8 +166,22 @@ function setType(type: GenericGradingCheckType) {
   const { id, label, output, outputFormat, path } = check.value
   const source = type === 'RETRIEVED' ? {} : { output, outputFormat, path }
   const next: GenericGradingCheck = { id, label, type, ...source }
+  if(type==='LIVE_RESULT'){
+    next.outputFormat='TEXT'
+    delete next.path
+    next.expected='campus.rules'
+  }
+  if (type === 'TRAJECTORY') {
+    next.outputFormat = 'TEXT'
+    delete next.path
+    next.expected = { agentId: props.agentNodes[0]?.id ?? '', paths: [[{ tool: '', arguments: {} }]] }
+  }
   if (type === 'FIELD_TYPE') next.valueType = 'STRING'
-  if (type === 'CONTAINS' || type === 'EQUALS') next.expected = ''
+  if (type === 'CONTAINS' || type === 'EXCLUDES' || type === 'EQUALS') next.expected = ''
+  if (type === 'JSON_EQUALS') {
+    next.outputFormat = 'JSON'
+    next.expected = {}
+  }
   if (type === 'IN_SET') next.values = ['']
   check.value = next
 }

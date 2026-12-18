@@ -1,3 +1,4 @@
+import { toolLabel } from '../components/workflow/nodeGuide.ts'
 import type { InjectionKey, Ref } from 'vue'
 import type { DatasetItem } from '../api/knowledgeApi'
 /** 资料集选择和检索参数是同一节点的两个页签，只在当前属性面板共享目录。 */
@@ -5,6 +6,8 @@ export const workflowDatasetsKey: InjectionKey<Ref<DatasetItem[]>> = Symbol('wor
 export const FLOW_VERSION = 'training.flow/1'
 // 导入图省略 max_steps 时沿用编译器的值。画布新建节点会显式写入 3。
 export const DEFAULT_AGENT_STEPS = 4
+export const DEFAULT_AGENT_CONTEXT_BYTES = 32768
+export type WorkflowToolCatalog = ReadonlyMap<string, WorkflowCapabilities['tools'][number]>
 export interface WorkflowCapabilities {
   scriptLanguages?: string[]
   tools: Array<{ name: string; description: string; inputs: Record<string, string>; outputs: Record<string, string> }>
@@ -40,8 +43,9 @@ export function nativeSummary(type: string, data: Data): string[] | undefined {
       return [[data.unique && '去重', order, '最多 ' + (data.limit ?? 32) + ' 项'].filter(Boolean).join(' · ')]
     }
     case 'http-request': return [data.endpoint || '待选择教学端点']
-    case 'agent': return [(data.model?.name || '待选择模型') + ' · 最多 ' + (data.max_steps ?? DEFAULT_AGENT_STEPS) + ' 轮']
-    case 'tool': return [data.tool || '待选择平台工具']
+    case 'agent': return [(data.model?.name || '待选择模型') + ' · 最多 ' + (data.max_steps ?? DEFAULT_AGENT_STEPS) + ' 轮',
+      Array.isArray(data.tools) && data.tools.length ? data.tools.map(toolLabel).join('、') : '待授权工具']
+    case 'tool': return [data.tool ? toolLabel(data.tool) : '待选择平台工具']
   }
 }
 
@@ -54,7 +58,7 @@ export function initialNodeData(type: string, defaults: Data): Data {
     case 'question-classifier': {
       const model = { ...base, model: { provider: '', name: '', mode: 'chat', completion_params: {} },
         instruction: '', query: '' }
-      if (type === 'agent') return { ...model, tools: [], max_steps: 3 }
+      if (type === 'agent') return { ...model, tools: [], max_steps: 3, context_bytes: DEFAULT_AGENT_CONTEXT_BYTES }
       if (type === 'parameter-extractor') return { ...model, parameters: [{ name: '', type: 'string' }] }
       return { ...model, classes: [{ id: 'class_1', name: '分类 1' }, { id: 'class_2', name: '分类 2' }] }
     }
@@ -98,7 +102,7 @@ const nodeFields: Record<string, string[]> = {
   'iteration-start': [], 'loop-start': [], 'loop-end': [],
   'http-request': ['endpoint', 'arguments'],
   tool: ['tool', 'arguments'],
-  agent: ['model', 'instruction', 'query', 'tools', 'max_steps', 'history_turns'],
+  agent: ['model', 'instruction', 'query', 'tools', 'max_steps', 'history_turns', 'context_bytes'],
   'question-classifier': ['model', 'instruction', 'query', 'classes'],
   'parameter-extractor': ['model', 'instruction', 'query', 'parameters'],
   'list-operator': ['selector', 'input_type', 'order', 'unique', 'offset', 'limit'],
@@ -219,15 +223,33 @@ export function nativeOutputs(data: Data, inside = false, chat = false): Array<{
     case 'knowledge-retrieval': return [{ name: 'result', type: 'Array[Object]' }]
     case 'variable-aggregator': return [{ name: 'output', type: displayKind(data.output_type) }]
     case 'template-transform': return [{ name: 'output', type: 'String' }]
-    case 'agent': return [text, { name: 'steps', type: 'Number' }, { name: 'tool_calls', type: 'Number' }]
+    case 'agent': return [text, { name: 'steps', type: 'Number' }, { name: 'tool_calls', type: 'Number' },
+      { name: 'observation_reads', type: 'Number' }]
     case 'http-request': return [{ name: 'body', type: 'String' }, { name: 'status_code', type: 'Number' }]
     case 'tool':
       if (typeof data.tool === 'string' && data.tool.startsWith('mcp.')) return [text]
       switch (data.tool) {
+        case 'writing.proofread': return [text, { name: 'done', type: 'Boolean' }]
+        case 'survey.split':
         case 'text.split': return [{ name: 'items', type: 'Array[String]' }]
         case 'text.length':
         case 'math.calculate': return [{ name: 'value', type: 'Number' }]
         case 'text.join':
+        case 'paper.title':
+        case 'sun.rise':
+        case 'sun.set':
+        case 'geo.locate':
+        case 'geo.weather':
+        case 'library.stock':
+        case 'data.lookup':
+        case 'room.status':
+        case 'room.book':
+        case 'order.status':
+        case 'order.cancel':
+        case 'library.policy':
+        case 'campus.rules':
+        case 'travel.weather':
+        case 'travel.hours':
         case 'text.trim': return [text]
       }
   }

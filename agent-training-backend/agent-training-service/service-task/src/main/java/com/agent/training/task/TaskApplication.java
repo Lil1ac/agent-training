@@ -7,8 +7,10 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.ComponentScan;
 
 @SpringBootApplication
+@org.springframework.scheduling.annotation.EnableScheduling
 @EnableFeignClients(clients = {
         com.agent.training.user.client.AuditClient.class,
+        com.agent.training.task.client.PracticeTrialClient.class,
         com.agent.training.resource.client.KnowledgeAccessClient.class,
         com.agent.training.model.client.PlatformModelClient.class, com.agent.training.task.client.TaskAuthoringClient.class})
 @org.springframework.context.annotation.Import(com.agent.training.api.audit.FeignAuditRecorder.class)

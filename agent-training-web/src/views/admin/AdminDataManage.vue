@@ -34,7 +34,7 @@
         <el-button type="primary" native-type="submit">查询</el-button>
         <el-button text @click="resetFilters">重置</el-button>
       </template>
-      <ResponsiveTable :data="list" empty-text="暂无数据" @selection-change="handleSelectionChange">
+      <ResponsiveTable :data="list" :empty-text="'暂无匹配的' + config.title" @selection-change="handleSelectionChange">
         <el-table-column v-if="config.canDelete" type="selection" width="48" />
         <el-table-column
           v-for="col in config.columns"
@@ -127,7 +127,7 @@ interface FieldConfig {
 
 interface ResourceConfig {
   title: string
-  description: string
+  description?: string
   api: any
   columns: Array<{ key: string; label: string; width?: number }>
   fields: FieldConfig[]
@@ -146,7 +146,6 @@ const resource = computed(() => route.meta.resource as string)
 const configs: Record<string, ResourceConfig> = {
   tasks: {
     title: '任务数据',
-    description: '维护任务仓库、发布状态、测试用例和模板图配置。',
     api: adminApi.tasks,
     keyword: true,
     columns: [
@@ -174,7 +173,6 @@ const configs: Record<string, ResourceConfig> = {
   },
   studentWorkflows: {
     title: '学生工作流',
-    description: '按用户、任务和模式查询，维护学生工作流 JSON 与进度状态。',
     api: adminApi.studentWorkflows,
     keyword: true,
     columns: [
@@ -205,7 +203,7 @@ const configs: Record<string, ResourceConfig> = {
   },
   executionTraces: {
     title: '执行轨迹',
-    description: '维护执行状态。删除轨迹时会同步删除对应节点快照。',
+    description: '删除轨迹会同时删除对应的节点快照。',
     api: adminApi.executionTraces,
     columns: [
       { key: 'userId', label: '用户' },
@@ -238,7 +236,7 @@ const configs: Record<string, ResourceConfig> = {
   },
   executionSnapshots: {
     title: '执行快照',
-    description: '执行快照为只读数据，支持按轨迹、用户和任务查询。',
+    description: '执行快照仅供查看。',
     api: adminApi.executionSnapshots,
     columns: [
       { key: 'executionTraceId', label: '轨迹 ID' },
@@ -539,23 +537,26 @@ onBeforeUnmount(() => { listRequest++ })
 .snapshot-link:hover, .snapshot-link:focus-visible { text-decoration: underline; }
 .status-text {
   display: inline-flex;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: var(--status-default-bg);
+  gap: 6px;
+  align-items: center;
   color: var(--student-muted);
   font-size: 12px;
   font-weight: 600;
 }
+.status-text::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .status-text--published, .status-text--success, .status-text--succeeded, .status-text--completed {
-  background: var(--status-success-bg);
   color: var(--status-success-color);
 }
 .status-text--running, .status-text--in_progress, .status-text--queued {
-  background: var(--status-running-bg);
   color: var(--status-running-color);
 }
 .status-text--failed, .status-text--error {
-  background: var(--status-fail-bg);
   color: var(--status-fail-color);
 }
 .readonly-banner {

@@ -1,5 +1,5 @@
 <template>
-  <div class="steps-bar">
+  <nav class="steps-bar" aria-label="任务配置步骤">
     <div class="steps-bar__track">
       <template v-for="(label, i) in labels" :key="i">
         <button
@@ -22,7 +22,7 @@
         <el-icon><ArrowRight /></el-icon>
       </el-button>
     </div>
-  </div>
+  </nav>
 </template>
 
 <script setup lang="ts">
@@ -57,9 +57,7 @@ function stepClass(i: number) {
   align-items: center;
   flex: none;
   gap: 10px;
-  padding: 5px;
-  background: var(--student-shell-bg);
-  border-radius: 11px;
+  border-bottom: 1px solid var(--student-border);
 }
 .steps-bar__track {
   display: grid;
@@ -72,29 +70,30 @@ function stepClass(i: number) {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 38px;
+  min-height: 42px;
   border: 0;
-  border-radius: 8px;
-  padding: 4px;
+  border-bottom: 2px solid transparent;
+  padding: 4px 2px 8px;
+  margin-bottom: -1px;
   background: transparent;
   color: var(--student-muted);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
 }
-.steps-bar__step:hover { background: var(--student-hover); }
+@media (hover: hover) {
+  .steps-bar__step:hover { color: var(--student-accent); }
+}
 .steps-bar__step.current {
   color: var(--student-accent);
-  background: var(--student-surface);
-  box-shadow: var(--workbench-control-shadow);
+  border-bottom-color: var(--student-accent);
   font-weight: 650;
 }
 .steps-bar__num {
   display: grid;
   place-items: center;
   flex: none;
-  border: 1px solid var(--student-border);
-  background: var(--student-surface);
+  background: var(--student-shell-bg);
   border-radius: 50%;
   width: 21px;
   height: 21px;
@@ -103,10 +102,9 @@ function stepClass(i: number) {
 }
 .current .steps-bar__num {
   background: var(--student-accent);
-  border-color: var(--student-accent);
   color: var(--workbench-on-accent);
 }
-.done .steps-bar__num { color: var(--student-accent); border-color: var(--primary-border); }
+.done .steps-bar__num { color: var(--student-accent); background: var(--student-accent-soft); }
 .steps-bar__nav { display: flex; gap: 4px; }
 .steps-bar__nav :deep(.el-button) { min-width: 30px; min-height: 30px; margin: 0; }
 @container editor (max-width: 635px) {

@@ -31,7 +31,10 @@ final class AgentTurns {
 
     private final Map<String, McpToolRegistry.Bound> tools;
 
-    AgentTurns(ObjectMapper json, Model model, Map<String, McpToolRegistry.Bound> tools) {
+    private final List<Conversation.Pair> chat;
+
+    AgentTurns(ObjectMapper json, Model model, Map<String, McpToolRegistry.Bound> tools, List<Conversation.Pair> chat) {
+        this.chat = chat;
         this.tools = tools;
         this.json = json;
         this.response = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -53,21 +56,30 @@ final class AgentTurns {
             nodes.add(new Node(decision, fingerprint(ENGINE_VERSION, scope, decision), deps, false, phase(location, "model", i),
                     values -> enabled.test(values) && (past.isEmpty() || values.containsKey(past.get(past.size() - 1))),
                     values -> decide(agent, location.source(), local.apply(values), past, values, last)));
-            nodes.add(new Node(observation, fingerprint(ENGINE_VERSION, scope, observation), List.of(decision), false,
+            var sources = new ArrayList<>(past);
+            sources.add(decision);
+            nodes.add(new Node(observation, fingerprint(ENGINE_VERSION, scope, observation), sources, false,
                     phase(location, "tool", i), values -> values.containsKey(decision)
-                    && "tool".equals(values.get(decision).at("/action/type").asText()),
-                    values -> observe(location.source(), values.get(decision).get("action"))));
+                    && !"final".equals(values.get(decision).at("/action/type").asText()), values -> {
+                var action = values.get(decision).get("action");
+                if ("read_observation".equals(action.path("type").asText())) return AgentContext.read(action, past, values);
+                return observe(location.source(), action);
+            }));
             history.add(decision);
             history.add(observation);
         }
         var combined = new ArrayList<>(dependencies);
         combined.addAll(history);
         nodes.add(new Node(id, fingerprint(ENGINE_VERSION, scope, id, "agent"), combined, false, location, enabled, values -> {
+            int reads = 0;
             for (int i = 0; i < history.size(); i += 2) {
                 var decision = values.get(history.get(i));
-                if (decision != null && "final".equals(decision.at("/action/type").asText())) {
+                if (decision == null) continue;
+                String type = decision.at("/action/type").asText();
+                if ("read_observation".equals(type)) reads++;
+                if ("final".equals(type)) {
                     return json.createObjectNode().put("text", decision.at("/action/text").textValue())
-                            .put("steps", i / 2 + 1).put("tool_calls", i / 2);
+                            .put("steps", i / 2 + 1).put("tool_calls", i / 2 - reads).put("observation_reads", reads);
                 }
             }
             throw new NodeFailure(Status.FAILED);
@@ -81,20 +93,12 @@ final class AgentTurns {
     private JsonNode decide(Agent agent, String id, Map<String, JsonNode> inputs, List<String> history,
                             Map<String, JsonNode> values, boolean last) {
         try {
-            var messages = new ArrayList<Message>();
             var prompts = agent.chat().prompts();
             var question = prompts.get(1).body().render(inputs);
             if (question.isBlank()) throw new NodeFailure(Status.FAILED);
-            messages.add(new Message("system", prompts.get(0).body().render(inputs) + instructions(id, agent, last)));
-            messages.add(new Message("user", question));
-            for (int i = 0; i < history.size(); i += 2) {
-                messages.add(new Message("assistant", values.get(history.get(i)).get("action").toString()));
-                // 末轮在最后一份数据之后重申输出约束，减少小模型模仿上一条工具动作的情况。
-                var close = last && i + 2 == history.size()
-                        ? "\n请回答，最终输出为 JSON，type 是 final，text 为问题答案。" : "";
-                messages.add(new Message("user", "工具观察数据\n" + values.get(history.get(i + 1)) + close));
-            }
-            var result = model.complete(id, agent.chat(), List.copyOf(messages));
+            var context = AgentContext.project(agent, prompts.get(0).body().render(inputs) + instructions(id, agent, last),
+                    question, chat, history, values, last);
+            var result = model.complete(id, agent.chat(), context.messages());
             var raw = result.path("text").textValue();
             if (raw.length() > 8192) throw new NodeFailure(Status.FAILED);
             JsonNode action = response.readTree(raw);
@@ -103,6 +107,16 @@ final class AgentTurns {
                 case "final" -> {
                     if (action.size() != 2 || !action.path("text").isTextual() || action.path("text").asText().isBlank()) {
                         throw new NodeFailure(Status.FAILED);
+                    }
+                }
+                case "read_observation" -> {
+                    var step = action.path("step");
+                    var offset = action.path("offset");
+                    if (last || action.size() != 3 || !step.isIntegralNumber() || !step.canConvertToInt()
+                            || !offset.isIntegralNumber() || !offset.canConvertToInt() || offset.intValue() < 0
+                            || !context.compressed().contains(step.intValue())) throw AgentContext.invalid();
+                    for (int i = 0; i < history.size(); i += 2) {
+                        if (action.equals(values.get(history.get(i)).get("action"))) throw AgentContext.invalid();
                     }
                 }
                 case "tool" -> {
@@ -118,6 +132,7 @@ final class AgentTurns {
             var out = json.createObjectNode();
             out.set("action", action);
             out.set("usage", result.path("usage"));
+            out.set("context", context.metadata());
             return out;
         } catch (IllegalArgumentException | JsonProcessingException invalid) {
             throw new NodeFailure(Status.FAILED);

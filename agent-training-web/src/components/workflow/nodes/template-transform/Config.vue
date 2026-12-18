@@ -70,7 +70,7 @@
         </div>
       </div>
       <p class="form-tip">
-        工作流图 约定：<code>value_selector</code> 为 <code>[nodeId, field]</code>，例如 <code>["1772174873924","result"]</code>。
+        为每个变量选择一个上游输出。例如，将「姓名」映射到参数提取节点的姓名字段。
       </p>
     </div>
   </div>

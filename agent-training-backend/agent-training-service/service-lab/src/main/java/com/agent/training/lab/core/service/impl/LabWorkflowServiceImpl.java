@@ -262,6 +262,7 @@ public class LabWorkflowServiceImpl implements LabWorkflowService {
         }
         WorkflowRunRequest engineRequest = new WorkflowRunRequest();
         engineRequest.setInputs(inputs);
+        engineRequest.setBaseRunId(request.getBaseRunId());
         if (chat) {
             engineRequest.setQuery(request.getQuery() == null ? "" : request.getQuery());
             engineRequest.setConversationId(request.getConversationId());

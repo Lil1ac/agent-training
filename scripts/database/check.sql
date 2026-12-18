@@ -13,8 +13,12 @@ BEGIN
            OR NOT has_schema_privilege(role_item.role_name, 'public', 'USAGE') THEN
             RAISE EXCEPTION 'role_isolation: invalid database/schema privileges for %', role_item.role_name;
         END IF;
-        FOR object_item IN SELECT * FROM service_table_owner
-            WHERE to_regclass('public.' || table_name) IS NOT NULL LOOP
+        -- 预检允许的旧表也要核对。未列入授权清单的表不能给任何运行账号保留表级或列级权限。
+        FOR object_item IN SELECT c.relname AS table_name, COALESCE(o.role_name, '') AS role_name,
+                                  COALESCE(o.privileges, '') AS privileges
+            FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            LEFT JOIN service_table_owner o ON o.table_name=c.relname
+            WHERE n.nspname='public' AND c.relkind='r' LOOP
             allowed := string_to_array(object_item.privileges, ',');
             FOREACH privilege IN ARRAY ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] LOOP
                 expected := role_item.role_name=object_item.role_name AND privilege=ANY(allowed);

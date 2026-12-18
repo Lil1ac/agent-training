@@ -12,6 +12,8 @@ import java.util.UUID;
 @Data
 public class TaskListDTO implements Serializable {
     private UUID id;
+    private UUID publishedVersionId;
+    private String practiceCode;
     private String name;
     private String taskType;
     private String difficulty;

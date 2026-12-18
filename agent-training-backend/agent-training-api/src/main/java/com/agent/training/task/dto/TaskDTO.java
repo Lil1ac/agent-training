@@ -26,6 +26,15 @@ public class TaskDTO implements Serializable {
     /** 通用判题启用标记。隐藏规则与用例使用独立的内部契约。 */
     private Boolean genericGradingEnabled;
 
+    /** 仅显式启用题库的发布版本提供公开题面。 */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private PracticeProblem practice;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public String getPracticeCode() {
+        return practice == null ? null : practice.settings().code();
+    }
+
     /**
      * 任务模板底图（给学生的初始图）
      */

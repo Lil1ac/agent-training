@@ -2,6 +2,7 @@
 
 | 任务 | 文档 |
 | --- | --- |
+| Agent 过程评测、增量试跑、模型配额、校准和上下文 | [架构与实施顺序](adr/ADR-007-agent-evaluation-and-replay.md) · [练习、实验与复测](verification/agent-runtime/README.md) |
 | 附件、图片、索引和重排 | [存储与升级](ops/文件存储与混合检索.md) · [设计与计划](adr/ADR-006-resource-storage-and-retrieval.md) · [附件示例](examples/attachment-workflow.json) · [检索示例](examples/hybrid-retrieval-workflow.json) · [验收记录](verification/workflow-platform.md) |
 | 启动本地环境 | [本地运行说明](ops/本地运行说明.md) |
 | 部署到服务器 | [生产环境部署说明](ops/生产环境部署说明.md)、[云主机部署步骤](ops/部署到云主机步骤.md) |
@@ -11,6 +12,9 @@
 | 多轮聊天、隔离脚本、MCP、文档解析 | [架构与实施顺序](adr/ADR-005-native-chat-sandbox-tools-documents.md) · [执行服务](../workflow-runner/README.md) · [扩展验收](verification/workflow-platform.md) |
 | 工作流、节点恢复与原卷补评 | [选型与执行边界](adr/ADR-002-workflow-engine.md) · [集成验收](verification/workflow-platform.md) |
 | 文件与检索 | [知识库设计](student-dataset-knowledge-design.md) · [文件存储与混合检索](ops/文件存储与混合检索.md) |
+| 配置 Agent 题库、作答和查分 | [Agent 题库与自动评测](guides/Agent题库与自动评测.md) |
+| 运行节点实验、核对实时来源和发布记录 | [题库实时判题与独立实验](guides/题库实时判题与独立实验.md) · [8 道在架题本机验收](verification/agent-oj-practice-bank-20261216.md) |
+| 自然语言批量出题、模拟环境、自动修正和升级 | [Agent 题库自动出题与试评](guides/Agent题库自动出题与试评.md) · [隔离验收记录](verification/agent-oj-authoring-20261216.md) · [真实模型逐题结果](verification/agent-oj-live-20261216.md) |
 | 联调标准演练和自由实验 | [实训功能自测](guides/实训功能前端入口与测试说明.md)、[标准演练步骤协议](../agent-training-backend/docs/architecture/standard-training.md) |
 | 参加公开测试、提交与查榜 | [公开测试与排行榜](../agent-training-backend/docs/architecture/exam-leaderboard.md)、[公开参加与查榜压测](../agent-training-backend/docs/verification/2026-11-19-public-tests.md) |
 | 核对自动评测和站内信 | [评测并发与调度](../agent-training-backend/docs/architecture/standard-training.md#隐藏用例的集群槽位)、[交卷与评测结果通知](../agent-training-backend/docs/architecture/workflow-run-reliability.md#交卷与评测结果通知) |

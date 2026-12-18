@@ -1,14 +1,13 @@
 <!--
   选择演练模式页：任务书式布局，左侧任务详情、右侧模式选择。
-  路由：/training/:taskId/mode
+  路由：/learning/training/:taskId/mode
 -->
 <template>
   <div class="mode-page">
-    <router-link class="mode-back" :to="{ name: 'learning-dashboard' }"><el-icon><ArrowLeft /></el-icon>任务目录</router-link>
+    <router-link class="mode-back" :to="{ name: 'learning-overview' }"><el-icon><ArrowLeft /></el-icon>任务目录</router-link>
     <header v-if="task" class="task-heading">
-      <div class="task-mark" aria-hidden="true"><el-icon><Connection /></el-icon></div>
       <div>
-        <h1>{{ task.name }}</h1>
+        <h2>{{ task.name }}</h2>
         <div class="task-meta">
           <span v-if="task.taskType">{{ task.taskType }}</span>
           <span v-if="task.difficulty">{{ getDifficultyLabel(task.difficulty) }}</span>
@@ -23,7 +22,6 @@
 
     <div class="mode-main">
       <aside class="mode-main__aside">
-        <h2>选择实训方式</h2>
         <nav class="mode-cards" aria-label="演练模式">
           <router-link v-for="mode in modes" :key="mode.route" class="mode-card" :class="{ 'mode-card--primary': mode.primary }"
             :to="{ name: mode.route, params: { taskId } }">
@@ -34,7 +32,7 @@
         </nav>
       </aside>
       <section v-if="task" class="task-detail" aria-label="任务详情">
-        <h2><el-icon aria-hidden="true"><Document /></el-icon>任务说明</h2>
+        <h3>任务说明</h3>
         <el-collapse v-if="taskDetailSections.length" v-model="taskDetailActiveNames">
           <el-collapse-item v-for="(sec, idx) in taskDetailSections" :key="idx" :name="String(idx)">
             <template #title><span class="task-detail__section-title">{{ sec.title }}</span></template>
@@ -50,7 +48,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Compass, Connection, MagicStick, Right, Document } from '@element-plus/icons-vue'
+import { ArrowLeft, List, SetUp, Right } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import { getDifficultyLabel } from '@/constants/studyPlan'
@@ -81,8 +79,8 @@ onMounted(() => scheduleWorkbenchPreload())
 watch(taskId, loadTask, { immediate: true })
 
 const modes = [
-  { title: '标准演练', description: '按步骤编排、校验并提交任务', route: 'learning-training-standard', icon: Compass, primary: true },
-  { title: '自由实验', description: '在独立草稿中搭建和调试工作流', route: 'learning-training-experiment', icon: MagicStick, primary: false }
+  { title: '标准演练', description: '逐步搭建工作流，完成校验后提交。', route: 'learning-training-standard', icon: List, primary: true },
+  { title: '自由实验', description: '在独立草稿里调试，不影响演练进度。', route: 'learning-training-experiment', icon: SetUp, primary: false }
 ]
 
 /** 任务标签，用于模式选择页展示 */
@@ -116,49 +114,47 @@ watch(
 <style scoped>
 .mode-page { max-width: 1260px; margin: 0 auto; padding-bottom: 26px; color: var(--student-text); }
 .mode-back { display: inline-flex; align-items: center; gap: 5px; color: var(--student-muted); font-size: 13px; text-decoration: none; }
-.mode-back:hover { color: var(--student-accent); }
+@media (hover: hover) {
+  .mode-back:hover { color: var(--student-accent); }
+}
 .task-loading { padding-block: 24px; }
-.task-heading { display: flex; align-items: center; gap: 18px; margin: 22px 0 26px; }
-.task-mark { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 18px; color: var(--brand-on-solid); background: var(--brand-gradient); font-size: 30px; }
-.task-heading > div { min-width: 0; }
-.task-heading h1 { margin: 0; font-size: var(--portal-title-size); line-height: 1.35; overflow-wrap: anywhere; }
+.task-heading { margin: 14px 0 22px; }
+.task-heading h2 { margin: 0; font-size: var(--portal-title-size); line-height: 1.4; overflow-wrap: anywhere; }
 .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: var(--student-muted); font-size: 13px; overflow-wrap: anywhere; }
 .task-meta span:first-child { font-weight: 600; color: var(--student-accent); }
 .task-meta span + span { padding-left: 14px; border-left: 1px solid var(--portal-control-border); }
 .mode-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(288px,32%); grid-template-areas: "detail choice"; align-items: start; gap: var(--portal-gap); }
-.mode-main h2 { margin: 0; font-size: 18px; font-weight: 660; }
 .mode-main__aside { grid-area: choice; position: sticky; top: 12px; }
-.mode-main__aside > h2 { margin: 0 0 14px; }
-.mode-cards { display: grid; gap: 14px; }
+.mode-cards { display: grid; gap: 12px; }
 .mode-card {
   display: grid;
-  grid-template-columns: 42px minmax(0,1fr) 20px;
-  align-items: center;
-  gap: 14px;
-  padding: 23px 19px;
+  grid-template-columns: 24px minmax(0,1fr) 18px;
+  align-items: start;
+  gap: 12px;
+  padding: 20px 18px;
   border-radius: var(--portal-radius);
   background: var(--student-surface);
   color: var(--student-text);
   border: 1px solid var(--student-border);
-  box-shadow: var(--portal-shadow);
   text-decoration: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
-.mode-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; font-size: 23px; color: var(--portal-mint); background: var(--status-success-bg); }
+.mode-icon { display: grid; place-items: center; height: 24px; font-size: 21px; color: var(--student-muted); }
 .mode-choice { display: grid; gap: 6px; }
-.mode-choice strong { font-size: 17px; }
-.mode-choice > span { line-height: 1.6; color: var(--student-muted); font-size: 13px; }
-.mode-arrow { color: var(--student-muted); font-size: 18px; }
-.mode-card--primary { background: var(--brand-gradient); color: var(--brand-on-solid); border-color: transparent; }
-.mode-card--primary :is(.mode-choice > span, .mode-arrow, .mode-icon) { color: var(--brand-on-solid); }
-.mode-card--primary .mode-icon { background: color-mix(in srgb, var(--brand-on-solid) 16%, transparent); }
+.mode-choice strong { font-size: 17px; line-height: 24px; }
+.mode-choice > span { line-height: 1.6; color: var(--student-muted); font-size: 14px; text-wrap: pretty; }
+.mode-arrow { color: var(--student-muted); font-size: 18px; margin-top: 3px; }
+.mode-card--primary {
+  background: color-mix(in srgb, var(--student-accent) 5%, var(--student-surface));
+  border-color: color-mix(in srgb, var(--student-accent) 40%, var(--student-border));
+}
+.mode-card--primary :is(strong, .mode-arrow, .mode-icon) { color: var(--student-accent); }
 @media (hover: hover) {
-  .mode-card:hover { border-color: var(--student-accent); box-shadow: var(--workbench-control-shadow); }
+  .mode-card:hover { border-color: var(--student-accent); color: var(--student-accent); }
+  .mode-card:hover :is(.mode-icon, .mode-arrow) { color: inherit; }
 }
 .mode-page a:focus-visible { outline: 2px solid var(--student-accent); outline-offset: 3px; }
-.task-detail { grid-area: detail; min-width: 0; box-shadow: var(--portal-shadow); border-radius: var(--portal-radius); border: 1px solid var(--student-border); padding: 24px clamp(16px,2.1vw,28px); background: var(--student-surface); }
-.task-detail > h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
-.task-detail > h2 .el-icon { color: var(--student-accent); font-size: 20px; }
+.task-detail { grid-area: detail; min-width: 0; border-radius: var(--portal-radius); border: 1px solid var(--student-border); padding: 24px clamp(16px,2.1vw,28px); background: var(--student-surface); }
+.task-detail > h3 { font-size: 18px; margin: 0 0 16px; }
 .task-detail :deep(.el-collapse-item__header) { min-height: 56px; height: auto; text-align: left; overflow-wrap: anywhere; }
 .task-detail :deep(.el-collapse-item__wrap) { border-bottom-color: var(--portal-line); }
 .task-detail :deep(.el-collapse-item:last-child .el-collapse-item__wrap) { border-bottom: 0; }
@@ -236,11 +232,12 @@ watch(
 }
 
 @media (max-width: 560px) {
-  .task-heading { gap: 12px; margin: 16px 0; }
-  .task-mark { width: 44px; height: 44px; font-size: 24px; border-radius: 13px; }
+  .task-heading { margin: 12px 0 16px; }
   .task-meta { gap: 5px 8px; }
   .task-meta span + span { padding-left: 8px; }
-  .mode-card { padding: 16px; gap: 10px; }
+  .mode-card { padding: 14px; gap: 10px; }
+  .mode-choice { gap: 3px; }
+  .mode-choice > span { font-size: 13px; }
   .mode-cards { gap: 10px; }
   .task-detail { padding-block: 18px; }
 }

@@ -1,10 +1,10 @@
 <template>
   <AdminCollection title="归档文档" :total="total" unit="个文件" :loading="loading" @search="search">
     <template #filters>
-      <el-input v-model="keyword" clearable class="collection-keyword" :prefix-icon="Search" aria-label="搜索文件名" placeholder="搜索文件名" />
+      <el-input v-model="keyword" clearable class="collection-keyword" :prefix-icon="Search" aria-label="搜索文件名" placeholder="搜索文件名" @clear="search" />
       <el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
     </template>
-    <ResponsiveTable :data="items" empty-text="暂无已归档文档">
+    <ResponsiveTable :data="items" :empty-text="appliedKeyword ? '未找到匹配的文件' : '暂无已归档文档'">
       <el-table-column prop="fileName" label="文件名" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="archive-file"><el-icon aria-hidden="true"><Document /></el-icon>{{ row.fileName }}</span>
@@ -14,10 +14,10 @@
       <el-table-column label="归档状态" width="125">
         <template #default="{ row }"><el-tag size="small" :type="statusType[row.archiveStatus as ArchivedKnowledgeDocument['archiveStatus']]">{{ statusLabel[row.archiveStatus as ArchivedKnowledgeDocument['archiveStatus']] }}</el-tag></template>
       </el-table-column>
-      <el-table-column label="文件大小" width="110">
+      <el-table-column label="文件大小" width="110" align="right">
         <template #default="{ row }">{{ fileSize(row.contentSize) }}</template>
       </el-table-column>
-      <el-table-column label="原始文件" width="112">
+      <el-table-column label="原始文件" width="112" align="center">
         <template #default="{ row }">
           <el-button v-if="row.archiveStatus === 'stored'" type="primary" link
             :loading="downloading === row.id" @click="download(row)">下载原件</el-button>

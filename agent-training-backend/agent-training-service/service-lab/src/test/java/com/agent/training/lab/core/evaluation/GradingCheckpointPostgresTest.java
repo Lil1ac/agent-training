@@ -1,5 +1,6 @@
 package com.agent.training.lab.core.evaluation;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
 import com.agent.training.common.model.ApiResponse;
 import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.common.runtime.WorkflowRunStore;
@@ -103,9 +104,9 @@ class GradingCheckpointPostgresTest {
                 json.writeValueAsString(bindings), submission);
         when(models.resolveChat("stub", "student")).thenReturn(studentModel);
         var capabilities = mock(NodeCapabilities.class);
-        when(capabilities.search(eq(student), eq(dataset), any(), anyString(), eq(2), isNull(), eq("v1"))).thenReturn(List.of(
+        when(capabilities.search(eq(student), eq(dataset), any(), anyString(), eq(2), isNull(), eq("v1"), eq(Workload.GRADING))).thenReturn(List.of(
                 new NodeCapabilities.Passage(dataset, UUID.randomUUID(), UUID.randomUUID(), "[L-01] " + SOURCE)));
-        when(capabilities.complete(eq(student), eq(studentModel), any(), any()))
+        when(capabilities.complete(eq(student), eq(studentModel), any(), any(), eq(Workload.GRADING), any()))
                 .thenReturn(new NodeCapabilities.Completion(ANSWER, 20L, 5L));
         try (var java = new StudentWorkflowEngine(json, models, knowledge,
                 new WorkflowResourceAuthorization(knowledge), capabilities)) {
@@ -119,8 +120,8 @@ class GradingCheckpointPostgresTest {
             assertThat(requests.get(0)).isEqualTo(requests.get(1));
             assertThat(service.teacher(submission).cases().get(0).output()).isEqualTo(ANSWER);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lab_run_queue_event", Integer.class)).isZero();
-            org.mockito.Mockito.verify(capabilities).complete(any(), any(), any(), any());
-            org.mockito.Mockito.verify(capabilities).search(any(), any(), any(), anyString(), anyInt(), isNull(), eq("v1"));
+            org.mockito.Mockito.verify(capabilities).complete(any(), any(), any(), any(), eq(Workload.GRADING), any());
+            org.mockito.Mockito.verify(capabilities).search(any(), any(), any(), anyString(), anyInt(), isNull(), eq("v1"), eq(Workload.GRADING));
         }
     }
 
@@ -151,16 +152,16 @@ class GradingCheckpointPostgresTest {
         var test = new GenericGradingConfig.Case("双输出", Map.of("question", "请假3天谁审批？"), List.of(rule));
         when(tasks.getGenericGrading(task, version)).thenReturn(
                 new GenericGradingConfig(1, true, null, model, List.of(test), null, "stub", "judge", 1L));
-        when(engine.executeWithEvidence(anyMap(), anyMap(), any(), any(), anySet(), any(), any())).thenAnswer(call -> {
+        when(engine.executeWithEvidence(anyMap(), anyMap(), any(), any(), anySet(), any(), any(), anyMap())).thenAnswer(call -> {
             executions.incrementAndGet();
             var outputs = json.createObjectNode().put("padding", "x".repeat(48_000)).put("answer", ANSWER);
             return new KnowledgeQaEngine.EvidenceResult(json.valueToTree(Map.of("status", "succeeded",
-                    "outputs", outputs)), Map.of());
+                    "outputs", outputs)), Map.of(), Map.of());
         });
-        when(engine.judge(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(engine.judge(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             requests.add(Map.of("instructions", call.getArgument(5), "requirement", call.getArgument(6)));
             if (requests.size() == 1) throw new CompletionException(new TimeoutException());
-            return verdict(List.of(Map.of("code", "fact", "status", "PASSED", "message", "已核对", "evidence", ANSWER)));
+            return verdict(List.of(Map.of("code", "fact", "status", "PASSED", "message", "已核对", "evidence", "E001")));
         });
         submit(Kind.GENERIC, """
                 {"nodes":[
@@ -178,6 +179,73 @@ class GradingCheckpointPostgresTest {
         assertThat(requests).hasSize(2);
         assertThat(requests.get(0).get("requirement")).contains(ANSWER).doesNotContain("padding");
         assertThat(requests.get(1)).isEqualTo(requests.get(0));
+    }
+
+    @Test
+    void anotherWorkerCanRegradeTheFrozenAgentWithoutAnEngineOrASecondToolCall() throws Exception {
+        var path = json.readTree("""
+                {"agentId":"m","maxTokens":24,"paths":[[
+                 {"tool":"math.calculate","arguments":{"left":6,"op":"*","right":7},"cite":"value"}]]}
+                """);
+        var process = new GenericGradingConfig.Check("path", "复核计算步骤", GenericGradingConfig.CheckType.TRAJECTORY,
+                "answer", null, GenericGradingConfig.OutputFormat.TEXT, null, path, null, null, null, null, null);
+        var semantic = new GenericGradingConfig.Check("fact", "答案正确", GenericGradingConfig.CheckType.SEMANTIC,
+                "answer", null, GenericGradingConfig.OutputFormat.TEXT, null, null, null, "只回答结果数字", null, null, "42");
+        var test = new GenericGradingConfig.Case("隐藏乘法", Map.of("q", "六乘七"), List.of(process, semantic));
+        when(tasks.getGenericGrading(task, version)).thenReturn(
+                new GenericGradingConfig(1, true, null, model, List.of(test), null, "stub", "judge", 1L));
+        submit(Kind.GENERIC, """
+                {"nodes":[
+                  {"id":"s","data":{"type":"start","variables":[{"variable":"q","type":"paragraph","required":true}]}},
+                  {"id":"m","data":{"type":"agent","model":{"provider":"stub","name":"student","mode":"chat"},
+                      "instruction":"使用计算器","query":"{{#s.q#}}","max_steps":2,"tools":["math.calculate"]}},
+                  {"id":"e","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["m","text"]}]}}
+                ],"edges":[{"source":"s","target":"m"},{"source":"m","target":"e"}]}
+                """);
+        var studentModel = new PlatformModelBinding(UUID.randomUUID(), "llm", "stub", "student", 7L);
+        var bindings = new StudentWorkflowEngine.Bindings(Map.of("m", studentModel), Map.of());
+        jdbc.update("UPDATE lab_workflow_run SET dag_bindings=?::jsonb WHERE id=?",
+                json.writeValueAsString(bindings), submission);
+        when(models.resolveChat("stub", "student")).thenReturn(studentModel);
+        var capabilities = mock(NodeCapabilities.class);
+        when(capabilities.complete(eq(student), eq(studentModel), any(), any(), eq(Workload.GRADING), any()))
+                .thenReturn(new NodeCapabilities.Completion("""
+                        {"type":"tool","name":"math.calculate","arguments":{"left":6,"op":"*","right":7}}
+                        """, 10L, 2L))
+                .thenReturn(new NodeCapabilities.Completion("""
+                        {"type":"final","text":"42"}
+                        """, 10L, 2L));
+        when(engine.judge(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            requests.add(Map.of("instructions", call.getArgument(5), "requirement", call.getArgument(6)));
+            if (requests.size() == 1) throw new CompletionException(new TimeoutException());
+            return verdict(List.of(Map.of("code", "fact", "status", "PASSED", "message", "数值正确", "evidence", "E001")));
+        });
+
+        try (var workflow = new StudentWorkflowEngine(json, models, knowledge,
+                new WorkflowResourceAuthorization(knowledge), capabilities)) {
+            runUntil(worker(new KnowledgeQaEngine(json, workflow, capabilities)), Status.ERROR);
+        }
+        var saved = service.teacher(submission).cases().get(0);
+        assertThat(saved.retryMode()).isEqualTo(RetryMode.GRADE);
+        assertThat(saved.checks()).singleElement().satisfies(check -> {
+            assertThat(check.status()).isEqualTo(Status.PASSED);
+            assertThat(check.message()).contains("math.calculate", "24 tokens");
+        });
+
+        // 原执行器已经关闭。新评测 Worker 即使拿不到学生引擎，仍应能用原始材料完成判分。
+        var inaccessible = mock(KnowledgeQaEngine.class);
+        assertThat(service.retryCase(submission, 0).status()).isEqualTo(Status.PENDING);
+        runUntil(worker(inaccessible), Status.PASSED);
+        verifyNoInteractions(inaccessible);
+        org.mockito.Mockito.verify(capabilities, times(2)).complete(
+                eq(student), eq(studentModel), any(), any(), eq(Workload.GRADING), any());
+        var completed = service.teacher(submission).cases().get(0);
+        assertThat(completed.checks()).isEqualTo(saved.checks());
+        assertThat(completed.output()).isEqualTo(saved.output());
+        assertThat(requests).hasSize(2);
+        assertThat(requests.get(1)).isEqualTo(requests.get(0));
+        assertThat(json.writeValueAsString(service.studentSubmission(student, submission)))
+                .doesNotContain("隐藏乘法", "math.calculate", "六乘七");
     }
 
     @Test
@@ -267,7 +335,7 @@ class GradingCheckpointPostgresTest {
         var judge = store.claim();
         assertThat(judge.gradeOnly()).isTrue();
         doThrow(new MeetingNotesEvaluationRunner.CapacityUnavailable())
-                .when(engine).judge(any(), any(), any(), any(), any(), any(), any());
+                .when(engine).judge(any(), any(), any(), any(), any(), any(), any(), any());
         worker().execute(judge);
         assertThat(service.teacher(submission).status()).isEqualTo(Status.PENDING);
         assertThat(store.claim()).isNull();
@@ -275,7 +343,7 @@ class GradingCheckpointPostgresTest {
         when(knowledge.authorize(any())).thenReturn(ApiResponse.success(false));
         runUntil(Status.ERROR);
         assertThat(service.teacher(submission).cases().get(0).output()).isEqualTo(ANSWER);
-        verify(engine, times(1)).judge(any(), any(), any(), any(), any(), any(), any());
+        verify(engine, times(1)).judge(any(), any(), any(), any(), any(), any(), any(), any());
         assertThat(executions.get()).isOne();
     }
 
@@ -289,7 +357,7 @@ class GradingCheckpointPostgresTest {
                 return new KnowledgeQaEngine.Result(json.valueToTree(Map.of("status", "succeeded",
                         "outputs", Map.of("answer", answer))), json.valueToTree(Map.of("result", List.of(hit))));
         });
-        when(engine.judge(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+        when(engine.judge(any(), any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             Map<String, String> request = Map.of("instructions", call.getArgument(5), "requirement", call.getArgument(6));
             requests.add(request);
             if (requests.size() == 1) throw new CompletionException(new TimeoutException());

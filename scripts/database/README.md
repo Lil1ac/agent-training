@@ -5,7 +5,7 @@
 | 服务 | 运行账号 | 数据归属 |
 | --- | --- | --- |
 | service-user | agent_user | users、audit_log、个人收件箱 |
-| service-task | agent_task | 学习任务、发布快照、公开测试定义与题目、历史访问名单 |
+| service-task | agent_task | 学习任务、发布快照、公开测试定义与题目、历史访问名单、题库后台出题与试评任务 |
 | service-lab | agent_lab | 学生进度、运行单、交卷记录、队列、考场成绩和变更事件 |
 | service-execution | agent_execution | execution_trace、execution_snapshot、待投递的归档通知 |
 | service-resource | agent_resource | 知识库归属、原件、配置、索引任务、分段及临时附件 |
@@ -77,6 +77,14 @@
    ```
 
 ## 结构升级及回退
+
+本轮存量库执行 [Lab 增量试跑](../../agent-training-backend/agent-training-service/service-lab/src/main/resources/db/migration/V20261215_incremental_run.sql)。`lab_workflow_run`、`student_workflow` 仍由 Lab 管理。新库使用各服务的 `schema.sql`。
+
+模型配额由 [Redis 统一维护](../../docs/ops/生产环境部署说明.md#模型额度切换)。新库无需配额表，旧库如有 `public.model_quota_call` 和 `public.model_quota_hour` 两张普通表，可原样留档。停掉旧版 Resource 后重新运行 `apply` 和 `check`。前者撤销 PUBLIC 和服务账号的历史表级、列级权限，后者核验所有运行账号均无法访问。脚本不会删除记录或把历史用量导入 Redis。
+
+Agent 题库需要使用维护账号执行 [Lab 题库提交快照迁移](../../agent-training-backend/agent-training-service/service-lab/src/main/resources/db/migration/V20261216_practice.sql)。迁移为已有的 `lab_workflow_submission` 增加可空的 `practice` JSONB 列和部分索引，表归属依旧为 Lab。新库的 `schema.sql` 已包含这些字段，原有交卷无需填入题库数据。
+
+同版题库的完整顺序见[已有数据库升级](../../docs/guides/Agent题库自动出题与试评.md#已有数据库升级)。Task 的试评凭据保存在 `task_repository.practice_trials`，私有出题进度保存在 `practice_authoring_job`，仅给 `agent_task` 运行角色授权。Lab 的个人草稿与收藏表为 `lab_practice_draft`、`lab_practice_favorite`，Resource 的教学资料表为 `resource_practice_entry`。这些表按各自归属授权。公开数据服务与教师维护条目的区别见[题库实时判题与独立实验](../../docs/guides/题库实时判题与独立实验.md)。
 
 后续迁移必须使用维护账号，不能给运行账号临时升权。执行迁移后更新归属清单并重新 apply/check；两步都成功才恢复业务流量。新函数默认没有 PUBLIC EXECUTE，新增需要业务直接调用的函数时必须单独审查并声明授权。
 

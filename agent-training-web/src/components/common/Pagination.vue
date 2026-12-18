@@ -8,6 +8,7 @@
       :page-sizes="pageSizes"
       :current-page="currentPage"
       :layout="layout"
+      :pager-count="5"
       @update:current-page="handleCurrentPageUpdate"
       @update:page-size="handlePageSizeUpdate"
     />
@@ -47,5 +48,13 @@ void props
 .pagination :deep(.el-pagination) {
   flex-wrap: wrap;
   row-gap: 8px;
+}
+@media (max-width: 600px) {
+  .pagination :deep(.el-pagination) { justify-content: center; }
+  .pagination :deep(.el-pagination.is-background :is(.btn-prev, .btn-next, li)) {
+    min-width: 30px;
+    height: 32px;
+    margin-inline: 2px;
+  }
 }
 </style>

@@ -22,6 +22,10 @@ Lab 的共享数据库快照返回 `queued`、`claimed`、`running`、`auditPend
 
 并行节点的执行时间可以重叠，不能将节点耗时相加作为工作流总时长。`workflow_started` 表示工作线程已开始执行。模型首个 Token 的等待时间需要在模型客户端单独记录。
 
+## 恢复与复用
+
+`lab.dag.nodes.restored` 记录原运行单恢复的节点实例数。`lab.dag.nodes.reused` 记录从其他运行单沿用的节点实例数。若增量试跑自身发生崩溃恢复，两个计数可能重叠，不能相加推算节省了多少次推理。单次运行以 `workflow_finished` 和执行审计的 `restored_nodes`、`reused_nodes`、`base_run_id` 为准，命中的节点携带 `execution_metadata.reused_from_run_id`。实际模型调用及费用另查资源服务账本，见[用量规则](../../../docs/adr/ADR-007-agent-evaluation-and-replay.md#共享额度)。
+
 ## 隔离验证
 
 执行 `python scripts/runtime/local_environment.py metrics`。脚本使用延迟调用和本地模型桩检查事件时序，制造审计未确认的情况，核对积压形成和恢复。隔离实验只说明该次配置和负载下的结果，线上容量还需结合实际请求到达率、占位时长及启动延迟。

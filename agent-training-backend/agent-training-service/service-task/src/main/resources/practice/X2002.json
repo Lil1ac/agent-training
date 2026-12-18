@@ -1,0 +1,238 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "双智能体协作分派工单",
+    "mode": "workflow",
+    "difficulty": "困难",
+    "tags": [
+      "多智能体",
+      "信息传递"
+    ],
+    "description": "校园服务中心希望把问题识别与派单分开。第一个 Agent 判断类别，第二个 Agent 根据类别给出处理窗口。",
+    "taskType": "插件工具",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "服务请求",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "classify",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "agent",
+              "title": "智能体 · 工单分类",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "query": "{{#start.question#}}",
+              "instruction": "你是工单分类员。含“漏水”回答水务，含“断电”回答电务，其他回答咨询。只输出类别，直接作答，不调用工具。",
+              "tools": [
+                "text.trim"
+              ],
+              "max_steps": 2,
+              "context_bytes": 8192
+            }
+          },
+          {
+            "id": "dispatch",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "agent",
+              "title": "智能体 · 派单",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "query": "{{#classify.text#}}",
+              "instruction": "你是派单员。根据上游给出的类别编码。水务对应 W01，电务对应 E02，咨询对应 C03。只输出一个编码，直接作答，不调用工具。",
+              "tools": [
+                "text.trim"
+              ],
+              "max_steps": 2,
+              "context_bytes": 8192
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1055,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "dispatch",
+                    "text"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-classify",
+            "source": "start",
+            "target": "classify",
+            "port": "source"
+          },
+          {
+            "id": "classify-dispatch",
+            "source": "classify",
+            "target": "dispatch",
+            "port": "source"
+          },
+          {
+            "id": "dispatch-end",
+            "source": "dispatch",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "classify": {
+      "instruction": "分析这张工单的类型。"
+    },
+    "dispatch": {
+      "query": "{{#start.question#}}",
+      "instruction": "请给出对应的处理窗口编号。"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "X2002",
+      "inputFormat": "一条报修或咨询消息。含“漏水”归水务，含“断电”归电务，其余归咨询。",
+      "outputFormat": "先由一个 Agent 给出类别，下游 Agent 必须读取这个结果。水务输出 W01，电务输出 E02，咨询输出 C03。无需调用工具。",
+      "hints": [
+        "两个智能体应当各有一个职责。",
+        "在第二个智能体的用户问题中选取上一个智能体的 text 字段。",
+        "检查两次决策之间传递的类别是否准确。"
+      ],
+      "solution": "第一个智能体识别类别，第二个只读类别并查派单表。查看回放，确认第二步输入来自第一步的实际输出。",
+      "maxSteps": 48,
+      "maxModels": 2,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "水管报修",
+        "inputs": {
+          "question": "水房漏水了"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "W01"
+          }
+        ],
+        "exactTools": 0,
+        "action": "teamwork",
+        "sample": "W01"
+      },
+      {
+        "name": "供电问题",
+        "inputs": {
+          "question": "三楼突然断电"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "E02"
+          }
+        ],
+        "exactTools": 0,
+        "action": "teamwork",
+        "sample": "E02"
+      },
+      {
+        "name": "咨询",
+        "inputs": {
+          "question": "几点可以领校卡"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "C03"
+          }
+        ],
+        "exactTools": 0,
+        "action": "teamwork"
+      },
+      {
+        "name": "断电说明",
+        "inputs": {
+          "question": "宿舍断电请检修"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "E02"
+          }
+        ],
+        "exactTools": 0,
+        "action": "teamwork"
+      }
+    ]
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "多轮对话中的取件地点",
+    "mode": "workflow",
+    "difficulty": "中等",
+    "tags": [
+      "对话记忆",
+      "上下文窗口"
+    ],
+    "description": "失物招领台需要记住同学约定的取件地点。遇到临时改地点时，以对话中最后一次约定为准。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "当前消息",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "label",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "llm",
+              "title": "大语言模型 · 取件登记",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "你负责取件登记。用户说“取件地点为”或“改到”时，只回复“已记录”。追问时从此前用户消息中提取最后一次约定的地点，只输出地点名，不能添加标点。"
+                },
+                {
+                  "role": "user",
+                  "text": "{{#start.question#}}"
+                }
+              ],
+              "history_turns": 2
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "label",
+                    "text"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-label",
+            "source": "start",
+            "target": "label",
+            "port": "source"
+          },
+          {
+            "id": "label-end",
+            "source": "label",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "label": {
+      "history_turns": 0,
+      "prompt_template": [
+        {
+          "role": "system",
+          "text": "记录用户约定的取件地点。"
+        },
+        {
+          "role": "user",
+          "text": "{{#start.question#}}"
+        }
+      ]
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "X2001",
+      "inputFormat": "先收到一到两条地点约定，再收到同一句追问。每个用例的历史独立。",
+      "outputFormat": "收到约定时只回复“已记录”。最后一轮只回答最新地点。",
+      "hints": [
+        "对比两个追问相同的样例。",
+        "在大语言模型节点启用对话历史。",
+        "地点发生变更时，只保留最新约定。"
+      ],
+      "solution": "把问题放进用户消息，开启历史消息并约定更新规则。清空历史后，用另一处地点重试相同追问。",
+      "maxSteps": 48,
+      "maxModels": 3,
+      "maxTools": 0
+    },
+    "cases": [
+      {
+        "name": "东门登记",
+        "inputs": {
+          "question": "我去哪里取件？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "东门"
+          }
+        ],
+        "dialogue": [
+          {
+            "question": "取件地点为东门",
+            "expected": "已记录"
+          }
+        ],
+        "sample": "东门"
+      },
+      {
+        "name": "地点变更",
+        "inputs": {
+          "question": "我去哪里取件？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "图书馆"
+          }
+        ],
+        "dialogue": [
+          {
+            "question": "取件地点为东门",
+            "expected": "已记录"
+          },
+          {
+            "question": "改到图书馆",
+            "expected": "已记录"
+          }
+        ],
+        "sample": "图书馆"
+      },
+      {
+        "name": "单次登记",
+        "inputs": {
+          "question": "我去哪里取件？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "南区服务台"
+          }
+        ],
+        "dialogue": [
+          {
+            "question": "取件地点为南区服务台",
+            "expected": "已记录"
+          }
+        ]
+      },
+      {
+        "name": "覆盖旧约定",
+        "inputs": {
+          "question": "我去哪里取件？"
+        },
+        "weight": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "核对完整输出",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "二号教学楼"
+          }
+        ],
+        "dialogue": [
+          {
+            "question": "取件地点为宿舍楼",
+            "expected": "已记录"
+          },
+          {
+            "question": "改到二号教学楼",
+            "expected": "已记录"
+          }
+        ]
+      }
+    ]
+  }
+}

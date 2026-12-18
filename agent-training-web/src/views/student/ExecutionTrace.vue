@@ -3,18 +3,10 @@
     <!-- Compact Header -->
     <div class="trace-header">
       <div class="trace-header__top">
-        <h1>运行记录</h1>
         <ExecutionTraceDashboard :stats="dashboardStats" />
         <div class="trace-header__actions">
-          <el-button :loading="loading" text aria-label="刷新运行记录" title="刷新运行记录" @click="loadTraces">
-            <el-icon><Refresh /></el-icon>
-          </el-button>
-          <el-button
-            :disabled="!currentTrace"
-            type="primary"
-            @click="exportReport"
-          >
-            导出报告
+          <el-button :icon="Refresh" :loading="loading" aria-label="刷新运行记录" title="刷新运行记录" @click="refreshRecords">
+            <span class="refresh-label">刷新</span>
           </el-button>
         </div>
       </div>
@@ -44,10 +36,13 @@
           <el-empty v-else-if="loadFailed" description="暂时无法加载运行记录" :image-size="72" class="trace-table-panel__empty">
             <el-button @click="loadTraces">重新加载</el-button>
           </el-empty>
-          <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="72" class="trace-table-panel__empty" />
+          <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="72" class="trace-table-panel__empty">
+            <el-button v-if="hasActiveFilters" @click="resetFilters">清空筛选</el-button>
+          </el-empty>
           <template v-else>
             <div class="trace-table-panel__meta">
-              <span>共 <strong>{{ total > 0 ? total : traces.length }}</strong> 条记录</span>
+              <span aria-live="polite">共 <strong>{{ total > 0 ? total : traces.length }}</strong> 条记录</span>
+              <el-button v-if="hasActiveFilters" link type="primary" @click="resetFilters">清空筛选</el-button>
             </div>
             <CompactTraceList :rows="sortedTraces" :selected="currentTrace?.id" @select="viewTrace">
               <template #task="{ row }">{{ getTaskDisplayName(row) }}</template>
@@ -61,34 +56,28 @@
               :row-class-name="({ row }: { row: ExecutionTrace }) => row.id === currentTrace?.id ? 'is-selected-trace' : ''"
               @row-click="(row: ExecutionTrace) => viewTrace(row)"
             >
-              <el-table-column label="任务 / 状态" min-width="148">
+              <el-table-column label="任务" min-width="148">
                 <template #default="{ row }">
                   <button type="button" class="table-cell-task" :aria-pressed="currentTrace?.id === row.id" @click.stop="viewTrace(row)">
-                    <span class="table-cell-task__name">{{ getTaskDisplayName(row) }}</span>
-                    <span class="trace-status" :class="'trace-status--' + getStatusTagType(row.status)">{{ traceStatusLabel(row.status) }}</span>
+                    <span class="table-cell-task__name" :title="getTaskDisplayName(row)">{{ getTaskDisplayName(row) }}</span>
                   </button>
                 </template>
               </el-table-column>
-              <el-table-column label="输入摘要" min-width="160">
+              <el-table-column label="状态" width="86">
                 <template #default="{ row }">
-                  <span class="table-cell-snippet">{{ experimentSnippet(row) }}</span>
+                  <span class="trace-status" :class="'trace-status--' + getStatusTagType(row.status)">{{ traceStatusLabel(row.status) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="Token" width="104">
+              <el-table-column label="输入摘要" min-width="140">
                 <template #default="{ row }">
-                  <div class="mini-bar-wrap">
-                    <div class="mini-bar" :style="{ width: tokenBarWidth(row) + '%' }" />
-                    <span class="mini-bar-label">{{ totalTokens(row) }}</span>
-                  </div>
+                  <span class="table-cell-snippet" :title="experimentSnippet(row)">{{ experimentSnippet(row) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="耗时" width="104">
-                <template #default="{ row }">
-                  <div class="mini-bar-wrap mini-bar-wrap--duration">
-                    <div class="mini-bar mini-bar--duration" :style="{ width: durationBarWidth(row) + '%' }" />
-                    <span class="mini-bar-label">{{ formatDurationMs(row.durationMs) }}</span>
-                  </div>
-                </template>
+              <el-table-column label="Token" width="86" align="right">
+                <template #default="{ row }">{{ totalTokens(row) }}</template>
+              </el-table-column>
+              <el-table-column label="耗时" width="94" align="right">
+                <template #default="{ row }">{{ formatDurationMs(row.durationMs) }}</template>
               </el-table-column>
               <el-table-column label="时间" width="162">
                 <template #default="{ row }">
@@ -103,7 +92,7 @@
             </el-table>
           </template>
         </div>
-        <div class="trace-pagination" v-if="total > 0 || traces.length > 0">
+        <div class="trace-pagination" v-if="total > pageSize || currentPage > 1">
           <Pagination
             :total="total > 0 ? total : traces.length"
             :current-page="currentPage"
@@ -132,8 +121,8 @@
           />
         </div>
         <div class="trace-side-panel__footer">
-          <el-button class="mobile-export" @click="exportReport">导出报告</el-button>
-          <el-button type="primary" @click="goToTraining">去该任务实训</el-button>
+          <el-button @click="exportReport">导出报告</el-button>
+          <el-button v-if="currentTrace.taskId" type="primary" @click="goToTraining">查看任务</el-button>
         </div>
       </aside>
     </div>
@@ -150,6 +139,7 @@ import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import taskApi from '@/api/taskApi'
 import type { ExecutionTrace } from '@/api/types'
 import type { Task } from '@/api/types'
+import { studentTaskRoute } from '@/utils/studentNavigation'
 import { formatDurationMs, formatDateTime, traceInputPreview, traceStatusLabel, getStatusTagType } from '@/utils/executionTraceFormat'
 import { getSummaryFromParsedLogs, hasNodeSteps } from '@/utils/executionTraceParse'
 import { exportReportToFile } from '@/components/experiment-analysis/shared/executionTraceExport'
@@ -211,30 +201,6 @@ function experimentSnippet(trace: ExecutionTrace): string {
   return traceInputPreview(trace, 50)
 }
 
-const maxTokensOnPage = computed(() => {
-  if (traces.value.length === 0) return 1
-  const nums = traces.value.map(totalTokensNumber).filter((n) => n >= 0)
-  return Math.max(1, ...nums)
-})
-
-const maxDurationOnPage = computed(() => {
-  if (traces.value.length === 0) return 1
-  const nums = traces.value.map((t) => t.durationMs ?? 0).filter((n) => n > 0)
-  return Math.max(1, ...nums)
-})
-
-function tokenBarWidth(trace: ExecutionTrace): number {
-  const n = totalTokensNumber(trace)
-  if (n < 0) return 0
-  return Math.min(100, (n / maxTokensOnPage.value) * 100)
-}
-
-function durationBarWidth(trace: ExecutionTrace): number {
-  const ms = trace.durationMs ?? 0
-  if (ms <= 0) return 0
-  return Math.min(100, (ms / maxDurationOnPage.value) * 100)
-}
-
 function exportReport() {
   if (!currentTrace.value) return
   exportReportToFile([currentTrace.value], runIdShort)
@@ -287,6 +253,17 @@ const loadTraces = async () => {
   } finally {
     loading.value = false
   }
+}
+
+function refreshRecords() {
+  void loadTraces()
+  void loadDashboardStats()
+}
+
+function resetFilters() {
+  searchQuery.value = ''
+  filters.value = { taskId: '', status: '', executionMode: '' }
+  onFilterChange()
 }
 
 const onFilterChange = () => {
@@ -344,7 +321,10 @@ function closeDetail() {
 
 const goToTraining = () => {
   if (!currentTrace.value?.taskId) return
-  router.push({ name: 'learning-training-mode', params: { taskId: currentTrace.value.taskId } })
+  // 复用任务目录的跳转规则，练习题先进入题面，普通任务再选择实训模式。
+  const id = currentTrace.value.taskId
+  const task = taskList.value.find(item => item.id === id)
+  router.push(studentTaskRoute(task ?? { id }))
   currentTrace.value = null
 }
 
@@ -421,15 +401,12 @@ watch(
   --et-border: var(--student-border);
   --et-shadow: var(--portal-shadow);
   --et-hover: var(--panel-hover);
-  --et-primary: var(--student-accent);
-  --et-primary-soft: var(--student-accent-soft);
   --et-radius: var(--portal-radius);
-  --et-radius-sm: 8px;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  min-height: 380px;
   gap: var(--portal-gap);
 }
 
@@ -451,15 +428,13 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: clamp(16px, 2.6vw, 46px);
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.trace-header__top h1 { margin: 0; font-size: clamp(20px,2vw,26px); color: var(--et-text); }
 .trace-header__actions { margin-left: auto; }
 .trace-header__filters { padding-top: 14px; border-top: 1px solid var(--portal-line); }
 .trace-return { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 6px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--student-accent); font: 600 14px var(--font-body); cursor: pointer; }
-.mobile-export { display: none; }
+.refresh-label { margin-left: 4px; }
 
 .trace-header__actions {
   display: flex;
@@ -498,7 +473,8 @@ watch(
   border-radius: var(--et-radius);
   border: 1px solid var(--et-border);
   box-shadow: var(--et-shadow);
-  padding: 14px 18px;
+  padding: 16px 20px;
+  overscroll-behavior: contain;
 }
 
 .trace-table-panel__empty {
@@ -509,7 +485,9 @@ watch(
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  align-items: center;
+  min-height: 22px;
+  margin-bottom: 10px;
   font-size: 13px;
   color: var(--et-muted);
 }
@@ -519,12 +497,9 @@ watch(
   font-weight: 650;
 }
 
-.trace-table-panel__selected {
-  color: var(--et-primary);
-}
-
 .trace-table {
   width: 100%;
+  font-variant-numeric: tabular-nums;
 }
 
 .trace-table-panel :deep(.el-table) {
@@ -536,27 +511,30 @@ watch(
   transition: background-color 0.15s ease;
 }
 
-.trace-table-panel :deep(.el-table__row:hover > td.el-table__cell) {
-  background: var(--et-hover);
+@media (hover: hover) {
+  .trace-table-panel :deep(.el-table__row:hover > td.el-table__cell), .trace-return:hover {
+    background: var(--et-hover);
+  }
 }
 
 .trace-table-panel :deep(.el-table th.el-table__cell) {
   background: var(--panel-bg);
   color: var(--et-muted);
-  font-weight: 650;
-  font-size: 12px;
-  border-bottom: 2px solid var(--et-border);
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 1px solid var(--et-border);
 }
 
 .trace-table-panel :deep(.el-table td.el-table__cell) {
-  border-bottom-color: var(--et-border);
+  border-bottom-color: var(--portal-line);
+  padding-block: 11px;
 }
 
 .table-cell-task {
   display: grid; grid-template-columns: minmax(0,1fr); justify-items: start; gap: 4px; max-width: 100%; min-width: 0;
   padding: 2px 0; background: transparent; border: 0; text-align: start; cursor: pointer; font: inherit;
 }
-.trace-status { display: inline-flex; padding: 1px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--student-muted); background: var(--status-default-bg); }
+.trace-status { display: inline-flex; padding: 1px 6px; border-radius: 5px; font-size: 12px; line-height: 1.5; color: var(--student-muted); background: var(--status-default-bg); }
 .trace-status--success { color: var(--status-success-color); background: var(--status-success-bg); }
 .trace-status--danger { color: var(--status-fail-color); background: var(--status-fail-bg); }
 .trace-status--primary { color: var(--status-running-color); background: var(--status-running-bg); }
@@ -573,53 +551,13 @@ watch(
 /* Table cell: snippet */
 
 .table-cell-snippet {
-  display: inline-block;
+  display: block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   color: var(--et-muted);
-}
-
-/* Mini bar */
-
-.mini-bar-wrap {
-  position: relative;
-  height: 22px;
-  background: var(--et-primary-soft);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.mini-bar-wrap--duration {
-  background: var(--status-success-bg);
-}
-
-.mini-bar {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  background: var(--et-primary);
-  border-radius: 6px;
-  opacity: 0.22;
-  transition: width 0.3s ease;
-}
-
-.mini-bar--duration {
-  background: var(--portal-mint);
-}
-
-.mini-bar-label {
-  position: relative;
-  z-index: 1;
-  font-size: 12px;
-  font-family: var(--font-mono);
-  padding: 0 7px;
-  line-height: 22px;
-  font-weight: 600;
-  color: var(--et-text);
 }
 
 /* Pagination */
@@ -659,10 +597,10 @@ watch(
 
 .trace-side-panel__footer {
   flex-shrink: 0;
-  padding: 12px 16px;
+  padding: 12px 14px;
   border-top: 1px solid var(--et-border);
-  background: var(--panel-bg);
   display: flex;
+  justify-content: flex-end;
   gap: 10px;
   align-items: center;
 }
@@ -680,13 +618,12 @@ watch(
   .trace-header__filters { padding-top: 10px; }
   .trace-table-panel { padding: 12px; }
   .trace-table-panel__meta { margin: 2px 6px 10px; }
-  .mobile-export { display: inline-flex; }
-  .trace-side-panel__footer { justify-content: space-between; }
+  .refresh-label { display: none; }
+  .trace-header__actions :deep(.el-button) { width: 34px; height: 34px; padding: 0; }
+  .trace-side-panel__footer { flex-wrap: wrap; justify-content: space-between; }
+  .trace-side-panel__footer :deep(.el-button) { flex: 1; margin: 0; }
   .trace-pagination { margin-top: 4px; }
-  .trace-header__top { flex-wrap: wrap; gap: 10px; }
-  .trace-header__top h1 { order: 0; }
-  .trace-header__actions { order: 1; }
-  .trace-header__top :deep(.dashboard-bar) { flex-basis: 100%; order: 2; }
+  .trace-header__top :deep(.dashboard-bar) { flex: 1; }
   .execution-trace.has-detail .trace-header { display: none; }
 }
 </style>

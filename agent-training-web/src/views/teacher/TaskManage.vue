@@ -9,7 +9,7 @@
     </button>
     <div class="dashboard-grid" :class="{ 'task-list-collapsed': taskListCollapsed }">
       <aside class="grid-column left-column" aria-label="任务列表">
-        <div class="glass-card full-height task-list-card">
+        <div class="task-list-card">
           <header class="card-header task-list-card__header">
             <div class="card-header-actions">
               <h2 class="task-list-heading">任务列表 <span>{{ taskTotal }}</span></h2>
@@ -47,7 +47,7 @@
                         <span class="task-cell__state" :class="{ 'is-published': row.publishStatus === 'PUBLISHED' }">
                           {{ row.publishStatus === 'PUBLISHED' ? '已发布' : '草稿' }}
                         </span>
-                  <span class="task-cell__type">{{ row.taskType }}</span>
+                        <span class="task-cell__type">{{ row.taskType }}</span>
                       </span>
                     </button>
                     <el-button
@@ -82,19 +82,18 @@
         <div class="right-panel">
           <div class="right-panel__body" v-loading="taskLoading">
             <div v-if="!task" class="empty-config">
-              <WorkflowIllustration class="empty-config__art" />
-              <h2>{{ taskItems.length ? '选择要编辑的任务' : '创建实训任务' }}</h2>
-              <p>保存草稿后，学生仍会看到上次发布的版本。</p>
+              <h2>{{ taskItems.length || searchQuery.trim() ? '选择要编辑的任务' : '创建实训任务' }}</h2>
+              <p>修改可先保存为草稿，发布后学生才能看到更新。</p>
               <div class="empty-config__actions">
                 <el-button v-if="taskListCollapsed" @click="taskListCollapsed = false">展开任务列表</el-button>
-                <el-button type="primary" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
+                <el-button v-if="!taskItems.length || taskListCollapsed" type="primary" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
               </div>
             </div>
             <div v-else class="editor-shell">
 
               <!-- 任务介绍与操作栏，紧凑一行 -->
               <TaskHeader :task="task" :is-dirty="isDirty" :save-loading="saveLoading"
-                :publish-loading="publishLoading" @save="saveAll"
+                :publish-loading="publishLoading" :publish-disabled="trial.awaitingTrial" @save="saveAll"
                 @publish="publishTask" @unpublish="unpublishTask" @reset="resetToSnapshot" />
 
               <!-- 流程条 -->
@@ -106,12 +105,7 @@
                   <div class="step-scroll step-scroll--form">
                     <div class="basic-info-layout">
                       <div class="basic-info-main">
-                        <div class="basic-info-head">
-                          <div>
-                            <h3 class="basic-info__title">基础信息</h3>
-                          </div>
-                        </div>
-                        <el-form :model="form" label-position="top" class="basic-info-form">
+                        <el-form :model="form" label-position="top" class="basic-info-form" aria-label="基础信息">
                           <div class="basic-info-grid">
                             <el-form-item label="任务名称" class="basic-info-field">
                               <el-input v-model="form.name" placeholder="请输入任务名称" />
@@ -183,24 +177,40 @@
 
                 <template #step2>
                   <div class="step-scroll step-scroll--template">
-                    <div class="template-step">
+                    <Teleport to="body" :disabled="!expanded">
+                    <div class="template-step" :class="{ 'template-expanded': expanded }" aria-label="模板画布">
                       <div class="step-section step-section--toolbar">
                         <div class="template-toolbar">
+                          <strong v-if="expanded" class="canvas-title">{{ task?.name }}<small v-if="isDirty"> · 未保存</small></strong>
+                          <el-radio-group v-if="genericGradingConfig?.practice" aria-label="编辑画布" size="small"
+                            :model-value="canvasTarget" :disabled="taskOperationsPending"
+                            @change="changeCanvas($event === 'reference' ? 'reference' : 'starter')">
+                            <el-radio-button value="starter">学生起始图</el-radio-button>
+                            <el-radio-button value="reference">教师参考图</el-radio-button>
+                          </el-radio-group>
                           <button type="button" class="template-library-toggle" :aria-expanded="templateLibraryOpen"
                             @click="templateLibraryOpen = !templateLibraryOpen; selectedNode = null">节点库</button>
-                          <el-button v-if="answerPreviewStats" size="small" :loading="initFromAnswerLoading"
+                          <el-button v-if="answerPreviewStats && canvasTarget === 'starter'" size="small" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
-                          <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
+                          <el-button size="small" type="primary" :disabled="!task || taskOperationsPending" @click="saveTemplate">
+                            {{ canvasTarget === 'reference' ? '保存参考图' : '保存模板' }}
+                          </el-button>
+                          <el-button v-if="genericGradingConfig?.practice" size="small" @click="handleStepChange(3)">返回试评</el-button>
+                          <el-button v-if="genericGradingConfig?.practice" size="small" class="expand-canvas"
+                            :aria-pressed="expanded" @click="toggleExpanded">{{ expanded ? '退出全屏' : '全屏编辑' }}</el-button>
                         </div>
-                        <p class="template-tip">在画布上编辑学生使用的初始模板，完成后保存。</p>
+                        <p class="template-tip">{{ canvasTarget === 'reference' ?
+                          '参考图仅供教师试评，请完整连线并使用与学生起始图一致的输入字段。' : '这是学生能看到的起始画布，请保留必要的输入字段。' }}</p>
                       </div>
 
                       <div class="template-canvas-layout" :class="{ 'library-open': templateLibraryOpen }">
                         <aside class="template-node-library-wrap">
-                          <NodeSidebar class="template-node-library" />
+                          <NodeSidebar class="template-node-library" :learn="!!genericGradingConfig?.practice"
+                            :grading="!!genericGradingConfig?.practice" :selected-node="selectedNode" />
                         </aside>
                         <div class="template-canvas">
-                          <WorkflowCanvas :key="task?.id" :read-only="false" @node-select="handleNodeSelect" />
+                          <WorkflowCanvas ref="templateCanvas" :key="task?.id + canvasTarget" :read-only="false" :teaching-tools="!!genericGradingConfig?.practice"
+                            :grading="!!genericGradingConfig?.practice" @node-select="handleNodeSelect" />
                         </div>
                         <aside class="template-property" :class="{ 'is-open': selectedNode }">
                           <div v-if="selectedNode" class="template-property-inner">
@@ -217,6 +227,7 @@
                         </aside>
                       </div>
                     </div>
+                    </Teleport>
                   </div>
                 </template>
 
@@ -239,6 +250,20 @@
 
                 <template #step4>
                   <div class="step-scroll step-scroll--preview">
+                    <div v-if="genericGradingConfig?.practice" class="pv-practice-actions">
+                      <el-button size="small" @click="changeCanvas('starter')">编辑学生起始图</el-button>
+                      <el-button size="small" @click="changeCanvas('reference')">编辑教师参考图</el-button>
+                      <el-button size="small" @click="paperPreview = true">查看学生题面</el-button>
+                      <small v-if="isDirty">请先保存画布改动，再试评。</small>
+                    </div>
+                    <el-alert v-if="trial.state.generated && repeatedHiddenInput" class="pv-review-warning"
+                      title="公开内容中出现了完整的隐藏输入，请核对题面、提示和公开样例。" type="warning" :closable="false" />
+                    <el-drawer v-model="paperPreview" title="学生题面预览" append-to-body destroy-on-close size="min(720px,96vw)">
+                      <div class="oj oj-stack" v-if="studentPreview">
+                        <h2>{{ studentPreview.practice?.settings.code }}　{{ form.name }}</h2>
+                        <ProblemStatement :task="studentPreview" readonly />
+                      </div>
+                    </el-drawer>
                     <!-- ====== 答案图预览 ====== -->
                     <div class="pv-block pv-block--answer">
                       <div class="pv-block-top">
@@ -276,8 +301,8 @@
                       </div>
                     </div>
 
-                    <!-- ====== 建议测试 ====== -->
-                    <div class="pv-block">
+                    <!-- 题库的公开样例由判题用例统一管理，避免教师重复填写两套期望值。 -->
+                    <div v-if="!genericGradingConfig?.practice" class="pv-block">
                       <div class="pv-block-top">
                         <div class="pv-block-hd">
                           <span class="pv-block-hd__icon pv-block-hd__icon--test">
@@ -346,14 +371,19 @@
                     </div>
 
                     <GenericGradingEditor
+                      :teacher-graph="gradingReferenceGraph"
+                      :class="{ 'pv-practice': genericGradingConfig?.practice }"
                       v-model="genericGradingConfig"
+                      :trial="trial"
                       :disabled="taskOperationsPending"
                       :unavailable="genericGradingUnavailable"
+                      :reference-dirty="!!taskDraftDirty"
                       :load-failed="genericGradingLoadFailed"
                       :task-id="task.id"
                       :inputs="genericGradingInputs"
                       :outputs="genericGradingOutputs"
                       :retrieval-nodes="genericGradingRetrievalNodes"
+                      :agent-nodes="genericGradingAgentNodes"
                       @reload="loadGenericGradingConfig"
                     />
                     <MeetingNotesGradingEditor
@@ -406,16 +436,21 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import WorkflowIllustration from '@/components/layout/WorkflowIllustration.vue'
 import { Close, DArrowLeft, DArrowRight, Delete, EditPen, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import taskManageApi, { type GenericGradingConfig, type KnowledgeQaGradingConfig, type MeetingNotesGradingConfig } from '@/api/taskManageApi'
 import type { Task, TaskTestCaseGroup } from '@/api/types'
+import { providePracticeContext } from '@/components/workflow/composables/usePracticeContext'
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
 import StandardProtocolEditor from '@/components/task-manage/config/StandardProtocolEditor.vue'
 import TaskConfigCreateDialog from '@/components/task-manage/config/TaskConfigCreateDialog.vue'
 import MeetingNotesGradingEditor from '@/components/task-manage/config/MeetingNotesGradingEditor.vue'
+import ProblemStatement from '@/views/practice/ProblemStatement.vue'
+import { usePracticeTrial } from '@/views/practice/practiceTrial'
+import practiceApi from '@/api/practiceApi'
+import labApi from '@/api/labApi'
+import '@/views/practice/practice.css'
 import GenericGradingEditor from '@/components/task-manage/config/GenericGradingEditor.vue'
 import KnowledgeQaGradingEditor from '@/components/task-manage/config/KnowledgeQaGradingEditor.vue'
 import TaskHeader from '@/components/task-manage/layout/TaskHeader.vue'
@@ -427,6 +462,7 @@ import { useTaskStore } from '@/stores/taskStore'
 import { renderMarkdown } from '@/utils/markdown'
 import { generateDiff } from '@/utils/workflowSerializer'
 import { deepClone, stableStringify } from '@/utils/workflowGraph'
+import { DEFAULT_AGENT_STEPS } from '@/utils/workflowGraphSpec'
 import {
   getGraphPayload,
   parseTaskGraphData,
@@ -451,9 +487,22 @@ const activeStep = ref(0)
 // 仅通过顶部按钮收起/展开
 const taskListCollapsed = ref(false)
 const templateLibraryOpen = ref(false)
+const templateCanvas = ref<InstanceType<typeof WorkflowCanvas>>()
+const fullEditor = ref(true)
+const expanded = computed(() => activeStep.value === 1 && !!genericGradingConfig.value?.practice && fullEditor.value)
+// 保留同一份正在编辑的图。移动到页面顶层后，等 Vue Flow 读取新容器尺寸再定位。
+async function toggleExpanded() {
+  fullEditor.value = !fullEditor.value
+  await nextTick()
+  requestAnimationFrame(() => requestAnimationFrame(() => templateCanvas.value?.fitToViewport()))
+}
+const canvasTarget = ref<'starter' | 'reference'>('starter')
+const paperPreview = ref(false)
 
 // 窄屏同时保留两栏会挤压画布，选中任务后将当前区域切到编辑器。
 function showSelectedTask() {
+  canvasTarget.value = 'starter'
+  paperPreview.value = false
   templateLibraryOpen.value = false
   if (window.matchMedia('(max-width: 820px)').matches) taskListCollapsed.value = true
 }
@@ -487,6 +536,10 @@ const savedKnowledgeGradingConfig = ref<KnowledgeQaGradingConfig | null>(null)
 const knowledgeGradingLoadFailed = ref(false)
 let knowledgeGradingRequest: AbortController | undefined
 const genericGradingConfig = ref<GenericGradingConfig | null>(null)
+const trial = usePracticeTrial(task, genericGradingConfig, labApi.previewGenericEvaluation, practiceApi,
+  () => !genericGradingDirty.value && !taskDraftDirty.value)
+providePracticeContext(computed(() => genericGradingConfig.value?.practice ?
+  { student: false, datasetId: genericGradingConfig.value.datasetId } : null))
 const savedGenericGradingConfig = ref<GenericGradingConfig | null>(null)
 const genericGradingLoadFailed = ref(false)
 let genericGradingRequest: AbortController | undefined
@@ -544,6 +597,8 @@ async function loadGenericGradingConfig() {
     if (request.signal.aborted || task.value?.id !== id) return
     savedGenericGradingConfig.value = config
     genericGradingConfig.value = deepClone(config)
+    await nextTick()
+    if (task.value?.id === id && !request.signal.aborted && config.practice) void trial.loadReport()
   } catch {
     if (!request.signal.aborted && task.value?.id === id) genericGradingLoadFailed.value = true
   }
@@ -564,6 +619,7 @@ watch([() => task.value?.id, activeStep], ([id, step], [previousId]) => {
     savedGenericGradingConfig.value = null
     genericGradingLoadFailed.value = false
   }
+  if (step === 1 && task.value?.referenceGraph) void loadGenericGradingConfig()
   if (step === 3) {
     void loadGradingConfig()
     void loadKnowledgeGradingConfig()
@@ -590,6 +646,7 @@ function buildComparable() {
     taskType: form.taskType,
     standardStepProtocol: form.standardStepProtocol || null,
     templateGraph: task.value?.templateGraph || null,
+    referenceGraph: task.value?.referenceGraph || null,
     testCaseGroups: JSON.stringify(form.testCaseGroups || [])
   }
 }
@@ -611,6 +668,14 @@ const isDirty = computed(() => taskDraftDirty.value || gradingDirty.value || kno
 // 步骤条切换
 function handleStepChange(next: number) {
   if (next === activeStep.value) return
+  if (next === 1 && !genericGradingConfig.value?.practice && canvasTarget.value === 'reference') {
+    canvasTarget.value = 'starter'
+    loadTemplateToCanvas()
+  }
+  if (activeStep.value === 1 && canvasDirty.value) {
+    captureGraph()
+    loadTemplateToCanvas()
+  }
   activeStep.value = next
 }
 
@@ -646,6 +711,37 @@ const form = reactive({
   testCases: [] as { question: string; hint?: string }[],
   /** 多组建议测试：每组一组输入 + 一个预期输出 */
   testCaseGroups: [] as TaskTestCaseGroup[]
+})
+
+// 预览按白名单从表单投影。公开样例外的名称、输入、检查项及参考图一律不进入题面组件。
+const studentPreview = computed<Task | null>(() => {
+  const config = genericGradingConfig.value
+  if (!task.value || !config?.practice) return null
+  return {
+    id: task.value.id, name: form.name, description: form.description, workflowMode: task.value.workflowMode,
+    practice:{
+      settings: config.practice,
+      datasetId: config.datasetId,
+      totalCases: config.cases.length,
+      totalWeight: config.cases.reduce((sum, c) => sum + (c.weight ?? 1), 0),
+      samples: config.cases.flatMap((c, index) => c.sample == null ? [] : [{
+        index, name:c.name, inputs:c.inputs, expected:c.sample, weight:c.weight ?? 1,
+        action:c.action ?? undefined, exactTools:c.exactTools
+      }])
+    }
+  }
+})
+
+// 用学生可见字段做逐字比对。短分类词也可能正常重复，只提醒教师审核，不直接拒绝发布。
+const repeatedHiddenInput = computed(() => {
+  const practice = studentPreview.value?.practice
+  if (!practice) return false
+  const { inputFormat, outputFormat, solution, hints } = practice.settings
+  const visible = [form.name, form.description, ...form.tags, inputFormat, outputFormat, solution, ...hints,
+    ...practice.samples.flatMap(sample => [sample.name, sample.expected, ...Object.values(sample.inputs)])]
+  return genericGradingConfig.value?.cases.some(item => item.sample == null &&
+    !(item.scenario && practice.samples.some(sample => stableStringify(sample.inputs) === stableStringify(item.inputs))) &&
+    Object.values(item.inputs).some(input => input.trim() && visible.some(text => text?.includes(input.trim()))))
 })
 
 // 拉取任务列表（分页）
@@ -741,9 +837,9 @@ function openCreatedTask(created: Task) {
 const selectTask = async (taskItem: Pick<Task, 'id'>) => {
   const loadingId = taskItem.id
   if (saveLoading.value || publishLoading.value) return
-  if (gradingDirty.value || knowledgeGradingDirty.value || genericGradingDirty.value) {
+  if (isDirty.value) {
     try {
-      await ElMessageBox.confirm('切换后会丢失当前未保存的判题配置。', '判题配置尚未保存', {
+      await ElMessageBox.confirm('切换后会丢失当前未保存的题面、画布或判题配置。', '任务尚未保存', {
         confirmButtonText: '继续切换', cancelButtonText: '返回', type: 'warning'
       })
     } catch { return }
@@ -762,6 +858,7 @@ const selectTask = async (taskItem: Pick<Task, 'id'>) => {
     hydrateFormFromTask()
     loadTemplateToCanvas()
     markBaseline()
+    if (route.query.practice === '1' && route.query.taskId === loadingId) activeStep.value = 3
   } catch (e: any) {
     if (selectedTaskIdForLoad.value === loadingId) {
       ElMessage.error(e?.message || '加载任务失败')
@@ -797,6 +894,7 @@ async function importGraphTask(event: Event) {
 
 const resetToSnapshot = () => {
   if (!baselineTaskSnapshot.value) return
+  canvasTarget.value = 'starter'
   task.value = deepClone(baselineTaskSnapshot.value)
   gradingConfig.value = deepClone(savedGradingConfig.value)
   knowledgeGradingConfig.value = deepClone(savedKnowledgeGradingConfig.value)
@@ -837,7 +935,8 @@ const hydrateFormFromTask = () => {
 
 const loadTemplateToCanvas = () => {
   if (!task.value) return
-  const graphObj = getGraphPayload(task.value.templateGraph) ?? parseTaskGraphData(task.value.templateGraph)
+  const source = canvasTarget.value === 'reference' ? task.value.referenceGraph : task.value.templateGraph
+  const graphObj = getGraphPayload(source) ?? parseTaskGraphData(source)
   // 传入新引用，确保 WorkflowCanvas 的 watch 能触发、画布能刷新
   const graphClone = graphObj && typeof graphObj === 'object'
     ? deepClone(graphObj)
@@ -866,11 +965,9 @@ const handleNodeSelect = (node: any) => {
 
 const saveTemplate = async () => {
   if (!task.value) return
-  task.value.templateGraph = { graph: generateDiff() }
-  taskStore.clearChanges()
   const ok = await saveAll({ silent: true })
   if (!ok) return
-  ElMessage.success('模板已保存，可直接进入下一步')
+  ElMessage.success(canvasTarget.value === 'reference' ? '教师参考图已保存' : '模板已保存，可直接进入下一步')
 }
 
 const getAnswerGraphPayload = (): { nodes?: any[]; edges?: any[] } | null => {
@@ -928,7 +1025,10 @@ const canConfigureKnowledgeQaGrading = computed(() => {
     Array.isArray(outputs) && outputs.some(item => item?.variable === 'answer')
 })
 
-const genericGradingNodes = computed(() => toGraphNodeOptions(getAnswerGraphPayload()))
+// 过程证据按顶层节点引用，容器子节点同一次运行可能出现多个实例。
+const genericGradingNodes = computed(() => toGraphNodeOptions({
+  nodes: getAnswerGraphPayload()?.nodes?.filter(node => !node.parentId)
+}))
 const genericGradingInputs = computed(() => {
   const variables = genericGradingNodes.value.find(node => node.type === 'start')?.data.variables
   if (!Array.isArray(variables)) return []
@@ -940,13 +1040,27 @@ const genericGradingInputs = computed(() => {
   }))
 })
 const genericGradingOutputs = computed(() => [...new Set(genericGradingNodes.value.flatMap(node => {
+  if (node.type === 'answer') return ['answer']
   const outputs = node.type === 'end' ? node.data.outputs : undefined
   return Array.isArray(outputs) ? outputs.map(output => String(output?.variable ?? '')).filter(Boolean) : []
 }))])
+const genericGradingAgentNodes = computed(() => genericGradingNodes.value.filter(node => node.type === 'agent')
+  .map(node => ({
+    id: node.id,
+    title: node.title,
+    maxSteps: Number(node.data.max_steps ?? DEFAULT_AGENT_STEPS),
+    tools: Array.isArray(node.data.tools) ? node.data.tools.map(String) : [],
+    outputs: genericGradingNodes.value.flatMap(end => {
+      if (end.type === 'answer' && end.data.answer === '{{#' + node.id + '.text#}}') return ['answer']
+      if (end.type !== 'end' || !Array.isArray(end.data.outputs)) return []
+      return end.data.outputs.filter(item => item?.value_selector?.length === 2 &&
+        item.value_selector[0] === node.id && item.value_selector[1] === 'text').map(item => String(item.variable))
+    })
+  })))
 const genericGradingRetrievalNodes = computed(() => genericGradingNodes.value.filter(node => node.type === 'knowledge-retrieval'))
 const genericGradingUnavailable = computed(() => {
-  if (isChatWorkflowTask.value) return '通用判题适用于普通工作流的标准演练。'
-  if (!form.standardStepProtocol?.steps?.length) return '请先在「权限与协议」添加标准演练步骤。'
+  if (isChatWorkflowTask.value) return '通用判题适用于普通工作流。'
+  if (!form.standardStepProtocol?.steps?.length && !genericGradingConfig.value?.practice) return '发布题目可直接开启 OJ 题库。标准演练需要先在「权限与协议」添加步骤。'
   if (!genericGradingOutputs.value.length) return '请先配置参考工作流的结束节点输出。'
   if (genericGradingInputs.value.some(input => !['text-input', 'paragraph'].includes(input.type))) {
     return '通用判题目前支持文本和段落输入。'
@@ -956,20 +1070,41 @@ const genericGradingUnavailable = computed(() => {
 
 function genericGradingError(config: GenericGradingConfig) {
   if (config.enabled && genericGradingUnavailable.value) return genericGradingUnavailable.value
+  if (config.practice) {
+    if (!config.enabled) return '在题库发布前请启用通用判题。'
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(config.practice.code.trim())) return '请填写题号，可使用字母、数字、短横线和下划线。'
+    if (!config.practice.inputFormat.trim() || !config.practice.outputFormat.trim()) return '请补全输入和输出说明。'
+    if (!config.cases.some(item => item.sample != null) || !config.cases.some(item => item.sample == null)) return '题库题目至少需要一个公开样例和一个隐藏用例。'
+    if (config.cases.some(item => item.sample != null && !item.sample.trim())) return '请填写公开样例的期望输出。'
+  }
   if (config.enabled && !config.cases.length) return '启用通用判题需要至少一个隐藏用例。'
   if (config.enabled && genericGradingRetrievalNodes.value.length && !config.datasetId) return '请为参考流程中的知识检索选择判题共享知识库。'
   const seen = new Set<string>()
   for (const [index, item] of config.cases.entries()) {
     const name = item.name.trim()
-    if (!name || seen.has(name)) return '请为每个隐藏用例填写不同的名称。'
+    if (!name || seen.has(name)) return '请为每个用例填写不同的名称。'
     seen.add(name)
     const missing = config.enabled && genericGradingInputs.value.find(input => input.required && !item.inputs[input.name]?.trim())
-    if (missing) return `隐藏用例 ${index + 1} 缺少「${missing.label}」输入。`
+    if (missing) return `用例 ${index + 1} 缺少「${missing.label}」输入。`
     if (!item.checks.length) return `请为「${name}」添加检查项。`
     for (const check of item.checks) {
       if (!check.label.trim()) return `请填写「${name}」的检查项名称。`
       if (check.type !== 'RETRIEVED' && (!check.output || (config.enabled && !genericGradingOutputs.value.includes(check.output)))) {
         return `请为「${check.label}」选择有效的输出变量。`
+      }
+      if (check.type === 'TRAJECTORY') {
+        const spec = check.expected as import('@/api/taskManageApi').TrajectoryRule | undefined
+        const agent = spec && typeof spec === 'object' && genericGradingAgentNodes.value.find(node => node.id === spec.agentId)
+        if (config.enabled && agent && check.output && !agent.outputs.includes(check.output)) {
+          return '请将「' + check.label + '」的输出直接绑定到所选 Agent 的 text。'
+        }
+        if (spec && typeof spec === 'object' && agent && spec.paths.some(path =>
+          path.length >= agent.maxSteps || path.length > (spec.maxCalls ?? 5))) {
+          return '「' + check.label + '」的路径超出调用上限，请为最终回答预留一轮决策。'
+        }
+        if (!spec || typeof spec !== 'object' || !spec.agentId || !spec.paths.length || spec.paths.some(path =>
+          !path.length || path.some(action => !action.tool || (config.enabled && (!agent || !agent.tools.includes(action.tool))) ||
+            (action.tool.startsWith('mcp.') && !action.response?.trim())))) return `请补齐「${check.label}」的工具路径和模拟结果。`
       }
       if (check.path && !/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/.test(check.path.trim())) {
         return `「${check.label}」的 JSON 字段路径格式不正确。`
@@ -987,7 +1122,8 @@ function genericGradingError(config: GenericGradingConfig) {
         return '填写预期引用编号时，请一并填写参考资料片段。'
       }
       if (check.type === 'FIELD_TYPE' && !check.valueType || check.type === 'IN_SET' && !check.values?.length ||
-        check.type === 'EQUALS' && check.expected === undefined || check.type === 'CONTAINS' &&
+        check.type === 'JSON_EQUALS' && (!check.expected || typeof check.expected !== 'object') ||
+        check.type === 'EQUALS' && check.expected === undefined || ['CONTAINS', 'EXCLUDES'].includes(check.type) &&
         (check.expected === undefined || (check.outputFormat !== 'JSON' && (typeof check.expected !== 'string' || !check.expected.trim())))) {
         return `请补齐「${check.label}」的判定条件。`
       }
@@ -1095,6 +1231,11 @@ const initTemplateFromAnswer = async (opts?: { silent?: boolean }) => {
 }
 
 const onClickInitTemplateFromAnswer = async () => {
+  try {
+    await ElMessageBox.confirm('此操作将替换学生起始图，保存并发布后学生可以看到复制的内容。', '用答案覆盖模板',
+      {confirmButtonText:'覆盖起始图',cancelButtonText:'返回',type:'warning'})
+  } catch { return }
+  selectedNode.value = null
   initFromAnswerLoading.value = true
   try {
     await initTemplateFromAnswer()
@@ -1103,14 +1244,30 @@ const onClickInitTemplateFromAnswer = async () => {
   }
 }
 
-const applyCanvasDiffToTemplateGraph = () => {
-  if (!task.value) return
-  if (!canvasDirty.value) return
-  task.value.templateGraph = { graph: generateDiff() }
+// 两个编辑入口共用画布，切换前将未保存的内容归回各自的草稿。始终复制，避免互改。
+function captureGraph() {
+  if (!task.value || !canvasDirty.value) return
+  const frozen = { graph: deepClone(generateDiff()) }
+  if (canvasTarget.value === 'reference') {
+    task.value.referenceGraph = frozen
+    answerJson.value = JSON.stringify(frozen, null, 2)
+  } else {
+    task.value.templateGraph = frozen
+  }
+}
+
+function changeCanvas(target:'starter'|'reference') {
+  if (!task.value || taskOperationsPending.value) return
+  if (activeStep.value === 1) captureGraph()
+  canvasTarget.value = target
+  selectedNode.value = null
+  loadTemplateToCanvas()
+  activeStep.value = 1
 }
 
 const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
   if (!task.value || saveLoading.value) return false
+  if (activeStep.value === 1) captureGraph()
   const grading = gradingDirty.value && gradingConfig.value
   const knowledgeGrading = knowledgeGradingDirty.value && knowledgeGradingConfig.value
   const genericGrading = genericGradingDirty.value && genericGradingConfig.value
@@ -1148,6 +1305,7 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
     }
   }
   if (genericGrading) {
+    if (genericGrading.practice) genericGrading.practice.hints = genericGrading.practice.hints.map(s => s.trim()).filter(Boolean)
     const error = genericGradingError(genericGrading)
     if (error) {
       ElMessage.warning(error)
@@ -1158,7 +1316,6 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
   saveLoading.value = true
   try {
     if (taskDraftDirty.value || (!grading && !knowledgeGrading && !genericGrading)) {
-      applyCanvasDiffToTemplateGraph()
       const payload: any = {
         id: task.value.id,
         name: form.name,
@@ -1169,6 +1326,8 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
         taskType: form.taskType,
         standardStepProtocol: form.standardStepProtocol || {},
         templateGraph: task.value.templateGraph,
+        ...(stableStringify(task.value.referenceGraph) !== stableStringify(baselineTaskSnapshot.value?.referenceGraph)
+          ? {referenceGraph:task.value.referenceGraph} : {}),
         // 对话工作流的「输入内容」沿用公开用例的 question.query。
         testCases: (form.testCaseGroups || []).map((g) => {
           const question: Record<string, string> = { ...(g.inputs || {}) }
@@ -1209,12 +1368,20 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
 
 const publishTask = async () => {
   if (!task.value || saveLoading.value || publishLoading.value) return
+  if (trial.awaitingTrial) return
   publishLoading.value = true
   try {
     if (task.value.publishStatus === 'PUBLISHED') {
       try {
         await ElMessageBox.confirm('发布有改动的新版本后，学生需要重置进度才能继续；历史运行记录会保留。',
           '发布更新', { confirmButtonText: '发布更新', cancelButtonText: '取消', type: 'warning' })
+      } catch { return }
+    } else if (trial.state.generated) {
+      try {
+        const summary = canvasDirty.value ? '画布有未试评的修改。' : trial.review
+        const warning = repeatedHiddenInput.value ? '公开内容中出现了完整的隐藏输入，请先核对。' : '请确认题面和样例没有泄露隐藏用例。'
+        await ElMessageBox.confirm(summary + warning + '发布后学生即可作答。',
+          '审核 AI 题目', { confirmButtonText: '确认发布', cancelButtonText: '返回检查', type: 'warning' })
       } catch { return }
     }
 
@@ -1256,7 +1423,7 @@ const unpublishTask = async () => {
 </script>
 
 <style scoped>
-.task-manage-container {
+.task-manage-container, .template-expanded {
   --tm-primary: var(--student-accent);
   --tm-primary-hover: var(--student-accent-hover);
   --tm-text: var(--text-color);
@@ -1264,9 +1431,31 @@ const unpublishTask = async () => {
   --tm-border: var(--card-border);
   --tm-bg: var(--card-bg);
   --tm-bg-soft: var(--panel-bg);
-  --tm-shadow: var(--workbench-control-shadow);
+  --tm-shadow: var(--portal-shadow);
   --tm-shadow-hover: var(--workbench-control-shadow);
   --tm-transition: 180ms ease;
+}
+
+.template-expanded {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  background: var(--tm-bg-soft);
+  color: var(--tm-text);
+  padding: var(--portal-gap);
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.template-expanded .canvas-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(420px, 100%);
+  margin-right: 12px;
+}
+.template-expanded .canvas-title small { color: var(--tm-muted); font-weight: 400; }
+.task-manage-container {
   position: relative;
   padding: var(--portal-gap);
   box-sizing: border-box;
@@ -1308,7 +1497,9 @@ const unpublishTask = async () => {
   overflow: hidden;
 }
 
-.glass-card {
+.task-list-card {
+  height: 100%;
+  box-sizing: border-box;
   background: var(--tm-bg);
   border: 1px solid var(--tm-border);
   border-radius: var(--portal-radius);
@@ -1317,18 +1508,7 @@ const unpublishTask = async () => {
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
-  transition: box-shadow var(--tm-transition), border-color var(--tm-transition);
 }
-
-.glass-card:hover {
-  box-shadow: var(--tm-shadow-hover);
-}
-
-.full-height {
-  height: 100%;
-}
-
-.task-list-card { height: 100%; box-sizing: border-box; }
 
 .task-list-card__header {
   display: flex;
@@ -1397,6 +1577,7 @@ const unpublishTask = async () => {
 
 .task-list-scroll {
   overflow-y: auto;
+  overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
 }
@@ -1411,13 +1592,12 @@ const unpublishTask = async () => {
   display: flex;
   align-items: center;
   padding-right: 6px;
-  border-radius: 10px;
+  border-radius: var(--el-border-radius-base);
   transition: background var(--tm-transition);
 }
 .task-cell:hover, .task-cell:focus-within { background: var(--student-hover); }
 .task-cell.is-selected {
   background: var(--student-accent-soft);
-  box-shadow: inset 3px 0 var(--tm-primary);
 }
 .task-cell.is-selected .task-cell__title { color: var(--tm-primary); }
 
@@ -1426,8 +1606,8 @@ const unpublishTask = async () => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 12px 6px 12px 12px;
+  gap: 5px;
+  padding: 10px 6px 10px 12px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -1513,10 +1693,9 @@ const unpublishTask = async () => {
   min-height: 0;
   text-align: center;
   overflow: auto;
-  background: radial-gradient(ellipse at 50% 38%, var(--student-accent-soft), transparent 54%);
+  overscroll-behavior: contain;
 }
-.empty-config__art { width: min(270px, 75%); max-height: 35%; }
-.empty-config h2 { margin: 10px 0 0; color: var(--tm-text); font-size: 21px; }
+.empty-config h2 { margin: 10px 0 0; color: var(--tm-text); font-size: 18px; }
 .empty-config p { margin: 10px 0 20px; color: var(--tm-muted); font-size: 14px; line-height: 1.7; }
 .empty-config__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .empty-config__actions :deep(.el-button) { margin: 0; }
@@ -1549,7 +1728,7 @@ const unpublishTask = async () => {
 .step-section {
   background: var(--tm-bg);
   border: 1px solid var(--tm-border);
-  border-radius: 12px;
+  border-radius: var(--portal-radius);
   box-shadow: var(--tm-shadow);
   padding: 18px 20px;
   transition: box-shadow var(--tm-transition);
@@ -1572,11 +1751,9 @@ const unpublishTask = async () => {
 }
 
 .step-section--toolbar {
-  padding: 14px 18px;
-  margin-bottom: 14px;
-  border-left: 4px solid var(--tm-primary);
-  background: var(--tm-bg);
-  border-radius: 0 10px 10px 0;
+  padding: 6px 0 10px;
+  border: none;
+  box-shadow: none;
 }
 
 /* 基础信息：全宽编辑区，减少说明性内容占位 */
@@ -1593,29 +1770,6 @@ const unpublishTask = async () => {
   background: var(--tm-bg);
   padding: 16px 4px;
   min-width: 0;
-}
-
-.basic-info-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.basic-info__title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--tm-text);
-  letter-spacing: -0.02em;
-}
-
-.basic-info__desc {
-  margin: 0;
-  font-size: 13px;
-  color: var(--tm-muted);
-  line-height: 1.55;
 }
 
 .basic-info-form {
@@ -1651,7 +1805,7 @@ const unpublishTask = async () => {
 
 .basic-info-field :deep(.el-input__wrapper),
 .basic-info-field :deep(.el-textarea__inner) {
-  border-radius: 8px;
+  border-radius: var(--el-border-radius-base);
   transition: box-shadow var(--tm-transition);
 }
 
@@ -1885,7 +2039,7 @@ const unpublishTask = async () => {
 /* 标准协议 tab 内卡片占满高度，便于步骤列表内部滚动 */
 .policy-section--protocol {
   height: 100%;
-  border-radius: 12px;
+  border-radius: var(--portal-radius);
   border-color: var(--tm-border);
   box-shadow: var(--tm-shadow);
   border-left: 4px solid var(--tm-primary);
@@ -1905,7 +2059,7 @@ const unpublishTask = async () => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-radius: 12px;
+  border-radius: var(--portal-radius);
   border-color: var(--tm-border);
 }
 
@@ -1962,9 +2116,13 @@ const unpublishTask = async () => {
 
 .template-toolbar {
   display: flex;
-  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 8px;
 }
+.template-toolbar :deep(.el-button) { margin-left: 0; min-height: 30px; }
+.template-toolbar :deep(.expand-canvas) { margin-left: auto; }
 
 .template-step {
   flex: 1;
@@ -1990,7 +2148,7 @@ const unpublishTask = async () => {
   display: flex;
   overflow: hidden;
   border: 1px solid var(--tm-border);
-  border-radius: 12px;
+  border-radius: var(--portal-radius);
   background: var(--tm-bg-soft);
   box-shadow: var(--tm-shadow);
 }
@@ -2090,6 +2248,18 @@ const unpublishTask = async () => {
 }
 
 /* 发布前有多个配置卡片，由外层统一滚动，保留隐藏用例的完整控件。 */
+.pv-practice-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  order: -2;
+}
+.pv-practice-actions .el-button { margin:0; }
+.pv-practice-actions small { color:var(--student-muted); }
+.step-scroll--preview > .pv-practice, .step-scroll--preview > .pv-review-warning {
+  order: -1;
+}
 .step-scroll--preview > * {
   flex-shrink: 0;
 }

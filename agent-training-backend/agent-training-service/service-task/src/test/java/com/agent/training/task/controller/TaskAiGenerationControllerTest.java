@@ -4,6 +4,7 @@ import com.agent.training.common.exception.GlobalExceptionHandler;
 import com.agent.training.common.interceptor.AdminAuthInterceptor;
 import com.agent.training.common.interceptor.RequestAuthenticationInterceptor;
 import com.agent.training.common.utils.JwtUtils;
+import com.agent.training.task.service.PracticeAiService;
 import com.agent.training.task.service.TaskAiGenerationService;
 import com.agent.training.task.service.TaskConfigImportService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,7 +26,8 @@ class TaskAiGenerationControllerTest {
     private static final String PATH = "/api/task/manage/config/generate";
     private final JwtUtils jwt = new JwtUtils(UUID.randomUUID().toString(), 60_000, 120_000);
     private final TaskAiGenerationService service = mock(TaskAiGenerationService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TaskAiGenerationController(service))
+    private final PracticeAiService practice = mock(PracticeAiService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new TaskAiGenerationController(service, practice))
             .addInterceptors(new RequestAuthenticationInterceptor(jwt), new AdminAuthInterceptor())
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
@@ -63,5 +65,23 @@ class TaskAiGenerationControllerTest {
 
     private String token(UUID userId, String role) {
         return "Bearer " + jwt.generateAccessToken(userId, "test", role);
+    }
+
+    @Test
+    void practiceUsesVerifiedTeacherAndRejectsAdditionalFieldsBeforeCallingModel() throws Exception {
+        String path = "/api/task/manage/practice/generate";
+        UUID teacher = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        mvc.perform(post(path).header("Authorization", token(UUID.randomUUID(), "student"))
+                        .contentType("application/json").content("{\"requirement\":\"分类\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", token(teacher, "teacher"))
+                        .contentType("application/json").content("{\"requirement\":\"分类\",\"publish\":true}"))
+                .andExpect(jsonPath("$.code").value(400));
+        verifyNoInteractions(service, practice);
+        when(practice.create(teacher, null, "分类")).thenReturn(id);
+        mvc.perform(post(path).header("Authorization", token(teacher, "teacher"))
+                        .contentType("application/json").content("{\"requirement\":\"分类\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").value(id.toString()));
     }
 }

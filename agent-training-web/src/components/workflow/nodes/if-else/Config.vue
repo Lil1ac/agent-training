@@ -35,7 +35,7 @@
             type="primary"
             link
             size="small"
-            :disabled="!canEdit('data.cases')"
+            :disabled="!canEdit('data.cases') || caseItem.conditions.length >= 12"
             @click="addCondition(caseIndex)"
           >
             添加条件
@@ -54,7 +54,8 @@
               <span class="field-label">变量</span>
               <VariableSelector
                 v-model="cond.variable_selector"
-                :source-nodes="sourceNodes"
+                :source-nodes="sourceNodes" :disabled="!canEdit('data.cases')"
+                :accept-types="['string','number','boolean','array[string]','array[number]','array[boolean]','array[object]']"
                 @change="(val, variableType) => onSelectorChange(caseIndex, condIndex, val, variableType)"
               />
             </div>
@@ -67,28 +68,17 @@
                 class="field-control"
                 @change="emitCases"
               >
-                <el-option label="等于 (is)" value="is" />
-                <el-option label="不等于 (is not)" value="is not" />
-                <el-option label="包含 (contains)" value="contains" />
-                <el-option label="不包含 (not contains)" value="not contains" />
-                <el-option label="为空 (empty)" value="empty" />
-                <el-option label="不为空 (not empty)" value="not empty" />
-                <el-option label="大于 (>)" value=">" />
-                <el-option label="小于 (<)" value="<" />
-                <el-option label="大于等于 (≥)" value="≥" />
-                <el-option label="小于等于 (≤)" value="≤" />
+                <el-option v-for="op in comparisons(conditionType(cond))" :key="op.value" :label="op.label" :value="op.value" />
               </el-select>
             </div>
-            <div v-if="!isValueEmptyOperator(cond.comparison_operator)" class="field-inline">
+            <div v-if="usesValue(cond.comparison_operator)" class="field-inline">
               <span class="field-label">比较值</span>
-              <el-input
-                v-model="cond.value"
-                :disabled="!canEdit('data.cases')"
-                placeholder="值"
-                size="small"
-                @change="emitCases"
-              />
+              <ConditionValue label="比较值" :value="cond.value" :kind="conditionType(cond)"
+                :disabled="!canEdit('data.cases')" @change="setValue(cond,$event)" />
             </div>
+            <p v-if="constantCondition(cond.comparison_operator, cond.value)" role="alert" class="condition-warning">
+              {{ constantCondition(cond.comparison_operator, cond.value) }}
+            </p>
             <div class="row-actions">
               <el-button
                 type="danger"
@@ -108,7 +98,7 @@
       <el-button
         type="primary"
         link
-        :disabled="!canEdit('data.cases')"
+        :disabled="!canEdit('data.cases') || casesList.length >= 8"
         @click="addCase"
       >
         <el-icon><Plus /></el-icon>
@@ -122,6 +112,9 @@
 import { ref, watch, computed } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
+import type { VariableGroup } from '../../composables/usePromptVariableGroups'
+import { canonicalOperator, comparisons, constantCondition, initialLiteral, usesValue } from '../shared/conditions'
+import ConditionValue from '../shared/ConditionValue.vue'
 import { randomUUID } from '@/utils/uuid'
 
 function genId() {
@@ -148,6 +141,7 @@ const props = defineProps<{
   updateField: (path: string, value: any) => void
   canEdit: (path: string) => boolean
   sourceNodes: any[]
+  variableGroups?: VariableGroup[]
 }>()
 
 const casesList = ref<LocalCase[]>([])
@@ -175,7 +169,7 @@ watch(
             ? [String(cond.variable_selector[0]), String(cond.variable_selector[1])]
             : ['', ''],
           varType: cond.varType,
-          comparison_operator: cond.comparison_operator || 'is',
+          comparison_operator: canonicalOperator(cond.comparison_operator || 'is'),
           value: cond.value != null ? String(cond.value) : ''
         }))
       }
@@ -186,33 +180,24 @@ watch(
 
 const canEdit = (path: string) => props.canEdit(path)
 
-function isValueEmptyOperator(op: string) {
-  return op === 'empty' || op === 'not empty' || op === 'null' || op === 'not null' || op === 'exists' || op === 'not exists'
+function conditionType(cond: LocalCondition) {
+  const [id, field] = cond.variable_selector
+  const current = props.variableGroups?.find(g => g.id === id)?.options.find(v => v.value === field)
+  return (current?.type || cond.varType || 'string').toLowerCase()
 }
 
-/** 将选择器类型转为 条件类型（如 string、array[number]） */
-function normalizeVarType(uiType: string | undefined): string {
-  if (!uiType || !String(uiType).trim()) return 'string'
-  const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
-  if (t === 'number') return 'number'
-  if (t === 'boolean') return 'boolean'
-  if (t === 'object') return 'object'
-  if (t.includes('array') && t.includes('file')) return 'array[file]'
-  if (t === 'array[string]') return 'array[string]'
-  if (t === 'array[number]') return 'array[number]'
-  if (t === 'array[object]') return 'array[object]'
-  if (t === 'array[boolean]') return 'array[boolean]'
-  if (t.startsWith('array')) return 'array[string]'
-  return 'string'
+function setValue(cond:LocalCondition, value:string){
+  cond.value=value
+  emitCases()
 }
 
 function toCondition(c: LocalCondition) {
   return {
     id: c._id,
-    varType: c.varType ?? 'string',
+    varType: conditionType(c),
     variable_selector: c.variable_selector,
     comparison_operator: c.comparison_operator || 'is',
-    value: isValueEmptyOperator(c.comparison_operator) ? undefined : c.value
+    value: usesValue(c.comparison_operator) ? c.value : undefined
   }
 }
 
@@ -233,7 +218,7 @@ function addCondition(caseIndex: number) {
     _id: genId(),
     variable_selector: ['', ''],
     varType: 'string',
-    comparison_operator: 'is',
+    comparison_operator: '=',
     value: ''
   })
   emitCases()
@@ -267,7 +252,13 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
   const cond = casesList.value[caseIndex]?.conditions[condIndex]
   if (cond) {
     cond.variable_selector = Array.isArray(val) && val.length >= 2 ? [val[0], val[1]] : ['', '']
-    if (variableType !== undefined) cond.varType = normalizeVarType(variableType)
+    const type = (variableType || 'string').toLowerCase()
+    const operators = comparisons(type)
+    if (!operators.some(op=>op.value === cond.comparison_operator)) {
+      cond.comparison_operator = operators[0]?.value ?? '='
+    }
+    if (cond.varType !== type) cond.value = type === 'boolean' ? 'true' : initialLiteral(type)
+    cond.varType = type
   }
   emitCases()
 }
@@ -363,5 +354,11 @@ function onSelectorChange(caseIndex: number, condIndex: number, val: [string, st
 }
 .if-else-node-config .el-button .el-icon {
   margin-right: 4px;
+}
+.condition-warning {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--status-fail-color);
 }
 </style>

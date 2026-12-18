@@ -21,6 +21,8 @@ public class WorkflowRunRequest {
      */
     private Object inputs;
 
+    private java.util.UUID baseRunId;
+
     /**
      * 聊天查询语句 (Chat App)
      */

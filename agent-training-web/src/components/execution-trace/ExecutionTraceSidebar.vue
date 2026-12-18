@@ -6,7 +6,7 @@
         <el-input
           v-model="localKeyword"
           aria-label="搜索任务名或输入内容"
-          :placeholder="inline ? '任务名 / 关键词' : '任务名或输入内容'"
+          placeholder="任务名或输入内容"
           clearable
           @clear="emitChange"
           @keyup.enter="emitChange"
@@ -20,7 +20,8 @@
         <el-select
           v-model="localTaskId"
           aria-label="筛选任务"
-          placeholder="任务"
+          placeholder="全部任务"
+          filterable
           clearable
           class="filter-sidebar__select"
           @change="emitChange"
@@ -38,7 +39,7 @@
         <el-select
           v-model="localStatus"
           aria-label="筛选状态"
-          placeholder="状态"
+          placeholder="全部状态"
           clearable
           class="filter-sidebar__select"
           @change="emitChange"
@@ -46,13 +47,14 @@
           <el-option label="成功" value="SUCCEEDED" />
           <el-option label="失败" value="FAILED" />
           <el-option label="运行中" value="RUNNING" />
+          <el-option label="已停止" value="STOPPED" />
         </el-select>
       </div>
       <div class="filter-sidebar__field">
         <el-select
           v-model="localExecutionMode"
           aria-label="筛选执行模式"
-          placeholder="执行模式"
+          placeholder="运行模式"
           clearable
           class="filter-sidebar__select"
           @change="emitChange"
@@ -180,7 +182,7 @@ function emitChange() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .filter-sidebar__field--action { grid-column: 1 / -1; }
+  .filter-sidebar__field--search { grid-column: 1 / -1; }
   .filter-sidebar__field--action .el-button { width: 100%; }
 }
 </style>

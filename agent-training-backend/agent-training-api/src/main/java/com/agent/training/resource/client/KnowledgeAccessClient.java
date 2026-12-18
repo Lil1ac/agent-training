@@ -27,4 +27,9 @@ public interface KnowledgeAccessClient {
 
     @GetMapping("/internal/knowledge/datasets/{id}/grading-revision")
     String getGradingCorpusRevision(@PathVariable("id") UUID id);
+
+    record PracticeSource(String revision, java.util.List<String> passages) {}
+
+    @GetMapping("/internal/knowledge/datasets/{id}/practice-source")
+    PracticeSource practiceSource(@PathVariable("id") UUID id);
 }

@@ -1,0 +1,145 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "自定义练习",
+    "mode": "workflow",
+    "description": "请在题目编辑器中替换为自己的题面。默认示例要求将原文直接输出。",
+    "difficulty": "简单",
+    "tags": [
+      "变量引用"
+    ],
+    "taskType": "基础功能",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "输入文本",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "render",
+            "position": {
+              "x": 395,
+              "y": 240
+            },
+            "data": {
+              "type": "template-transform",
+              "title": "模板转换",
+              "template": "{{text}}",
+              "variables": [
+                {
+                  "variable": "text",
+                  "value_selector": [
+                    "start",
+                    "question"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 725,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "render",
+                    "output"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-render",
+            "source": "start",
+            "target": "render",
+            "port": "source"
+          },
+          {
+            "id": "render-end",
+            "source": "render",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "render": {
+      "template": "原文是 {{text}}"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "CUSTOM",
+      "inputFormat": "一段文本",
+      "outputFormat": "直接返回收到的文本。",
+      "hints": []
+    },
+    "cases": [
+      {
+        "name": "原文",
+        "inputs": {
+          "question": "初次见面"
+        },
+        "sample": "初次见面",
+        "checks": [
+          {
+            "id": "c0",
+            "type": "EQUALS",
+            "label": "原样输出",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "初次见面"
+          }
+        ]
+      },
+      {
+        "name": "标点",
+        "inputs": {
+          "question": "保留标点！"
+        },
+        "checks": [
+          {
+            "id": "c1",
+            "type": "EQUALS",
+            "label": "原样输出",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "保留标点！"
+          }
+        ]
+      }
+    ]
+  }
+}

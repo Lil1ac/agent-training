@@ -20,6 +20,7 @@
       <el-form-item label="问题">
         <el-input type="textarea" :rows="3" maxlength="8000" :disabled="!canEdit('data.query')"
           :model-value="formData.query" placeholder="请输入问题或插入上游变量"
+          :class="{ 'variable-drop-target': canInsertQuery }" @dragover="drag.over($event,canInsertQuery)" @drop="dropQuery"
           @update:model-value="updateField('data.query', $event)" />
         <el-select v-if="variableGroups.length" placeholder="插入变量" :model-value="undefined" filterable
           :disabled="!canEdit('data.query')" @change="insertVariable">
@@ -32,17 +33,23 @@
       <el-form-item v-if="agent" label="允许使用的工具">
         <el-select multiple :multiple-limit="8" :model-value="allowed" :disabled="!canEdit('data.tools')" placeholder="至少选择一个工具"
           @update:model-value="updateField('data.tools', $event)">
-          <el-option v-for="tool in capabilities?.tools" :key="tool.name" :label="tool.name"
+          <el-option v-for="tool in capabilities?.tools" :key="tool.name" :label="toolLabel(tool.name)"
             :value="tool.name" :title="tool.description" />
         </el-select>
       </el-form-item>
       <p v-if="agent && allowed.some(isExternal)" class="hint">模型可以把参数发送给选中的第三方工具。请勿输入敏感信息。</p>
-      <NativeChatWindow v-if="agent && isChatWorkflow" :value="formData.history_turns"
+      <NativeChatWindow v-if="agent && (isChatWorkflow || practice)" :value="formData.history_turns"
         :disabled="!canEdit('data.history_turns')" @change="updateField('data.history_turns', $event)" />
       <el-form-item v-if="agent" label="最大决策轮数">
         <el-input-number :min="1" :max="6" :step="1" step-strictly :model-value="formData.max_steps ?? DEFAULT_AGENT_STEPS"
           :disabled="!canEdit('data.max_steps')" @change="updateField('data.max_steps', $event ?? DEFAULT_AGENT_STEPS)" />
-        <p class="hint">每轮调用一次模型，最后一轮只允许给出答案。工具结果会传给下一轮。</p>
+        <p class="hint">每轮调用一次模型，最后一轮只允许给出答案。</p>
+      </el-form-item>
+      <el-form-item v-if="agent" label="上下文上限（字节）">
+        <el-input-number :min="4096" :max="64000" :step="1024" :precision="0"
+          :model-value="formData.context_bytes ?? DEFAULT_AGENT_CONTEXT_BYTES" :disabled="!canEdit('data.context_bytes')"
+          @change="updateField('data.context_bytes', $event ?? DEFAULT_AGENT_CONTEXT_BYTES)" />
+        <p class="hint">按 UTF-8 计。长结果保留摘要，回读原文占一轮决策。</p>
       </el-form-item>
     </template>
     <template v-else>
@@ -58,7 +65,9 @@
       </el-form-item>
       <el-alert v-if="selection && capabilities && !selected" type="warning" :closable="false"
         title="原配置已不可用，请重新选择" />
-      <section v-for="arg in argumentsList" :key="arg.key + ':' + selection" class="argument">
+      <section v-for="arg in argumentsList" :key="arg.key + ':' + selection" class="argument"
+        :class="{ 'variable-drop-target':canBind(arg.type) }" @dragover="drag.over($event,canBind(arg.type))"
+        @drop="dropArgument($event,arg.key,arg.type)">
         <div class="argument-heading">
           <label>{{ labels[arg.key] ?? arg.key }}</label>
           <el-radio-group :model-value="isRef(arg.key)" size="small" :disabled="!canEdit('data.arguments')"
@@ -98,14 +107,18 @@
 import { computed, onMounted, ref } from 'vue'
 import labApi from '@/api/labApi'
 import type { WorkflowModel } from '@/api/modelCatalogApi'
-import { DEFAULT_AGENT_STEPS, type WorkflowCapabilities } from '@/utils/workflowGraphSpec'
+import { toolLabel } from '../../nodeGuide'
+import { usePracticeContext } from '../../composables/usePracticeContext'
+import { DEFAULT_AGENT_CONTEXT_BYTES, DEFAULT_AGENT_STEPS, type WorkflowCapabilities } from '@/utils/workflowGraphSpec'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
+import { useVariableDrag } from '../../composables/useVariableDrag'
 import { completionForModel } from '@/config/modelParameters'
 import ModelSelectAndConfig from './ModelSelectAndConfig.vue'
 import NativeModelSchema from './NativeModelSchema.vue'
 import NativeChatWindow from './NativeChatWindow.vue'
 
 defineOptions({ inheritAttrs: false })
+const practice = usePracticeContext()
 const props = defineProps<{
   isChatWorkflow?: boolean
   formData: Record<string, any>
@@ -143,7 +156,9 @@ const endpoint = computed(() => capabilities.value?.endpoints.find(e => e.name =
 const selected = computed(() => http.value ? endpoint.value : signature.value)
 const choices = computed(() => http.value
   ? (capabilities.value?.endpoints ?? []).map(e => ({ name: e.name, label: e.method + ' · ' + e.name }))
-  : (capabilities.value?.tools ?? []).map(t => ({ name: t.name, label: t.name })))
+  : (capabilities.value?.tools ?? [])
+    .filter(t => !practice.value || !t.name.startsWith('mcp.'))
+    .map(t => ({ name: t.name, label: toolLabel(t.name) })))
 const labels: Record<string, string> = { text: '文本', items: '文本列表', separator: '分隔符', left: '左操作数', right: '右操作数', op: '运算符' }
 const argumentsList = computed(() => http.value
   ? (endpoint.value?.parameters ?? []).map(key => ({ key, type: '标量' }))
@@ -180,6 +195,19 @@ function compatible(type: string) {
 function selectModel(selection: WorkflowModel) {
   props.updateField('data.model', { provider: selection.provider, name: selection.model, mode: 'chat',
     completion_params: completionForModel(selection.provider, selection.model, props.formData.model?.completion_params) })
+}
+const drag=useVariableDrag()
+const canInsertQuery=computed(() => props.canEdit('data.query') && !!drag.match(props.variableGroups))
+function dropQuery(e:DragEvent) {
+  const item=drag.take(e, props.canEdit('data.query') ? props.variableGroups : [])
+  if (item) insertVariable(item.node+'.'+item.key)
+}
+function canBind(type:string) {
+  return props.canEdit('data.arguments') && !!drag.match(compatible(type))
+}
+function dropArgument(e:DragEvent, key:string, type:string) {
+  const item=drag.take(e, props.canEdit('data.arguments') ? compatible(type) : [])
+  if (item) setArgument(key, {ref:[item.node,item.key]})
 }
 function insertVariable(value: string) {
   props.updateField('data.query', (props.formData.query ?? '') + '{{#' + value + '#}}')

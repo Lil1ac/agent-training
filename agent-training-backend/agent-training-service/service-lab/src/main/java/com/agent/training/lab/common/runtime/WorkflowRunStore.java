@@ -25,7 +25,7 @@ public class WorkflowRunStore {
     public static final int RECONCILE_GRACE_SECONDS = 60;
 
     private static final String RUN_FIELDS = """
-            id, run_sequence, progress_id, user_id, task_id, task_version_id, mode, request_hash, graph_revision,
+            id, run_sequence, progress_id, user_id, task_id, task_version_id, mode, request_hash, graph_revision, base_run_id,
             status, terminal_event, audit_delivered_at IS NOT NULL AS audit_delivered,
             stop_requested_at IS NOT NULL AS stop_requested
             """;
@@ -36,7 +36,8 @@ public class WorkflowRunStore {
             row.getObject("task_id", UUID.class), row.getString("mode"), row.getString("request_hash"),
             row.getLong("graph_revision"), WorkflowRun.Status.valueOf(row.getString("status")),
             row.getString("terminal_event"), row.getBoolean("audit_delivered"),
-            row.getBoolean("stop_requested"), row.getObject("task_version_id", UUID.class));
+            row.getBoolean("stop_requested"), row.getObject("task_version_id", UUID.class),
+            row.getObject("base_run_id", UUID.class));
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -124,7 +125,8 @@ public class WorkflowRunStore {
                          CASE WHEN ? THEN r.graph_data END AS graph_data,
                          CASE WHEN ? THEN r.dag_bindings END AS dag_bindings
                   FROM lab_workflow_submission s JOIN lab_workflow_run r ON r.id=s.submitted_run_id
-                 WHERE s.submitted_run_id=? AND r.status='SUCCEEDED' AND r.mode='standard'
+                 WHERE s.submitted_run_id=? AND r.status='SUCCEEDED'
+                  AND (r.mode='standard' OR (r.mode='experiment' AND r.exam_id IS NULL AND s.practice IS NOT NULL))
                 """, (row, index) -> new EvaluationSubmission(row.getObject("user_id", UUID.class),
                 row.getObject("task_id", UUID.class), row.getObject("task_version_id", UUID.class),
                 row.getString("graph_data"),
@@ -182,19 +184,39 @@ public class WorkflowRunStore {
     public WorkflowRun freeze(WorkflowRun run, WorkflowRunQueueStore.Payload payload) {
         try {
             String bindings = mapper.writeValueAsString(payload.bindings());
+            var base = payload.request().getBaseRunId();
+            if (base != null) validateBaseline(run, payload.appMode(), base);
             var chat = com.agent.training.lab.common.runtime.student.Conversation.reserve(jdbc, run, payload, bindings);
             if (jdbc.update("""
                     UPDATE lab_workflow_run SET dag_input=?::jsonb,
                            dag_bindings=?::jsonb, dag_lease_until=CURRENT_TIMESTAMP,
-                           chat_id=?, chat_parent_id=?, chat_turn=?
+                           base_run_id=?, chat_id=?, chat_parent_id=?, chat_turn=?
                     WHERE id=? AND task_version_id IS NOT NULL AND dag_input IS NULL
                     """, mapper.writeValueAsString(payload.request().getInputs()),
-                    bindings, chat.id(), chat.parent(), chat.active() ? chat.turn() : null, run.id()) != 1) {
+                    bindings, base, chat.id(), chat.parent(), chat.active() ? chat.turn() : null, run.id()) != 1) {
                 throw new BusinessException("bad_workflow_version", "缺少可用的工作流发布版本");
             }
             return find(run.id(), run.userId(), run.mode());
         } catch (JsonProcessingException invalid) {
             throw new BusinessException("bad_run_request", "无法保存工作流输入");
+        }
+    }
+
+    private void validateBaseline(WorkflowRun run, String appMode, UUID base) {
+        // 与保存图共用进度行锁。重置、换版、跨考试和超时均不可复用，统一错误避免暴露其他运行是否存在。
+        if (!"workflow".equals(appMode) || !Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1 FROM lab_workflow_run r
+                    JOIN student_workflow p ON p.id=r.progress_id AND p.user_id=r.user_id AND p.mode=r.mode
+                      AND p.task_id=r.task_id AND p.task_version_id=r.task_version_id
+                    WHERE r.id=? AND r.progress_id=? AND r.user_id=? AND r.task_id=? AND r.mode=?
+                      AND r.task_version_id=? AND p.deleted=0 AND r.exam_id IS NULL AND p.exam_id IS NULL
+                      AND r.graph_revision>=p.replay_floor AND r.chat_id IS NULL AND r.status='SUCCEEDED'
+                      AND r.finished_at>clock_timestamp()-interval '55 minutes' AND r.queue_event_count>0
+                      AND r.run_sequence<?)
+                """, Boolean.class, base, run.progressId(), run.userId(), run.taskId(), run.mode(),
+                run.taskVersionId(), run.sequence()))) {
+            throw new BusinessException("run_baseline_unavailable", "增量基线不可用或已过期，请完整运行一次");
         }
     }
 

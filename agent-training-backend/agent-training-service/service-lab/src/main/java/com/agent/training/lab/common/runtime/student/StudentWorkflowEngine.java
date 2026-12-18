@@ -1,5 +1,9 @@
 package com.agent.training.lab.common.runtime.student;
 
+import com.agent.training.workflow.client.NodeRuntimeClient.OutputContract;
+import com.agent.training.workflow.client.NodeRuntimeClient.Workload;
+import com.agent.training.common.workflow.plan.TrajectorySpec;
+import com.agent.training.common.workflow.plan.PracticeWorld;
 import com.agent.training.common.workflow.plan.Conditions;
 import com.agent.training.common.workflow.plan.ContainerPlan;
 import com.agent.training.common.workflow.plan.ListSelection;
@@ -75,7 +79,10 @@ public class StudentWorkflowEngine implements AutoCloseable {
         }
     }
 
-    public record Prepared(WorkflowPlan plan, ObjectNode inputs, Bindings bindings, List<Conversation.Pair> history) {}
+    public record Prepared(WorkflowPlan plan, ObjectNode inputs, Bindings bindings, List<Conversation.Pair> history,
+                           Workload workload) {
+        Prepared forGrading() { return new Prepared(plan, inputs, bindings, history, Workload.GRADING); }
+    }
 
     public Prepared prepare(UUID actor, Map<String, Object> graph, Map<String, ?> inputs) {
         return prepare(actor, graph, inputs, false, List.of());
@@ -98,7 +105,7 @@ public class StudentWorkflowEngine implements AutoCloseable {
             if (!id.toString().equalsIgnoreCase(raw)) throw new IllegalArgumentException("附件编号无效");
             inputs.put(field.name(), nodes.attachment(actor, task, id));
         }
-        return new Prepared(plan, plan.bind(json.valueToTree(inputs)), resolve(actor, plan), List.of());
+        return new Prepared(plan, plan.bind(json.valueToTree(inputs)), resolve(actor, plan), List.of(), Workload.INTERACTIVE);
     }
 
     public Prepared prepareChat(UUID actor, Map<String, Object> graph, Map<String, ?> inputs) {
@@ -109,7 +116,7 @@ public class StudentWorkflowEngine implements AutoCloseable {
                      boolean chat, List<Conversation.Pair> history) {
         var plan = chat ? WorkflowCompiler.compileChat(json.valueToTree(graph)) : WorkflowCompiler.compile(json.valueToTree(graph));
         var bound = plan.bind(json.valueToTree(inputs));
-        return new Prepared(plan, bound, resolve(actor, plan), List.copyOf(history));
+        return new Prepared(plan, bound, resolve(actor, plan), List.copyOf(history), Workload.INTERACTIVE);
     }
 
     public void verify(UUID actor, Prepared prepared) {
@@ -156,13 +163,18 @@ public class StudentWorkflowEngine implements AutoCloseable {
     }
 
     private Map<String, McpToolRegistry.Bound> bindTools(WorkflowPlan plan) {
+        return bindTools(plan, null, null);
+    }
+
+    private Map<String, McpToolRegistry.Bound> bindTools(WorkflowPlan plan, Map<String, TrajectorySpec> grading, PracticeWorld world) {
         var bound = new HashMap<String, McpToolRegistry.Bound>();
         for (var step : plan.allSteps()) {
             if (step.operation() instanceof Agent agent) {
-                bound.put(step.id(), tools.bind(agent.tools()));
+                bound.put(step.id(), grading == null ? tools.bind(agent.tools())
+                        : tools.grading(agent.tools(), grading.get(step.id()), world));
             } else if (step.operation() instanceof ToolCatalog.Call call) {
                 String name = call.tool().name();
-                var allowed = tools.bind(List.of(name));
+                var allowed = grading == null ? tools.bind(List.of(name)) : tools.grading(List.of(name), null, world);
                 if (!allowed.signature(name).inputs().equals(call.tool().inputs())) {
                     throw new IllegalArgumentException("参数与平台工具签名不一致，请重新选择工具或更新参数");
                 }
@@ -199,13 +211,40 @@ public class StudentWorkflowEngine implements AutoCloseable {
     }
 
     public Result execute(UUID actor, Prepared prepared, String scope, Duration budget, NodeJournal journal) {
-        var allowed = bindTools(prepared.plan());
+        return execute(actor, prepared, scope, budget, journal, bindTools(prepared.plan()));
+    }
+
+    public Result executeGrading(UUID actor, Prepared prepared, String scope, Duration budget,
+                                 Map<String, TrajectorySpec> rules) {
+        return executeGrading(actor, prepared, scope, budget, rules, null);
+    }
+
+    public Result executeGrading(UUID actor, Prepared prepared, String scope, Duration budget,
+                                 Map<String, TrajectorySpec> rules, GradingUsage usage) {
+        return executeGrading(actor, prepared, scope, budget, rules, usage, null);
+    }
+
+    public Result executeGrading(UUID actor, Prepared prepared, String scope, Duration budget,
+                                 Map<String, TrajectorySpec> rules, GradingUsage usage, PracticeWorld world) {
+        // 隐藏题只在当前调用的私有结果中取证，不向学生的日志、检查点或 SSE 写入事件。
+        for (var step : prepared.plan().allSteps()) {
+            if (step.operation() instanceof Http || step.operation() instanceof SandboxCode
+                    || step.operation() instanceof Document) throw new IllegalArgumentException("隐藏评测不支持此节点");
+        }
+        var allowed = bindTools(prepared.plan(), Map.copyOf(rules), world);
+        allowed.values().forEach(binding -> binding.observe(usage));
+        return execute(actor, prepared.forGrading(), scope, budget, usage == null ? NodeJournal.NONE : usage, allowed);
+    }
+
+    private Result execute(UUID actor, Prepared prepared, String scope, Duration budget, NodeJournal journal,
+                           Map<String, McpToolRegistry.Bound> allowed) {
         allowed.forEach((id, set) -> {
             if (!java.util.Objects.equals(set.revision(), prepared.bindings().endpoints().get(id))) {
                 throw new IllegalArgumentException("运行期间工具配置发生变化");
             }
         });
-        var turns = new AgentTurns(json, (id, chat, messages) -> complete(actor, prepared, id, chat, messages), allowed);
+        var turns = new AgentTurns(json, (id, chat, messages) ->
+                complete(actor, prepared, id, chat, messages, OutputContract.OBJECT), allowed, prepared.history());
         var dag = new StudentProgram(scope, (step, inputs) -> invoke(actor, prepared, step, inputs, allowed.get(step.id())), turns);
         return dag.expand(prepared.plan()).run(workers, scope, null, budget, journal);
     }
@@ -239,7 +278,7 @@ public class StudentWorkflowEngine implements AutoCloseable {
             if (operation instanceof StructuredModel structured) {
                 var chat = structured.chat();
                 if (chat.prompts().get(1).body().render(upstream).isBlank()) throw new NodeFailure(Status.FAILED);
-                var completion = complete(actor, prepared, step.id(), chat, upstream);
+                var completion = complete(actor, prepared, step.id(), chat, upstream, OutputContract.OBJECT);
                 var text = completion.path("text").textValue();
                 if (text.length() > 16000) throw new NodeFailure(Status.FAILED);
                 var response = structured.validate(json.reader()
@@ -265,7 +304,7 @@ public class StudentWorkflowEngine implements AutoCloseable {
                 return search(actor, prepared, step.id(), retrieval, retrieval.query().read(upstream).asText());
             }
             if (operation instanceof Chat chat) {
-                return complete(actor, prepared, step.id(), chat, upstream);
+                return complete(actor, prepared, step.id(), chat, upstream, OutputContract.TEXT);
             }
             var output = json.createObjectNode();
             ((End) operation).outputs().forEach((key, ref) -> output.set(key, ref.read(upstream)));
@@ -288,7 +327,7 @@ public class StudentWorkflowEngine implements AutoCloseable {
             throw new NodeFailure(Status.FAILED);
         }
         var hits = nodes.search(actor, dataset, method, question, query.topK(), reranker,
-                prepared.bindings().corpora().get(dataset));
+                prepared.bindings().corpora().get(dataset), prepared.workload());
         if (hits == null || hits.size() > query.topK() || !revision(actor, dataset).equals(prepared.bindings().corpora().get(dataset))) {
             throw new NodeFailure(Status.FAILED);
         }
@@ -305,21 +344,22 @@ public class StudentWorkflowEngine implements AutoCloseable {
         return output;
     }
 
-    private ObjectNode complete(UUID actor, Prepared prepared, String id, Chat chat, Map<String, JsonNode> upstream) {
+    private ObjectNode complete(UUID actor, Prepared prepared, String id, Chat chat,
+                                Map<String, JsonNode> upstream, OutputContract contract) {
         var messages = chat.prompts().stream().map(prompt ->
                 new NodeCapabilities.Message(prompt.role(), prompt.body().render(upstream)))
                 .filter(message -> !message.content().isBlank()).toList();
-        return complete(actor, prepared, id, chat, messages);
+        // 分类与提取的历史窗口固定为 0。Agent 在生成消息时单独计入历史预算。
+        messages = Conversation.withHistory(prepared.history(), messages, chat.historyTurns());
+        return complete(actor, prepared, id, chat, messages, contract);
     }
 
     private ObjectNode complete(UUID actor, Prepared prepared, String id, Chat chat,
-                                java.util.List<NodeCapabilities.Message> messages) {
+                                java.util.List<NodeCapabilities.Message> messages, OutputContract contract) {
         var model = prepared.bindings().models().get(id);
         if (messages.isEmpty() || messages.stream().mapToInt(m -> m.content().length()).sum() > 64000
                 || !resolveModel(chat).equals(model)) throw new NodeFailure(Status.FAILED);
-        // 分类、提取只接收当前图声明的文本。只有聊天模型和 Agent 使用整轮历史。
-        messages = Conversation.withHistory(prepared.history(), messages, chat.historyTurns());
-        var answer = nodes.complete(actor, model, messages, chat.parameters());
+        var answer = nodes.complete(actor, model, messages, chat.parameters(), prepared.workload(), contract);
         if (answer == null || answer.text() == null || answer.text().isBlank() || answer.text().length() > 64000) {
             throw new NodeFailure(Status.UNKNOWN);
         }

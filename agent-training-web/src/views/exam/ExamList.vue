@@ -1,14 +1,8 @@
 <template>
   <section class="exam-page exam-directory-page" :aria-busy="loading">
-    <header class="exam-masthead">
-      <div class="exam-masthead__intro">
-        <div class="exam-mark" aria-hidden="true"><el-icon><Tickets /></el-icon></div>
-        <div>
-          <h1>{{ teacher ? '已发布测试' : '测试目录' }}</h1>
-          <p v-if="!loading && !failed">共 {{ total }} 场{{ teacher ? '已发布测试' : '公开测试' }}</p>
-        </div>
-      </div>
-      <div v-if="teacher" class="exam-actions">
+    <header v-if="teacher" class="exam-masthead">
+      <span v-if="!loading && !failed" class="exam-muted" role="status">已发布 {{ total }} 场测试</span>
+      <div class="exam-actions">
         <router-link class="exam-secondary-link" :to="{ name: 'learning-exams' }">查看公开目录</router-link>
         <el-button type="primary" :icon="Plus" @click="openForm">发布测试</el-button>
       </div>
@@ -20,29 +14,37 @@
     <section v-else class="exam-panel exam-directory" :aria-label="teacher ? '已发布测试' : '可参加的测试'">
 
       <el-skeleton v-if="loading" :rows="4" animated class="exam-skeleton" />
-      <ul v-else-if="tests.length" class="exam-directory__list">
-        <li v-for="test in tests" :key="test.id">
-          <router-link class="exam-catalog-row" :to="testLocation(test.id)">
-            <span class="exam-paper-icon" aria-hidden="true"><el-icon><Document /></el-icon></span>
-            <span class="exam-catalog-row__title">{{ test.title }}</span>
-            <span class="exam-catalog-row__stats">
-              <span><strong>{{ test.questionCount }}</strong> 道题</span>
-              <span><strong>{{ test.maxPoints }}</strong> 分满分</span>
-            </span>
-            <span class="exam-row-link">
-              {{ teacher ? '管理测试' : '查看测试' }}
-              <el-icon aria-hidden="true"><ArrowRight /></el-icon>
-            </span>
-          </router-link>
-        </li>
-      </ul>
+      <template v-else-if="tests.length">
+        <div class="exam-catalog-row exam-catalog-head" aria-hidden="true">
+          <span>测试名称<template v-if="!teacher">（共 {{ total }} 场）</template></span>
+          <span>题量</span>
+          <span>满分</span>
+          <span>操作</span>
+        </div>
+        <ul class="exam-directory__list">
+          <li v-for="test in tests" :key="test.id">
+            <router-link class="exam-catalog-row" :to="testLocation(test.id)">
+              <span class="exam-catalog-row__title">
+                <el-icon aria-hidden="true"><Document /></el-icon>
+                {{ test.title }}
+              </span>
+              <span class="exam-catalog-row__stat">{{ test.questionCount }} 道题</span>
+              <span class="exam-catalog-row__stat"><span class="exam-stat-label">满分 </span>{{ test.maxPoints }} 分</span>
+              <span class="exam-row-link">
+                {{ teacher ? '管理测试' : '查看测试' }}
+                <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+              </span>
+            </router-link>
+          </li>
+        </ul>
+      </template>
       <div v-else class="exam-empty">
         <span class="exam-paper-icon" aria-hidden="true"><el-icon><Document /></el-icon></span>
         <strong>{{ teacher ? '还没有发布测试' : '暂无可参加的测试' }}</strong>
         <el-button v-if="teacher" type="primary" plain :icon="Plus" @click="openForm">发布第一场测试</el-button>
       </div>
       <footer v-if="!loading && total > 24" class="exam-pagination">
-        <el-pagination v-model:current-page="page" :page-size="24" :total="total"
+        <el-pagination v-model:current-page="page" :page-size="24" :total="total" :pager-count="5"
           layout="prev, pager, next" @current-change="load" />
       </footer>
     </section>
@@ -62,7 +64,7 @@
               <h3 id="exam-available-heading">可选试题</h3>
               <router-link class="exam-secondary-link" :to="{ name: 'workspace-task-manage' }">去任务配置</router-link>
             </header>
-            <p class="exam-muted publish-hint">任务发布前需启用「通用判题」。</p>
+            <p v-if="choices.length" class="exam-muted publish-hint">仅列出已启用通用判题的已发布任务。</p>
             <el-input v-if="choices.length" v-model="choiceQuery" :prefix-icon="Search" clearable
               aria-label="搜索试题" placeholder="搜索试题名称" />
             <el-skeleton v-if="choicesLoading" :rows="3" animated />
@@ -134,7 +136,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Close, Document, Plus, Search, Tickets } from '@element-plus/icons-vue'
+import { ArrowRight, Close, Document, Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, type InputInstance } from 'element-plus'
 import { examApi, type QuestionChoice, type TestSummary } from '@/api/examApi'
 

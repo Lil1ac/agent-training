@@ -1,0 +1,513 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "文章自动审校与优化",
+    "mode": "workflow",
+    "difficulty": "困难",
+    "tags": [
+      "循环",
+      "变量赋值",
+      "退出条件"
+    ],
+    "description": "校报编辑需要反复审校稿件。教学工具“逐处审校”每轮修正一处易错词。用循环保存修改后的稿件，所有错误改完就停止。",
+    "taskType": "流程编排",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "待审稿件",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "review",
+            "position": {
+              "x": 335,
+              "y": 125
+            },
+            "width": 626,
+            "height": 345,
+            "data": {
+              "type": "loop",
+              "title": "循环 · 审校稿件",
+              "start_node_id": "enter",
+              "loop_count": 3,
+              "logical_operator": "and",
+              "loop_variables": [
+                {
+                  "label": "draft",
+                  "var_type": "string",
+                  "value_type": "variable",
+                  "value": [
+                    "start",
+                    "question"
+                  ]
+                },
+                {
+                  "label": "done",
+                  "var_type": "boolean",
+                  "value_type": "constant",
+                  "value": false
+                }
+              ],
+              "break_conditions": [
+                {
+                  "variable_selector": [
+                    "review",
+                    "done"
+                  ],
+                  "comparison_operator": "is",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 1025,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "review",
+                    "draft"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "id": "enter",
+            "position": {
+              "x": 18,
+              "y": 100
+            },
+            "parentId": "review",
+            "data": {
+              "type": "loop-start",
+              "title": "循环开始"
+            }
+          },
+          {
+            "id": "fix",
+            "position": {
+              "x": 107,
+              "y": 100
+            },
+            "parentId": "review",
+            "data": {
+              "type": "tool",
+              "title": "工具调用 · 逐处审校",
+              "tool": "writing.proofread",
+              "arguments": {
+                "text": {
+                  "ref": [
+                    "review",
+                    "draft"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "id": "write",
+            "position": {
+              "x": 374,
+              "y": 100
+            },
+            "parentId": "review",
+            "data": {
+              "type": "assigner",
+              "title": "变量赋值 · 保存本轮结果",
+              "items": [
+                {
+                  "variable_selector": [
+                    "review",
+                    "draft"
+                  ],
+                  "input_type": "variable",
+                  "operation": "set",
+                  "value": [
+                    "fix",
+                    "text"
+                  ]
+                },
+                {
+                  "variable_selector": [
+                    "review",
+                    "done"
+                  ],
+                  "input_type": "variable",
+                  "operation": "set",
+                  "value": [
+                    "fix",
+                    "done"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-review",
+            "source": "start",
+            "target": "review",
+            "port": "source"
+          },
+          {
+            "id": "review-end",
+            "source": "review",
+            "target": "end",
+            "port": "source"
+          },
+          {
+            "id": "enter-fix",
+            "source": "enter",
+            "target": "fix",
+            "port": "source"
+          },
+          {
+            "id": "fix-write",
+            "source": "fix",
+            "target": "write",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "review": {
+      "loop_count": 1,
+      "break_conditions": []
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1007",
+      "inputFormat": "一段含常见错别字的稿件。每次调用返回新文本 text 和完成标记 done。",
+      "outputFormat": "输出修订后的完整句子。每轮调用一次“逐处审校”，每次改一处。改完后立即按条件退出循环。稿件有 1 到 3 处错误，至多处理 3 轮。",
+      "hints": [
+        "初始化文本变量 draft 为原稿，布尔变量 done 为 false。",
+        "每轮将 draft 送给逐处审校，把工具的 text 和 done 分别写回两个循环变量。",
+        "将退出条件设置为 done 等于 true。检查停止原因，避免把轮次耗尽当成完成。"
+      ],
+      "solution": "工具每轮修正一处。变量赋值将文本和完成标记写回循环。每轮结束检查 done 是否为 true，满足时立即退出。3 轮上限用于限制异常重复。",
+      "maxSteps": 48,
+      "maxModels": 0,
+      "maxTools": 3,
+      "solutionGraph": {
+        "graph": {
+          "flowVersion": "training.flow/1",
+          "nodes": [
+            {
+              "id": "start",
+              "position": {
+                "x": 30,
+                "y": 160
+              },
+              "data": {
+                "type": "start",
+                "title": "用户输入",
+                "variables": [
+                  {
+                    "variable": "question",
+                    "type": "paragraph",
+                    "label": "实验输入",
+                    "required": true,
+                    "max_length": 4000
+                  }
+                ]
+              }
+            },
+            {
+              "id": "loop",
+              "position": {
+                "x": 340,
+                "y": 60
+              },
+              "data": {
+                "type": "loop",
+                "title": "循环校对",
+                "start_node_id": "entry",
+                "loop_count": 3,
+                "logical_operator": "and",
+                "loop_variables": [
+                  {
+                    "label": "draft",
+                    "var_type": "string",
+                    "value_type": "variable",
+                    "value": [
+                      "start",
+                      "question"
+                    ]
+                  },
+                  {
+                    "label": "done",
+                    "var_type": "boolean",
+                    "value_type": "constant",
+                    "value": false
+                  }
+                ],
+                "break_conditions": [
+                  {
+                    "variable_selector": [
+                      "loop",
+                      "done"
+                    ],
+                    "comparison_operator": "is",
+                    "value": true
+                  }
+                ]
+              },
+              "width": 825,
+              "height": 300
+            },
+            {
+              "id": "entry",
+              "position": {
+                "x": 20,
+                "y": 94
+              },
+              "data": {
+                "type": "loop-start",
+                "title": "循环开始"
+              },
+              "parentId": "loop"
+            },
+            {
+              "id": "fix",
+              "position": {
+                "x": 200,
+                "y": 90
+              },
+              "data": {
+                "type": "tool",
+                "title": "逐处审校",
+                "tool": "writing.proofread",
+                "arguments": {
+                  "text": {
+                    "ref": [
+                      "loop",
+                      "draft"
+                    ]
+                  }
+                }
+              },
+              "parentId": "loop"
+            },
+            {
+              "id": "write",
+              "position": {
+                "x": 493,
+                "y": 95
+              },
+              "data": {
+                "type": "assigner",
+                "title": "变量赋值",
+                "items": [
+                  {
+                    "variable_selector": [
+                      "loop",
+                      "draft"
+                    ],
+                    "input_type": "variable",
+                    "operation": "set",
+                    "value": [
+                      "fix",
+                      "text"
+                    ]
+                  },
+                  {
+                    "variable_selector": [
+                      "loop",
+                      "done"
+                    ],
+                    "input_type": "variable",
+                    "operation": "set",
+                    "value": [
+                      "fix",
+                      "done"
+                    ]
+                  }
+                ]
+              },
+              "parentId": "loop"
+            },
+            {
+              "id": "end",
+              "position": {
+                "x": 1250,
+                "y": 160
+              },
+              "data": {
+                "type": "end",
+                "title": "结束输出",
+                "outputs": [
+                  {
+                    "variable": "answer",
+                    "value_selector": [
+                      "loop",
+                      "draft"
+                    ],
+                    "value_type": "string"
+                  }
+                ]
+              }
+            }
+          ],
+          "edges": [
+            {
+              "id": "start-source-loop",
+              "source": "start",
+              "target": "loop",
+              "port": "source"
+            },
+            {
+              "id": "entry-source-fix",
+              "source": "entry",
+              "target": "fix",
+              "port": "source"
+            },
+            {
+              "id": "fix-source-write",
+              "source": "fix",
+              "target": "write",
+              "port": "source"
+            },
+            {
+              "id": "loop-source-end",
+              "source": "loop",
+              "target": "end",
+              "port": "source"
+            }
+          ]
+        }
+      }
+    },
+    "cases": [
+      {
+        "name": "一处",
+        "inputs": {
+          "question": "我们己经出发。"
+        },
+        "sample": "我们已经出发。",
+        "weight": 1,
+        "action": "loop",
+        "exactTools": 1,
+        "checks": [
+          {
+            "id": "rule-1-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "我们已经出发。"
+          }
+        ]
+      },
+      {
+        "name": "两处",
+        "inputs": {
+          "question": "己经准备好，在接再厉。"
+        },
+        "sample": "已经准备好，再接再厉。",
+        "weight": 1,
+        "action": "loop",
+        "exactTools": 2,
+        "checks": [
+          {
+            "id": "rule-2-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "已经准备好，再接再厉。"
+          }
+        ]
+      },
+      {
+        "name": "三处",
+        "inputs": {
+          "question": "己经按步就班完成，请在接再厉。"
+        },
+        "weight": 1,
+        "action": "loop",
+        "exactTools": 3,
+        "checks": [
+          {
+            "id": "rule-3-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "已经按部就班完成，请再接再厉。"
+          }
+        ]
+      },
+      {
+        "name": "迫切",
+        "inputs": {
+          "question": "他迫不急待地出门。"
+        },
+        "weight": 1,
+        "action": "loop",
+        "exactTools": 1,
+        "checks": [
+          {
+            "id": "rule-4-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "他迫不及待地出门。"
+          }
+        ]
+      },
+      {
+        "name": "重复",
+        "inputs": {
+          "question": "己经交稿，己经复核。"
+        },
+        "weight": 1,
+        "action": "loop",
+        "exactTools": 2,
+        "checks": [
+          {
+            "id": "rule-5-1",
+            "label": "与指定输出相同",
+            "type": "EQUALS",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "已经交稿，已经复核。"
+          }
+        ]
+      }
+    ]
+  }
+}

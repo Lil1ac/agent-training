@@ -7,13 +7,13 @@ import java.util.UUID;
 public record WorkflowRun(
         UUID id, long sequence, UUID progressId, UUID userId, UUID taskId, String mode,
         String requestHash, long graphRevision, Status status, String terminalEvent, boolean auditDelivered,
-        boolean stopRequested, UUID taskVersionId) {
+        boolean stopRequested, UUID taskVersionId, UUID baseRunId) {
 
     /** 构造仅供审计或时间线展示的运行信息。 */
     public WorkflowRun(UUID id, long sequence, UUID progressId, UUID userId, UUID taskId, String mode,
                        String requestHash, long graphRevision, Status status, String terminalEvent, boolean auditDelivered) {
         this(id, sequence, progressId, userId, taskId, mode, requestHash, graphRevision, status, terminalEvent,
-                auditDelivered, false, null);
+                auditDelivered, false, null, null);
     }
     public enum Status {
         QUEUED, CLAIMED, RUNNING, SUCCEEDED, FAILED, STOPPED, UNKNOWN

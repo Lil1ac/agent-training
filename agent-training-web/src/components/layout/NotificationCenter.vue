@@ -2,10 +2,7 @@
   <div class="nc-panel">
     <!-- header -->
     <div class="nc-header">
-      <div class="nc-header-left">
-        <el-icon class="nc-header-icon"><Bell /></el-icon>
-        <span class="nc-title">通知中心</span>
-      </div>
+      <span class="nc-title">通知中心</span>
       <span v-if="pendingCount" class="nc-badge">{{ pendingCount }} 待处理</span>
     </div>
 
@@ -22,7 +19,6 @@
           <div class="nc-list">
             <button v-for="item in inbox.notices.items" :key="item.noticeId" class="nc-item" type="button"
               @click="emit('select', item)">
-              <span class="nc-item-dot" :class="{ 'nc-item-dot--system': !item.seen }"></span>
               <el-icon class="nc-item-icon"><Bell /></el-icon>
               <span class="nc-item-body">
                 <span class="nc-item-title">{{ noticeTitle(item) }}</span>
@@ -57,20 +53,21 @@
           </template>
           <button
             v-for="item in pendingItems"
+            :class="{ 'nc-item--static': !item.actionRoute }"
+            :disabled="!item.actionRoute"
             :key="item.id"
             class="nc-item"
             type="button"
             @click="handleAction(item)"
           >
-            <span class="nc-item-dot" :class="dotClass(item)"></span>
-            <el-icon class="nc-item-icon" :class="statusClass(item)"><component :is="item.icon" /></el-icon>
+            <el-icon class="nc-item-icon" :class="statusClass(item)"><component :is="noticeIcons[item.icon] ?? InfoFilled" /></el-icon>
             <div class="nc-item-body">
               <span class="nc-item-title">{{ item.title }}</span>
               <span class="nc-item-desc">{{ item.description }}</span>
               <span class="nc-item-time" v-if="item.timestamp">{{ relativeTime(item.timestamp) }}</span>
             </div>
             <div class="nc-item-right">
-              <el-tag v-if="item.status" :type="tagType(item)" size="small" round effect="plain">
+              <el-tag v-if="item.status" :type="tagType(item)" size="small" effect="plain">
                 {{ statusLabel(item) }}
               </el-tag>
               <span v-if="item.actionLabel" class="nc-item-action">{{ item.actionLabel }}<el-icon class="nc-arrow"><ArrowRight /></el-icon></span>
@@ -95,15 +92,14 @@
             :key="item.id"
             class="nc-item nc-item--static"
           >
-            <span class="nc-item-dot" :class="dotClass(item)"></span>
-            <el-icon class="nc-item-icon" :class="statusClass(item)"><component :is="item.icon" /></el-icon>
+            <el-icon class="nc-item-icon" :class="statusClass(item)"><component :is="noticeIcons[item.icon] ?? InfoFilled" /></el-icon>
             <div class="nc-item-body">
               <span class="nc-item-title">{{ item.title }}</span>
               <span class="nc-item-desc">{{ item.description }}</span>
               <span class="nc-item-time" v-if="item.timestamp">{{ relativeTime(item.timestamp) }}</span>
             </div>
             <div class="nc-item-right">
-              <el-tag v-if="item.status" :type="tagType(item)" size="small" round effect="plain">
+              <el-tag v-if="item.status" :type="tagType(item)" size="small" effect="plain">
                 {{ statusLabel(item) }}
               </el-tag>
             </div>
@@ -127,8 +123,7 @@
             :key="item.id"
             class="nc-item nc-item--static"
           >
-            <span class="nc-item-dot nc-item-dot--system"></span>
-            <el-icon class="nc-item-icon nc-item-icon--system"><component :is="item.icon" /></el-icon>
+            <el-icon class="nc-item-icon nc-item-icon--system"><component :is="noticeIcons[item.icon] ?? InfoFilled" /></el-icon>
             <div class="nc-item-body">
               <span class="nc-item-title">{{ item.title }}</span>
               <span class="nc-item-desc">{{ item.description }}</span>
@@ -144,7 +139,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, CircleCheck, Histogram, InfoFilled, ArrowRight } from '@element-plus/icons-vue'
+import { Bell, CircleCheck, Histogram, InfoFilled, ArrowRight, CircleCheckFilled, CircleCloseFilled, Lock, TrendCharts, Warning, WarningFilled } from '@element-plus/icons-vue'
 import { noticeTitle, type InboxPage, type RunNotice } from '@/api/runInbox'
 import type { NotificationItem } from '@/composables/useNotifications'
 import { relativeTime } from '@/stores/appStore'
@@ -162,6 +157,10 @@ const emit = defineEmits<{
   (e: 'select', item: RunNotice): void
 }>()
 
+// 消息中的图标名是字符串，需映射到本地组件，不能直接作为 HTML 标签渲染。
+const noticeIcons: Record<string, typeof InfoFilled> = {
+  CircleCheckFilled, CircleCloseFilled, Lock, TrendCharts, Warning, WarningFilled, InfoFilled
+}
 const router = useRouter()
 const activeTab = ref('personal')
 
@@ -183,11 +182,6 @@ function tagType(item: NotificationItem) {
 
 function statusClass(item: NotificationItem) {
   const map: Record<string, string> = { fail: 'nc-icon--fail', pending: 'nc-icon--pending', success: 'nc-icon--success' }
-  return map[item.status || ''] || ''
-}
-
-function dotClass(item: NotificationItem) {
-  const map: Record<string, string> = { fail: 'nc-dot--fail', pending: 'nc-dot--pending', success: 'nc-dot--success' }
   return map[item.status || ''] || ''
 }
 
@@ -215,17 +209,6 @@ function handleAction(item: NotificationItem) {
   padding: 2px 4px 10px;
 }
 
-.nc-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.nc-header-icon {
-  font-size: 18px;
-  color: var(--topbar-accent);
-}
-
 .nc-title {
   font-size: 15px;
   font-weight: 700;
@@ -236,12 +219,12 @@ function handleAction(item: NotificationItem) {
 .nc-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: 3px 6px;
+  font-size: 12px;
   font-weight: 600;
-  color: #fff;
-  background: var(--el-color-danger);
-  border-radius: 999px;
+  color: var(--student-warning);
+  background: var(--admin-warning-soft);
+  border-radius: 4px;
   line-height: 1.4;
   letter-spacing: 0.01em;
 }
@@ -265,7 +248,7 @@ function handleAction(item: NotificationItem) {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-color-secondary);
-  padding: 0 14px;
+  padding: 0 8px;
   height: 36px;
   line-height: 36px;
   transition: color 0.2s;
@@ -306,6 +289,7 @@ function handleAction(item: NotificationItem) {
   gap: 2px;
   max-height: 340px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   overflow-x: hidden;
   padding: 4px 6px 4px 0;
   scrollbar-gutter: stable;
@@ -331,9 +315,9 @@ function handleAction(item: NotificationItem) {
 .nc-item {
   position: relative;
   display: grid;
-  grid-template-columns: 4px 32px minmax(0, 1fr) minmax(58px, max-content);
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: 0 8px;
-  align-items: start;
+  align-items: center;
   width: 100%;
   box-sizing: border-box;
   border: 0;
@@ -344,36 +328,17 @@ function handleAction(item: NotificationItem) {
   text-align: left;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background 0.15s ease;
 }
-
-.nc-item:hover {
-  background: var(--panel-hover);
+.nc-item + .nc-item { border-top: 1px solid var(--portal-line); }
+.nc-item--static { cursor: default; }
+.nc-item-body:last-child { grid-column: 2 / -1; }
+@media (hover: hover) {
+  button.nc-item:enabled:hover { background: var(--panel-hover); }
 }
-
-.nc-item--static {
-  cursor: default;
-}
-
-/* ---- left accent dot ---- */
-.nc-item-dot {
-  grid-row: 1 / -1;
-  width: 4px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--panel-border);
-  align-self: stretch;
-  min-height: 32px;
-}
-
-.nc-dot--fail    { background: var(--status-fail-color); }
-.nc-dot--pending { background: var(--el-color-warning); }
-.nc-dot--success { background: var(--status-success-color); }
-.nc-item-dot--system { background: var(--el-color-primary); }
 
 /* ---- icon ---- */
 .nc-item-icon {
-  grid-row: 1 / -1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -387,9 +352,6 @@ function handleAction(item: NotificationItem) {
   transition: background 0.15s, color 0.15s;
 }
 
-.nc-item:hover .nc-item-icon {
-  background: var(--panel-surface);
-}
 
 .nc-icon--fail {
   color: var(--status-fail-color);
@@ -398,7 +360,7 @@ function handleAction(item: NotificationItem) {
 
 .nc-icon--pending {
   color: var(--el-color-warning);
-  background: rgba(255, 153, 0, 0.1);
+  background: var(--admin-warning-soft);
 }
 
 .nc-icon--success {
@@ -421,6 +383,7 @@ function handleAction(item: NotificationItem) {
 }
 
 .nc-item-title {
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
@@ -436,15 +399,14 @@ function handleAction(item: NotificationItem) {
 }
 
 .nc-item-time {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--placeholder-color);
   margin-top: 1px;
 }
 
 /* ---- right zone ---- */
 .nc-item-right {
-  grid-column: 4;
-  grid-row: 1 / -1;
+  grid-column: 3;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -472,30 +434,5 @@ function handleAction(item: NotificationItem) {
   transition: gap 0.15s;
 }
 
-.nc-item:hover .nc-item-action {
-  gap: 4px;
-}
-
-.nc-arrow {
-  font-size: 12px;
-}
-
-/* ---- subtle entrance ---- */
-@keyframes nc-fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.nc-item {
-  animation: nc-fade-in 0.25s ease both;
-}
-
-.nc-item:nth-child(1) { animation-delay: 0.00s; }
-.nc-item:nth-child(2) { animation-delay: 0.04s; }
-.nc-item:nth-child(3) { animation-delay: 0.08s; }
-.nc-item:nth-child(4) { animation-delay: 0.12s; }
-.nc-item:nth-child(5) { animation-delay: 0.16s; }
-.nc-item:nth-child(6) { animation-delay: 0.20s; }
-.nc-item:nth-child(7) { animation-delay: 0.24s; }
-.nc-item:nth-child(8) { animation-delay: 0.28s; }
+.nc-arrow { font-size: 12px; }
 </style>

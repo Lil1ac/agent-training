@@ -40,6 +40,9 @@
 
 [节点能力与限制](docs/adr/ADR-004-native-node-coverage.md) · [会话、执行服务与工具](docs/adr/ADR-005-native-chat-sandbox-tools-documents.md) · [验收记录](docs/verification/workflow-platform.md)
 
+- **过程评测**可检查 Agent 实际调用的工具、顺序、参数和预算。先执行规则，过程达标后才向模型请求语义评分。[计算器练习](docs/examples/agent-trajectory.task.json) · [配置与实验记录](docs/verification/agent-runtime/README.md)
+- **增量试跑**允许沿用本人先前成功运行中未改变的上游结果。普通运行重新计算，标准演练交卷要求完整成功。[复用条件与模型用量](docs/adr/ADR-007-agent-evaluation-and-replay.md)
+- **模型配额**由资源服务通过 Redis 和 Lua 统一管理。同一凭据下按模型为交互请求预留并发，可配置分钟请求数、令牌和费用上限。[额度设置](docs/ops/本地运行说明.md#共享模型额度) · [旧版切换](docs/ops/生产环境部署说明.md#模型额度切换)
 - **试跑**由 Lab 控制准入。PostgreSQL 有界队列默认关闭，开启后可限制等待人数、并发执行数和最长等待时间。[运行排队](agent-training-backend/docs/architecture/workflow-run-queue.md)
 - **原卷补评**适用于通用判题和知识库问答。若语义评分超时，教师可以重评已保存的作答，学员图无需重新执行。[补评与重跑的边界](agent-training-backend/docs/architecture/standard-training.md#评分超时后的原卷补评)
 - **评测**由 Lab 从 PostgreSQL 领取。多个实例共享评测并发上限，通用评测和知识问答可并行执行同一答卷的多个用例，汇总时保留用例顺序。[隐藏用例调度](agent-training-backend/docs/architecture/standard-training.md#隐藏用例的集群槽位)
@@ -65,6 +68,8 @@
 ## 验证记录与适用范围
 
 会议纪要练习覆盖了从搭建工作流到提交和自动评测的完整流程。两名测试学员对同一版本的公开示例都给出了正确输出。后台换一组输入回放后，按输入生成纪要的答卷通过全部四项检查，固定输出示例答案的答卷仅通过“输出非空”。发布者可以核对原卷、实际输出与评分原因，学员可以查看本人的评分摘要。[实训复测命令](scripts/runtime/README.md#发布包实训验收) · [发布包验收结果](docs/verification/workflow-platform.md)
+
+[Agent 实验](docs/verification/agent-runtime/README.md)记录了修改提示词后的模型调用、进程恢复和并行执行的隔离对照，以及用华师大模型完成的合成作答评分。报告分别列出误放、误拒、无法判定和需要人工复核的部分。
 
 [排队与容量验证](agent-training-backend/docs/architecture/workflow-run-queue.md)使用隔离环境，账号数仅代表当次负载。评估线上容量时，应统计高峰期每秒新发起的工作流、每次占用执行位的时长，以及从点击运行到收到启动事件的延迟。
 

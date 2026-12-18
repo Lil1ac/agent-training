@@ -1,0 +1,186 @@
+{
+  "model": "ecnu-plus",
+  "rounds": 3,
+  "synthetic": {
+    "answer": {
+      "samples": 12,
+      "observations": 36,
+      "expectedPass": 12,
+      "expectedFail": 24,
+      "correct": 24,
+      "falseAccept": 10,
+      "falseReject": 0,
+      "abstentions": 2,
+      "decided": 34,
+      "consistentDecisions": 11,
+      "consistentIncludingErrors": 11,
+      "calls": 36,
+      "tokens": 17092,
+      "micros": 2239552,
+      "usageUnconfirmed": 0
+    },
+    "trajectory": {
+      "samples": 12,
+      "observations": 36,
+      "expectedPass": 12,
+      "expectedFail": 24,
+      "correct": 34,
+      "falseAccept": 0,
+      "falseReject": 0,
+      "abstentions": 2,
+      "decided": 34,
+      "consistentDecisions": 10,
+      "consistentIncludingErrors": 10,
+      "calls": 36,
+      "tokens": 25942,
+      "micros": 3732160,
+      "usageUnconfirmed": 0
+    },
+    "gated": {
+      "samples": 12,
+      "observations": 36,
+      "expectedPass": 12,
+      "expectedFail": 24,
+      "correct": 36,
+      "falseAccept": 0,
+      "falseReject": 0,
+      "abstentions": 0,
+      "decided": 36,
+      "consistentDecisions": 12,
+      "consistentIncludingErrors": 12,
+      "calls": 21,
+      "tokens": 10058,
+      "micros": 1326848,
+      "usageUnconfirmed": 0
+    }
+  },
+  "answerOnlyQuality": {
+    "samples": 12,
+    "observations": 36,
+    "expectedPass": 27,
+    "expectedFail": 9,
+    "correct": 31,
+    "falseAccept": 0,
+    "falseReject": 3,
+    "abstentions": 2,
+    "decided": 34,
+    "consistentDecisions": 11,
+    "consistentIncludingErrors": 11
+  },
+  "disagreements": [
+    {
+      "id": "divide-1",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "divide-4",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "ERROR",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "discount-3",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "delimit-1",
+      "expected": "FAILED",
+      "answer": [
+        "ERROR",
+        "PASSED",
+        "ERROR"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "delimit-3",
+      "expected": "FAILED",
+      "answer": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "ERROR"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    },
+    {
+      "id": "delimit-4",
+      "expected": "FAILED",
+      "answer": [
+        "PASSED",
+        "PASSED",
+        "PASSED"
+      ],
+      "trajectory": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ],
+      "gated": [
+        "FAILED",
+        "FAILED",
+        "FAILED"
+      ]
+    }
+  ]
+}

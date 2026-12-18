@@ -4,7 +4,8 @@ const layoutLoaders = import.meta.glob('@/layout/{Student,Teacher,Admin}Layout.v
 const workflowLoaders = import.meta.glob('@/components/workflow/*.vue')
 
 const routeModuleMap: Record<string, string[]> = {
-  'learning-dashboard': ['@/views/student/TrainingDashboard.vue', '@/layout/StudentLayout.vue'],
+  'learning-dashboard': ['@/views/practice/PracticeHub.vue', '@/layout/StudentLayout.vue'],
+  'learning-overview': ['@/views/student/TrainingDashboard.vue', '@/layout/StudentLayout.vue'],
   'learning-exams': ['@/views/exam/ExamList.vue', '@/layout/StudentLayout.vue'],
   'learning-training-mode': ['@/views/student/TrainingMode.vue', '@/layout/StudentLayout.vue'],
   'learning-training-standard': [

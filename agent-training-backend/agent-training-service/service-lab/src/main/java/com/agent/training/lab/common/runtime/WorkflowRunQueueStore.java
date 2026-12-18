@@ -57,6 +57,8 @@ public class WorkflowRunQueueStore {
                     SELECT e.id FROM lab_run_queue_event e JOIN lab_workflow_run r ON r.id=e.run_id
                     WHERE r.status IN ('SUCCEEDED','FAILED','STOPPED','UNKNOWN')
                       AND r.finished_at<CURRENT_TIMESTAMP-INTERVAL '1 hour'
+                      AND NOT EXISTS (SELECT 1 FROM lab_workflow_run active
+                          WHERE active.base_run_id=r.id AND active.status IN ('QUEUED','CLAIMED','RUNNING'))
                     ORDER BY e.id LIMIT 5000)
                 """);
     }

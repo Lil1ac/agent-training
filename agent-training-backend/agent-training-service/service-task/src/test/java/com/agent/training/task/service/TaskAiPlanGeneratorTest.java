@@ -60,4 +60,29 @@ class TaskAiPlanGeneratorTest {
                 });
         verifyNoInteractions(external);
     }
+
+    @Test void keepsTimeoutAndQuotaStatusWhenFeignWrapsTheInnerResponse() {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        for (int status : new int[]{504, 429}) {
+            var runtimeClient = feign.Feign.builder()
+                    .contract(new org.springframework.cloud.openfeign.support.SpringMvcContract())
+                    .encoder((value, type, template) -> template.body("{}"))
+                    .decoder(new com.agent.training.common.config.FeignInnerConfig(json).feignDecoder())
+                    .client((req, options) -> {
+                        calls.incrementAndGet();
+                        return feign.Response.builder().request(req).status(200).headers(java.util.Map.of())
+                                .body("{\"data\":null,\"code\":" + status + ",\"message\":\"private upstream\"}",
+                                        java.nio.charset.StandardCharsets.UTF_8).build();
+                    }).target(TaskAuthoringClient.class, "http://localhost");
+            var api = new TaskAiPlanGenerator(catalog, runtimeClient, external);
+            assertThatThrownBy(() -> api.generateOnPlatform(teacher, model, "编写规则", "教师需求"))
+                    .isInstanceOfSatisfying(BusinessException.class, error -> {
+                        assertThat(error.getCode()).isEqualTo(status);
+                        assertThat(error.getMessage()).doesNotContain("private upstream");
+                    });
+        }
+        assertThat(calls).hasValue(2);
+        verifyNoInteractions(external);
+    }
 }

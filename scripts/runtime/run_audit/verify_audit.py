@@ -2,6 +2,7 @@
 import hashlib
 import json
 import time
+from contextlib import contextmanager
 from uuid import UUID
 
 import environment as env
@@ -43,7 +44,9 @@ def complete(run_id):
 
 def setup():
     compose("up", "-d", "--pull", "never", "postgres", "redis", "fixture", "broker", "receipt-proxy")
-    ready(lambda: query("SELECT to_regclass('lab_workflow_run')") == "lab_workflow_run", "Lab 数据库")
+    # 初始化脚本的临时进程已能经 Unix socket 查表。等正式服务监听 TCP，再创建审计库。
+    ready(lambda: compose("exec", "-T", "postgres", "pg_isready", "-h", "127.0.0.1", "-U", "postgres")
+          and query("SELECT to_regclass('lab_workflow_run')") == "lab_workflow_run", "Lab 数据库")
     query("CREATE DATABASE execution")
     resources = env.ROOT / "agent-training-backend/agent-training-service"
     query((resources / "service-execution/src/main/resources/schema.sql").read_text(encoding="utf-8-sig"), "execution")
@@ -55,11 +58,34 @@ def setup():
     ready(lambda: "Started ExecutionApplication" in compose("logs", "--tail=100", "execution"), "Execution")
 
 
+@contextmanager
+def blocked_publisher():
+    """连接仍可用时令本轮 Broker 暂停接收发布，保留 Lab 的 3 秒确认时限。"""
+    watermark = ("exec", "-T", "broker", "rabbitmqctl", "set_vm_memory_high_watermark")
+    compose(*watermark, "absolute", "1")
+    try:
+        yield
+    finally:
+        compose(*watermark, "0.6")
+
+
 def verify():
     report = {}
     normal = run("normal")[0]
     report["normal"] = complete(normal["id"])
     print("正常消息已落库", flush=True)
+
+    # 首次交卷会产生通知。此场景没有 User 消费者，通知补投会共用发布连接，
+    # 可能先于审计触发阻塞。先隔离验证确认超时，并按本次 runId 查证。
+    assert query("SELECT count(*) FROM lab_submission_notice_outbox") == "0"
+    with blocked_publisher():
+        timed = run("confirm-timeout")[0]["id"]
+        ready(lambda: any(timed in line and "TimeoutException" in line
+                          for line in compose("logs", "lab-a").splitlines()), "发布确认超时")
+        before = counts(timed)
+        assert before["has_payload"] and not before["confirmed"] and not before["delivered"], before
+    report["confirm_timeout"] = dict(before=before, after=complete(timed))
+    print("发布确认超时与恢复已验证", flush=True)
 
     (OUT / "hold").touch()
     crash = run("crash")[0]
@@ -82,15 +108,30 @@ def verify():
     print("消费者退出重投已验证", flush=True)
 
     compose("stop", "execution")
-    batch = run("backlog", 6)
-    assert all(not r["delivered"] for r in batch)
+    # 反过来让交卷通知先遭遇阻塞。此处等待真实的通知重试，不更改投递时间或删除通知。
+    # 同一连接上的新审计可能在发出前等待，不能要求每条消息都进入 confirm 计时。
+    event = str(UUID(query(f"""SELECT event_id FROM lab_submission_notice_outbox
+                               WHERE submitted_run_id='{UUID(rid)}' AND kind='SUBMITTED'""")))
+    with blocked_publisher():
+        ready(lambda: any(event in line and "TimeoutException" in line
+                          for line in compose("logs", "lab-a").splitlines()), "交卷通知发布先受阻")
+        batch = run("backlog", 6)
+        assert all(not row["delivered"] for row in batch)
+        ready(lambda: query("""SELECT count(*)>0 FROM lab_workflow_run
+                              WHERE audit_payload IS NOT NULL AND audit_attempts>0""") == "t", "审计已领取")
+        pending = query("""SELECT count(*) FROM lab_workflow_run
+                           WHERE status='SUCCEEDED' AND dispatch_attempts=1 AND audit_payload IS NOT NULL
+                             AND audit_published_at IS NULL AND audit_delivered_at IS NULL""")
+        assert pending == "6", pending
+    print("通知先阻塞时六条运行结果与待投审计已保留", flush=True)
     ready(lambda: query("SELECT count(*) FROM lab_workflow_run WHERE audit_payload IS NOT NULL AND audit_published_at IS NOT NULL") == "6",
           "积压已全部进入 Broker")
     started = time.monotonic()
     compose("start", "execution")
     ready(lambda: query("SELECT count(*) FROM lab_workflow_run WHERE audit_payload IS NOT NULL") == "0", "积压追平")
     elapsed = round(time.monotonic() - started, 3)
-    report["backlog"] = dict(count=6, recovery_seconds_including_startup=elapsed, rows=[complete(r["id"]) for r in batch])
+    report["backlog"] = dict(count=6, pending_during_notice_block=int(pending),
+                             recovery_seconds_including_startup=elapsed, rows=[complete(r["id"]) for r in batch])
     print("积压已追平", flush=True)
 
     (OUT / "reject-read").touch()
@@ -124,16 +165,6 @@ def verify():
     assert before["has_payload"] and not before["delivered"]
     compose("start", "broker")
     report["broker_offline"] = dict(before=before, after=complete(offline))
-
-    # 独立 Broker 触发内存告警，连接仍在而发布确认迟到；不改变 Lab 的 3 秒确认时限。
-    compose("exec", "-T", "broker", "rabbitmqctl", "set_vm_memory_high_watermark", "absolute", "1")
-    timed = run("confirm-timeout")[0]["id"]
-    ready(lambda: any(timed in s and "TimeoutException" in s for s in compose("logs", "lab-a").splitlines()),
-          "发布确认超时")
-    before = counts(timed)
-    assert before["has_payload"] and not before["confirmed"]
-    compose("exec", "-T", "broker", "rabbitmqctl", "set_vm_memory_high_watermark", "0.6")
-    report["confirm_timeout"] = dict(before=before, after=complete(timed))
 
     compose("stop", "execution")
     switch = run("switch")[0]["id"]

@@ -55,7 +55,7 @@ public record WorkflowPlan(List<Step> steps) {
     public record Chat(String provider, String model, Map<String, Number> parameters, List<Prompt> prompts,
                        int historyTurns) implements Operation {}
     public record Prompt(String role, Expression body) {}
-    public record Agent(Chat chat, List<String> tools, int maxSteps) implements Operation {}
+    public record Agent(Chat chat, List<String> tools, int maxSteps, int contextBytes) implements Operation {}
     public record Http(String endpoint, Map<String, Value> arguments) implements Operation {}
     public record Document(UUID dataset, UUID document) implements Operation {}
     public record Answer(Expression body) implements Operation {}

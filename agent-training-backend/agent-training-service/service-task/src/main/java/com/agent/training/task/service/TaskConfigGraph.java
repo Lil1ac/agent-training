@@ -87,6 +87,11 @@ record TaskConfigGraph(String start, Map<String, JsonNode> nodes, Set<Link> link
                         && java.util.Objects.equals(WorkflowCompiler.ownerOf(node), WorkflowCompiler.ownerOf(answer.nodes.get(id))),
                 "模板节点 " + id + " 须与参考答案的节点 ID、类型一致"));
         links.forEach(link -> require(answer.links.contains(link), "模板连线须与参考答案一致：" + link.source + " → " + link.target));
+        requireSameInputs(answer);
+    }
+
+    /** 自由作答允许不同图结构，但两张画布必须都能接收题面规定的输入。 */
+    void requireSameInputs(TaskConfigGraph answer) {
         require(inputs.keySet().equals(answer.inputs.keySet()), "模板与参考答案的开始输入变量须一致");
         inputs.forEach((name, variable) -> {
             JsonNode reference = answer.inputs.get(name);

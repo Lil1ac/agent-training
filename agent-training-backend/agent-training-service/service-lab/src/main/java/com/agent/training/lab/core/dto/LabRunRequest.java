@@ -13,6 +13,8 @@ import java.util.UUID;
 public class LabRunRequest {
     /** 同一次运行的重发沿用此 ID，显式重新运行时生成新 ID。 */
     private UUID requestId;
+    /** 仅显式增量试跑设置，参与请求摘要。 */
+    private UUID baseRunId;
     private UUID userId;
     private UUID taskId;
     private Object inputs;

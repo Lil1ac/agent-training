@@ -4,7 +4,7 @@
       <div class="collection-heading__copy">
         <div class="collection-title">
           <h2>{{ title }}</h2>
-          <span class="collection-count">{{ total.toLocaleString() }} {{ unit }}</span>
+          <span class="collection-count" aria-live="polite">{{ total.toLocaleString() }} {{ unit }}</span>
         </div>
         <p v-if="description">{{ description }}</p>
       </div>
@@ -14,7 +14,7 @@
       <slot name="filters" />
     </form>
     <div v-loading="loading" :aria-busy="loading" class="collection-results"><slot /></div>
-    <footer v-if="$slots.pagination" class="collection-pagination"><slot name="pagination" /></footer>
+    <footer v-if="$slots.pagination && total > 0" class="collection-pagination"><slot name="pagination" /></footer>
   </section>
 </template>
 
@@ -47,7 +47,7 @@ defineEmits<{ search: [] }>()
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-  padding: 22px 24px 18px;
+  padding: 18px 20px 14px;
 }
 .collection-title,
 .collection-actions,
@@ -60,7 +60,7 @@ defineEmits<{ search: [] }>()
 .collection-title { gap: 12px; }
 .collection-title h2 {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1.4;
   font-weight: 650;
 }
@@ -78,7 +78,7 @@ defineEmits<{ search: [] }>()
 .collection-actions :deep(.el-button + .el-button),
 .collection-filters :deep(.el-button + .el-button) { margin-left: 0; }
 .collection-filters {
-  padding: 0 24px 20px;
+  padding: 0 20px 18px;
   gap: 10px;
 }
 .collection-filters :deep(.el-input),
@@ -103,8 +103,10 @@ defineEmits<{ search: [] }>()
   font-size: 13px;
   font-weight: 600;
 }
-.collection-results :deep(.el-table td.el-table__cell) { padding-block: 12px; }
-.collection-results :deep(.el-table__empty-block) { min-height: 126px; }
+.collection-results :deep(.el-table td.el-table__cell) { padding-block: 10px; font-variant-numeric: tabular-nums; }
+.collection-results :deep(.el-table__empty-block) { min-height: 168px; }
+.collection-results :deep(.el-button.is-link) { min-height: 30px; font-size: 13px; }
+.collection-results :deep(.el-table .cell) { line-height: 1.5; }
 .collection-pagination {
   padding: 14px 20px;
   display: flex;

@@ -1,9 +1,11 @@
 package com.agent.training.task.controller;
 
+import com.agent.training.common.annotation.Audited;
 import com.agent.training.common.annotation.RequireTeacher;
 import com.agent.training.common.auth.RequestIdentity;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.ApiResponse;
+import com.agent.training.task.service.PracticeAiService;
 import com.agent.training.task.service.TaskAiGenerationService;
 import com.agent.training.task.service.TaskConfigImportService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -20,20 +22,33 @@ import java.util.UUID;
 
 @RequireTeacher
 @RestController
-@RequestMapping("/api/task/manage/config")
+@RequestMapping("/api/task/manage")
 @RequiredArgsConstructor
 public class TaskAiGenerationController {
     private final TaskAiGenerationService generation;
+    private final PracticeAiService practice;
 
-    @PostMapping("/generate")
+    @PostMapping("/config/generate")
     @Operation(summary = "根据实训要求生成任务草稿预览")
     public TaskConfigImportService.Preview generate(@RequestBody JsonNode request) {
+        String requirement = requirement(request);
+        return generation.generate(RequestIdentity.current().self(null), modelId(request.get("modelId")), requirement);
+    }
+
+    @PostMapping("/practice/generate")
+    @Audited(action = "generate_practice", summary = "AI 创建题库草稿")
+    @Operation(summary = "生成未发布的题目、起始图、参考图和判题用例")
+    public UUID generatePractice(@RequestBody JsonNode request) {
+        String requirement = requirement(request);
+        return practice.create(RequestIdentity.current().self(null), modelId(request.get("modelId")), requirement);
+    }
+
+    private static String requirement(JsonNode request) {
         if (request == null || !request.isObject() || !request.path("requirement").isTextual()
                 || request.size() != (request.has("modelId") ? 2 : 1)) {
             throw new BusinessException("bad_request", "实训要求须为文本。");
         }
-        return generation.generate(RequestIdentity.current().self(null), modelId(request.get("modelId")),
-                request.path("requirement").textValue());
+        return request.path("requirement").textValue();
     }
 
     private static UUID modelId(JsonNode value) {

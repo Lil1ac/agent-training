@@ -8,6 +8,9 @@ import taskApi from '@/api/taskApi'
 import userApi from '@/api/userApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import { useAppStore } from '@/stores/appStore'
+import { traceStatusLabel } from '@/utils/executionTraceFormat'
+import { confirmClearCache } from '@/utils/clearCache'
+import { studentTaskRoute } from '@/utils/studentNavigation'
 
 // ---------- types ----------
 
@@ -36,8 +39,11 @@ interface PageEntry {
   adminOnly?: boolean
 }
 
+const roleNames: Record<string, string> = { student: '学员', teacher: '教师', admin: '管理员' }
+
 const studentPages: PageEntry[] = [
-  { name: 'learning-dashboard', title: '实训首页', description: '查看学习计划和最近执行', path: '/learning/dashboard' },
+  { name: 'learning-dashboard', title: 'Agent 题库', description: '查找题目、查看提交与成绩', path: '/learning/dashboard' },
+  { name: 'learning-overview', title: '实训工作台', description: '查看实训概览和任务目录', path: '/learning/overview' },
   { name: 'learning-knowledge', title: '我的知识库', description: '管理个人文档，查看教师共享资料', path: '/learning/knowledge' },
   { name: 'learning-execution-trace', title: '我的执行记录', description: '查看历史运行和追踪详情', path: '/learning/execution-trace' },
   { name: 'learning-my-statistics', title: '我的统计', description: '查看练习统计和任务表现', path: '/learning/my-statistics' }
@@ -60,6 +66,8 @@ const adminPages: PageEntry[] = [
   { name: 'admin-student-workflows', title: '学生工作流', description: '维护学生工作流与进度数据', path: '/admin/student-workflows' },
   { name: 'admin-execution-traces', title: '执行轨迹', description: '查询和维护执行轨迹反馈标签', path: '/admin/execution-traces' },
   { name: 'admin-execution-snapshots', title: '执行快照', description: '只读查看节点快照数据', path: '/admin/execution-snapshots' },
+  { name: 'admin-workflow-models', title: '模型配置', description: '查看平台默认模型', path: '/admin/workflow-models' },
+  { name: 'admin-knowledge-archive', title: '知识库归档', description: '查询归档的知识库文档', path: '/admin/knowledge-archive' },
   { name: 'admin-audit', title: '审计日志', description: '查询管理员和业务操作记录', path: '/admin/audit' }
 ]
 
@@ -113,7 +121,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
 
     if (audience.value === 'student') {
       all.push(
-        { id: 'act_continue', title: '继续最近任务', description: '从上次离开的地方继续', category: 'action', icon: 'VideoPlay', route: { name: 'learning-dashboard' } },
+        { id: 'act_continue', title: '继续最近任务', description: '从上次离开的地方继续', category: 'action', icon: 'VideoPlay', route: { name: 'learning-overview' } },
         { id: 'act_failed', title: '查看失败复盘', description: '查看最近的执行失败原因', category: 'action', icon: 'Warning', route: { name: 'learning-execution-trace' } },
         { id: 'act_stats', title: '查看我的统计', description: '成功率、耗时、Token 分析', category: 'action', icon: 'TrendCharts', route: { name: 'learning-my-statistics' } }
       )
@@ -132,7 +140,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
 
     all.push(
       { id: 'act_refresh', title: '刷新当前页面', description: '重新加载当前页面数据', category: 'action', icon: 'Refresh', onSelect: () => router.go(0) },
-      { id: 'act_clear_cache', title: '清理本地缓存', description: '清除缓存并刷新页面', category: 'action', icon: 'Delete', onSelect: () => { localStorage.clear(); location.reload() } }
+      { id: 'act_clear_cache', title: '清理本地缓存', description: '清除缓存并刷新页面', category: 'action', icon: 'Delete', onSelect: confirmClearCache }
     )
 
     if (audience.value === 'teacher' || audience.value === 'admin' || isAdmin.value) {
@@ -174,18 +182,18 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
           tasks: (Array.isArray(tasks) ? tasks : []).map(task => ({
             id: `biz_task_${task.id}`,
             title: task.name || task.id,
-            description: `任务 — ${task.difficulty || ''} ${task.publishStatus || ''}`,
+            description: ['任务', task.difficulty, task.publishStatus === 'PUBLISHED' ? '已发布' : task.publishStatus === 'DRAFT' ? '草稿' : ''].filter(Boolean).join(' · '),
             category: 'business' as const,
             icon: 'Collection',
             route: audience.value === 'student'
-              ? { name: 'learning-training-mode', params: { taskId: task.id } }
+              ? studentTaskRoute(task)
               : { name: 'workspace-task-manage', query: { taskId: task.id } }
           })),
           users: []
         }
       }
       const filtered = bizCache.value.tasks.filter(item =>
-        `${item.title} ${item.description}`.toLowerCase().includes(t)
+        `${item.title} ${item.description}`.toLowerCase().includes(t.toLowerCase())
       )
       out.push(...filtered.slice(0, 5))
     } catch { /* no task search available */ }
@@ -198,7 +206,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
           out.push({
             id: `biz_user_${u.id}`,
             title: u.username,
-            description: `用户 — ${u.role || '未知角色'}`,
+            description: roleNames[u.role?.toLowerCase() || ''] || '用户',
             category: 'business',
             icon: 'User',
             route: { name: 'workspace-student-task-progress', query: { userId: u.id } }
@@ -215,7 +223,7 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
           out.push({
             id: `biz_exec_${e.id}`,
             title: `执行 ${e.runIdShort || e.id.slice(0, 8)}`,
-            description: `状态: ${e.status} — 用户 ${e.userId?.slice(0, 8) || '?'}`,
+            description: [traceStatusLabel(e.status || ''), e.userId?.slice(0, 8)].filter(Boolean).join(' · '),
             category: 'business',
             icon: 'VideoPlay',
             route: { name: 'workspace-execution-manage', query: { keyword: e.id.slice(0, 8) } }
@@ -254,55 +262,36 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
         const biz = await businessResults(t)
         // Only update if query hasn't changed
         if (query.value.trim() === t) {
-          results.value = [...pageResults(t), ...quickActions(t), ...biz]
-          if (syncResults.length === 0 && biz.length === 0) {
-            results.value = getSuggestions()
-          }
+          results.value = [...syncResults, ...biz]
         }
       } catch { /* ignore */ }
-      finally { loading.value = false }
+      finally { if (query.value.trim() === t) loading.value = false }
     }, 300)
   }
 
+  // 页面只接受各自定义的路由参数，找不到内容时提供当前角色可到达的入口。
   function getSuggestions(): CommandResult[] {
-    return [
-      { id: 'sug_exec', title: '搜索执行记录', description: `在记录中搜索 "${query.value}"`, category: 'action', icon: 'Search', route: audience.value === 'student' ? { name: 'learning-execution-trace' } : { name: 'workspace-execution-manage', query: { keyword: query.value } } },
-      { id: 'sug_user', title: '搜索用户', description: `在用户列表中搜索 "${query.value}"`, category: 'action', icon: 'User', route: { name: 'workspace-user-manage', query: { keyword: query.value } } },
-      { id: 'sug_task', title: '搜索任务', description: `在任务配置中搜索 "${query.value}"`, category: 'action', icon: 'Collection', route: { name: 'workspace-task-manage', query: { keyword: query.value } } }
-    ]
+    return pageResults('').slice(0, 3)
   }
 
-  // ---------- defaults ----------
-
-  function defaultResults(): CommandResult[] {
-    const items: CommandResult[] = []
-
-    // Recent visits
-    if (appStore.recentVisits.length > 0) {
-      for (const v of appStore.recentVisits.slice(0, 5)) {
-        items.push({
-          id: `recent_${typeof v.route === 'object' && 'name' in v.route ? String(v.route.name) : ''}`,
-          title: v.title,
-          description: '最近访问',
-          category: 'page',
-          icon: v.icon || 'Clock',
-          route: v.route
-        })
-      }
-    }
-
-    return items
-  }
-
-  // ---------- grouping ----------
-
+  // 鼠标点击、方向键和回车共用同一份有序结果，包含空搜索时的常用入口。
   const groupedResults = computed<CommandGroup[]>(() => {
-    const list = query.value.trim() ? results.value : defaultResults()
+    if (!query.value.trim()) {
+      const recent = appStore.recentVisits.filter(v => typeof v.route === 'string' || 'name' in v.route || 'path' in v.route)
+        .slice(0, 5).map((v, index): CommandResult => ({
+          ...v, id: 'recent_' + index, description: '', category: 'page', icon: v.icon || 'Clock'
+        }))
+      const common = pageResults('').filter(p => !recent.some(v => typeof v.route === 'object' && 'name' in v.route
+        && p.id === 'page_' + String(v.route.name)))
+      return [{ label: '最近访问', items: recent }, { label: '常用入口', items: common }].filter(g => g.items.length)
+    }
+    const list = results.value
+    if (!list.length) return loading.value ? [] : [{ label: '没有匹配项，试试这些页面', items: getSuggestions() }]
     const groups = new Map<string, CommandResult[]>()
 
     const labelMap: Record<string, string> = {
       page: '页面导航',
-      business: '业务对象',
+      business: '相关结果',
       action: '快捷操作'
     }
 
@@ -348,8 +337,8 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
       item.onSelect()
     } else if (item.route) {
       router.push(item.route)
+      appStore.recordVisit({ title, route: item.route, icon: item.icon })
     }
-    appStore.recordVisit({ title, route: item.route || {} })
     close()
   }
 
@@ -361,7 +350,8 @@ export function useCommandPalette(audience: Ref<'student' | 'teacher' | 'admin'>
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (!visible.value) return
+    // 中文输入法确认候选词时也会触发 Enter，不能在此时跳页。
+    if (!visible.value || e.isComposing || e.keyCode === 229) return
 
     const flat = flatResults.value
     switch (e.key) {

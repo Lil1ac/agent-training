@@ -20,7 +20,8 @@
         添加
       </el-button>
     </div>
-    <p class="form-tip">下游节点通过变量名引用输入值。</p>
+    <p v-if="practice" class="form-tip">自动评测按题面字段名传入文本或段落。更改变量名后，请核对样例和下游引用。</p>
+    <p v-else class="form-tip">下游节点通过变量名引用输入值。</p>
 
     <div v-if="displayVariables.length === 0" class="empty-tip">暂无变量，请点击添加</div>
     <div v-else class="start-var-list">
@@ -61,7 +62,8 @@
       <el-form label-position="top" class="start-var-dialog-form">
         <el-form-item label="字段类型" required>
           <el-select v-model="dialogForm.type" class="full-width" @change="onDialogTypeChange">
-            <el-option v-for="option in VARIABLE_TYPE_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
+            <el-option v-for="option in VARIABLE_TYPE_OPTIONS" :key="option.value" :label="option.label" :value="option.value"
+            :disabled="!!practice && !isTextLike(option.value)" />
           </el-select>
         </el-form-item>
         <el-form-item label="变量名" required>
@@ -118,6 +120,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import { usePracticeContext } from '../../composables/usePracticeContext'
 import { Delete, EditPen, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -130,6 +133,7 @@ import {
   type StartVariableType
 } from './startVariables'
 
+const practice = usePracticeContext()
 const VARIABLE_TYPE_OPTIONS: Array<{ label: string; value: StartVariableType }> = [
   { label: '文本', value: 'text-input' },
   { label: '段落', value: 'paragraph' },

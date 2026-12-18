@@ -20,6 +20,8 @@ export interface TaskTestCaseGroup {
 
 export interface Task {
   id: string
+  practiceCode?: string | null
+  practice?: import('./Practice').PracticeProblem | null
   name: string
   description?: string
   standardStepProtocol?: StandardStepProtocol | null

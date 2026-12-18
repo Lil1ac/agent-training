@@ -2,7 +2,8 @@
   <div
     ref="editRef"
     class="variable-chip-input"
-    :class="{ 'is-disabled': disabled }"
+    :class="{ 'is-disabled': disabled, 'variable-drop-target': canDrop }"
+    @dragover="drag.over($event,canDrop)" @drop="dropField"
     :contenteditable="!disabled"
     :data-placeholder="placeholder"
     :style="boxStyle"
@@ -17,6 +18,7 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, onMounted, onUnmounted, computed } from 'vue'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
+import { useVariableDrag } from '../../composables/useVariableDrag'
 
 const VAR_REG = /\{\{#([^#]+)#\}\}/g
 
@@ -447,6 +449,13 @@ function insertAtCursor(text: string) {
       setCaretToCharacterOffset(el, newCursorPos)
     })
   })
+}
+
+const drag=useVariableDrag()
+const canDrop=computed(() => !props.disabled && !!drag.match(props.variableGroups || []))
+function dropField(e:DragEvent) {
+  const item=drag.take(e, props.disabled ? [] : props.variableGroups || [])
+  if (item) insertAtCursor('{{#'+item.node+'.'+item.key+'#}}')
 }
 
 defineExpose({ insertAtCursor })

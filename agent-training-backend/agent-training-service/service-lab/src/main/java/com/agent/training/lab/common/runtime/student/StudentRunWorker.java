@@ -93,6 +93,7 @@ public class StudentRunWorker {
             }
             journal.bind(prepared.plan());
             var result = engine.execute(actor, prepared, claim.run().id().toString(), claim.remaining(), journal);
+            if (journal.reused() > 0) metrics.counter("lab.dag.nodes.reused").increment(journal.reused());
             if (journal.restored() > 0) metrics.counter("lab.dag.nodes.restored").increment(journal.restored());
             if (journal.outcomeUnknown()) {
                 uncertain(claim);

@@ -39,7 +39,7 @@
 
     <section class="document-list" aria-label="文档列表">
       <header class="list-header">
-        <h3>文档 <span>{{ records.length }}</span></h3>
+        <h3 aria-live="polite">文档 <span>{{ search.trim() ? filtered.length + ' / ' : '' }}{{ records.length }}</span></h3>
         <div class="filters">
           <el-input v-model="search" clearable :prefix-icon="Search" placeholder="搜索文档" aria-label="搜索文档" />
           <el-button :icon="Refresh" :loading="loading" :disabled="working" title="刷新" aria-label="刷新文档" @click="emit('refresh')" />
@@ -67,7 +67,7 @@
             <div v-if="doc.documentId" class="row-actions">
               <el-button link type="primary" @click="view(doc)">查看内容</el-button>
               <el-button link :disabled="busy" @click="download(doc)">下载原件</el-button>
-              <el-button v-if="writable" class="delete-action" :icon="Delete" aria-label="删除" title="删除文档" link
+              <el-button v-if="writable" class="delete-action" :icon="Delete" :aria-label="'删除文档 ' + doc.fileName" title="删除文档" link
                 :disabled="busy || dataset.rebuilding" @click="removeDocument(doc)" />
             </div>
           </li>
@@ -219,7 +219,7 @@ async function manage(command: string) {
 .back { display: inline-flex; gap: 5px; text-decoration: none; font-size: 14px; color: var(--student-muted); margin-bottom: 20px; }
 .list-header { justify-content: space-between; gap: 16px; }
 .dataset-heading { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 24px; padding: 6px 0 10px; }
-.dataset-heading .library-cover { width: 84px; }
+.dataset-heading .library-cover { width: 70px; }
 .metadata > span, .file-state, .preview-title { display: flex; align-items: center; gap: 6px; }
 .metadata > .library-status { gap: 7px; }
 .file-state { flex-wrap: wrap; gap: 4px 10px; }
@@ -245,7 +245,7 @@ h2 { margin: 0; font-size: var(--portal-title-size); line-height: 1.4; overflow-
   margin-top: var(--portal-gap); border: 1px solid var(--student-border); border-radius: var(--portal-radius);
   background: var(--student-surface); box-shadow: var(--portal-shadow); container-type: inline-size;
 }
-.list-header { padding: 20px 22px; flex-wrap: wrap; }
+.list-header { padding: 16px 20px; flex-wrap: wrap; }
 h3 { margin: 0; font-size: 18px; }
 h3 span { font-size: 14px; font-weight: 500; margin-left: 5px; color: var(--student-muted); }
 .filters { max-width: 100%; }
@@ -255,7 +255,7 @@ h3 span { font-size: 14px; font-weight: 500; margin-left: 5px; color: var(--stud
 ul { padding: 0; list-style: none; margin: 0; }
 .column-labels, li {
   display: grid; grid-template-columns: minmax(0, 1fr) clamp(145px, 22cqw, 250px) 195px;
-  align-items: center; gap: 14px; padding: 17px 22px; border-top: 1px solid var(--portal-line);
+  align-items: center; gap: 14px; padding: 13px 20px; border-top: 1px solid var(--portal-line);
 }
 .column-labels {
   background: var(--student-hover); padding-block: 11px; font-size: 13px;
@@ -279,7 +279,7 @@ ul { padding: 0; list-style: none; margin: 0; }
 .preview-title div span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 3px; font-size: 13px; color: var(--student-muted); overflow-wrap: anywhere; }
 :global(.library-preview .el-drawer__header) { gap: 12px; }
 :global(.library-preview .el-drawer__body) { overscroll-behavior: contain; background: var(--student-shell-bg); }
-.knowledge-content :deep(.el-collapse) { border: 0; border-radius: 12px; overflow: hidden; }
+.knowledge-content :deep(.el-collapse) { border: 0; border-radius: var(--portal-radius); overflow: hidden; }
 .knowledge-content :deep(.el-collapse-item__header) { padding-inline: 16px; font-size: 14px; }
 .knowledge-content :deep(.el-collapse-item__content) { padding: 0 16px 14px; }
 .knowledge-content :deep(.el-collapse-item__header), .knowledge-content :deep(.el-collapse-item__wrap) {
@@ -287,7 +287,7 @@ ul { padding: 0; list-style: none; margin: 0; }
 }
 .knowledge-content :deep(.content-segment) {
   background: var(--student-surface); padding: 18px; border: 1px solid var(--student-border);
-  box-shadow: var(--portal-shadow); border-radius: 12px;
+  box-shadow: var(--portal-shadow); border-radius: var(--portal-radius);
 }
 .knowledge-content :deep(.segment-toolbar) { gap: 7px 10px; font-size: 14px; }
 .knowledge-content :deep(.segment-toolbar .el-button) { margin: 0; }

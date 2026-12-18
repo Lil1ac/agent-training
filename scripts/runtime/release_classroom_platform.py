@@ -28,6 +28,7 @@ from verify_release_smoke import (
 BUSINESS_SERVICES = ("user", "task", "execution", "lab", "resource")
 SERVICES = (*BUSINESS_SERVICES, "gateway")
 REDIS_IMAGE = "redis:7"
+REDIS_DATABASE = "0"
 STARTUP_BATCH_SIZE = 3
 
 
@@ -37,6 +38,7 @@ class ClassroomPlatform:
     teacher_headers: dict[str, str] = field(repr=False)
     teacher_credentials: dict[str, str] = field(repr=False)
     database: object = field(default=None, repr=False)
+    quota_redis: str | None = field(default=None, repr=False)
 
 
 @contextmanager
@@ -57,10 +59,11 @@ def redis():
             require(time.monotonic() < deadline, "隔离 Redis 启动超时")
             time.sleep(0.25)
         host, port = docker_loopback_address(name, 6379).split(":")
-        yield {
+        yield name, {
             "SPRING_DATA_REDIS_HOST": host,
             "SPRING_DATA_REDIS_PORT": port,
             "SPRING_DATA_REDIS_PASSWORD": password,
+            "SPRING_DATA_REDIS_DATABASE": REDIS_DATABASE,
         }
 
 
@@ -147,13 +150,16 @@ def deployment_environment(model_url=None, lesson_url=None):
 @contextmanager
 def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_url=None, embedding_model=None,
                        runner_url=None, code_token=None, document_token=None, mcp_url=None, mcp_token=None,
-                       campus=None, postgres_bin=None, storage=None, probe=None):
+                       campus=None, postgres_bin=None, storage=None, probe=None, weather_url=None):
     fixtures = deployment_environment(model_url, lesson_url)
     if campus is not None:
         require(not (model_url or embedding_model or lesson_url), "校方验收不能混用其他模型端点")
     if storage:
         require(not postgres_bin, "对象和向量验收需要隔离容器")
         deployment_environment(storage.endpoint)
+    if weather_url:
+        require(weather_url == model_url and campus is None, '天气替身仅限隔离验收')
+        deployment_environment(weather_url)
     if mcp_url:
         deployment_environment(mcp_url)
     if runner_url:
@@ -165,7 +171,9 @@ def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_u
             schemas.append(package.read("BOOT-INF/classes/schema.sql"))
             if storage and service == "resource":
                 schemas.append(package.read("BOOT-INF/classes/db/migration/optional/V20261215_pgvector.sql"))
-    if not postgres_bin:
+    # 仅本机 PostgreSQL 的模拟验收可关闭共享配额。校方调用必须使用本轮独占 Redis。
+    use_redis = not postgres_bin or campus is not None
+    if use_redis:
         require_local_docker()
     common = production_env(secrets.token_hex(32))
     java = locate_java({key: value for key, value in common.items() if key.upper() in SYSTEM_ENV_KEYS})
@@ -177,10 +185,10 @@ def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_u
         database_fixture = postgres_instance(postgres_bin, schema) if postgres_bin else database(schema, vector=bool(storage))
         container, pg = stack.enter_context(database_fixture)
         pg_configs = prepare_database_roles(container, pg["SPRING_DATASOURCE_URL"])
-        # 平台默认支持数据库直读。禁止本机验收偶然连到日常 Redis，该模式不覆盖榜单和缓存。
+        quota_redis, redis_config = stack.enter_context(redis()) if use_redis else (None, {})
         cache_config = ({"TASK_STUDENT_SNAPSHOT_MODE": "DATABASE", "MANAGEMENT_HEALTH_REDIS_ENABLED": "false",
                          "SPRING_DATA_REDIS_HOST": "127.0.0.1", "SPRING_DATA_REDIS_PORT": "0"}
-                        if postgres_bin else stack.enter_context(redis()))
+                        if postgres_bin else redis_config)
 
         # 先保留本轮全部端口。分批并行启动降低 JVM 和 Spring 初始化的内存峰值。
         # 故障验收的第二个 Lab 与主实例共用测试数据库，额外管理端口只监听本机。
@@ -202,6 +210,10 @@ def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_u
                     **common, **fixtures, **cache_config, **pg_configs.get(service, {}),
                     "SERVER_PORT": str(ports[name]), "SPRING_APPLICATION_JSON": discovery,
                 }
+                if name == "resource":
+                    config.update(redis_config, WORKFLOW_MODEL_QUOTA_ENABLED="true" if quota_redis else "false")
+                    if weather_url:
+                        config.update(PRACTICE_WEATHER_URL=weather_url + "/v1/forecast")
                 # 校方配置仅由显式的真实验收入口提供，不合入共享环境、临时文件或命令行。
                 if campus is not None and name == "resource":
                     config.update(ECNU_API_KEY=campus.key, ECNU_CHAT_MODEL=campus.chat, KNOWLEDGE_SYNC_INTERVAL_MS="200")
@@ -255,4 +267,4 @@ def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_u
         health = request_json(gateway_url, "测试网关健康检查", "/actuator/health")
         require(health == {"status": "UP"}, "测试网关健康检查未就绪")
         teacher_headers, teacher_credentials = register_teacher(gateway_url, container)
-        yield ClassroomPlatform(gateway_url, teacher_headers, teacher_credentials, container)
+        yield ClassroomPlatform(gateway_url, teacher_headers, teacher_credentials, container, quota_redis)

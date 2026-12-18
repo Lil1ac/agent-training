@@ -4,12 +4,30 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from local_postgres import postgres_instance
 from verify_release_smoke import ROOT
 
 
 class IsolatedPostgresTest(unittest.TestCase):
+    def test_transient_windows_directory_lock_does_not_hide_the_result(self):
+        from local_postgres import remove_stopped_cluster
+        cache = (ROOT / ".cache").resolve()
+        cache.mkdir(exist_ok=True)
+        with TemporaryDirectory(prefix="classroom-pg-", dir=cache) as directory:
+            path = Path(directory)
+            busy = OSError("临时文件尚未释放")
+            busy.winerror = 145
+            with patch("local_postgres.shutil.rmtree", side_effect=[busy, None]) as remove:
+                remove_stopped_cluster(path, cache)
+                self.assertEqual(remove.call_count, 2)
+            (path / "data").mkdir()
+            (path / "data" / "postmaster.pid").touch()
+            with self.assertRaises(RuntimeError):
+                remove_stopped_cluster(path, cache)
+            self.assertTrue(path.exists())
+
     def test_requires_explicit_postgresql_tools(self):
         with TemporaryDirectory(dir=ROOT) as empty:
             with self.assertRaisesRegex(RuntimeError, "PostgreSQL"):

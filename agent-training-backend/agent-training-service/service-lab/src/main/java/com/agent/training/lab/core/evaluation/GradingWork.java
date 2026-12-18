@@ -13,6 +13,10 @@ record GradingWork(Case answer, List<GenericEvaluationJudge.Item> items) {
         return new GradingWork(result, List.of());
     }
 
+    GradingWork withUsage(com.agent.training.lab.common.runtime.student.GradingUsage.Snapshot usage) {
+        return new GradingWork(answer.withUsage(usage), items);
+    }
+
     boolean needsJudge() {
         return answer.status() == Status.PENDING;
     }
@@ -20,7 +24,7 @@ record GradingWork(Case answer, List<GenericEvaluationJudge.Item> items) {
     Case unavailable(String reason) {
         return new Case(answer.name(), Status.ERROR, answer.inputs(), answer.output(), answer.checks(), reason,
                 answer.evidence(), null, answer.referenceText(), answer.expectedFacts(), answer.referenceCitation(),
-                RetryMode.GRADE);
+                RetryMode.GRADE, answer.usage());
     }
 
     Case verdict(List<Judgment> judgments) {
@@ -28,6 +32,6 @@ record GradingWork(Case answer, List<GenericEvaluationJudge.Item> items) {
         return new Case(answer.name(), status, answer.inputs(), answer.output(), answer.checks(),
                 status == Status.ERROR ? "语义评分暂无法完成" : null, answer.evidence(), judgments,
                 answer.referenceText(), answer.expectedFacts(), answer.referenceCitation(),
-                status == Status.ERROR ? RetryMode.GRADE : null);
+                status == Status.ERROR ? RetryMode.GRADE : null, answer.usage());
     }
 }

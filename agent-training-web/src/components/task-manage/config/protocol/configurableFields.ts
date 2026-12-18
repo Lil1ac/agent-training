@@ -87,7 +87,8 @@ const FIELDS_BY_NODE_TYPE: Record<string, ConfigurableFieldItem[]> = {
     { label: '最多处理项数', path: 'data.limit' }
   ],
   'iteration-start': [...COMMON_FIELDS],
-  agent: [...modelFields, { label: '允许工具', path: 'data.tools' }, { label: '最大决策轮数', path: 'data.max_steps' }],
+  agent: [...modelFields, { label: '允许工具', path: 'data.tools' }, { label: '最大决策轮数', path: 'data.max_steps' },
+    { label: '上下文上限', path: 'data.context_bytes' }],
   'question-classifier': [...modelFields, { label: '分类出口', path: 'data.classes' }],
   'parameter-extractor': [...modelFields, { label: '提取字段', path: 'data.parameters' }],
   'http-request': [...COMMON_FIELDS, { label: '教学端点', path: 'data.endpoint' }, { label: '端点参数', path: 'data.arguments' }],

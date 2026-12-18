@@ -35,10 +35,11 @@
       <el-form-item label="语言">
         <el-select :model-value="formData.language" :disabled="!canEdit('data.language')" @change="switchLanguage">
           <el-option label="数值表达式" value="training.expr/1" />
-          <el-option label="Python 3" value="python3" :disabled="!languages?.includes('python3')" />
-          <el-option label="JavaScript" value="javascript" :disabled="!languages?.includes('javascript')" />
+          <el-option label="Python 3" value="python3" :disabled="!!practice || !languages?.includes('python3')" />
+          <el-option label="JavaScript" value="javascript" :disabled="!!practice || !languages?.includes('javascript')" />
         </el-select>
-        <p v-if="languages && !languages.length">当前环境未开放脚本执行，可使用数值表达式。</p>
+        <p v-if="practice">自动评测只支持数值表达式。请将上游数字绑定到变量后计算。</p>
+        <p v-else-if="languages && !languages.length">当前环境未开放脚本执行，可使用数值表达式。</p>
         <p v-else-if="script && languages && !languages.includes(formData.language)">当前环境不支持此语言。</p>
       </el-form-item>
       <div class="row">
@@ -108,6 +109,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { usePracticeContext } from '../../composables/usePracticeContext'
 import { Codemirror } from 'vue-codemirror'
 import { EditorView } from 'codemirror'
 import { EditorState } from '@codemirror/state'
@@ -118,6 +120,7 @@ import labApi from '@/api/labApi'
 import type { VariableGroup } from '../../composables/usePromptVariableGroups'
 
 defineOptions({ inheritAttrs: false })
+const practice = usePracticeContext()
 const props = defineProps<{
   formData: Record<string, any>
   variableGroups: VariableGroup[]

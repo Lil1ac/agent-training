@@ -8,7 +8,7 @@
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "test:graph": "node --experimental-strip-types --test tests/taskStore.test.ts",
-    "test:runtime": "node --experimental-strip-types --test tests/workflowRuntime.test.ts tests/knowledgeLibrary.test.ts",
+    "test:runtime": "node --experimental-strip-types --test tests/workflowRuntime.test.ts tests/knowledgeLibrary.test.ts tests/practice.test.ts tests/practiceBatch.test.ts tests/practiceTable.test.ts tests/practiceReference.test.ts tests/practiceTrial.test.ts tests/practiceReview.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

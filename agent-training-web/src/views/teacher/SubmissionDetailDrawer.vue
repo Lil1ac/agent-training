@@ -18,7 +18,7 @@
             <h2>{{ taskName }}</h2>
             <div class="submission-summary__meta">
               <span>{{ studentName }}</span>
-              <span>{{ detail.mode === 'standard' ? '标准演练' : '自由实验' }}</span>
+              <span>{{ practice ? '题库提交' : detail.mode === 'standard' ? '标准演练' : '自由实验' }}</span>
               <span v-if="detail.submittedAt">交卷于 {{ formatDateTime(detail.submittedAt) }}</span>
               <el-button v-if="detail.previousSubmittedRunId" link type="primary" :disabled="retryingCaseIndex !== null"
                 @click="submittedRunId = detail.previousSubmittedRunId">上一份交卷</el-button>
@@ -29,7 +29,8 @@
         </header>
 
         <el-tabs v-model="activeTab" class="submission-tabs">
-          <el-tab-pane label="工作流快照" name="graph">
+          <!-- 查看评测时先不挂载隐藏画布，等容器有尺寸后再让 Vue Flow 定位节点。 -->
+          <el-tab-pane label="工作流快照" name="graph" lazy>
             <div v-if="graph" class="submission-graph">
               <div class="submission-graph__canvas">
                 <WorkflowCanvas :graph="graph" read-only @node-click="selectNode" @canvas-click="selectedNodeId = null" />
@@ -74,7 +75,7 @@
             </el-empty>
           </el-tab-pane>
 
-          <el-tab-pane v-if="detail.mode === 'standard' && (evaluation?.status !== 'DISABLED' || activeTab === 'evaluation')"
+          <el-tab-pane v-if="(practice || detail.mode === 'standard') && (evaluation?.status !== 'DISABLED' || activeTab === 'evaluation')"
             label="判题" name="evaluation" lazy>
             <div class="submission-evaluation">
               <EvaluationSummary :result="evaluation" :loading="evaluationLoading"
@@ -189,6 +190,7 @@ import { formatDateTime, formatJsonSafe, getStatusTagType, traceStatusLabel } fr
 const visible = defineModel<boolean>({ required: true })
 const submittedRunId = defineModel<string>('submittedRunId', { required: true })
 const props = defineProps<{
+  practice?: boolean
   initialTab?: "graph" | "evaluation"
   taskName: string
   studentName: string
@@ -207,7 +209,7 @@ const inputLabels: Record<string, string> = { topic: '会议主题', decisions: 
 const judgmentLabels: Record<string, string> = { CORRECTNESS: '答案正确', COMPLETENESS: '要点完整', GROUNDEDNESS: '依据充分' }
 const judgmentStatusLabels = { PASSED: '通过', FAILED: '未通过', ERROR: '评分异常' }
 type Verdict = NonNullable<EvaluationJudgment['confirmedStatus']>
-const evaluationRunId = computed(() => visible.value && detail.value?.mode === 'standard' ? detail.value.submittedRunId : '')
+const evaluationRunId = computed(() => visible.value && detail.value && (detail.value.mode === 'standard' || props.practice) ? detail.value.submittedRunId : '')
 const {
   result: evaluation,
   loading: evaluationLoading,
@@ -304,7 +306,7 @@ async function loadDetail() {
     const result = await labApi.getTeacherSubmissionDetail(submittedRunId.value, request.signal)
     if (!request.signal.aborted) {
       detail.value = result
-      if (result.mode !== 'standard' && activeTab.value === 'evaluation') activeTab.value = 'graph'
+      if (!props.practice && result.mode !== 'standard' && activeTab.value === 'evaluation') activeTab.value = 'graph'
     }
   } catch {
     if (!request.signal.aborted) loadFailed.value = true

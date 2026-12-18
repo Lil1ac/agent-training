@@ -1,0 +1,247 @@
+{
+  "task": {
+    "schemaVersion": 1,
+    "name": "先定位，再查天气",
+    "mode": "workflow",
+    "difficulty": "困难",
+    "tags": [
+      "智能体",
+      "多步工具调用",
+      "决策轮数"
+    ],
+    "description": "旅行社要为出行城市核对坐标和明日预报。只问坐标时直接回复，查询天气时把定位结果交给下一次查询。",
+    "taskType": "插件工具",
+    "answerGraph": {
+      "flowVersion": "training.flow/1",
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "position": {
+              "x": 65,
+              "y": 240
+            },
+            "data": {
+              "type": "start",
+              "title": "用户输入",
+              "variables": [
+                {
+                  "variable": "question",
+                  "label": "旅行咨询",
+                  "type": "paragraph",
+                  "required": true,
+                  "max_length": 2000
+                }
+              ]
+            }
+          },
+          {
+            "id": "agent",
+            "position": {
+              "x": 400,
+              "y": 240
+            },
+            "data": {
+              "type": "agent",
+              "title": "智能体 · 定位与预报",
+              "model": {
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "query": "{{#start.question#}}",
+              "instruction": "先调用 geo.locate，参数 text 填中文城市名。只问坐标时直接原样回复查询结果，保留所有小数位和英文逗号。若问天气，务必再调用 geo.weather，参数 text 必须逐字复制第一次返回的纬度,经度。最后只输出第二次查询返回的天气词，不加句号或解释。",
+              "tools": [
+                "geo.locate",
+                "geo.weather"
+              ],
+              "max_steps": 3,
+              "context_bytes": 8192
+            }
+          },
+          {
+            "id": "end",
+            "position": {
+              "x": 735,
+              "y": 240
+            },
+            "data": {
+              "type": "end",
+              "title": "结束输出",
+              "outputs": [
+                {
+                  "variable": "answer",
+                  "value_selector": [
+                    "agent",
+                    "text"
+                  ],
+                  "value_type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-agent",
+            "source": "start",
+            "target": "agent",
+            "port": "source"
+          },
+          {
+            "id": "agent-end",
+            "source": "agent",
+            "target": "end",
+            "port": "source"
+          }
+        ]
+      }
+    }
+  },
+  "starter": {
+    "agent": {
+      "max_steps": 2,
+      "tools": [
+        "geo.locate"
+      ],
+      "instruction": "先用中文城市名查出坐标。问天气时，再用坐标查询天气，原样回复结果。"
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "practice": {
+      "code": "A1008",
+      "inputFormat": "问一个城市的坐标或明日天气。支持杭州、苏州、南京、上海、北京、广州。地名来自 GeoNames，预报取 Open-Meteo 返回的北京时间明日天气。",
+      "outputFormat": "问坐标时只调用“地名定位”，原样输出纬度,经度。问天气时先定位，再将实际坐标交给“坐标天气”，最终只回答天气词。",
+      "hints": [
+        "将地名定位和坐标天气授权给智能体。",
+        "两次查询后还要留一轮作答。",
+        "对照第一次查询结果和第二次查询参数，检查经纬度顺序与小数位。"
+      ],
+      "solution": "先用中文城市名取得坐标。只问坐标就结束，否则原样传给坐标天气。评测会核对调用顺序、坐标和当天取得的预报。",
+      "maxSteps": 48,
+      "maxModels": 3,
+      "maxTools": 2
+    },
+    "cases": [
+      {
+        "name": "杭州坐标",
+        "inputs": {
+          "question": "杭州的坐标是多少？"
+        },
+        "sample": "定位结果原文，格式为纬度,经度",
+        "weight": 1,
+        "action": "tool:geo.locate",
+        "exactTools": 1,
+        "checks": [
+          {
+            "id": "rule-1-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.locate"
+          }
+        ]
+      },
+      {
+        "name": "苏州天气",
+        "inputs": {
+          "question": "苏州明天天气如何？"
+        },
+        "sample": "明日天气词，如“多云”",
+        "weight": 1,
+        "action": "tools:geo.locate,geo.weather",
+        "exactTools": 2,
+        "checks": [
+          {
+            "id": "rule-2-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.weather"
+          }
+        ]
+      },
+      {
+        "name": "杭州天气",
+        "inputs": {
+          "question": "杭州明天天气如何？"
+        },
+        "weight": 1,
+        "action": "tools:geo.locate,geo.weather",
+        "exactTools": 2,
+        "checks": [
+          {
+            "id": "rule-3-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.weather"
+          }
+        ]
+      },
+      {
+        "name": "上海坐标",
+        "inputs": {
+          "question": "上海的坐标是多少？"
+        },
+        "weight": 1,
+        "action": "tool:geo.locate",
+        "exactTools": 1,
+        "checks": [
+          {
+            "id": "rule-4-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.locate"
+          }
+        ]
+      },
+      {
+        "name": "南京天气",
+        "inputs": {
+          "question": "南京明天天气如何？"
+        },
+        "weight": 1,
+        "action": "tools:geo.locate,geo.weather",
+        "exactTools": 2,
+        "checks": [
+          {
+            "id": "rule-5-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.weather"
+          }
+        ]
+      },
+      {
+        "name": "北京坐标",
+        "inputs": {
+          "question": "北京的坐标是多少？"
+        },
+        "weight": 1,
+        "action": "tool:geo.locate",
+        "exactTools": 1,
+        "checks": [
+          {
+            "id": "rule-6-live",
+            "label": "核对本次查询结果",
+            "type": "LIVE_RESULT",
+            "output": "answer",
+            "outputFormat": "TEXT",
+            "expected": "geo.locate"
+          }
+        ]
+      }
+    ]
+  }
+}
