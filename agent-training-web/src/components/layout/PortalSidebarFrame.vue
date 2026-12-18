@@ -37,13 +37,14 @@ const roleLabel = computed(() => {
   color: var(--student-text);
   font-family: var(--font-body);
 }
-.sidebar-brand { padding: 24px 20px 22px; }
+.sidebar-brand { padding: 22px 20px 25px; }
+html[data-density="compact"] .sidebar-brand { padding-block: 16px; }
 .nav-menu {
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 2px 12px 16px;
+  padding: 2px 14px 16px;
   scrollbar-width: thin;
 }
 .nav-menu :deep(.nav-item) {
@@ -51,44 +52,58 @@ const roleLabel = computed(() => {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 11px;
-  min-height: 41px;
+  position: relative;
+  gap: 13px;
+  min-height: 44px;
   padding: 9px 12px;
-  margin-bottom: 3px;
+  margin-bottom: 5px;
   background: transparent;
   border: 0;
-  border-radius: 8px;
-  color: var(--student-muted);
+  border-radius: 11px;
+  color: var(--portal-secondary);
+  transition: background 140ms ease, color 140ms ease;
   font: 500 14px/1.45 var(--font-body);
   text-align: start;
   text-decoration: none;
   cursor: pointer;
 }
-.nav-menu :deep(.nav-item > .el-icon) { font-size: 18px; flex: none; }
-.nav-menu :deep(.nav-item:hover) { color: var(--student-text); background: var(--student-hover); }
+.nav-menu :deep(.nav-item > .el-icon) { font-size: 19px; flex: none; }
+@media (hover: hover) {
+  .nav-menu :deep(.nav-item:hover) { color: var(--student-text); background: var(--student-hover); }
+  .logout-btn:hover { background: var(--status-fail-bg); color: var(--status-fail-color); }
+}
 .nav-menu :deep(.nav-item.active) {
   background: var(--student-accent-soft);
   color: var(--student-accent);
   font-weight: 650;
 }
-.nav-menu :deep(.nav-section-label) { display: block; margin: 19px 12px 7px; font-size: 12px; font-weight: 600; color: var(--student-muted); }
+.nav-menu :deep(.nav-item.active::before) {
+  position: absolute;
+  content: '';
+  width: 3px;
+  height: 17px;
+  left: 0;
+  border-radius: 0 3px 3px 0;
+  background: var(--student-accent);
+}
+.nav-menu :deep(.nav-section-label) { display: block; margin: 21px 12px 8px; font-size: 12px; font-weight: 600; color: var(--student-muted); }
 .sidebar-footer {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 14px;
-  padding: 14px 2px;
+  margin: 0 16px;
+  padding: 18px 4px;
   border-top: 1px solid var(--student-border);
 }
 .avatar {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: var(--student-accent-soft);
-  color: var(--student-accent);
+  border-radius: 12px;
+  background: var(--brand-gradient);
+  color: var(--brand-on-solid);
   font-weight: 650;
 }
 .account { flex: 1; min-width: 0; display: grid; gap: 2px; }
@@ -103,7 +118,13 @@ const roleLabel = computed(() => {
   border-radius: 8px;
   background: transparent;
   color: var(--student-muted);
+  font-size: 18px;
   cursor: pointer;
 }
-.logout-btn:hover { background: var(--status-fail-bg); color: var(--status-fail-color); }
+@media (max-height: 800px) {
+  .sidebar-brand { padding-block: 16px; }
+  .nav-menu :deep(.nav-section-label) { margin-top: 13px; }
+  .nav-menu :deep(.nav-item) { min-height: 38px; padding-block: 7px; margin-bottom: 2px; }
+  .sidebar-footer { padding-block: 12px; }
+}
 </style>

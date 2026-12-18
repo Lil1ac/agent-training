@@ -1,4 +1,4 @@
-"""真实网关、PostgreSQL 与 Dify 联调；只向独立验证数据库写入教学数据。"""
+"""真实网关、原生工作流与 PostgreSQL 联调。数据仅写入本次隔离环境。"""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,6 @@ import os
 import re
 import secrets
 import subprocess
-import sys
 import time
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -15,42 +14,46 @@ from uuid import uuid4
 
 import httpx
 
-from verify_run_chain import user_headers
+from verify_run_chain import service_url, user_headers, verification_db
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / os.environ.get('AGENT_VERIFICATION_CACHE', '.cache/access-verification')
-OFFSET = int(os.environ.get('AGENT_VERIFICATION_PORT_OFFSET', '10000'))
 
 
 def branch_graph():
-    # 两个结束节点保持不变，只改边即可观察实际执行走到 before 还是 after。
-    return {'nodes': [
-        {'id': 'start', 'type': 'custom', 'position': {'x': 50, 'y': 200},
+    # 两条出口都有效。交换去向后，同一输入的输出值应跟随保存后的连线变化。
+    return {'flowVersion': 'training.flow/1', 'nodes': [
+        {'id': 'start', 'position': {'x': 50, 'y': 200},
          'data': {'type': 'start', 'title': '开始', 'variables': [
              {'variable': 'text', 'label': 'Text', 'type': 'text-input', 'required': True, 'max_length': 200}]}},
-        *[{'id': name, 'type': 'custom', 'position': {'x': 450, 'y': y},
-           'data': {'type': 'end', 'title': '结束 ' + name, 'outputs': [
-               {'variable': name, 'value_selector': ['start', 'text'], 'value_type': 'string'}]}}
-          for name, y in [('before', 70), ('after', 370)]]],
-        'edges': [{'id': 'start-before', 'source': 'start', 'target': 'before',
-                   'sourceHandle': 'source', 'targetHandle': 'target'}],
-        'viewport': {'x': 0, 'y': 0, 'zoom': 1}}
+        {'id': 'choice', 'position': {'x': 350, 'y': 200},
+         'data': {'type': 'if-else', 'title': '选择分支', 'cases': [
+             {'case_id': 'match', 'logical_operator': 'and', 'conditions': [
+                 {'variable_selector': ['start', 'text'], 'comparison_operator': 'is', 'value': 'edge-proof'}]}]}},
+        *[{'id': name, 'position': {'x': 650, 'y': y},
+           'data': {'type': 'template-transform', 'title': name, 'template': name, 'variables': []}}
+          for name, y in [('before', 70), ('after', 370)]],
+        {'id': 'merge', 'data': {'type': 'variable-aggregator', 'output_type': 'string',
+                                  'variables': [['before', 'output'], ['after', 'output']]}},
+        {'id': 'end', 'data': {'type': 'end', 'outputs': [
+            {'variable': 'result', 'value_selector': ['merge', 'output']}]}}],
+        'edges': [{'id': 'start-choice', 'source': 'start', 'target': 'choice'},
+                  {'id': 'match', 'source': 'choice', 'target': 'before', 'port': 'match'},
+                  {'id': 'other', 'source': 'choice', 'target': 'after', 'port': 'false'},
+                  {'id': 'before-merge', 'source': 'before', 'target': 'merge'},
+                  {'id': 'after-merge', 'source': 'after', 'target': 'merge'},
+                  {'id': 'end', 'source': 'merge', 'target': 'end'}]}
 
 
 class AccessVerification:
     def __init__(self):
-        self.state = json.loads((CACHE / 'state.json').read_text(encoding='utf-8'))
-        assert re.fullmatch(r'agent-run-verification-[0-9a-f]{8}', self.state['postgres'])
-        os.environ['JWT_SECRET'] = self.state['jwt_secret']
+        self.database = verification_db()
         self.http = httpx.Client(timeout=40, trust_env=False)
         self.report = {'started_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'checks': []}
         self.fixture = {'datasets': [], 'task_ids': []}
 
-    def url(self, port, path):
-        return f'http://127.0.0.1:{port + OFFSET}{path}'
-
     def sql(self, statement):
-        result = subprocess.run(['docker', 'exec', '-i', self.state['postgres'], 'psql', '-U', 'postgres',
+        result = subprocess.run(['docker', 'exec', '-i', self.database, 'psql', '-U', 'postgres',
                                  '-d', 'verification', '-At', '-v', 'ON_ERROR_STOP=1'],
                                 input=statement, text=True, encoding='utf-8', capture_output=True)
         if result.returncode:
@@ -60,10 +63,10 @@ class AccessVerification:
     def rows(self, query):
         return json.loads(self.sql(f"SELECT coalesce(json_agg(t),'[]'::json) FROM ({query}) t"))
 
-    def call(self, method, path, *, user=None, role='student', status=200, port=18080, headers=None, **kwargs):
+    def call(self, method, path, *, user=None, role='student', status=200, service="gateway", headers=None, **kwargs):
         auth = user_headers(user, role) if user else {}
         auth.update(headers or {})
-        response = self.http.request(method, self.url(port, path), headers=auth, **kwargs)
+        response = self.http.request(method, service_url(service) + path, headers=auth, **kwargs)
         assert response.status_code == status, (path, response.status_code, response.text[:1000])
         if status != 200:
             return response
@@ -94,14 +97,14 @@ class AccessVerification:
         self.call('PATCH', f'/agent/api/users/{bob}', user=alice, status=403, json={'role': 'admin'})
         self.call('PATCH', f'/agent/api/users/{bob}', user=teacher, role='teacher', status=403, json={'role': 'admin'})
         assert self.sql(f"SELECT role FROM users WHERE id='{bob}'") == 'student'
-        self.call('GET', '/api/task/list', port=18081, status=401,
+        self.call('GET', '/api/task/list', service="task", status=401,
                   headers={'X-User-Id': alice, 'X-User-Role': 'admin'})
-        self.call('GET', '/api/task/list', port=18081, user=alice, status=403,
+        self.call('GET', '/api/task/list', service="task", user=alice, status=403,
                   headers={'X-User-Id': bob})
         self.call('GET', '/agent/api/execution-trace/teacher/overview', status=401,
                   headers=user_headers(alice, token_type='refresh'))
-        self.call('GET', '/internal/tasks/summaries', port=18081, user=teacher, role='teacher', status=401)
-        self.call('POST', '/internal/executions/save-trace', port=18083, status=401,
+        self.call('GET', '/internal/tasks/summaries', service="task", user=teacher, role='teacher', status=401)
+        self.call('POST', '/internal/executions/save-trace', service="execution", status=401,
                   headers={'X-Inner-Action': 'true'}, json={})
         self.check('identity_and_roles', registered_students=3, role_injection_rejected=True,
                    forged_headers_rejected=True, refresh_and_internal_entry_rejected=True)
@@ -143,7 +146,7 @@ class AccessVerification:
         if graph is not None:
             body['graph'] = graph
         events = []
-        with self.http.stream('POST', self.url(18080, '/agent/api/lab/experiment/execute/stream'),
+        with self.http.stream('POST', service_url('gateway') + '/agent/api/lab/experiment/execute/stream',
                               headers=user_headers(self.fixture['alice']), json=body) as response:
             assert response.status_code == 200, response.status_code
             for line in response.iter_lines():
@@ -162,9 +165,10 @@ class AccessVerification:
     def edges_and_execution(self):
         before = self.run()
         assert before[-1]['event'] == 'workflow_finished', before
-        assert before[-1]['data']['outputs'] == {'before': 'edge-proof'}, before[-1]
+        assert before[-1]['data']['outputs'] == {'result': 'before'}, before[-1]
         graph = branch_graph()
-        graph['edges'] = [dict(graph['edges'][0], id='start-after', target='after')]
+        graph['edges'][1]['target'] = 'after'
+        graph['edges'][2]['target'] = 'before'
         saved = self.call('POST', '/agent/api/lab/experiment/workflow', user=self.fixture['alice'],
                           json={'userId': self.fixture['alice'], 'taskId': self.fixture['task'], 'graphData': graph})
         reloaded = self.call('GET', '/agent/api/lab/experiment/workflow/by-id/' + saved['id'], user=self.fixture['alice'])
@@ -173,14 +177,14 @@ class AccessVerification:
         assert persisted['edges'] == graph['edges'] and persisted['nodes'] == branch_graph()['nodes']
         after = self.run()  # 不再传图，强制使用 PostgreSQL 中保存的连线。
         assert after[-1]['event'] == 'workflow_finished', after
-        assert after[-1]['data']['outputs'] == {'after': 'edge-proof'}, after[-1]
+        assert after[-1]['data']['outputs'] == {'result': 'after'}, after[-1]
         run_id = after[0]['data']['runId']
         self.await_audit(run_id)
         self.fixture['run'] = run_id
         self.call('GET', '/agent/api/executions/trace/' + run_id, user=self.fixture['bob'], status=403)
         self.call('GET', '/agent/api/executions/snapshots', params={'traceId': run_id}, user=self.fixture['bob'], status=403)
         self.call('GET', '/agent/api/executions/trace/' + run_id, user=self.fixture['alice'])
-        self.check('saved_edges_control_real_dify_execution', before=before[-1]['data']['outputs'],
+        self.check('saved_edges_control_native_execution', before=before[-1]['data']['outputs'],
                    after=after[-1]['data']['outputs'], nodes_unchanged=True, saved_graph_reloaded=True,
                    trace_and_snapshot_ownership_enforced=True)
 
@@ -188,7 +192,8 @@ class AccessVerification:
         for name in ['alice', 'bob']:
             user = self.fixture[name]
             dataset = self.call('POST', '/agent/api/knowledge/student/datasets', user=user,
-                                params={'userId': user}, json={'name': 'verification-' + uuid4().hex[:20]})
+                                params={'userId': user}, json={'name': 'verification-' + uuid4().hex[:20],
+                                                            'settings': {'indexingTechnique': 'economy'}})
             self.fixture['datasets'].append({'user': user, 'id': dataset['datasetId']})
             self.save()
         own, other = [item['id'] for item in self.fixture['datasets'][-2:]]
@@ -196,10 +201,15 @@ class AccessVerification:
         self.call('GET', '/agent/api/knowledge/datasets/' + own, user=alice)
         for path in [f'/agent/api/knowledge/datasets/{other}', f'/agent/api/knowledge/datasets/{other}/documents']:
             self.call('GET', path, user=alice, status=403)  # 不传 userId，仍必须检查归属。
-        bad_graph = branch_graph()
-        bad_graph['nodes'].append({'id': 'knowledge', 'type': 'custom', 'position': {'x': 800, 'y': 500},
-                                  'data': {'type': 'knowledge-retrieval', 'dataset_ids': [other],
-                                           'query_variable_selector': ['start', 'text'], 'retrieval_mode': 'multiple'}})
+        bad_graph = {'nodes': [branch_graph()['nodes'][0],
+                               {'id': 'knowledge', 'data': {
+                                   'type': 'knowledge-retrieval', 'dataset_id': other,
+                                   'query_variable_selector': ['start', 'text'],
+                                   'retrieval': {'top_k': 1, 'search_method': 'full_text_search'}}},
+                               {'id': 'end', 'data': {'type': 'end', 'outputs': [
+                                   {'variable': 'hits', 'value_selector': ['knowledge', 'result']}]}}],
+                     'edges': [{'source': 'start', 'target': 'knowledge'},
+                               {'source': 'knowledge', 'target': 'end'}]}
         count_before = self.sql('SELECT count(*) FROM lab_workflow_run')
         rejected = self.run(graph=bad_graph)
         assert rejected[-1]['event'] == 'error' and not any(e['event'] == 'run_receipt' for e in rejected), rejected
@@ -207,17 +217,17 @@ class AccessVerification:
         self.sql(f"UPDATE student_dataset SET visibility='TEACHER_SHARED' WHERE dataset_id='{other}'")
         self.call('GET', '/agent/api/knowledge/datasets/' + other, user=alice)
         self.call('GET', '/agent/api/knowledge/datasets/' + other + '/documents', user=alice)
-        self.check('knowledge_authorization_with_real_dify_datasets', private_preview_denied_without_user_filter=True,
+        self.check('knowledge_authorization_with_private_datasets', private_preview_denied_without_user_filter=True,
                    unauthorized_graph_rejected_before_admission=True, own_and_shared_preview_allowed=True)
 
     def knowledge_name_boundaries(self):
-        # 用相同的 40 字符名称触发真实工作区重名分支；平台展示名称应保持不变。
+        # 名称仅要求在同一用户下唯一，两个学生可以分别拥有同名知识库。
         name = 'verify-' + uuid4().hex + 'x'
         assert len(name) == 40
         count_before = self.sql('SELECT count(*) FROM student_dataset')
-        response = self.http.post(self.url(18080, '/agent/api/knowledge/student/datasets'),
+        response = self.http.post(service_url('gateway') + '/agent/api/knowledge/student/datasets',
                                   headers=user_headers(self.fixture['alice']),
-                                  params={'userId': self.fixture['alice']}, json={'name': name + 'x'})
+                                  params={'userId': self.fixture['alice']}, json={'name': name + 'x', 'settings': {'indexingTechnique': 'economy'}})
         body = response.json()
         assert body.get('error', {}).get('code') == 'bad_request' and '40' in body.get('message', ''), body
         assert self.sql('SELECT count(*) FROM student_dataset') == count_before
@@ -225,7 +235,7 @@ class AccessVerification:
         for student in ['alice', 'bob']:
             user = self.fixture[student]
             dataset = self.call('POST', '/agent/api/knowledge/student/datasets', user=user,
-                                params={'userId': user}, json={'name': name})
+                                params={'userId': user}, json={'name': name, 'settings': {'indexingTechnique': 'economy'}})
             self.fixture['datasets'].append({'user': user, 'id': dataset['datasetId']})
             self.save()
             ids.append(dataset['datasetId'])
@@ -233,7 +243,7 @@ class AccessVerification:
             self.call('GET', '/agent/api/knowledge/datasets/' + dataset['datasetId'], user=user)
         assert ids[0] != ids[1]
         self.check('knowledge_name_length_boundary', limit=40, over_limit_rejected_without_insert=True,
-                   same_name_for_different_students_allowed=True, distinct_dify_datasets=True)
+                   same_name_for_different_students_allowed=True, distinct_datasets=True)
 
     def statistics(self):
         teacher = self.fixture['teacher']
@@ -304,43 +314,15 @@ class AccessVerification:
         self.check('statistics_date_and_status_boundaries', total_runs=all_runs, success_rate=succeeded / finished,
                    periods=periods, midnight_buckets_match=True, running_and_unknown_excluded_from_success_rate=True)
 
-    def cleanup_datasets(self):
-        fixture_path = CACHE / 'fixtures.json'
-        self.fixture = json.loads(fixture_path.read_text(encoding='utf-8'))
-        for item in self.fixture.get('datasets', []):
-            self.sql(f"UPDATE student_dataset SET visibility='PRIVATE' WHERE dataset_id='{item['id']}'")
-            self.call('DELETE', '/agent/api/knowledge/student/datasets/' + item['id'],
-                      user=item['user'], params={'userId': item['user']})
-        print('Removed only the Dify datasets created by this verification', flush=True)
-
 
 if __name__ == '__main__':
     verification = AccessVerification()
-    if sys.argv[1:] == ['cleanup-datasets']:
-        verification.cleanup_datasets()
-        raise SystemExit(0)
-    if sys.argv[1:] in (['knowledge-boundaries'], ['statistics-boundaries']):
-        verification.fixture = json.loads((CACHE / 'fixtures.json').read_text(encoding='utf-8'))
-        verification.report = json.loads((CACHE / 'access-results.json').read_text(encoding='utf-8'))
-        try:
-            if sys.argv[1] == 'knowledge-boundaries':
-                verification.knowledge_name_boundaries()
-            else:
-                verification.statistics_boundaries()
-            verification.report['passed'] = len(verification.report['checks']) >= 6
-            verification.report.pop('failure', None)
-        except Exception as error:
-            verification.report['passed'] = False
-            verification.report['failure'] = str(error)
-            raise
-        finally:
-            verification.save()
-        raise SystemExit(0)
     try:
         verification.accounts()
         verification.tasks_and_workflows()
         verification.edges_and_execution()
         verification.knowledge()
+        verification.knowledge_name_boundaries()
         verification.statistics()
         verification.statistics_boundaries()
         verification.report['passed'] = True

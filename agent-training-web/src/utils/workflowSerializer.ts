@@ -1,13 +1,12 @@
 /**
- * 工作流序列化为 Dify DSL 图结构（nodes + edges + viewport）。
- * 保存时由工作流编辑容器将 generateDiff() 结果合并进 graph 或 workflow.graph。
+ * 将画布变更应用到原图，生成可保存、可执行的完整工作流。
  */
 import { useTaskStore } from '@/stores/taskStore'
-import { isDifyNodeType } from '@/constants/difyNodeTypes'
-import { deepClone, setByPath } from '@/utils/workflowGraph'
-import { normalizeNodeDataForDify } from '@/components/workflow/nodes'
+import { deepClone, getActiveWorkflowNodes, setByPath } from '@/utils/workflowGraph'
+import { FLOW_VERSION, nativeEdge, nativeNode, supportsWorkflowNode } from '@/utils/workflowGraphSpec'
 
 interface GenerateDiffResult {
+  flowVersion: string
   nodes: any[]
   edges: any[]
   viewport?: { x: number; y: number; zoom: number } | null
@@ -16,283 +15,37 @@ interface GenerateDiffResult {
 export const generateDiff = (): GenerateDiffResult => {
   const taskStore = useTaskStore()
   const changes = taskStore.changedData
-  const originalNodes = taskStore.originalGraph?.nodes || []
-  const addedNodes = taskStore.addedNodes || []
-  const deletedNodes = taskStore.deletedNodes || []
-  const currentEdges = taskStore.currentEdges || []
-
-  let plainEdges: any[] = []
-  try {
-    plainEdges = deepClone(currentEdges)
-  } catch (e) {
-    console.error('[workflowSerializer] Failed to serialize edges:', e)
-    plainEdges = []
-  }
-
-  const resultNodes: any[] = []
-
-  const cleanData = (data: any) => {
-    const cleaned = { ...data }
-    delete cleaned.selected
-    delete cleaned.dragging
-    delete cleaned.resizing
-    delete cleaned.handleBounds
-    delete cleaned.hovered
-    delete cleaned.isNew
-    delete cleaned.executionStep
-    if (cleaned.originalType) {
-      cleaned.type = cleaned.originalType
-      delete cleaned.originalType
-    }
-    if (!cleaned.title && cleaned.label) {
-      cleaned.title = cleaned.label
-    }
-    delete cleaned.label
-    const isLlm = (cleaned.type || '').toString().toLowerCase() === 'llm'
-    if (isLlm && cleaned.memory != null && !cleaned.memory?.window?.enabled) {
-      delete cleaned.memory
-    }
-    return normalizeNodeDataForDify(String(cleaned.type ?? ''), cleaned)
-  }
-
-  const ensurePositionAbsolute = (payload: any) => {
-    if (!payload.positionAbsolute && payload.position) {
-      payload.positionAbsolute = { ...payload.position }
-    }
-  }
-
-  // 原有节点（应用变更）
-  for (const node of originalNodes) {
-    if (deletedNodes.includes(node.id)) continue
-    let nodePayload = deepClone(node)
-    if (changes[node.id]) {
-      const changedFields = changes[node.id]
-      for (const [path, value] of Object.entries(changedFields)) {
-        if (path.startsWith('data.')) {
-          const key = path.substring(5)
-          setByPath(nodePayload.data, key, value)
-        } else {
-          setByPath(nodePayload, path, value)
-        }
-      }
-    }
-    nodePayload.data = cleanData(nodePayload.data)
-    // Vue Flow 的 type 转回 Dify DSL 格式
-    const dataType = nodePayload.data?.type || ''
-    if (dataType === 'loop-start' || nodePayload.type === 'custom-loop-start') {
-      nodePayload.type = 'custom-loop-start'
-    } else if (dataType === 'iteration-start' || nodePayload.type === 'custom-iteration-start') {
-      nodePayload.type = 'custom-iteration-start'
-    } else {
-      nodePayload.type = 'custom'
-    }
-    // 确保 loop / iteration 节点有 width/height
-    if (dataType === 'loop') {
-      if (!nodePayload.width) nodePayload.width = nodePayload.data?.width || 800
-      if (!nodePayload.height) nodePayload.height = nodePayload.data?.height || 300
-    }
-    if (dataType === 'iteration') {
-      if (!nodePayload.width) nodePayload.width = nodePayload.data?.width || 386
-      if (!nodePayload.height) nodePayload.height = nodePayload.data?.height || 175
-    }
-    // 清除 Vue Flow 特有的属性，转换为 Dify DSL
-    if (nodePayload.parentNode) {
-      nodePayload.parentId = nodePayload.parentNode
-      delete nodePayload.parentNode
-    }
-    delete nodePayload.expandParent
-    delete nodePayload.style
-    ensurePositionAbsolute(nodePayload)
-    resultNodes.push(nodePayload)
-  }
-
-  // 新增节点
-  for (const node of addedNodes) {
-    const dataType = node.data?.type || node.data?.originalType || ''
-    const isLoop = dataType === 'loop'
-    const isLoopStart = dataType === 'loop-start'
-    const isIteration = dataType === 'iteration'
-    const isIterationStart = dataType === 'iteration-start'
-
-    const nodePayload: any = {
-      id: node.id,
-      type: isLoopStart ? 'custom-loop-start' : isIterationStart ? 'custom-iteration-start' : 'custom',
-      position: { ...(node.position || { x: 0, y: 0 }) },
-      data: deepClone(node.data),
-      width: node.width ?? (isLoop ? 800 : isIteration ? 386 : 244),
-      height: node.height ?? (isLoop ? 300 : isIteration ? 175 : 97),
-      targetPosition: node.targetPosition ?? 'left',
-      sourcePosition: node.sourcePosition ?? 'right'
-    }
-
-    // 父子关系
-    if (node.parentNode) {
-      nodePayload.parentId = node.parentNode
-    }
-    if (node.zIndex != null) {
-      nodePayload.zIndex = node.zIndex
-    }
-    if (isLoopStart || isIterationStart) {
-      nodePayload.draggable = false
-      nodePayload.selectable = false
-    }
-
-    if (changes[node.id]) {
-      const changedFields = changes[node.id]
-      for (const [path, value] of Object.entries(changedFields)) {
-        if (path.startsWith('data.')) {
-          const key = path.substring(5)
-          setByPath(nodePayload.data, key, value)
-        } else {
-          setByPath(nodePayload, path, value)
-        }
-      }
-    }
-    nodePayload.data = cleanData(nodePayload.data)
-    nodePayload.positionAbsolute = nodePayload.positionAbsolute ?? { ...nodePayload.position }
-    delete nodePayload.style
-    delete nodePayload.expandParent
-    delete nodePayload.parentNode
-    resultNodes.push(nodePayload)
-  }
-
-  // 确保循环节点有 start_node_id
-  for (const n of resultNodes) {
-    const t = n.data?.type || ''
-    if (t !== 'loop') continue
-    if (n.data?.start_node_id) continue
-    const loopStart = resultNodes.find(
-      (inner: any) => inner.parentId === n.id && inner.data?.type === 'loop-start'
-    )
-    if (loopStart) {
-      n.data.start_node_id = loopStart.id
-    }
-  }
-
-  // 确保迭代节点有 start_node_id
-  for (const n of resultNodes) {
-    const t = n.data?.type || ''
-    if (t !== 'iteration') continue
-    if (n.data?.start_node_id) continue
-    const iterStart = resultNodes.find(
-      (inner: any) => inner.parentId === n.id && inner.data?.type === 'iteration-start'
-    )
-    if (iterStart) {
-      n.data.start_node_id = iterStart.id
-    }
-  }
-
-  // 构建节点类型映射用于边处理
-  const nodeTypeById = new Map<string, string>()
-  const nodeParentById = new Map<string, string>()
-  for (const n of resultNodes) {
-    const t = n.data?.type || 'custom'
-    nodeTypeById.set(String(n.id), t)
-    if (n.parentId) nodeParentById.set(String(n.id), n.parentId)
-  }
-
-  const getLoopIdForNode = (nodeId: string): string | null => {
-    const parentId = nodeParentById.get(String(nodeId))
-    if (!parentId) return null
-    const parentType = nodeTypeById.get(parentId)
-    if (parentType === 'loop') return parentId
-    return getLoopIdForNode(parentId)
-  }
-
-  const getIterationIdForNode = (nodeId: string): string | null => {
-    const parentId = nodeParentById.get(String(nodeId))
-    if (!parentId) return null
-    const parentType = nodeTypeById.get(parentId)
-    if (parentType === 'iteration') return parentId
-    return getIterationIdForNode(parentId)
-  }
-
-  const viewport = taskStore.viewport ?? null
+  const active = getActiveWorkflowNodes(taskStore.originalGraph?.nodes, taskStore.addedNodes, taskStore.deletedNodes)
+  // 已保存节点和新节点走同一条路径。只复制可编辑对象，避免序列化 Vue Flow 的内部引用。
+  const nodes = active.map(node => {
+    const updated = { ...node, position: { ...node.position }, data: deepClone(node.data) }
+    for (const [path, value] of Object.entries(changes[node.id] ?? {})) setByPath(updated, path, value)
+    return nativeNode(updated)
+  })
   return {
-    nodes: resultNodes,
-    edges: plainEdges.map((edge) => {
-      const sourceHandle = edge.sourceHandle || 'source'
-      const targetHandle = edge.targetHandle || 'target'
-      const id = edge.id != null && String(edge.id).trim() !== '' ? edge.id : `${edge.source}-${sourceHandle}-${edge.target}-${targetHandle}`
-      const sourceType = nodeTypeById.get(String(edge.source)) ?? 'custom'
-      const targetType = nodeTypeById.get(String(edge.target)) ?? 'custom'
-      const sourceLoopId = getLoopIdForNode(String(edge.source))
-      const targetLoopId = getLoopIdForNode(String(edge.target))
-      const loopId = sourceLoopId && sourceLoopId === targetLoopId ? sourceLoopId : null
-      const sourceIterationId = getIterationIdForNode(String(edge.source))
-      const targetIterationId = getIterationIdForNode(String(edge.target))
-      const iterationId = sourceIterationId && sourceIterationId === targetIterationId ? sourceIterationId : null
-      return {
-        id,
-        source: edge.source,
-        target: edge.target,
-        sourceHandle,
-        targetHandle,
-        type: 'custom',
-        data: {
-          sourceType,
-          targetType,
-          isInIteration: iterationId != null,
-          isInLoop: loopId != null,
-          ...(loopId ? { loop_id: loopId } : {}),
-          ...(iterationId ? { iteration_id: iterationId } : {})
-        },
-        zIndex: edge.zIndex || 0
-      }
-    }),
-    viewport: viewport ?? undefined
+    flowVersion: FLOW_VERSION,
+    nodes,
+    edges: taskStore.currentEdges.map(nativeEdge),
+    viewport: taskStore.viewport ?? undefined
   }
 }
 
-/**
- * 保存前轻量校验：确保 graph 符合 Dify DSL 基本结构
- */
-export function validateDifyDSLGraph(graph: { nodes?: any[]; edges?: any[] }): boolean {
-  if (!graph || typeof graph !== 'object') return false
-  const nodes = graph.nodes
-  if (!Array.isArray(nodes)) return true
-  let ok = true
-  for (let i = 0; i < nodes.length; i++) {
-    const n = nodes[i]
-    if (!n || typeof n !== 'object') {
-      console.warn('[validateDifyDSLGraph] 节点非对象:', i, n)
-      ok = false
-      continue
-    }
-    if (n.id == null || String(n.id).trim() === '') {
-      console.warn('[validateDifyDSLGraph] 节点缺少 id:', i, n)
-      ok = false
-    }
-    const dtype = n.data?.type ?? n.data?.originalType
-    if (dtype == null || String(dtype).trim() === '') {
-      console.warn('[validateDifyDSLGraph] 节点缺少 data.type:', i, n.id)
-      ok = false
-    }
-    if (!isDifyNodeType(String(dtype))) {
-      console.warn('[validateDifyDSLGraph] 节点类型不在 Dify 清单:', dtype, n.id)
-    }
-    if (n.position == null || typeof n.position !== 'object') {
-      console.warn('[validateDifyDSLGraph] 节点缺少 position:', i, n.id)
-      ok = false
-    }
-  }
-  return ok
+/** 允许保存未接线的教学草稿，发布和执行再校验完整的有向图。 */
+export function validateWorkflowGraph(graph: { nodes?: any[]; edges?: any[] }): boolean {
+  return Array.isArray(graph?.nodes) && Array.isArray(graph.edges) &&
+    graph.nodes.every(node => typeof node?.id === 'string' && node.id.trim() &&
+      supportsWorkflowNode(node.data?.type) && Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y))
 }
 
-/**
- * 从 Dify/保存格式中取出 graph（nodes+edges），供工作流编辑与任务模板画布复用。
- */
+/** 任务包以 graph 存放工作流，画布和运行单直接使用图对象。 */
 export function processGraphData(data: any): { nodes?: any[]; edges?: any[] } | null {
   if (!data) return null
   const o = typeof data === 'string' ? JSON.parse(data) : data
-  if (o?.workflow?.graph) return o.workflow.graph
   if (o?.graph) return o.graph
   return o
 }
 
-/**
- * 从任意 graph 数据得到节点数组，供运行记录详情等按 data.memory 区分聊天/普通 LLM。
- */
+/** 运行记录按图中的节点 ID 关联节点详情。 */
 export function getWorkflowNodesFromGraphData(raw: any): any[] {
   const graph = processGraphData(raw)
   return Array.isArray(graph?.nodes) ? graph.nodes : []

@@ -6,7 +6,6 @@ import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
 import com.agent.training.lab.common.progress.TaskProgressStatus;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
-import com.agent.training.lab.common.runtime.GraphSnapshotRunClient;
 import com.agent.training.lab.common.runtime.WorkflowRun;
 import com.agent.training.lab.common.runtime.WorkflowRunKey;
 import com.agent.training.lab.common.runtime.WorkflowRunStore;
@@ -18,7 +17,6 @@ import com.agent.training.lab.core.dto.LabStateDTO;
 import com.agent.training.lab.core.dto.*;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationStore;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Kind;
-import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.workflow.dto.StudentWorkflowDTO;
@@ -47,15 +45,14 @@ public class LabServiceImpl implements LabService {
     private final LabWorkflowService labWorkflowService;
     private final StudentTaskProgressService progressService;
     private final TaskClient taskClient;
-    private final TaskConfigValidator taskConfigValidator;
     private final StandardStepValidator stepValidator;
     private final ObjectMapper objectMapper;
     private final StudentTaskProgressConverter progressConverter;
-    private final GraphSnapshotRunClient snapshotRunClient;
     private final WorkflowRunStore runStore;
     private final LabWorkflowExecutionService executionService;
     private final WorkflowRunStopService stopService;
     private final MeetingNotesEvaluationStore evaluations;
+    private final com.agent.training.lab.common.runtime.NodeCapabilities nodes;
 
     // ========== 视图与状态 ==========
 
@@ -76,8 +73,6 @@ public class LabServiceImpl implements LabService {
         LabStateDTO dto = progressConverter.toLabStateDTO(progress);
         if (Boolean.TRUE.equals(progressService.isGraphEmpty(progress.getGraphData())) && task != null && task.getTemplateGraph() != null) {
             dto.setGraphData(task.getTemplateGraph());
-        } else {
-            ensureTopLevelWorkflowConfigFromTask(dto, task);
         }
         dto.setMode(mode);
         return dto;
@@ -92,14 +87,6 @@ public class LabServiceImpl implements LabService {
         TaskDTO task = ExamWorkspace.resolve(taskId, () -> taskClient.getTaskById(taskId));
         if (task == null) throw new BusinessException("task_not_found", "未找到任务: " + taskId);
 
-        if (graphData != null) {
-            try {
-                Map<String, Object> graph = graphData instanceof Map ? (Map<String, Object>) graphData : objectMapper.readValue(graphData.toString(), Map.class);
-                taskConfigValidator.validate(task, graph);
-            } catch (BusinessException e) { throw e; }
-            catch (Exception e) { throw new BusinessException("bad_graph_data", "graphData 解析失败: " + e.getMessage()); }
-        }
-
         StudentTaskProgress progress = progressService.getForUpdate(userId, taskId, mode);
         if (progress == null) {
             labWorkflowService.getOrCreateProgress(userId, taskId, task, mode);
@@ -107,7 +94,9 @@ public class LabServiceImpl implements LabService {
         }
         progress.requireTaskVersion(task);
         if ("standard".equals(mode)) stepValidator.requireCurrentProtocol(progress, task);
-        String graphJson = graphData instanceof String s ? s : writeAsStringOrNull(graphData);
+        // 未完成的草稿可以缺连线，格式必须是平台画布对象。
+        if (!(graphData instanceof Map<?, ?>)) throw new BusinessException("bad_graph_data", "请提交工作流对象");
+        String graphJson = writeAsStringOrNull(graphData);
         labWorkflowService.saveGraph(progress, graphJson);
         return progressConverter.toLabStateDTO(labWorkflowService.getProgress(userId, taskId, mode));
     }
@@ -265,24 +254,17 @@ public class LabServiceImpl implements LabService {
         if (taskId == null || userId == null || fileResource == null) {
             throw new BusinessException("bad_request", "taskId、userId、file 不能为空且文件需有效");
         }
-        TaskDTO task = getTaskOrThrow(taskId);
-        String appMode = task.getDifyAppMode();
-        return snapshotRunClient.upload(userId, taskId,
-                appMode == null || appMode.isBlank() ? GraphSnapshotRunClient.APP_MODE_WORKFLOW : appMode, fileResource);
-    }
-
-    @Override
-    public AppInfoViewDTO getAppInfo(UUID taskId) {
-        TaskDTO task = getTaskOrThrow(taskId);
-        Map<String, Object> infoMap = new LinkedHashMap<>();
-        infoMap.put("name", task.getDifyAppName() != null && !task.getDifyAppName().isBlank() ? task.getDifyAppName() : task.getName());
-        infoMap.put("description", task.getDescription());
-        infoMap.put("mode", task.getDifyAppMode());
-        infoMap.put("app_id", task.getDifyAppId());
-        Map<String, Object> siteMap = new LinkedHashMap<>();
-        siteMap.put("title", task.getName());
-        siteMap.put("description", task.getDescription());
-        return new AppInfoViewDTO(infoMap, siteMap);
+        getTaskOrThrow(taskId);
+        try (var stream = fileResource.getInputStream()) {
+            int max = 10 * 1024 * 1024;
+            byte[] bytes = stream.readNBytes(max + 1);
+            if (bytes.length == 0 || bytes.length > max) throw new BusinessException("bad_request", "请上传 10 MB 以内的非空附件");
+            return nodes.upload(userId, taskId, fileResource.getFilename(), bytes).toString();
+        } catch (java.io.IOException failed) {
+            throw new BusinessException("bad_request", "无法读取附件");
+        } catch (com.agent.training.lab.common.runtime.dag.WorkflowDag.NodeFailure | IllegalArgumentException failed) {
+            throw new BusinessException("attachment_unavailable", "附件未能保存，请检查格式、正文长度（最多 12000 字符）和上传配额");
+        }
     }
 
     @Override
@@ -355,28 +337,6 @@ public class LabServiceImpl implements LabService {
         } catch (Exception e) {
             throw new BusinessException("json_write_failed", "JSON 序列化失败: " + e.getMessage());
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private void ensureTopLevelWorkflowConfigFromTask(LabStateDTO dto, TaskDTO task) {
-        if (task == null || task.getTemplateGraph() == null) return;
-        Object graphData = dto.getGraphData();
-        if (!(graphData instanceof Map)) return;
-        Map<String, Object> graphMap = (Map<String, Object>) graphData;
-
-        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "features");
-        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "environment_variables");
-        copyTopLevelIfMissing(task.getTemplateGraph(), graphMap, "conversation_variables");
-        dto.setGraphData(graphMap);
-    }
-
-    private void copyTopLevelIfMissing(Map<String, Object> templateGraph, Map<String, Object> graphMap, String key) {
-        Object templateValue = templateGraph.get(key);
-        if (templateValue == null) return;
-        Object existing = graphMap.get(key);
-        if (existing instanceof List && !((List<?>) existing).isEmpty()) return;
-        if (existing instanceof Map && !((Map<?, ?>) existing).isEmpty()) return;
-        graphMap.put(key, templateValue);
     }
 
 }

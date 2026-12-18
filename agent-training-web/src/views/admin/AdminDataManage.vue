@@ -31,10 +31,10 @@
           />
         </template>
 
-        <el-button native-type="submit">查询</el-button>
+        <el-button type="primary" native-type="submit">查询</el-button>
         <el-button text @click="resetFilters">重置</el-button>
       </template>
-      <el-table :data="list" empty-text="暂无数据" @selection-change="handleSelectionChange">
+      <ResponsiveTable :data="list" empty-text="暂无数据" @selection-change="handleSelectionChange">
         <el-table-column v-if="config.canDelete" type="selection" width="48" />
         <el-table-column
           v-for="col in config.columns"
@@ -61,7 +61,7 @@
             <el-button v-if="config.canDelete" link type="danger" size="small" :icon="Delete" @click="confirmDelete(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </ResponsiveTable>
       <template #pagination>
         <el-pagination
           v-model:current-page="page"
@@ -108,6 +108,7 @@
 
 <script setup lang="ts">
 import AdminCollection from '@/components/admin/AdminCollection.vue'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -152,12 +153,12 @@ const configs: Record<string, ResourceConfig> = {
       { key: 'name', label: '任务名称' },
       { key: 'taskType', label: '类型', width: 120 },
       { key: 'publishStatus', label: '发布状态', width: 120 },
-      { key: 'difyAppId', label: 'Dify App', width: 180 }
+      { key: 'workflowMode', label: '工作流模式', width: 140 }
     ],
     fields: [
       { key: 'name', label: '任务名称' },
       { key: 'description', label: '描述' },
-      { key: 'difyAppId', label: 'Dify App ID' },
+      { key: 'workflowMode', label: '工作流模式' },
 
       { key: 'taskType', label: '任务类型' },
       { key: 'difficulty', label: '难度' },

@@ -1,9 +1,9 @@
 <template>
   <div v-loading="loading" class="teacher-dashboard">
     <header class="overview-heading">
-      <div>
-        <p class="today"><el-icon><Calendar /></el-icon>{{ todayLabel }}</p>
+      <div class="overview-title">
         <h2>教学概览</h2>
+        <p class="today"><el-icon><Calendar /></el-icon>{{ todayLabel }}</p>
       </div>
       <nav class="overview-actions" aria-label="教学操作">
         <router-link v-if="showStudentEntry" :to="{ name: 'learning-dashboard' }"><el-icon><Monitor /></el-icon>学生端预览</router-link>
@@ -63,7 +63,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useChartPalette } from '@/composables/useChartPalette'
+import { VideoPlay, DataLine, CircleCheck, Files, Promotion } from '@element-plus/icons-vue'
 import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -166,49 +168,35 @@ function taskSuccessRateText(task: TaskOverviewItem) {
 }
 
 const metrics = computed(() => [
-  { label: '今日执行', value: overview.value?.todayCount ?? '—' },
-  { label: '总执行次数', value: overview.value?.totalRuns ?? '—' },
-  { label: '整体成功率', value: successRateText.value },
-  { label: '任务总数', value: overview.value?.taskCount ?? '—' },
-  { label: '已发布任务', value: overview.value?.publishedCount ?? '—' }
+  { label: '今日执行', icon: VideoPlay, value: overview.value?.todayCount ?? '—' },
+  { label: '总执行次数', icon: DataLine, tone: 'violet', value: overview.value?.totalRuns ?? '—' },
+  { label: '整体成功率', icon: CircleCheck, tone: 'success', value: successRateText.value },
+  { label: '任务总数', icon: Files, value: overview.value?.taskCount ?? '—' },
+  { label: '已发布任务', icon: Promotion, tone: 'success', value: overview.value?.publishedCount ?? '—' }
 ])
 
-// Canvas 图表不会自动解析 CSS 变量，主题切换时重新读取当前调色板。
-const palette = ref<Record<string, string>>({})
-let themeObserver: MutationObserver | undefined
-function syncPalette() {
-  const css = getComputedStyle(document.documentElement)
-  const read = (name: string) => css.getPropertyValue(name).trim()
-  palette.value = {
-    primary: read('--student-accent'), surface: read('--student-surface'),
-    text: read('--student-text'), border: read('--student-border'), muted: read('--student-muted')
-  }
-}
+const palette = useChartPalette()
 
 const trendChartOption = computed(() => {
   const list = overview.value?.dailyStats ?? []
   const dates = list.map(d => d.date.slice(5))
   const counts = list.map(d => d.count)
   return {
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: palette.value.surface,
-      borderColor: palette.value.border,
-      textStyle: { color: palette.value.text, fontSize: 13 },
-      confine: true
-    },
+    animation: palette.value.animation,
+    tooltip: { ...palette.value.tooltip, trigger: 'axis' },
     grid: { left: 6, right: 22, bottom: 6, top: 14, containLabel: true },
     xAxis: {
       type: 'category',
       data: dates,
       boundaryGap: false,
-      axisLine: { lineStyle: { color: palette.value.border } },
+      axisLine: { lineStyle: { color: palette.value.grid } },
       axisTick: { show: false },
       axisLabel: { color: palette.value.muted, fontSize: 11, hideOverlap: true, showMaxLabel: true }
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: palette.value.border, type: 'dashed' } },
+      minInterval: 1,
+      splitLine: { lineStyle: { color: palette.value.grid, type: 'dashed' } },
       axisLabel: { color: palette.value.muted, fontSize: 11 }
     },
     series: [{
@@ -241,53 +229,55 @@ async function loadOverview() {
   }
 }
 
-onMounted(() => {
-  syncPalette()
-  themeObserver = new MutationObserver(syncPalette)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-  loadOverview()
-})
-onUnmounted(() => themeObserver?.disconnect())
+onMounted(loadOverview)
 </script>
 
 <style scoped>
 .teacher-dashboard {
   display: grid;
   align-content: start;
-  gap: clamp(16px, 2vw, 26px);
+  gap: var(--portal-gap);
+  max-width: 1530px;
+  margin-inline: auto;
   color: var(--student-text);
   box-sizing: border-box;
-  padding: min(24px, var(--portal-gutter));
+  padding: var(--portal-gutter);
 }
 .overview-heading, .panel-heading, .overview-actions, .today, .overview-actions a, .panel-link {
   display: flex;
   align-items: center;
 }
 .overview-heading, .panel-heading { justify-content: space-between; gap: 12px; }
-.overview-heading h2 { margin: 3px 0 0; font-size: clamp(24px, 2.2vw, 34px); letter-spacing: -.045em; }
+.overview-title { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; }
+.overview-heading h2 { margin: 0; font-size: var(--portal-title-size); }
 .today { margin: 0; color: var(--student-muted); gap: 6px; font-size: 13px; }
 .overview-actions { gap: 8px; flex-wrap: wrap; }
 .overview-actions a, .task-stat-link {
-  min-height: 36px;
+  min-height: 38px;
   box-sizing: border-box;
   text-decoration: none;
   border: 1px solid var(--student-border);
-  border-radius: 8px;
+  border-radius: 10px;
   color: var(--student-text);
   background: var(--student-surface);
 }
-.overview-actions a { padding: 0 12px; gap: 7px; font-size: 13px; }
+.overview-actions a { padding: 0 12px; gap: 7px; font-size: 14px; font-weight: 550; }
 .overview-actions a:hover, .task-stat-link:hover { background: var(--student-hover); }
 .overview-actions .primary-link { background: var(--student-accent); color: var(--workbench-on-accent); border-color: var(--student-accent); }
 .overview-actions .primary-link:hover { background: var(--student-accent-hover); }
-.overview-content { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(290px, 1fr); align-items: start; gap: 18px; }
-.overview-panel { padding: clamp(16px, 2vw, 24px); min-width: 0; border: 1px solid var(--student-border); border-radius: 14px; background: var(--student-surface); }
+.overview-content { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(290px, 1fr); align-items: stretch; gap: var(--portal-gap); }
+.overview-panel { padding: clamp(16px, 2vw, 24px); min-width: 0; border: 1px solid var(--student-border); border-radius: var(--portal-radius); box-shadow: var(--portal-shadow); background: var(--student-surface); }
 .panel-heading h3 { font-size: 18px; margin: 0; }
 .panel-heading h3 span { margin-left: 3px; color: var(--student-muted); font-size: 13px; font-weight: 500; }
 .panel-heading .el-select { width: 100px; }
-.trend-frame { margin: 16px 0; height: clamp(200px, 27vh, 310px); }
+.trend-frame { margin: 24px 0 18px; height: clamp(234px, 33vh, 360px); }
+.task-panel { display: flex; flex-direction: column; }
+@media (min-width: 1081px) {
+  /* 长任务列表在本栏内滚动，拖动或键盘调序都保留表头和保存入口。 */
+  .task-panel .published-list { flex: 1 1 0; height: 0; overflow-y: auto; padding-right: 6px; align-content: start; overscroll-behavior: contain; }
+}
 .trend-chart { width: 100%; height: 100%; }
-.panel-link, .published-main a { gap: 6px; width: fit-content; color: var(--student-accent); font-size: 13px; font-weight: 600; text-decoration: none; }
+.panel-link, .published-main a { gap: 6px; width: fit-content; color: var(--student-accent); font-size: 14px; font-weight: 600; text-decoration: none; }
 .panel-link:hover, .published-main a:hover { text-decoration: underline; }
 .overview-empty { display: grid; align-content: center; justify-items: center; min-height: 170px; height: 100%; color: var(--student-muted); text-align: center; }
 .overview-empty > .el-icon { font-size: 26px; }
@@ -311,6 +301,8 @@ onUnmounted(() => themeObserver?.disconnect())
 }
 @media (max-width: 680px) {
   .overview-heading { align-items: flex-start; flex-direction: column; }
+  .overview-title { gap: 10px; }
+  .published-list li { gap: 6px; }
   .overview-panel { padding: 14px; }
 }
 </style>

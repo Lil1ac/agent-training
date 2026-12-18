@@ -1,4 +1,4 @@
-"""在一次性 PostgreSQL 和真实 Dify 上验证协议版本、统一运行入口与远程操作审计。"""
+"""在隔离环境验证协议版本、运行入口与远程操作审计。"""
 import json
 import os
 from argparse import Namespace
@@ -8,11 +8,10 @@ from uuid import uuid4
 
 import httpx
 
-from verify_run_chain import Verification, graph, user_headers
+from verify_run_chain import Verification, graph, service_url, user_headers
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / os.environ.get('AGENT_VERIFICATION_CACHE', '.cache/architecture-refinement')
-OFFSET = int(os.environ.get('AGENT_VERIFICATION_PORT_OFFSET', '20000'))
 
 
 def json_sql(value):
@@ -22,11 +21,8 @@ def json_sql(value):
 
 class ArchitectureVerification(Verification):
     def __init__(self):
-        state = json.loads((CACHE / 'state.json').read_text(encoding='utf-8'))
-        os.environ['JWT_SECRET'] = state['jwt_secret']
-        super().__init__(Namespace(postgres=state['postgres'], lab=f'http://127.0.0.1:{18084 + OFFSET}',
-                                   output=str(CACHE / 'architecture-results.json')))
-        self.gateway = httpx.Client(base_url=f'http://127.0.0.1:{18080 + OFFSET}', timeout=45, trust_env=False)
+        super().__init__(Namespace(output=str(CACHE / 'architecture-results.json')))
+        self.gateway = httpx.Client(base_url=service_url('gateway'), timeout=45, trust_env=False)
         registered = self.gateway.post('/agent/api/users/register', json={
             'username': 'architecture-' + uuid4().hex[:12], 'password': uuid4().hex}).json()
         assert registered['code'] == 200, registered
@@ -46,7 +42,7 @@ class ArchitectureVerification(Verification):
 
     def create_task(self, name, source, protocol=None, app_mode='workflow'):
         task_id = str(uuid4())
-        self.sql(f"INSERT INTO task_repository(id,name,dify_app_mode,template_graph,standard_step_protocol,publish_status) "
+        self.sql(f"INSERT INTO task_repository(id,name,workflow_mode,template_graph,standard_step_protocol,publish_status) "
                  f"VALUES ('{task_id}','{name}','{app_mode}',{json_sql({'graph': source})},{json_sql(protocol or {})},'DRAFT')")
         self.publish_task(task_id)
         return task_id
@@ -61,7 +57,6 @@ class ArchitectureVerification(Verification):
         source = graph()
         for index, node in enumerate(source['nodes']):
             node['position'] = {'x': 100 + index * 350, 'y': 150}
-            node['type'] = 'custom'
         protocol = {'version': 'v1', 'steps': [{'stepId': 'required', 'title': '原教学步骤',
                      'validators': [{'type': 'NODE_EXISTS', 'nodeId': 'start'}]}]}
         task = self.create_task('协议更新回归', source, protocol)
@@ -111,45 +106,34 @@ class ArchitectureVerification(Verification):
         self.browser['workflowGraph'] = source
 
     def chat(self):
-        source = deepcopy(self.browser['workflowGraph'])
+        source = graph()
         source['nodes'][0]['data']['variables'] = []
-        source['nodes'].insert(1, {'id': 'counter', 'type': 'custom', 'position': {'x': 450, 'y': 150}, 'data': {
-            'type': 'assigner', 'title': '计数', 'version': '2', 'items': [{'variable_selector': ['conversation', 'turns'],
-            'input_type': 'constant', 'operation': '+=', 'value': 1}]}})
-        source['nodes'][-1]['position']['x'] = 800
-        source['nodes'][-1]['data'] = {'type': 'answer', 'title': '回复',
-            'answer': '{{#sys.query#}}:{{#conversation.turns#}}:{{#env.label#}}'}
-        source['edges'] = [dict(source['edges'][0], id='start-counter', target='counter'),
-                           dict(source['edges'][0], id='counter-end', source='counter')]
-        source['conversation_variables'] = [{'id': str(uuid4()), 'name': 'turns', 'value_type': 'integer', 'value': 0}]
-        source['environment_variables'] = [{'id': str(uuid4()), 'name': 'label', 'value_type': 'string', 'value': 'old'}]
-        task = self.create_task('统一聊天入口回归', source, app_mode='advanced-chat')
+        source['nodes'][-1]['data'] = {'type': 'answer', 'title': '回复', 'answer': '{{#start.query#}}'}
+        task = self.create_task('聊天入口回归', source, app_mode='chat')
         self.call('GET', '/view', params={'userId': self.user, 'taskId': task})
-        variables = [dict(source['environment_variables'][0], value='override')]
         followup = {}
         for index, endpoint in enumerate(['/execute/stream', '/execute/chat/stream', '/execute'], 1):
-            body = {'inputs': {'empty': ' ', 'zero': 0, 'enabled': False}, 'query': f'turn-{index}',
-                    'environment_variables': variables, **followup}
+            body = {'inputs': {}, 'query': f'turn-{index}', **followup}
             if endpoint == '/execute':
                 result = self.call('POST', endpoint, json={'userId': self.user, 'taskId': task,
                     'requestId': str(uuid4()), 'graph': source, **body})
-                run = self.rows(f"SELECT terminal_event FROM lab_workflow_run WHERE id='{result['runId']}'")[0]
-                terminal = run['terminal_event']
+                terminal = self.rows(f"SELECT terminal_event FROM lab_workflow_run WHERE id='{result['runId']}'")[0]['terminal_event']
             else:
                 events = self.stream(task, source, suffix=endpoint, **body)
-                # 聊天流可能在 workflow_finished 之后发送 message_end，按事件类型取终态。
-                terminal = next((event for event in events if event['event'] == 'workflow_finished'), events[-1])
-                reply = next(event for event in events if event['event'] == 'message_end')
-                followup = {'conversation_id': reply['conversation_id'], 'parent_message_id': reply['message_id']}
-            assert terminal.get('data', {}).get('outputs', {}).get('answer') == f'turn-{index}:{index}:override', terminal
-        self.record('three_entrypoints_resume_real_dify_conversation', turns=3, environment_override_preserved=True)
+                terminal = events[-1]
+            data = terminal['data']
+            assert data['outputs']['answer'] == body['query'] and data['turn'] == index
+            if index > 1:
+                assert data['conversation_id'] == followup['conversation_id']
+            followup = {'conversation_id': data['conversation_id'], 'parent_message_id': data['message_id']}
+        self.record('chat_resume_on_three_entrypoints', turns=3)
         self.browser['chatTask'] = task
 
     def audit(self):
         teacher = str(uuid4())
         token = user_headers(teacher, 'teacher')['Authorization']
         # 直连业务服务，仅使用有效 Bearer；操作者应由认证上下文取得。
-        response = httpx.post(f'http://127.0.0.1:{18081 + OFFSET}/api/task/manage/from-graph',
+        response = httpx.post(service_url('task') + '/api/task/manage/from-graph',
                     headers={'Authorization': token}, json={'name': '操作审计回归', 'mode': 'workflow', 'graph': graph()},
                     timeout=20, trust_env=False)
         assert response.json()['code'] == 200, response.text

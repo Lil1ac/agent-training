@@ -222,19 +222,8 @@ public class LabController {
                                             @RequestHeader("X-User-Id") UUID userId,
                                             @RequestParam("taskId") UUID taskId) {
         taskAuthorization.authorize(taskId);
-        String id = labService.uploadFile(taskId, userId, file.getResource());
+        String id = labService.uploadFile(taskId, RequestIdentity.current().self(userId), file.getResource());
         return new UploadFileResponseDTO(id);
-    }
-
-    /**
-     * 获取应用信息
-     */
-    @Operation(summary = "获取应用信息")
-    @GetMapping("/{mode}/app-info")
-    public AppInfoViewDTO getAppInfo(@PathVariable("mode") String mode,
-                                      @RequestParam("taskId") UUID taskId) {
-        taskAuthorization.authorize(taskId);
-        return labService.getAppInfo(taskId);
     }
 
     // ========== 查询 ==========

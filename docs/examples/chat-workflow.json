@@ -1,0 +1,76 @@
+{
+  "name": "对话练习（短期记忆）",
+  "mode": "chat",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "对话输入",
+          "variables": []
+        },
+        "position": {
+          "x": 10,
+          "y": 160
+        }
+      },
+      {
+        "id": "m",
+        "data": {
+          "type": "llm",
+          "title": "记住练习主题",
+          "history_turns": 4,
+          "model": {
+            "provider": "platform",
+            "name": "ecnu-plus",
+            "mode": "chat",
+            "completion_params": {
+              "temperature": 0,
+              "max_tokens": 128
+            }
+          },
+          "prompt_template": [
+            {
+              "role": "system",
+              "text": "你是学习助手。根据之前的对话和当前提问，简短准确地回答。只给出用户要求的内容。"
+            },
+            {
+              "role": "user",
+              "text": "{{#s.query#}}"
+            }
+          ]
+        },
+        "position": {
+          "x": 350,
+          "y": 160
+        }
+      },
+      {
+        "id": "a",
+        "data": {
+          "type": "answer",
+          "title": "返回回答",
+          "answer": "{{#m.text#}}"
+        },
+        "position": {
+          "x": 690,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "s",
+        "target": "m"
+      },
+      {
+        "id": "e2",
+        "source": "m",
+        "target": "a"
+      }
+    ]
+  }
+}

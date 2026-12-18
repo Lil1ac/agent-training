@@ -1,0 +1,122 @@
+{
+  "name": "双语言数据处理（隔离执行）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "每轮时长",
+          "variables": [
+            {
+              "variable": "minutes",
+              "type": "number",
+              "label": "分钟数",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 10,
+          "y": 130
+        }
+      },
+      {
+        "id": "py",
+        "data": {
+          "type": "code",
+          "title": "计算三轮时长",
+          "language": "python3",
+          "code": "def main(inputs):\n    return {'total': inputs['minutes'] * 3}",
+          "variables": [
+            {
+              "variable": "minutes",
+              "value_selector": [
+                "s",
+                "minutes"
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "total",
+              "type": "number"
+            }
+          ]
+        },
+        "position": {
+          "x": 360,
+          "y": 130
+        }
+      },
+      {
+        "id": "js",
+        "data": {
+          "type": "code",
+          "title": "整理结果",
+          "language": "javascript",
+          "code": "function main(inputs) {\n  return {text: '三轮共 ' + inputs.total + ' 分钟'}\n}",
+          "variables": [
+            {
+              "variable": "total",
+              "value_selector": [
+                "py",
+                "total"
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "name": "text",
+              "type": "string"
+            }
+          ]
+        },
+        "position": {
+          "x": 710,
+          "y": 130
+        }
+      },
+      {
+        "id": "end",
+        "data": {
+          "type": "end",
+          "title": "结果",
+          "outputs": [
+            {
+              "variable": "answer",
+              "value_selector": [
+                "js",
+                "text"
+              ],
+              "value_type": "string"
+            }
+          ]
+        },
+        "position": {
+          "x": 1060,
+          "y": 130
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "s",
+        "target": "py",
+        "id": "a"
+      },
+      {
+        "source": "py",
+        "target": "js",
+        "id": "b"
+      },
+      {
+        "source": "js",
+        "target": "end",
+        "id": "c"
+      }
+    ]
+  }
+}

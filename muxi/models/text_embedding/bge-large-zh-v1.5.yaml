@@ -1,8 +1,0 @@
-model: bge-large-zh-v1.5
-label:
-  en_US: bge-large-zh-v1.5
-  zh_Hans: bge-large-zh-v1.5
-model_type: text-embedding
-model_properties:
-  context_size: 8192
-  max_chunks: 1

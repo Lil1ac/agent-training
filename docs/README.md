@@ -2,11 +2,15 @@
 
 | 任务 | 文档 |
 | --- | --- |
+| 附件、图片、索引和重排 | [存储与升级](ops/文件存储与混合检索.md) · [设计与计划](adr/ADR-006-resource-storage-and-retrieval.md) · [附件示例](examples/attachment-workflow.json) · [检索示例](examples/hybrid-retrieval-workflow.json) · [验收记录](verification/workflow-platform.md) |
 | 启动本地环境 | [本地运行说明](ops/本地运行说明.md) |
 | 部署到服务器 | [生产环境部署说明](ops/生产环境部署说明.md)、[云主机部署步骤](ops/部署到云主机步骤.md) |
 | 理解当前工作流调用链 | [工作流保存与执行](../agent-training-backend/docs/architecture/workflow-architecture.md)、[领域术语](../CONTEXT.md) |
-| 配置和验证 Dify 直调 | [Dify 运行时](../dify-snapshot-runtime/README.md) |
-| 查看 Dify 解耦范围与阶段状态 | [已完成、暂缓、架构与功能总结](dify-decoupling-summary.md)、[知识库设计](student-dataset-knowledge-design.md)、[图片附件核查与暂缓方案](knowledge-artifact-archive-plan.md) |
+| 工作流协议、节点语义与示例 | [平台工作流与实施计划](adr/ADR-003-independent-workflow.md) · [节点契约与边界](adr/ADR-004-native-node-coverage.md) · [验收记录](verification/workflow-platform.md) · [离线图](examples/offline-workflow.json) · [组合图](examples/independent-workflow.json) · [结构化计划](examples/structured-workflow.json) |
+| 华东师大模型 | [服务端配置](ops/本地运行说明.md#华东师大模型) · [验收方式](../scripts/runtime/README.md#华东师大模型) |
+| 多轮聊天、隔离脚本、MCP、文档解析 | [架构与实施顺序](adr/ADR-005-native-chat-sandbox-tools-documents.md) · [执行服务](../workflow-runner/README.md) · [扩展验收](verification/workflow-platform.md) |
+| 工作流、节点恢复与原卷补评 | [选型与执行边界](adr/ADR-002-workflow-engine.md) · [集成验收](verification/workflow-platform.md) |
+| 文件与检索 | [知识库设计](student-dataset-knowledge-design.md) · [文件存储与混合检索](ops/文件存储与混合检索.md) |
 | 联调标准演练和自由实验 | [实训功能自测](guides/实训功能前端入口与测试说明.md)、[标准演练步骤协议](../agent-training-backend/docs/architecture/standard-training.md) |
 | 参加公开测试、提交与查榜 | [公开测试与排行榜](../agent-training-backend/docs/architecture/exam-leaderboard.md)、[公开参加与查榜压测](../agent-training-backend/docs/verification/2026-11-19-public-tests.md) |
 | 核对自动评测和站内信 | [评测并发与调度](../agent-training-backend/docs/architecture/standard-training.md#隐藏用例的集群槽位)、[交卷与评测结果通知](../agent-training-backend/docs/architecture/workflow-run-reliability.md#交卷与评测结果通知) |

@@ -8,10 +8,6 @@
 
 ## SSE 运行接口
 
-`LabController.sseResponse` 将流中的 `BusinessException` 映射为 SSE `error` 事件，并保留 `data.code` 和 `data.message`。Dify 私有运行时也可能直接返回含 `event` 的 JSON 数据。例如容量不足时：
+`LabController.sseResponse` 把流中的业务异常映射为 `error` 事件，保留 `data.code` 和 `data.message`。客户端先检查 HTTP 状态和 Content-Type。收到 `run_receipt` 后记住 `runId`，以终态事件或运行查询结果为准。
 
-```text
-data: {"event":"error","code":"runtime_busy","message":"图引擎当前并发已满"}
-```
-
-`workflow_running` 表示该学生已有运行，`runtime_busy` 表示运行时容量不足。Lab 将运行时限到期映射为 `graph_engine_timeout`。客户端读取 SSE 终态和错误事件来判断执行结果。
+`workflow_running` 表示同一学员已有运行。`runtime_busy` 表示容量已满。外部调用的结果无法确认时显示 `UNKNOWN`，不要自动重发同一张图。

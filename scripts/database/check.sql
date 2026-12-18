@@ -14,7 +14,6 @@ BEGIN
             RAISE EXCEPTION 'role_isolation: invalid database/schema privileges for %', role_item.role_name;
         END IF;
         FOR object_item IN SELECT * FROM service_table_owner
-            UNION ALL SELECT table_name, '', '' FROM service_retired_table
             WHERE to_regclass('public.' || table_name) IS NOT NULL LOOP
             allowed := string_to_array(object_item.privileges, ',');
             FOREACH privilege IN ARRAY ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] LOOP
@@ -45,6 +44,12 @@ BEGIN
                 END IF;
             END LOOP;
         END LOOP;
+        IF EXISTS (SELECT 1 FROM service_vector_function f CROSS JOIN service_table_owner o
+                   WHERE o.table_name='knowledge_native_segment'
+                   AND (has_function_privilege(role_item.role_name, f.func, 'EXECUTE') <> (role_item.role_name=o.role_name)
+                     OR has_function_privilege(role_item.role_name, f.func, 'EXECUTE WITH GRANT OPTION'))) THEN
+            RAISE EXCEPTION 'role_isolation: invalid pgvector function privileges for %', role_item.role_name;
+        END IF;
         IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
                    WHERE n.nspname='public' AND NOT EXISTS (
                        SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')

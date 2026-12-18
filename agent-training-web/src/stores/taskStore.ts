@@ -5,7 +5,7 @@ import type { StandardStepPolicy } from '@/types'
 
 export const useTaskStore = defineStore('task', () => {
   // 状态
-  const originalGraph = ref<any>(null) // Dify DSL 原始数据
+  const originalGraph = ref<any>(null) // 工作流图 原始数据
   const graphConfig = ref<GraphConfig | null>(null)
   const allowedNodes = ref<string[]>([])
   /** STANDARD 模式：当前步骤的 policy（按 ID），用于前端按 ID 锁定交互 */
@@ -13,7 +13,7 @@ export const useTaskStore = defineStore('task', () => {
   /** STANDARD 模式：本步允许添加的节点类型（来自 NODE_EXISTS），与验证策略对应 */
   const stepAllowedAddNodeTypes = ref<string[]>([])
   /** STANDARD 模式：本步允许的连线 (sourceNodeId,targetNodeId)，来自 EDGE_EXISTS，与验证策略对应 */
-  const stepAllowedConnect = ref<Array<{ sourceNodeId: string; targetNodeId: string }>>([])
+  const stepAllowedConnect = ref<Array<{ sourceNodeId: string; targetNodeId: string; sourceHandle?: string }>>([])
   /** STANDARD 模式：本步可编辑的节点 ID，来自 FIELD_EQUALS，与验证策略对应 */
   const stepAllowEditNodeIds = ref<string[]>([])
   /** STANDARD 模式：本步按节点可编辑字段 nodeId -> fieldPath[]，来自 FIELD_EQUALS */
@@ -31,14 +31,14 @@ export const useTaskStore = defineStore('task', () => {
       id: edge.id ?? '',
       source: edge.source,
       target: edge.target,
-      sourceHandle: edge.sourceHandle || 'source',
+      sourceHandle: edge.sourceHandle || edge.port || 'source',
       targetHandle: edge.targetHandle || 'target'
     })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))))
   }
   const hasGraphChanges = computed(() => Object.keys(changedData.value).length > 0
     || addedNodes.value.length > 0 || deletedNodes.value.length > 0
     || edgeSnapshot(currentEdges.value) !== baselineEdges.value)
-  /** 画布视口（用于保存为 Dify DSL 时写入 graph.viewport），由 WorkflowCanvas 同步 */
+  /** 画布视口（用于保存为 工作流图 时写入 graph.viewport），由 WorkflowCanvas 同步 */
   const viewport = ref<{ x: number; y: number; zoom: number } | null>(null)
   /** 为 true 时忽略下一次节点点击（用于拉伸循环/迭代框后不弹出属性配置） */
   const skipNextNodeSelect = ref(false)
@@ -70,7 +70,7 @@ export const useTaskStore = defineStore('task', () => {
     changedData.value = {}
     addedNodes.value = []
     deletedNodes.value = []
-    currentEdges.value = graph?.edges || []
+    currentEdges.value = [...(graph?.edges || [])]
     // 保存独立快照，不能与可变的画布边数组共用基线引用。
     baselineEdges.value = edgeSnapshot(currentEdges.value)
   }
@@ -80,7 +80,7 @@ export const useTaskStore = defineStore('task', () => {
     policy: StandardStepPolicy | null,
     derived?: {
       allowedAddNodeTypes?: string[]
-      allowedConnect?: Array<{ sourceNodeId: string; targetNodeId: string }>
+      allowedConnect?: Array<{ sourceNodeId: string; targetNodeId: string; sourceHandle?: string }>
       allowEditNodeIds?: string[]
       editableFieldsByNodeId?: Record<string, string[]>
     }
@@ -136,6 +136,16 @@ export const useTaskStore = defineStore('task', () => {
     currentEdges.value = edges
   }
 
+  function removeBranchEdges(source: string, port: string) {
+    // syncEdges 与编辑画布共用当前边列表。原地移除已删除出口，保留同一对节点间其他分支。
+    for (let i = currentEdges.value.length - 1; i >= 0; i--) {
+      const edge = currentEdges.value[i]
+      if (edge.source === source && (edge.sourceHandle || edge.port) === port) {
+        currentEdges.value.splice(i, 1)
+      }
+    }
+  }
+
   function clearChanges() {
     changedData.value = {}
     addedNodes.value = []
@@ -170,6 +180,7 @@ export const useTaskStore = defineStore('task', () => {
     addNode,
     removeNode,
     syncEdges,
+    removeBranchEdges,
     clearChanges
   }
 })

@@ -35,6 +35,9 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { loadModelCatalog } from '@/composables/useModelCatalog'
+import { useTaskStore } from '@/stores/taskStore'
+import { getActiveWorkflowNodes } from '@/utils/workflowGraph'
+import { nodeLabel } from '@/utils/workflowGraphSpec'
 import { Lock } from '@element-plus/icons-vue'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { getNodeColor, NODE_DEFINITIONS } from './nodes'
@@ -54,30 +57,32 @@ const NODE_CATEGORIES: { category: string; label: string; types: string[] }[] = 
 
 const props = withDefaults(defineProps<{
   stepAllowedNodeTypes?: string[]
-  allowAnswerNode?: boolean
   selectedNode?: any
   /** 嵌入抽屉/弹层时隐藏顶部标题，由外层提供 */
   hideHeader?: boolean
 }>(), {
   stepAllowedNodeTypes: undefined,
-  allowAnswerNode: false,
   selectedNode: undefined,
   hideHeader: false
 })
 
-const { canAddNode } = useWorkflowPermission()
+const { canAddNode, supportsNode } = useWorkflowPermission()
 
 onMounted(() => {
   void loadModelCatalog('llm')
   void loadModelCatalog('rerank')
 })
 
+const taskStore = useTaskStore()
 const inLoopContext = computed(() => {
   const n = props.selectedNode
   if (!n) return false
   const t = n.data?.type || n.data?.originalType || ''
   if (t === 'loop') return true
-  return !!n.data?.loop_id
+  const owner = n.parentNode ?? n.parentId
+  if (!owner) return false
+  const nodes = getActiveWorkflowNodes(taskStore.originalGraph?.nodes, taskStore.addedNodes, taskStore.deletedNodes)
+  return nodes.some(parent => parent.id === owner && parent.data?.type === 'loop')
 })
 
 const typeToNode = computed(() => {
@@ -86,7 +91,7 @@ const typeToNode = computed(() => {
     if (!definition.sidebar.internal) {
       map.set(definition.type, {
         type: definition.type,
-        label: definition.label,
+        label: nodeLabel(definition.type, definition.label),
         icon: definition.icon,
         sidebar: definition.sidebar
       })
@@ -102,19 +107,20 @@ const groupedNodes = computed(() => {
   NODE_CATEGORIES.forEach((cat) => {
     const nodes: any[] = []
     cat.types.forEach((type) => {
+      if (!supportsNode(type)) return
       if (type === 'loop-end' && !inLoopContext.value) return
       const node = typeToNodeMap.get(type)
       if (node) nodes.push(node)
     })
     if (nodes.length > 0) {
-      list.push({ category: cat.category, label: cat.label, nodes })
+      const label = cat.category === 'answer' ? '回答' : cat.label
+      list.push({ category: cat.category, label, nodes })
     }
   })
   return list
 })
 
 function isAllowed(type: string) {
-  if (type === 'answer' && !props.allowAnswerNode) return false
   if (type === 'loop-end' && !inLoopContext.value) return false
   if (!canAddNode(type)) return false
   if (props.stepAllowedNodeTypes !== undefined) {
@@ -124,6 +130,7 @@ function isAllowed(type: string) {
 }
 
 function onDragStart(event: DragEvent, node: any) {
+  if (!isAllowed(node.type)) return event.preventDefault()
   if (event.dataTransfer) {
     const payload = {
       type: node.type,
@@ -175,8 +182,9 @@ function onDragStart(event: DragEvent, node: any) {
   padding: 8px 10px;
 }
 
+.node-sidebar-root.is-embedded { border-right: 0; }
 .node-sidebar-root.is-embedded .sidebar-list {
-  padding-top: 12px;
+  padding: 4px 3px;
 }
 
 .node-group {
@@ -188,7 +196,7 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .group-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
   text-transform: uppercase;
@@ -207,18 +215,18 @@ function onDragStart(event: DragEvent, node: any) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
   border: 1px solid transparent;
-  background: var(--bg-color);
+  background: var(--student-surface);
   cursor: grab;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .node-item:hover:not(.is-disabled) {
   border-color: var(--el-color-primary-light-5);
-  background: var(--card-bg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  background: var(--student-accent-soft);
+  box-shadow: var(--portal-shadow);
 }
 
 .node-item:active:not(.is-disabled) {
@@ -226,7 +234,7 @@ function onDragStart(event: DragEvent, node: any) {
 }
 
 .node-item.is-disabled {
-  opacity: 0.55;
+  opacity: 0.72;
   cursor: not-allowed;
   background: var(--bg-color);
 }

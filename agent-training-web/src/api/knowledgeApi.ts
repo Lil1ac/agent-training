@@ -1,18 +1,18 @@
 import request from '@/utils/request'
+import type { KnowledgeSegment } from './knowledgeContentApi'
+
+interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}
 
 export interface DatasetItem {
   id: string
   name: string
   description?: string
-  provider?: string
-  permission?: string
-  indexing_technique?: string
-  document_count?: number
-  word_count?: number
-  embedding_model?: string
-  embedding_model_provider?: string
-  created_at?: number
-  updated_at?: number
+  indexingTechnique?: 'high_quality' | 'economy'
   visibility?: 'PRIVATE' | 'TEACHER_SHARED'
   manageable?: boolean
   sourceTaskId?: string
@@ -26,42 +26,9 @@ export interface DatasetItem {
 
 export interface DocumentItem {
   id: string
-  name?: string
-  position?: number
-  data_source_type?: string
-  indexing_status?: string
-  display_status?: string
-  word_count?: number
-  tokens?: number
-  enabled?: boolean
-  created_at?: number
-}
-
-export interface SegmentItem {
-  id: string
-  document_id?: string
-  content?: string
-  answer?: string
-  word_count?: number
-  tokens?: number
-  status?: string
-  enabled?: boolean
-}
-
-export interface DocumentListResponse {
-  data?: DocumentItem[]
-  total?: number
-  page?: number
-  limit?: number
-  has_more?: boolean
-}
-
-export interface SegmentListResponse {
-  data?: SegmentItem[]
-  total?: number
-  page?: number
-  limit?: number
-  has_more?: boolean
+  name: string
+  syncStatus: string
+  createdAt: number
 }
 
 export interface CreateStudentDatasetPayload {
@@ -75,13 +42,6 @@ export interface CreateStudentDatasetPayload {
 export interface KnowledgeDatasetSettings {
   indexingTechnique: 'high_quality' | 'economy'
   embeddingModelId?: string | null
-  searchMethod: 'semantic_search' | 'full_text_search' | 'hybrid_search' | 'keyword_search'
-  topK: number
-  scoreThresholdEnabled: boolean
-  scoreThreshold: number
-  rerankingEnable: boolean
-  rerankingModelId?: string | null
-  processing: StudentDocumentUploadOptions
 }
 
 export interface KnowledgeSettingsView {
@@ -94,12 +54,7 @@ export interface KnowledgeSettingsView {
 }
 
 export const defaultKnowledgeSettings = (): KnowledgeDatasetSettings => ({
-  indexingTechnique: 'high_quality', searchMethod: 'semantic_search', topK: 4,
-  scoreThresholdEnabled: false, scoreThreshold: 0.5, rerankingEnable: false,
-  processing: { docForm: 'text_model', docLanguage: 'Chinese', processRuleMode: 'automatic',
-    separator: '\\n', maxTokens: 500, chunkOverlap: 50, removeExtraSpaces: true,
-    removeUrlsEmails: false, removeStopwords: false, parentMode: 'paragraph',
-    subchunkSeparator: '\\n', subchunkMaxTokens: 200, subchunkOverlap: 20 }
+  indexingTechnique: 'economy'
 })
 
 export interface StudentDatasetRecord {
@@ -119,56 +74,20 @@ export interface StudentDatasetDocumentRecord {
   userId?: string
   datasetId: string
   documentId?: string
-  batch?: string
   fileName: string
-  indexingStatus?: string
   syncStatus?: string
   syncError?: string
 }
 
-export interface StudentDocumentUploadOptions {
-  indexingTechnique?: 'high_quality' | 'economy'
-  docForm?: 'text_model' | 'hierarchical_model' | 'qa_model'
-  docLanguage?: 'Chinese' | 'English'
-  processRuleMode?: 'automatic' | 'custom' | 'hierarchical'
-  removeExtraSpaces?: boolean
-  removeUrlsEmails?: boolean
-  removeStopwords?: boolean
-  separator?: string
-  maxTokens?: number
-  chunkOverlap?: number
-  parentMode?: 'full-doc' | 'paragraph'
-  subchunkSeparator?: string
-  subchunkMaxTokens?: number
-  subchunkOverlap?: number
-}
-
-export interface IndexingStatusItem {
-  id?: string
-  indexing_status?: string
-  completed_segments?: number
-  total_segments?: number
-  error?: string
-}
-
-export interface IndexingStatusResponse {
-  data?: IndexingStatusItem[]
-}
-
-/** 平台保存资料和配置；Dify 仅接收后台运行副本。 */
+/** 后端决定可用格式，画布不猜测当前部署是否已配置隔离解析器。 */
 const knowledgeApi = {
+  uploadFormats: () => request.get<unknown, string[]>('/knowledge/student/upload-formats'),
   getSettings: (userId: string, datasetId: string) => request.get<unknown, KnowledgeSettingsView>(
     `/knowledge/student/datasets/${datasetId}/settings`, { params: { userId } }),
   saveSettings: (userId: string, datasetId: string, settings: KnowledgeDatasetSettings) => request.put<unknown, void>(
     `/knowledge/student/datasets/${datasetId}/settings`, settings, { params: { userId } }),
   rebuild: (userId: string, datasetId: string) => request.post<unknown, void>(
     `/knowledge/student/datasets/${datasetId}/rebuild`, null, { params: { userId } }),
-  listDatasets: (params?: { keyword?: string; page?: number; limit?: number }) => {
-    return request.get<any, DatasetItem[]>('/knowledge/datasets', {
-      params: params ?? {}
-    })
-  },
-
   listStudentDatasets: (params: { userId: string; taskId?: string }) => {
     return request.get<any, DatasetItem[]>('/knowledge/student/datasets', {
       params
@@ -184,12 +103,10 @@ const knowledgeApi = {
   uploadStudentDocument: (
     userId: string,
     datasetId: string,
-    file: File,
-    options?: StudentDocumentUploadOptions
+    file: File
   ) => {
     const form = new FormData()
     form.append('file', file)
-    if (options) form.append('options', JSON.stringify(options))
     return request.post<any, StudentDatasetDocumentRecord>(
       `/knowledge/student/datasets/${datasetId}/documents/upload`,
       form,
@@ -224,22 +141,11 @@ const knowledgeApi = {
     })
   },
 
-  getStudentDocumentIndexingStatus: (userId: string, datasetId: string, batch: string) => {
-    return request.get<any, IndexingStatusResponse>(
-      `/knowledge/student/datasets/${datasetId}/documents/${batch}/indexing-status`,
-      { params: { userId } }
-    )
-  },
-
-  getDataset: (datasetId: string) => {
-    return request.get<any, DatasetItem>(`/knowledge/datasets/${datasetId}`)
-  },
-
   listDocuments: (
     datasetId: string,
-    params?: { keyword?: string; page?: number; limit?: number; userId?: string }
+    params?: { keyword?: string; page?: number; size?: number; userId?: string }
   ) => {
-    return request.get<any, DocumentListResponse>(
+    return request.get<unknown, Page<DocumentItem>>(
       `/knowledge/datasets/${datasetId}/documents`,
       { params: params ?? {} }
     )
@@ -248,9 +154,9 @@ const knowledgeApi = {
   listSegments: (
     datasetId: string,
     documentId: string,
-    params?: { page?: number; limit?: number; userId?: string }
+    params?: { page?: number; size?: number; userId?: string }
   ) => {
-    return request.get<any, SegmentListResponse>(
+    return request.get<unknown, Page<KnowledgeSegment>>(
       `/knowledge/datasets/${datasetId}/documents/${documentId}/segments`,
       { params: params ?? {} }
     )

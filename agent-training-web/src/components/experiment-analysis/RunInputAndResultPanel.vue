@@ -1,6 +1,6 @@
 <template>
   <div class="run-input-result-panel">
-    <!-- 沉浸式输入盒：背景加深，与回答区拉开层次 -->
+    <!-- 字段标题与值分行，保持键名完整，也给长文本和枚举留足宽度。 -->
     <div class="panel-input-box">
       <div class="input-box-header">
         <h4 class="input-box-title">实验输入</h4>
@@ -11,33 +11,40 @@
       <div class="input-inner">
         <div class="params-container">
           <div v-for="(param, index) in inputList" :key="index" class="param-row">
-            <el-input v-model="param.key" placeholder="Key" class="param-key" :disabled="!editableParams" />
-            <span class="separator">:</span>
-            <el-select v-if="param.controlType === 'select'" v-model="param.value" placeholder="请选择" class="param-value" clearable>
+            <div class="param-heading">
+              <el-input v-if="editableParams" v-model="param.key" placeholder="参数名" :aria-label="`参数名 ${index + 1}`" class="param-key" />
+              <span v-else>{{ param.label || param.key }}</span>
+              <code v-if="!editableParams && param.label && param.label !== param.key">{{ param.key }}</code>
+              <span v-if="param.required" class="param-required">必填</span>
+              <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove"
+                :aria-label="`删除参数 ${param.key || index + 1}`" @click="$emit('removeParam', index)">
+                <el-icon><Delete /></el-icon>
+              </el-button>
+            </div>
+            <el-select v-if="param.controlType === 'select'" v-model="param.value" :aria-label="param.label || param.key" placeholder="请选择" class="param-value" clearable>
               <el-option v-for="opt in (param.options || [])" :key="opt" :label="opt" :value="opt" />
             </el-select>
             <el-input-number
               v-else-if="param.controlType === 'number'"
               v-model="param.value"
+              :aria-label="param.label || param.key"
               class="param-value"
               controls-position="right"
             />
-            <el-switch v-else-if="param.controlType === 'checkbox'" v-model="param.value" class="param-value-switch" />
+            <el-switch v-else-if="param.controlType === 'checkbox'" v-model="param.value" :aria-label="param.label || param.key" class="param-value-switch" />
             <el-input
-              v-else-if="param.controlType === 'paragraph' || param.controlType === 'json_object'"
+              v-else-if="param.controlType === 'paragraph'"
               v-model="param.value"
               type="textarea"
               :rows="2"
-              placeholder="Value"
+              :aria-label="param.label || param.key"
+              placeholder="请输入内容"
               class="param-value"
               clearable
             />
-            <el-input v-else v-model="param.value" placeholder="Value" class="param-value" clearable />
-            <el-button v-if="editableParams && !param.fixedKey" type="danger" link class="param-remove" @click="$emit('removeParam', index)">
-              <el-icon><Delete /></el-icon>
-            </el-button>
+            <el-input v-else v-model="param.value" :aria-label="param.label || param.key" placeholder="请输入内容" class="param-value" clearable />
           </div>
-          <div v-if="inputList.length === 0" class="empty-params">{{ editableParams ? '暂无参数，请点击添加' : '无需参数' }}</div>
+          <div v-if="inputList.length === 0 && !hasFileUpload" class="empty-params">{{ editableParams ? '暂无参数，请点击添加' : '无需参数' }}</div>
         </div>
         <div v-if="hasFileUpload" class="file-upload-section">
           <div class="file-upload-header">
@@ -55,8 +62,8 @@
     </div>
 
     <div class="panel-actions">
-      <el-button type="primary" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
-      <el-button v-if="showStop" type="warning" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
+      <el-button type="primary" :icon="VideoPlay" :disabled="!canRun" :loading="runLoading" @click="$emit('run')">运行</el-button>
+      <el-button v-if="showStop" type="warning" plain :icon="VideoPause" :disabled="!runLoading" :loading="stopLoading" @click="$emit('stop')">停止</el-button>
     </div>
 
     <div class="panel-section result-section" :class="{ 'result-just-finished': runJustFinished }">
@@ -65,7 +72,7 @@
         <el-alert type="error" :title="workflowErrorToChinese(lastRunError)" show-icon />
       </div>
       <div
-        v-if="!lastRunError && (runLoading || (lastRunResultText && (hasDisplayableResult || lastRunThinkParts.length > 0)))"
+        v-if="!lastRunError && (runLoading || outputFields.length || (lastRunResultText && (hasDisplayableResult || lastRunThinkParts.length > 0)))"
         class="result-content markdown-body"
       >
         <ResultWithThinkSection
@@ -75,6 +82,14 @@
           :loading-label="runQueued ? '排队中，等待开始…' : '运行中…'"
           think-hint="点击展开 · 理解模型推理逻辑"
         >
+          <template v-if="outputFields.length" #output>
+            <dl class="output-fields">
+              <div v-for="field in outputFields" :key="field.name">
+                <dt>{{ field.name }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            </dl>
+          </template>
           <template #before-result>
             <div v-if="userInputSummary || retrievalContext" class="result-context-blocks">
               <div v-if="userInputSummary" class="result-context-block result-context-block--user">
@@ -89,14 +104,15 @@
           </template>
         </ResultWithThinkSection>
       </div>
-      <div v-else-if="!lastRunError" class="result-placeholder">执行完成后将在此展示结果</div>
+      <div v-else-if="!lastRunError" class="result-placeholder">{{ runHint || '运行后查看结果' }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Plus, Delete, Upload } from '@element-plus/icons-vue'
+import type { WorkflowOutputField } from '@/utils/workflowEvents'
+import { Plus, Delete, Upload, VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import ResultWithThinkSection from './ResultWithThinkSection.vue'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
@@ -109,7 +125,7 @@ interface InputParam {
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox'
   options?: string[]
 }
 
@@ -117,11 +133,13 @@ const props = withDefaults(
   defineProps<{
     inputList: InputParam[]
     lastRunResultText: string
+    outputFields?: WorkflowOutputField[]
     runLoading: boolean
     /** 入队不等于引擎开始执行，等待期间显示独立文案。 */
     runQueued?: boolean
     stopLoading?: boolean
     canRun?: boolean
+    runHint?: string
     /** 自由模式：可编辑 Key、添加/删除参数 */
     editableParams?: boolean
     /** 是否显示停止（标准模式 true，自由模式可精简） */
@@ -139,6 +157,7 @@ const props = withDefaults(
   {
     inputList: () => [],
     lastRunResultText: '',
+    outputFields: () => [],
     runLoading: false,
     runQueued: false,
     stopLoading: false,
@@ -187,7 +206,7 @@ const lastRunThinkParts = computed(() => {
 .run-input-result-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
   padding: 0;
   overflow-x: hidden;
@@ -199,8 +218,8 @@ const lastRunThinkParts = computed(() => {
   flex-shrink: 0;
   background: var(--student-surface);
   border: 1px solid var(--student-border);
-  border-radius: 8px;
-  padding: 14px 16px;
+  border-radius: 12px;
+  padding: 14px;
 }
 
 .input-box-header {
@@ -211,57 +230,40 @@ const lastRunThinkParts = computed(() => {
 }
 
 .input-box-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--student-muted);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--student-text);
   margin: 0;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
-.param-remove {
-  flex-shrink: 0;
-}
-
-.input-inner {
+.input-inner, .params-container, .param-row {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
-
 .params-container {
-  max-height: 180px;
+  max-height: clamp(150px, 28vh, 320px);
   overflow-y: auto;
+  padding: 3px;
+  margin: -3px;
 }
-
-.param-row {
+.param-row { gap: 6px; }
+.param-heading {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--portal-secondary);
+  overflow-wrap: anywhere;
 }
-
-.param-row:last-child {
-  margin-bottom: 0;
-}
-
-.param-key {
-  width: 100px;
-}
-
-.param-value {
-  flex: 1;
-}
-
-.param-value-switch {
-  flex: 1;
-  justify-content: flex-start;
-}
-
-.separator {
-  color: var(--student-muted);
-  font-weight: 500;
-}
+.param-heading code { color: var(--student-muted); font-size: 12px; }
+.param-key { min-width: 90px; flex: 1; }
+.param-value { width: 100%; }
+.param-value-switch { align-self: flex-start; }
+.param-required { margin-left: auto; color: var(--status-fail-color); font-size: 12px; }
+.param-remove { flex: none; }
 
 .empty-params {
   color: var(--student-muted);
@@ -313,6 +315,13 @@ const lastRunThinkParts = computed(() => {
   flex-wrap: wrap;
 }
 
+.panel-actions .el-button { margin: 0; min-height: 34px; }
+.panel-actions .el-button--primary { flex: 1; }
+.panel-actions .el-button--warning.is-disabled {
+  color: var(--portal-subtle);
+  border-color: var(--student-border);
+  background: var(--student-shell-bg);
+}
 .result-section {
   flex: 1;
   min-height: 120px;
@@ -322,8 +331,8 @@ const lastRunThinkParts = computed(() => {
   overflow: hidden;
   background: var(--student-surface);
   border: 1px solid var(--student-border);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: 12px;
+  padding: 14px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -334,7 +343,7 @@ const lastRunThinkParts = computed(() => {
 @keyframes result-fly-in {
   0% {
     border-color: var(--student-accent);
-    box-shadow: 0 0 0 2px rgba(12, 92, 84, 0.15);
+    box-shadow: 0 0 0 2px var(--portal-focus);
   }
   100% {
     border-color: var(--student-border);
@@ -344,13 +353,11 @@ const lastRunThinkParts = computed(() => {
 
 .result-section .section-title {
   margin: 0 0 12px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
   color: var(--student-text);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--student-border);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--portal-line);
 }
 
 .result-content {
@@ -628,6 +635,26 @@ const lastRunThinkParts = computed(() => {
   background: var(--panel-bg);
   padding: 2px 6px;
   border-radius: 4px;
+}
+
+.output-fields {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.output-fields > div + div {
+  border-top: 1px solid var(--card-border);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.output-fields dt {
+  color: var(--text-color-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.output-fields dd {
+  margin: 3px 0 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .result-error {

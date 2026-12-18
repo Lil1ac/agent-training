@@ -119,20 +119,13 @@ env/
 .coverage
 htmlcov/
 
-# --- Dify 上游项目（不提交，本地单独克隆或使用 Docker） ---
-# 仅忽略仓库根目录的 dify/，避免误伤 dify-springcloud-demo
+# 其他分支共用的本机目录，含私有配置、数据库和上传文件。
 /dify/
 
 # --- 部署与安装产物（本地环境相关，不提交） ---
 deploy/
-*.difypkg
-dify-plugin.exe
-
-# --- muxi 插件本地调试产物 ---
-/muxi/.env
-/muxi/__pycache__/
-/muxi/**/__pycache__/
-/muxi/*.pyc
+/*.exe
+/*/*.pkg
 
 # --- SpecStory ---
 .specstory/
@@ -157,9 +150,6 @@ dify-plugin.exe
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/training-task-builder/
-!/.agents/skills/dify-auto-create-workflow-skill/
-/.agents/skills/dify-auto-create-workflow-skill/*
-!/.agents/skills/dify-auto-create-workflow-skill/dify-dsl-app-builder/
 
 # --- Skills lock file ---
 skills-lock.json
@@ -206,11 +196,6 @@ docs/thesis/参考模板/
 !/agent-training-backend/docs/verification/**/*.py
 !/agent-training-backend/docs/verification/**/*.sql
 !/agent-training-backend/docs/verification/**/*.jmx
-!/agent-training-backend/docs/verification/2026-11-18-classroom-release.json
-# 隐藏评测隔离报告仅归档计时、计数和固定夹具标签。
-!/agent-training-backend/docs/verification/2026-11-19-evaluation-slots/eight-answers.json
-!/agent-training-backend/docs/verification/2026-11-19-evaluation-slots/thirty-two-answers.json
-!/agent-training-backend/docs/verification/2026-11-19-evaluation-slots/faults.json
 
 # 保持在验证目录的例外规则之后，避免本地私有说明和脚本被重新纳入。
 *.private.*

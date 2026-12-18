@@ -18,6 +18,7 @@
             <div class="panel-section-body">
               <component
                 :is="configComponent"
+                :key="configKey"
                 :form-data="formDataForConfig"
                 :update-field="updateField"
                 :can-edit="canEdit"
@@ -27,8 +28,6 @@
                 :node-id="node?.id"
                 :variable-groups="currentVariableGroups"
                 :is-chat-workflow="isChatFromMode"
-                :environment-variables="environmentVariables"
-                :conversation-variables="conversationVariables"
                 config-section="dataset"
               />
             </div>
@@ -42,6 +41,7 @@
             <div class="panel-section-body">
               <component
                 :is="configComponent"
+                :key="configKey"
                 :form-data="formDataForConfig"
                 :update-field="updateField"
                 :can-edit="canEdit"
@@ -51,8 +51,6 @@
                 :node-id="node?.id"
                 :variable-groups="currentVariableGroups"
                 :is-chat-workflow="isChatFromMode"
-                :environment-variables="environmentVariables"
-                :conversation-variables="conversationVariables"
                 :config-section="showDatasetTab ? 'settings' : 'all'"
               />
             </div>
@@ -115,9 +113,11 @@
 import { ref, reactive, watch, computed, toRef, provide, nextTick } from 'vue'
 import { Document, EditPen, Select, Setting } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
+import { nativeOutputs, nodeLabel, workflowDatasetsKey } from '@/utils/workflowGraphSpec'
+import type { DatasetItem } from '@/api/knowledgeApi'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
 import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
-import { getConfigComponent, getIcon, getNodeColor, getNodeTypeLabel, getOutputVariables, normalizeNodeFormData } from './nodes'
+import { getConfigComponent, getIcon, getNodeColor, getNodeTypeLabel, normalizeNodeFormData } from './nodes'
 import { isChatWorkflow } from '@/utils/workflowChatUtils'
 import { applyChangedData, deepClone, getActiveWorkflowNodes, getPredecessorNodeIds, setByPath } from '@/utils/workflowGraph'
 
@@ -125,12 +125,8 @@ const props = defineProps<{
   node: any | null
   readonly?: boolean
   taskId?: string
-  /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
-  difyAppMode?: string
-  /** 普通 workflow 与聊天工作流均可引用的 Dify environment_variables */
-  environmentVariables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
-  /** 聊天工作流时的全局变量列表，变量赋值节点只能引用此处变量 */
-  conversationVariables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
+  /** 当前任务/视图的 工作流模式（如 chat），据此判断是否为聊天工作流 */
+  workflowMode?: string
   stepAllowEditNodeIds?: string[]
   stepEditableFieldsByNodeId?: Record<string, string[]>
   stepEditableFields?: Record<string, string[]>
@@ -139,8 +135,8 @@ const props = defineProps<{
 const taskStore = useTaskStore()
 const { canEditField } = useWorkflowPermission()
 
-/** 由 difyAppMode 推导是否为聊天工作流 */
-const isChatFromMode = computed(() => isChatWorkflow(props.difyAppMode))
+/** 由 workflowMode 推导是否为聊天工作流 */
+const isChatFromMode = computed(() => isChatWorkflow(props.workflowMode))
 
 const formData = ref<any>({})
 const panelContentRef = ref<HTMLElement | null>(null)
@@ -152,14 +148,19 @@ const collapseActiveNames = ref<string[]>([])
 const formDataForConfig = computed(() => formData.value)
 
 const currentType = computed(() => (formData.value.type || formData.value.originalType || '').toLowerCase().replace(/_/g, '-'))
+// 原生面板复用组件类型，按节点隔离代码撤销历史、异步资料选择与工具配置。
+const configKey = computed(() => [props.taskId, props.node?.id, currentType.value].join('/'))
 const isLLMNode = computed(() => currentType.value === 'llm')
 const showDatasetTab = computed(() => currentType.value === 'knowledge-retrieval')
+const workflowDatasets = ref<DatasetItem[]>([])
+provide(workflowDatasetsKey, workflowDatasets)
+watch(configKey, () => { workflowDatasets.value = [] })
 
 /** 节点类型展示文案（身份区标签） */
 const nodeTypeLabel = computed(() => {
   const raw = props.node?.data?.originalType || props.node?.data?.type || currentType.value || ''
   const t = String(raw).toLowerCase().replace(/_/g, '-')
-  return getNodeTypeLabel(t) || raw || '节点'
+  return nodeLabel(t, getNodeTypeLabel(t) || raw || '节点')
 })
 
 /** 身份区类型色（用于左侧色条/徽章），复用 --node-type-* */
@@ -180,19 +181,10 @@ const sourceNodes = computed(() => {
   const edges = taskStore.currentEdges || taskStore.originalGraph?.edges || []
   let predecessorIds = getPredecessorNodeIds(currentId, edges)
 
-  // 当前节点在循环内时：还需包含「循环外」的前置节点 + 循环节点本身（其 loop_variables 作为可选变量）
-  const loopId = props.node?.parentNode || props.node?.parentId || props.node?.data?.loop_id
-  if (loopId) {
-    const loopPredecessorIds = getPredecessorNodeIds(loopId, edges)
-    const combined = new Set([...predecessorIds, ...loopPredecessorIds, loopId])
-    predecessorIds = combined
-  }
-  // 当前节点在迭代内时：还需包含迭代容器的前置节点，以便配置 iterator_selector / output_selector
-  const iterationId = props.node?.data?.iteration_id
-  if (iterationId) {
-    const iterPredecessorIds = getPredecessorNodeIds(iterationId, edges)
-    const combined = new Set([...predecessorIds, ...iterPredecessorIds, iterationId])
-    predecessorIds = combined
+  // 子图可读父容器和父容器的前置节点，不能跨容器读取其他子图的局部变量。
+  const owner = props.node.parentNode ?? props.node.parentId
+  if (owner) {
+    predecessorIds = new Set([...predecessorIds, ...getPredecessorNodeIds(owner, edges), owner])
   }
 
   const filtered = all.filter((n: any) => n.id !== currentId && predecessorIds.has(String(n.id)))
@@ -214,7 +206,7 @@ const iterationChildNodes = computed(() => {
   if (type !== 'iteration') return []
   const iterationId = props.node.id
   const childNodes = all.filter(
-    (n: any) => n.parentNode === iterationId || n.parentId === iterationId || n.data?.iteration_id === iterationId
+    (n: any) => (n.parentNode ?? n.parentId) === iterationId
   )
   return childNodes.map((n: any) => {
     const changes = taskStore.changedData[n.id] || {}
@@ -225,26 +217,20 @@ const iterationChildNodes = computed(() => {
   })
 })
 
-/** 非结束节点的输出变量（仅供参考），结束节点在 EndNodeConfig 里可配置；Start 节点按 difyAppMode 决定是否展示 query/files（不写入 DSL）。 */
-const outputVariablesRefList = computed(() =>
-  getOutputVariables(currentType.value, formData.value, { difyAppMode: props.difyAppMode })
-)
+// 聊天输入 query 只在聊天任务的开始节点可见。
+const visibleOutputs = (type: string, data: Record<string, any>) =>
+  nativeOutputs({ ...data, type }, false, isChatFromMode.value)
+const outputVariablesRefList = computed(() => visibleOutputs(currentType.value, formData.value))
 
-const difyAppModeRef = toRef(() => props.difyAppMode)
+const workflowModeRef = toRef(() => props.workflowMode)
 const editingNodeRef = toRef(() => props.node)
-const environmentVariablesRef = toRef(() => props.environmentVariables)
-const conversationVariablesRef = toRef(() => props.conversationVariables)
-provide('difyAppMode', difyAppModeRef)
-provide('getOutputVariables', getOutputVariables)
+provide('workflowMode', workflowModeRef)
+provide('getOutputVariables', visibleOutputs)
 provide('editingNode', editingNodeRef)
-provide('environmentVariables', environmentVariablesRef)
-provide('conversationVariables', conversationVariablesRef)
 const { promptVariableGroups } = usePromptVariableGroups(
   sourceNodes,
-  difyAppModeRef,
+  workflowModeRef,
   editingNodeRef,
-  environmentVariablesRef,
-  conversationVariablesRef
 )
 
 /** LLM 时若已启用上下文并选择了来源，在变量列表顶部加入「上下文」便于在 Prompt 中引用 */
@@ -253,7 +239,7 @@ const llmVariableGroups = computed(() => {
   if (!isLLMNode.value) return base
   const ctx = formData.value?.context
   if (!ctx?.enabled || !Array.isArray(ctx.variable_selector) || ctx.variable_selector.length < 2) return base
-  // Dify DSL：prompt 中用 {{#context#}}，由 context.variable_selector 指定实际来源
+  // 工作流图：prompt 中用 {{#context#}}，由 context.variable_selector 指定实际来源
   return [
     { id: 'context', label: 'context / 上下文', options: [{ label: 'context / 上下文', value: 'context', type: 'String' }] },
     ...base
@@ -265,8 +251,8 @@ watch(
   newNode => {
     if (newNode) {
       const raw = deepClone(newNode.data)
-      const changes = taskStore.changedData[newNode.id] || {}
-      applyChangedData(raw, changes)
+      // 教师预览的节点已按当前步骤取值，不能覆盖为同 ID 画布草稿的编辑内容。
+      if (!props.readonly) applyChangedData(raw, taskStore.changedData[newNode.id] || {})
       formData.value = reactive(raw)
 
       normalizeNodeFormData(currentType.value, formData.value, { isChatWorkflow: isChatFromMode.value })
@@ -294,7 +280,7 @@ const changes = computed(() => {
 })
 
 /** 模型相关字段始终可编辑，便于 debug */
-const MODEL_EDIT_PATHS = ['data.model', 'data.agent_parameters.model']
+const MODEL_EDIT_PATHS = ['data.model']
 function isModelPath(p: string) {
   return MODEL_EDIT_PATHS.some(prefix => p === prefix || p.startsWith(prefix + '.'))
 }
@@ -343,6 +329,14 @@ function syncNodeTitle(val: string) {
 
 function updateField(path: string, value: any) {
   if (props.readonly || !props.node) return
+  if (['data.cases', 'data.classes'].includes(path) && Array.isArray(value)) {
+    const name = path === 'data.cases' ? 'cases' : 'classes'
+    const id = name === 'cases' ? 'case_id' : 'id'
+    const remaining = new Set(value.map(item => item[id]))
+    for (const previous of props.node.data[name] ?? []) {
+      if (previous[id] && !remaining.has(previous[id])) taskStore.removeBranchEdges(props.node.id, previous[id])
+    }
+  }
   taskStore.recordChange(props.node.id, path, value)
   if (path.startsWith('data.')) {
     const dataPath = path.slice(5)
@@ -493,11 +487,11 @@ function updateField(path: string, value: any) {
 }
 
 /* 历史节点表单采用独立模板，这里只统一一级分区、控件和提示的阅读节奏。 */
-.panel-section-body :deep(:is(.section, .context-section, .memory-section, .prompt-section, .model-select-and-config)) {
+.panel-section-body :deep(:is(.section, .context-section, .prompt-section, .model-select-and-config)) {
   padding-block: 12px;
   margin-block: 0;
 }
-.panel-section-body :deep(:is(.section, .context-section, .memory-section, .prompt-section, .model-select-and-config) + :is(.section, .context-section, .memory-section, .prompt-section)) {
+.panel-section-body :deep(:is(.section, .context-section, .prompt-section, .model-select-and-config) + :is(.section, .context-section, .prompt-section)) {
   border-top: 1px solid var(--student-border);
 }
 .panel-section-body :deep(h4) { color: var(--student-text); font-size: 14px; line-height: 1.5; }

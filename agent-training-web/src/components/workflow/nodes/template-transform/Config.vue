@@ -11,7 +11,7 @@
         @change="onTemplateChange"
       />
       <p class="form-tip">
-        模板会以字符串形式传给 Dify 的模板转换节点，变量名需和下方变量映射中的 <code>variable</code> 一致。
+        模板中的变量名需和下方的变量映射一致。
       </p>
     </div>
 
@@ -70,7 +70,7 @@
         </div>
       </div>
       <p class="form-tip">
-        Dify DSL 约定：<code>value_selector</code> 为 <code>[nodeId, field]</code>，例如 <code>["1772174873924","result"]</code>。
+        工作流图 约定：<code>value_selector</code> 为 <code>[nodeId, field]</code>，例如 <code>["1772174873924","result"]</code>。
       </p>
     </div>
   </div>
@@ -80,7 +80,7 @@
 import { ref, watch, computed } from 'vue'
 import { Delete, Plus } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
-import { toDifyValueType } from '../shared/valueTypes'
+import { toValueType } from '../shared/valueTypes'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -154,7 +154,7 @@ const removeVariable = (index: number) => {
 const onValueSelectorChange = (index: number, val: [string, string], variableType?: string) => {
   if (variables.value[index]) {
     variables.value[index].value_selector = val
-    if (variableType !== undefined) variables.value[index].value_type = toDifyValueType(variableType)
+    if (variableType !== undefined) variables.value[index].value_type = toValueType(variableType)
   }
   emitVariables()
 }

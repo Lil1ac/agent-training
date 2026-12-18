@@ -30,7 +30,7 @@
                   <span class="eaw-chat-session-time">{{ formatSessionTime(group) }}</span>
                 </div>
                 <div class="eaw-chat-session-bottom">
-                  <span class="eaw-chat-session-count">共 {{ group.traces.length }} 轮</span>
+                  <span class="eaw-chat-session-count">本页 {{ group.traces.length }} 轮</span>
                   <span class="eaw-chat-session-status" :class="`eaw-chat-session-status--${(group.lastStatus || '').toLowerCase()}`">
                     {{ traceStatusLabel(group.lastStatus) }}
                   </span>
@@ -38,6 +38,11 @@
               </div>
             </button>
           </div>
+          <el-pagination v-if="traceTotal > tracePageSize" small layout="prev, slot, next"
+            :total="traceTotal" :page-size="tracePageSize" :current-page="tracePage"
+            @current-change="$emit('tracePageChange', $event)">
+            <span>{{ tracePage }} / {{ Math.ceil(traceTotal / tracePageSize) }}</span>
+          </el-pagination>
         </div>
 
         <!-- 右栏：对话记录（选中会话后显示，含执行详情覆盖层） -->
@@ -48,12 +53,18 @@
             :detail-trace="detailTrace"
             :selected-trace-id="selectedTraceId"
             :task-name="taskName"
-            :dify-app-mode="difyAppMode"
+            :workflow-mode="workflowMode"
             class="eaw-chat-conv"
             @close="selectedChatGroupKey = null"
             @open-run-detail="(t: ExecutionTrace) => $emit('openRunDetail', t)"
             @close-run-detail="$emit('clearDetailTrace')"
-          />
+          >
+            <template #actions>
+              <el-button v-if="resumableId" type="primary" size="small"
+                :disabled="resumeDisabled" title="从该会话最新成功的回答继续"
+                @click="emit('resumeConversation', resumableId)">继续对话</el-button>
+            </template>
+          </ChatRunHistoryConversation>
           <div v-else class="eaw-chat-main-placeholder">
             <el-icon :size="40"><ChatLineRound /></el-icon>
             <p>选择一个会话</p>
@@ -120,7 +131,7 @@
               v-if="hasNodeSteps(detailTrace)"
               :trace="detailTrace"
               :task-name="taskNameForDetail"
-              :dify-app-mode="difyAppMode"
+              :workflow-mode="workflowMode"
             />
             <TraceDetailFallback
               v-else
@@ -169,11 +180,13 @@ const props = defineProps<{
   detailTrace: ExecutionTrace | null
   /** 当前工作台任务名，供详情页头展示（与列表同源，避免显示「未知任务」） */
   taskName?: string
-  /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），用于判定聊天工作流 */
-  difyAppMode?: string
+  /** 当前任务/视图的 工作流模式（如 chat），用于判定聊天工作流 */
+  workflowMode?: string
+  resumeMode?: 'standard' | 'experiment'
+  resumeDisabled?: boolean
 }>()
 
-const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.difyAppMode) }))
+const chatPreviewOptions = computed(() => ({ isChatWorkflow: isChatWorkflow(props.workflowMode) }))
 
 const taskNameForDetail = computed(() => props.taskName?.trim() || '')
 
@@ -186,12 +199,13 @@ const emit = defineEmits<{
   (e: 'tracePageChange', page: number): void
   (e: 'openRunDetail', trace: ExecutionTrace): void
   (e: 'clearDetailTrace'): void
+  (e: 'resumeConversation', id: string): void
 }>()
 
 const selectedTraceId = computed(() => props.detailTrace?.id ?? null)
 
 /** 是否为聊天工作流模式 */
-const isChatMode = computed(() => isChatWorkflow(props.difyAppMode))
+const isChatMode = computed(() => isChatWorkflow(props.workflowMode))
 
 /** 聊天工作流：按 conversationId 分组 */
 const chatConversationGroups = computed<ChatConversationGroup[]>(() => {
@@ -226,6 +240,14 @@ const selectedChatGroupKey = ref<string | null>(null)
 const selectedChatGroup = computed<ChatConversationGroup | null>(() => {
   if (!selectedChatGroupKey.value) return null
   return chatConversationGroups.value.find(g => g.key === selectedChatGroupKey.value) ?? null
+})
+
+// 运行列表可能跨页或包含另一种实训模式。只传会话 ID，由 Lab 读取权威的最新成功轮次。
+const resumableId = computed(() => {
+  const traces = selectedChatGroup.value?.traces
+  const last = traces?.[traces.length - 1]
+  return props.resumeMode && last?.executionMode?.toLowerCase() === props.resumeMode
+    ? last.conversationId || '' : ''
 })
 
 /** 切换会话时清除详情，只有用户主动点某条 Q&A 才填充 detailTrace */

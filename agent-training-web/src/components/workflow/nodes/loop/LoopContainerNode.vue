@@ -56,7 +56,7 @@ import { computed, ref, onUnmounted } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Plus, MoreFilled, Delete, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { getChildNodeIdsForLoop, getEdgeIdsConnectedToNodes } from '@/components/workflow/nodes/shared/workflowLoop'
+import { getChildNodeIds, getEdgeIdsConnectedToNodes } from '@/components/workflow/nodes/shared/workflowLoop'
 
 const MIN_WIDTH = 320
 const MIN_HEIGHT = 200
@@ -135,7 +135,7 @@ const toggleMenu = () => {
 /** 删除整个循环：使用公共 loop 逻辑移除容器、子节点及相关边 */
 const onDelete = () => {
   const loopId = props.id
-  const childIds = getChildNodeIdsForLoop(loopId, getNodes.value)
+  const childIds = getChildNodeIds(loopId, getNodes.value)
   const idsToRemove = [loopId, ...childIds]
   const edgeIdsToRemove = getEdgeIdsConnectedToNodes(idsToRemove, getEdges.value)
   removeNodes(idsToRemove)

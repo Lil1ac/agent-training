@@ -54,7 +54,7 @@ import { computed, ref, onUnmounted } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Plus, MoreFilled, Delete, CircleCheck, CircleClose } from '@element-plus/icons-vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { getChildNodeIdsForIteration, getEdgeIdsConnectedToNodes } from '@/components/workflow/nodes/shared/workflowLoop'
+import { getChildNodeIds, getEdgeIdsConnectedToNodes } from '@/components/workflow/nodes/shared/workflowLoop'
 
 const MIN_WIDTH = 280
 const MIN_HEIGHT = 160
@@ -131,7 +131,7 @@ const toggleMenu = () => {
 
 const onDelete = () => {
   const iterationId = props.id
-  const childIds = getChildNodeIdsForIteration(iterationId, getNodes.value)
+  const childIds = getChildNodeIds(iterationId, getNodes.value)
   const idsToRemove = [iterationId, ...childIds]
   const edgeIdsToRemove = getEdgeIdsConnectedToNodes(idsToRemove, getEdges.value)
   removeNodes(idsToRemove)

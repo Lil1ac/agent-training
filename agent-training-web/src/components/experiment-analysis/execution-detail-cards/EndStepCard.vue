@@ -40,11 +40,11 @@ const props = defineProps<{
   step: ParsedStep
 }>()
 
-/** 用于展示的 output 键：不包含 json（内部结构），仅展示用户关心的字段 */
+// 任意字段名都属于学员的终点输出。
 const outputKeys = computed(() => {
   const out = props.step.outputs as Record<string, unknown> | undefined
   if (!out || typeof out !== 'object') return []
-  return Object.keys(out).filter((k) => k !== 'json')
+  return Object.keys(out)
 })
 
 /** 字符串或字符串数组时用 Markdown 渲染 */

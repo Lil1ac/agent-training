@@ -159,7 +159,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Connection, Cpu, Delete, Link, Lock, Monitor, Moon, Refresh, Setting,
+  Connection, Delete, Link, Lock, Monitor, Moon, Refresh, Setting,
   Sunny, Switch, SwitchButton, User
 } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
@@ -218,11 +218,11 @@ interface ServiceDot {
   statusText: string
 }
 
-const serviceIcons: Record<string, any> = { gateway: Link, nacos: Setting, dify: Cpu }
+const serviceIcons: Record<string, any> = { gateway: Link, nacos: Setting }
 
 const serviceList = computed<ServiceDot[]>(() => {
-  const labels: Record<string, string> = { gateway: 'Gateway', nacos: 'Nacos', dify: 'Dify' }
-  const keys = ['gateway', 'nacos', 'dify']
+  const labels: Record<string, string> = { gateway: 'Gateway', nacos: 'Nacos' }
+  const keys = ['gateway', 'nacos']
 
   if (loading.value && !status.value) {
     return keys.map(k => ({
@@ -378,7 +378,7 @@ async function changePassword() {
   justify-content: center;
   border-radius: 8px;
   background: var(--topbar-accent);
-  color: #fff;
+  color: var(--workbench-on-accent);
   font-weight: 700;
   font-size: 15px;
   flex-shrink: 0;
@@ -666,12 +666,12 @@ async function changePassword() {
 }
 
 .sm-badge--loading {
-  color: var(--text-color-disabled);
-  background: var(--fill-color);
+  color: var(--el-text-color-disabled);
+  background: var(--el-fill-color);
 }
 
 .sm-badge--loading .sm-status-row-dot {
-  background: var(--text-color-disabled);
+  background: var(--el-text-color-disabled);
   animation: sm-pulse 1.2s ease-in-out infinite;
 }
 

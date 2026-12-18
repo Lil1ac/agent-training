@@ -3,13 +3,11 @@ package com.agent.training.lab.core;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.execution.client.ExecutionClient;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
-import com.agent.training.lab.common.runtime.GraphSnapshotRunClient;
 import com.agent.training.lab.common.runtime.WorkflowRun;
 import com.agent.training.lab.common.runtime.WorkflowRunStore;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,8 +43,8 @@ public class WorkflowSubmissionService {
                 ? null : terminal.at("/data/outputs");
         return new Detail(submittedRunId, submission.userId(), submission.taskId(), submission.mode(),
                 submission.submittedAt(), evidence.taskVersionId(), evidence.finishedAt(), WorkflowRun.Status.SUCCEEDED,
-                graphForReview(graph), terminalOutputs, trace, evidence.auditDelivered(),
-                appMode(graph, terminal, trace), store.previousSubmissionId(submission));
+                graph, terminalOutputs, trace, evidence.auditDelivered(),
+                evidence.chat() ? "chat" : "workflow", store.previousSubmissionId(submission));
     }
 
     private ExecutionTraceDTO resolveTrace(WorkflowRunStore.SubmissionEvidence evidence) {
@@ -79,34 +77,8 @@ public class WorkflowSubmissionService {
         }
     }
 
-    private static JsonNode graphForReview(JsonNode graph) {
-        // 保留变量名和类型便于读图，教师端无需看到学生用于实际运行的密值。
-        stripSecretValues(graph.path("environment_variables"));
-        stripSecretValues(graph.at("/workflow/environment_variables"));
-        return graph;
-    }
-
-    private static void stripSecretValues(JsonNode variables) {
-        for (JsonNode variable : variables) {
-            if (variable instanceof ObjectNode object && ("secret".equalsIgnoreCase(variable.path("value_type").asText())
-                    || "secret".equalsIgnoreCase(variable.path("type").asText()))) {
-                object.remove("value");
-            }
-        }
-    }
-
-    private static String appMode(JsonNode graph, JsonNode terminal, ExecutionTraceDTO trace) {
-        String storedMode = graph.path("app_mode").asText(null);
-        if (storedMode != null) return storedMode;
-        if ((trace != null && trace.getConversationId() != null && !trace.getConversationId().isBlank())
-                || (terminal != null && !terminal.path("conversation_id").asText("").isBlank())) {
-            return GraphSnapshotRunClient.APP_MODE_ADVANCED_CHAT;
-        }
-        return null;
-    }
-
     public record Detail(UUID submittedRunId, UUID userId, UUID taskId, String mode, OffsetDateTime submittedAt,
                          UUID taskVersionId, OffsetDateTime finishedAt, WorkflowRun.Status status, JsonNode graphData,
-                         JsonNode terminalOutputs, ExecutionTraceDTO trace, boolean auditDelivered, String difyAppMode,
+                         JsonNode terminalOutputs, ExecutionTraceDTO trace, boolean auditDelivered, String workflowMode,
                          UUID previousSubmittedRunId) {}
 }

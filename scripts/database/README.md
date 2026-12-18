@@ -8,16 +8,19 @@
 | service-task | agent_task | 学习任务、发布快照、公开测试定义与题目、历史访问名单 |
 | service-lab | agent_lab | 学生进度、运行单、交卷记录、队列、考场成绩和变更事件 |
 | service-execution | agent_execution | execution_trace、execution_snapshot、待投递的归档通知 |
-| service-dify-admin | agent_dify_admin | 知识库归属、原件、配置、同步任务及平台模型配置 |
+| service-resource | agent_resource | 知识库归属、原件、配置、索引任务、分段及临时附件 |
 
 完整表清单只有一份：[ownership.json](ownership.json)。Gateway 不需要数据库账号。跨服务数据通过已有 `/internal/**` 契约读取；账号隔离不替代用户、角色及资源拥有者授权。
-
-旧库可能保留 [retired-tables.json](retired-tables.json) 中的应用池历史表。它们不要求新库创建，已有记录原样保留，但不向任何业务运行账号授予访问权限。历史 `update_updated_at_column()` 触发器可继续更新当前行，必须保持非 SECURITY DEFINER；未知函数仍需审查。
 
 ## 权限规则
 
 - 运行账号是非所有者、无角色成员关系的普通账号，仅能对本服务表执行 SELECT、INSERT、UPDATE、DELETE，不得 TRUNCATE、DDL、授权或切换到其他角色。
-- `task_publication` 和 `lab_workflow_submission` 仅允许所属服务 SELECT、INSERT。串行号/identity 序列仅授予所属服务 USAGE，允许生成新编号。
+- `task_publication`、`lab_workflow_submission` 和 `lab_evaluation_answer` 仅允许所属服务 SELECT、INSERT。评分材料属于 Lab，教师补评复用同一份材料。串行号/identity 序列仅授予所属服务 USAGE，允许生成新编号。
+- `lab_knowledge_trial` 只授权 Lab 管理。它保存独立试验的临时检索片段和试答，过期后清理，禁止用它替代正式评分材料。新增两张 Lab 表后都要重新执行授权和核验。
+- `agent_resource` 独占 `workflow_attachment` 和 `workflow_attachment_cleanup`，原件和投影按[文件存储与混合检索](../../docs/ops/文件存储与混合检索.md)做增量升级。建扩展和索引由维护账号完成，服务不需要建表权限。
+- 安装 pgvector 0.8+ 后重新执行 `apply` 和 `check`。脚本按扩展归属、所有者和完整签名检查向量输入、维度校验和余弦距离三个函数。只给分段表所属账号这三项执行权，保留对未知函数及提权函数的拦截。没有向量列的普通 PostgreSQL 库跳过该步骤。
+- 资源服务通过[原生分段迁移](../../agent-training-backend/agent-training-service/service-resource/src/main/resources/db/migration/V20261214_native_segments.sql)保存检索索引。仅 `agent_resource` 可以读写 `knowledge_native_segment`，Lab 按资料权限和修订通过内部接口检索。升级后需再次授权及核验。
+- Lab 在 `lab_workflow_run` 与 `lab_run_queue_event` 保存领取信息、资源版本与节点检查点。试验的 `node_log` 在试验结束后清空。禁止给 Task 增加读取 Lab 事件的权限。
 - 移除 PUBLIC 及运行账号的历史表级、列级、序列和应用函数授权，再按清单授权。清除 PUBLIC 的数据库 CREATE/TEMPORARY 与 public schema 的 CREATE。
 - 维护账号继续拥有对象并负责结构迁移。清理维护者及既有对象创建者的宽泛默认授权，新表、序列和函数默认不向运行账号开放；迁移新增表后必须更新清单并重新 apply/check。
 - 未知表、视图、schema、应用函数、无归属序列、已有高权/所有者/角色成员账号会导致拒绝。先审查并更新归属策略，不自动接管或删除未知对象。
@@ -55,12 +58,12 @@
    \password agent_task
    \password agent_lab
    \password agent_execution
-   \password agent_dify_admin
+   \password agent_resource
    ALTER ROLE agent_user LOGIN;
    ALTER ROLE agent_task LOGIN;
    ALTER ROLE agent_lab LOGIN;
    ALTER ROLE agent_execution LOGIN;
-   ALTER ROLE agent_dify_admin LOGIN;
+   ALTER ROLE agent_resource LOGIN;
    ```
 
 5. 每个服务使用自己的环境文件，参考 [runtime.env.example](runtime.env.example)，按表替换账号和密码。启用 `SPRING_PROFILES_ACTIVE=prod,db-isolated`（本地隔离环境用 `dev,db-isolated`），关闭 SQL 自动初始化。**每个 Java 进程只注入一个服务的数据库密码**，不再加载含共享管理账号的根目录 `.env`。先备份 Nacos 共享配置，将 `spring.datasource.url`、`username`、`password` 分别改为 `${SPRING_DATASOURCE_URL}`、`${SPRING_DATASOURCE_USERNAME}`、`${SPRING_DATASOURCE_PASSWORD}`，保留其他配置。旧的字面量数据源配置可能优先于进程环境变量，不能假设注入环境变量就完成了切换。
@@ -85,6 +88,6 @@
 python scripts/database/verify_isolation.py
 ```
 
-脚本创建 PostgreSQL 15 临时容器，使用五份当前 schema，验证真实密码登录、所有服务之间的跨表 SQL 拒绝、所属表写入、触发器、行锁、发布快照、序列、DDL、提权、历史 ACL 泄漏与默认权限，随后跑 Spring 启动门禁测试。容器在 finally 中删除，密码只保存在进程内存；报告和 Maven 日志在 `.cache/database-isolation/`。测试不修改日常数据库，也不触发 Dify 同步。
+脚本创建 PostgreSQL 15 临时容器，使用五份当前 schema，验证真实密码登录、所有服务之间的跨表 SQL 拒绝、所属表写入、触发器、行锁、发布快照、序列、DDL、提权、历史 ACL 泄漏与默认权限，随后跑 Spring 启动门禁测试。容器在 finally 中删除，密码只保存在进程内存；报告和 Maven 日志在 `.cache/database-isolation/`。测试不修改日常数据库。
 
 权限细节依据 PostgreSQL 15 的 [Privileges](https://www.postgresql.org/docs/15/ddl-priv.html) 和 [ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/15/sql-alterdefaultprivileges.html)：对象所有者固有的 DDL 能力不能靠普通 REVOKE 去掉；全局和 schema 默认授权需要分别处理。

@@ -522,7 +522,7 @@ watch(() => props.variableGroups, () => nextTick(syncFromValue), { deep: true })
   height: 100%;
 }
 
-/* Dify 风格变量芯片：圆角、灰底、无 x */
+/* 变量芯片，圆角、灰底、无 x */
 .variable-chip-input :deep(.var-chip) {
   display: inline-flex;
   align-items: center;

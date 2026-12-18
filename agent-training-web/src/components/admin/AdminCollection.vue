@@ -36,7 +36,8 @@ defineEmits<{ search: [] }>()
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--student-border);
-  border-radius: 14px;
+  border-radius: var(--portal-radius);
+  box-shadow: var(--portal-shadow);
   background: var(--student-surface);
   color: var(--student-text);
 }
@@ -77,8 +78,8 @@ defineEmits<{ search: [] }>()
 .collection-actions :deep(.el-button + .el-button),
 .collection-filters :deep(.el-button + .el-button) { margin-left: 0; }
 .collection-filters {
-  padding: 0 24px 18px;
-  gap: 8px;
+  padding: 0 24px 20px;
+  gap: 10px;
 }
 .collection-filters :deep(.el-input),
 .collection-filters :deep(.el-select),
@@ -94,12 +95,12 @@ defineEmits<{ search: [] }>()
   --el-table-tr-bg-color: var(--student-surface);
   --el-table-border-color: var(--student-border);
   --el-table-header-bg-color: var(--student-shell-bg);
-  --el-table-header-text-color: var(--student-muted);
-  --el-table-row-hover-bg-color: var(--student-accent-soft);
+  --el-table-header-text-color: var(--portal-secondary);
+  --el-table-row-hover-bg-color: var(--student-hover);
   --el-table-text-color: var(--student-text);
 }
 .collection-results :deep(.el-table th.el-table__cell) {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .collection-results :deep(.el-table td.el-table__cell) { padding-block: 12px; }
@@ -125,9 +126,7 @@ defineEmits<{ search: [] }>()
     min-width: 0;
     width: auto;
   }
-  .collection-filters :deep(.collection-keyword) { flex-basis: 100%; }
+  .collection-filters :deep(.collection-keyword:not(:only-of-type)) { flex-basis: 100%; }
   .collection-pagination { padding: 12px; justify-content: flex-start; }
-  /* 小屏让操作列随表格横向滚动，避免固定列遮住账号或记录名称。 */
-  .collection-results :deep(.el-table-fixed-column--right) { position: static !important; }
 }
 </style>

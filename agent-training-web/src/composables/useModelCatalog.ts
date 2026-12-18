@@ -43,10 +43,3 @@ export function loadModelCatalog(type: WorkflowModelType, force = false): Promis
   pending[type] = load
   return load
 }
-
-export async function saveDefaultModel(type: WorkflowModelType, selection: ModelSelection) {
-  await modelCatalogApi.setDefault(type, { provider: selection.provider, model: selection.model })
-  // 等在途读取结束再刷新，避免旧目录盖掉刚保存的默认值。
-  await pending[type]
-  await loadModelCatalog(type, true)
-}

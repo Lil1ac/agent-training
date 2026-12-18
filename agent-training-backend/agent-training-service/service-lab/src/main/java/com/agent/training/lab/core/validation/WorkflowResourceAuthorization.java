@@ -1,8 +1,8 @@
 package com.agent.training.lab.core.validation;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.dify.client.KnowledgeAccessClient;
-import com.agent.training.dify.dto.KnowledgeAccessRequest;
+import com.agent.training.resource.client.KnowledgeAccessClient;
+import com.agent.training.resource.dto.KnowledgeAccessRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +17,15 @@ public class WorkflowResourceAuthorization {
     public void authorize(UUID userId, Map<String, Object> graph) {
         Set<String> ids = new LinkedHashSet<>();
         collect(graph, ids);
+        authorizeIds(userId, ids);
+    }
+
+    /** 复用已保存的检索证据时，仍需确认原学员有权使用对应资料。 */
+    public void authorizeDataset(UUID userId, UUID datasetId) {
+        authorizeIds(userId, Set.of(datasetId.toString()));
+    }
+
+    private void authorizeIds(UUID userId, Set<String> ids) {
         if (!ids.isEmpty()) {
             var result = knowledge.authorize(new KnowledgeAccessRequest(userId, List.copyOf(ids)));
             if (result != null && result.getCode() != 200) {
@@ -34,7 +43,7 @@ public class WorkflowResourceAuthorization {
     private void collect(Object value, Set<String> ids) {
         if (value instanceof Map<?, ?> map) {
             for (var entry : map.entrySet()) {
-                if ("dataset_ids".equals(entry.getKey()) || "dataset_id".equals(entry.getKey())) {
+                if ("dataset_id".equals(entry.getKey())) {
                     collectIds(entry.getValue(), ids);
                 } else {
                     collect(entry.getValue(), ids);
@@ -46,12 +55,12 @@ public class WorkflowResourceAuthorization {
     }
 
     private void collectIds(Object value, Set<String> ids) {
-        if (value instanceof List<?> list) {
-            list.forEach(item -> collectIds(item, ids));
-        } else if (value instanceof String id && !id.isBlank()) {
-            // 动态资源 ID 无法在准入阶段验证，不能把它带入共享 Dify 工作区执行。
+        // 草稿可暂不选库，运行前由编译器要求非空且合法的单个 ID。
+        if (value instanceof String id) {
+            if (id.isEmpty()) return;
+            // 动态 ID 在准入阶段无法核对归属，必须拒绝。
             try {
-                UUID.fromString(id);
+                if (!UUID.fromString(id).toString().equalsIgnoreCase(id)) throw new IllegalArgumentException();
             } catch (IllegalArgumentException ex) {
                 throw new BusinessException(403, "知识库引用必须是可授权的固定 ID");
             }

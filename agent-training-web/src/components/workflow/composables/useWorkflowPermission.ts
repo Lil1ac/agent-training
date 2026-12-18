@@ -3,14 +3,14 @@
  * 组件只调用这里的判断结果，避免权限策略散落在节点和画布组件中。
  */
 import { useTaskStore } from '@/stores/taskStore'
+import { supportsWorkflowNode as supportsNode } from '@/utils/workflowGraphSpec'
 
 export function useWorkflowPermission() {
   const taskStore = useTaskStore()
 
   /** 模型相关字段始终可编辑，便于 debug */
   const isModelPath = (p: string) =>
-    p === 'data.model' || p.startsWith('data.model.') ||
-    p === 'data.agent_parameters.model' || p.startsWith('data.agent_parameters.model.')
+    p === 'data.model' || p.startsWith('data.model.')
 
   /** 节点名称始终允许学生自由定义，不参与锁定 */
   const isNodeTitlePath = (p: string) => p === 'data.title' || p.startsWith('data.title.')
@@ -51,6 +51,7 @@ export function useWorkflowPermission() {
   }
 
   const canAddNode = (nodeType: string): boolean => {
+    if (!supportsNode(nodeType)) return false
     if (taskStore.stepPolicy) {
       const allowed = taskStore.stepAllowedAddNodeTypes
       if (allowed.length > 0) return allowed.includes(nodeType)
@@ -68,7 +69,7 @@ export function useWorkflowPermission() {
     const policy = options.stepPolicy ?? taskStore.stepPolicy
     const nodeType = String(options.nodeType ?? '').toLowerCase().replace(/_/g, '-')
     if (policy) {
-      if (nodeType === 'start' || nodeType === 'end') return false
+    if (nodeType === 'start' || nodeType === 'end' || nodeType === 'answer') return false
       // 标准模式：本步添加的节点可删——本次会话刚加的（addedNodes）或本步目标节点（targetNodeId，保存后已并入原图）
       const isJustAdded = taskStore.addedNodes.some((n: any) => n.id === nodeId)
       if (isJustAdded) return true
@@ -81,6 +82,7 @@ export function useWorkflowPermission() {
   }
 
   return {
+    supportsNode,
     canEditField,
     canAddNode,
     canDeleteNode

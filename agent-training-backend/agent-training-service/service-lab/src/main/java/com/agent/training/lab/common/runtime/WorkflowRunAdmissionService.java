@@ -3,7 +3,6 @@ package com.agent.training.lab.common.runtime;
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.common.progress.service.StudentTaskProgressService;
 import com.agent.training.lab.common.step.StandardStepValidator;
-import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.dto.TaskDTO;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,15 +20,8 @@ public class WorkflowRunAdmissionService {
     private final WorkflowRunStore store;
     private final StudentTaskProgressService progressService;
     private final StandardStepValidator stepValidator;
-    private final TaskConfigValidator taskConfigValidator;
     private final ObjectMapper mapper;
     private final WorkflowRunQueueStore queue;
-
-    @Transactional
-    public WorkflowRun.Admission admit(UUID userId, UUID taskId, String mode, TaskDTO task,
-                                       Map<String, Object> graph, WorkflowRunKey key) {
-        return admit(userId,taskId,mode,task,graph,key,null);
-    }
 
     @Transactional
     public WorkflowRun.Admission admit(UUID userId, UUID taskId, String mode, TaskDTO task,
@@ -48,7 +40,11 @@ public class WorkflowRunAdmissionService {
             return new WorkflowRun.Admission(existing, false);
         }
         progress.requireTaskVersion(task);
-        taskConfigValidator.validate(task, graph);
+        if (payload == null || payload.bindings() == null || task.getPublishedVersionId() == null) {
+            throw new BusinessException("invalid_workflow_plan", "缺少已校验的工作流或任务版本");
+        }
+        boolean queued = queue.enabled();
+        if (!queued) queue.checkDirect(userId);
         if ("standard".equals(mode) && !stepValidator.canRun(progress, task)) {
             throw new BusinessException("steps_not_completed", "要求先完成标准步骤协议的所有步骤引导");
         }
@@ -60,7 +56,7 @@ public class WorkflowRunAdmissionService {
         // 读取 PostgreSQL 触发器生成的版本，保存图和创建运行单同事务提交。
         var saved = progressService.getById(progress.getId());
         // 排队输入与图版本在同一事务冻结，后台领取后不再读取可变的学生草稿。
-        return new WorkflowRun.Admission(queue.enabled() && payload!=null
-                ? queue.enqueue(saved,key,payload) : store.insert(saved,key), true);
+        var run = queued ? queue.enqueue(saved, key) : store.insert(saved, key);
+        return new WorkflowRun.Admission(store.freeze(run, payload), true);
     }
 }

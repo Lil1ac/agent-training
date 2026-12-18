@@ -11,62 +11,52 @@
       <aside class="grid-column left-column" aria-label="任务列表">
         <div class="glass-card full-height task-list-card">
           <header class="card-header task-list-card__header">
-            <h2 class="task-list-heading">任务列表 <span>{{ taskTotal }}</span></h2>
             <div class="card-header-actions">
-              <template v-if="!taskListCollapsed">
-                <el-button type="primary" size="small" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
-                <el-button class="task-list-refresh-btn" size="small" :icon="Refresh" :loading="taskListLoading"
-                  title="刷新任务列表" aria-label="刷新任务列表" @click="fetchTaskList" />
-              </template>
-              <el-button
-                size="small"
-                class="task-list-toggle-btn"
-                aria-label="收起任务列表"
-                :title="taskListCollapsed ? '展开任务列表' : '收起任务列表'"
-                @click="taskListCollapsed = !taskListCollapsed"
-              >
-                <el-icon><component :is="DArrowLeft" /></el-icon>
-              </el-button>
+              <h2 class="task-list-heading">任务列表 <span>{{ taskTotal }}</span></h2>
+              <el-button class="task-list-refresh-btn" size="small" :icon="Refresh" :loading="taskListLoading"
+                title="刷新任务列表" aria-label="刷新任务列表" @click="fetchTaskList" />
+              <el-button size="small" class="task-list-toggle-btn" aria-label="收起任务列表"
+                title="收起任务列表" :icon="DArrowLeft" @click="taskListCollapsed = true" />
             </div>
-            <div v-if="!taskListCollapsed" class="card-header-actions">
+            <div class="card-header-actions task-list-create">
+              <el-button type="primary" size="small" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
               <el-button size="small" :loading="importingGraph" @click="graphFileInput?.click()">导入工作流</el-button>
               <input ref="graphFileInput" type="file" accept=".json,application/json" hidden @change="importGraphTask" />
-              <el-button size="small" @click="openAddFromDifyDialog">从 Dify 添加</el-button>
             </div>
           </header>
 
           <div v-show="!taskListCollapsed" class="search-bar task-list-card__search">
-            <el-input v-model="searchQuery" aria-label="搜索任务名称" placeholder="搜索任务名称" clearable @keyup.enter="fetchTaskList" />
+            <el-input v-model="searchQuery" :prefix-icon="Search" aria-label="搜索任务名称" placeholder="搜索任务名称" clearable @keyup.enter="fetchTaskList" />
           </div>
 
           <div v-show="!taskListCollapsed" class="task-list-container" v-loading="taskListLoading">
             <div v-if="taskItems.length === 0 && !taskListLoading" class="empty-state">
-              <el-empty description="暂无任务" />
+              <el-empty :description="searchQuery.trim() ? '没有匹配的任务' : '暂无任务'" :image-size="74">
+                <el-button v-if="searchQuery.trim()" text type="primary" @click="searchQuery = ''">清空搜索</el-button>
+              </el-empty>
             </div>
             <template v-else>
               <div class="task-list-scroll">
                 <div class="task-list">
                   <div v-for="row in taskItems" :key="row.id" class="task-cell"
-                    :class="{ 'is-selected': task?.id === row.id }" role="button" tabindex="0"
-                    :aria-pressed="task?.id === row.id ? 'true' : 'false'"
-                    :aria-label="`选择任务 ${row.name}`"
-                    @click="selectTask(row)" @keydown.enter.self.prevent="selectTask(row)" @keydown.space.self.prevent="selectTask(row)">
-                    <div class="task-cell__main">
-                      <div class="task-cell__title">{{ row.name || '未命名任务' }}</div>
-                      <div class="task-cell__meta">
-                        <el-tag size="small" :type="row.publishStatus === 'PUBLISHED' ? 'success' : 'info'">
+                    :class="{ 'is-selected': task?.id === row.id }">
+                    <button type="button" class="task-cell__main" :aria-pressed="task?.id === row.id"
+                      :aria-label="`选择任务 ${row.name}`" @click="selectTask(row)">
+                      <span class="task-cell__title task-title-summary" :title="row.name">{{ row.name || '未命名任务' }}</span>
+                      <span class="task-cell__meta">
+                        <span class="task-cell__state" :class="{ 'is-published': row.publishStatus === 'PUBLISHED' }">
                           {{ row.publishStatus === 'PUBLISHED' ? '已发布' : '草稿' }}
-                        </el-tag>
-                        <span v-if="row.difyAppName" class="task-cell__app">{{ row.difyAppName }}</span>
-                      </div>
-                    </div>
+                        </span>
+                  <span class="task-cell__type">{{ row.taskType }}</span>
+                      </span>
+                    </button>
                     <el-button
                       class="task-cell__delete"
                       type="danger"
                       link
                       size="small"
                       :icon="Delete"
-                      title="删除任务"
+                      title="删除任务" :aria-label="`删除任务 ${row.name}`"
                       @click.stop="onDeleteTask(row)"
                     />
                   </div>
@@ -88,46 +78,24 @@
 
       <TaskConfigCreateDialog v-model="createTaskVisible" :before-create="confirmTaskSwitchForCreate" @created="openCreatedTask" />
 
-      <!-- 从 Dify 添加任务弹窗 -->
-      <el-dialog v-model="addFromDifyVisible" title="从 Dify 添加任务" width="min(520px, 94vw)" destroy-on-close
-        @closed="addFromDifyClosed">
-        <div class="add-from-dify-body">
-          <p class="add-from-dify-hint">选择要关联的 Dify 应用，将创建或打开对应任务。</p>
-          <div class="add-from-dify-list" v-loading="difyAppListLoading">
-            <div v-if="difyAppItems.length === 0" class="add-from-dify-empty">
-              <el-empty description="暂无 Dify 应用，请先在 Dify 控制台创建" />
-            </div>
-            <div v-else class="dify-app-options">
-              <button v-for="app in difyAppItems" type="button" :aria-pressed="addFromDifySelectedId === app.id" :key="app.id" class="dify-app-option"
-                :class="{ 'is-selected': addFromDifySelectedId === app.id }"
-                @click="addFromDifySelectedId = app.id">
-                <span class="dify-app-option__name">{{ app.name }}</span>
-                <el-tag size="small" :type="app.mode === 'workflow' ? 'success' : 'primary'">{{ app.mode }}</el-tag>
-              </button>
-            </div>
-          </div>
-        </div>
-        <template #footer>
-          <el-button @click="addFromDifyVisible = false">取消</el-button>
-          <el-button type="primary" :loading="addFromDifySubmitting" :disabled="!addFromDifySelectedId"
-            @click="confirmAddFromDify">确定</el-button>
-        </template>
-      </el-dialog>
-
       <main class="grid-column right-column">
         <div class="right-panel">
           <div class="right-panel__body" v-loading="taskLoading">
             <div v-if="!task" class="empty-config">
-              <el-empty :description="taskItems.length ? '请选择左侧任务' : '暂无选中的任务'" :image-size="100">
-                <el-button v-if="taskListCollapsed" type="primary" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
-              </el-empty>
+              <WorkflowIllustration class="empty-config__art" />
+              <h2>{{ taskItems.length ? '选择要编辑的任务' : '创建实训任务' }}</h2>
+              <p>保存草稿后，学生仍会看到上次发布的版本。</p>
+              <div class="empty-config__actions">
+                <el-button v-if="taskListCollapsed" @click="taskListCollapsed = false">展开任务列表</el-button>
+                <el-button type="primary" :icon="Plus" :disabled="taskOperationsPending" @click="createTaskVisible = true">创建任务</el-button>
+              </div>
             </div>
             <div v-else class="editor-shell">
 
               <!-- 任务介绍与操作栏，紧凑一行 -->
-              <TaskHeader :task="task" :selected-app="null" :is-dirty="isDirty" :save-loading="saveLoading"
-                :publish-loading="publishLoading" :refresh-loading="refreshLoading" @save="saveAll"
-                @publish="publishTask" @unpublish="unpublishTask" @pull-latest="pullLatestTask" @reset="resetToSnapshot" />
+              <TaskHeader :task="task" :is-dirty="isDirty" :save-loading="saveLoading"
+                :publish-loading="publishLoading" @save="saveAll"
+                @publish="publishTask" @unpublish="unpublishTask" @reset="resetToSnapshot" />
 
               <!-- 流程条 -->
               <TaskSteps :model-value="activeStep" @request-change="handleStepChange" />
@@ -220,7 +188,7 @@
                         <div class="template-toolbar">
                           <button type="button" class="template-library-toggle" :aria-expanded="templateLibraryOpen"
                             @click="templateLibraryOpen = !templateLibraryOpen; selectedNode = null">节点库</button>
-                          <el-button v-if="task?.difyAppId" size="small" :loading="initFromAnswerLoading"
+                          <el-button v-if="answerPreviewStats" size="small" :loading="initFromAnswerLoading"
                             @click="onClickInitTemplateFromAnswer">用答案覆盖模板</el-button>
                           <el-button size="small" type="primary" :disabled="!task" @click="saveTemplate">保存模板</el-button>
                         </div>
@@ -243,7 +211,7 @@
                               </button>
                             </div>
                             <div class="drawer-content">
-                              <PropertyPanel :node="selectedNode" :task-id="task?.id" :dify-app-mode="task?.difyAppMode" />
+                              <PropertyPanel :node="selectedNode" :task-id="task?.id" :workflow-mode="task?.workflowMode" />
                             </div>
                           </div>
                         </aside>
@@ -255,7 +223,7 @@
                 <template #step3>
                   <div class="step-scroll step-scroll--protocol">
                     <el-alert v-if="templateNodes.length === 0" type="warning" :closable="false" show-icon
-                      style="margin-bottom: 12px" title="当前模板节点为空，标准协议无法配置。请回到上一步：选择任务后会自动拉取答案并初始化模板，或点击「用答案覆盖模板」后保存。" />
+                      style="margin-bottom: 12px" title="请先在模板中添加节点，或用参考答案覆盖模板后保存。" />
                     <el-card shadow="never" class="policy-section policy-section--protocol">
                       <StandardProtocolEditor
                         v-model="form.standardStepProtocol"
@@ -263,7 +231,7 @@
                         :template-nodes="templateNodes"
                         :answer-nodes="answerNodes"
                         :template-graph="task.templateGraph"
-                        :answer-graph="task.difyGraph"
+                        :answer-graph="task.referenceGraph"
                       />
                     </el-card>
                   </div>
@@ -280,13 +248,8 @@
                           </span>
                           <div>
                             <h3 class="pv-block-hd__title">答案图预览</h3>
-                            <p v-if="task?.difyAppId" class="pv-block-hd__sub">查看从 Dify 同步的工作流结构与节点属性</p>
-                            <p v-else class="pv-block-hd__sub">本地导入的任务使用学生提交的工作流执行</p>
                           </div>
                         </div>
-                        <el-button v-if="task?.difyAppId" size="small" :loading="pullLoading" @click="pullAnswer()">
-                          <el-icon><Refresh /></el-icon> 刷新答案
-                        </el-button>
                       </div>
 
                       <div v-if="answerPreviewStats" class="pv-stats">
@@ -298,10 +261,6 @@
                           <span class="pv-stat__val">{{ answerPreviewStats.edgeCount }}</span>
                           <span class="pv-stat__lbl">连线</span>
                         </div>
-                        <div class="pv-stat">
-                          <span class="pv-stat__val">{{ task?.difyGraphUpdatedAt ? formatAnswerTime(task.difyGraphUpdatedAt) : '-' }}</span>
-                          <span class="pv-stat__lbl">更新时间</span>
-                        </div>
                         <div v-if="answerPreviewStats.typeLabels" class="pv-stat pv-stat--wide">
                           <span class="pv-stat__val pv-stat__val--sm">{{ answerPreviewStats.typeLabels }}</span>
                           <span class="pv-stat__lbl">类型</span>
@@ -311,7 +270,6 @@
                       <div v-if="!hasAnswerGraph" class="pv-empty">
                         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                         <p class="pv-empty__text">暂无答案图</p>
-                        <p class="pv-empty__hint">点击右上角「刷新答案」拉取</p>
                       </div>
                       <div v-else class="pv-canvas">
                         <WorkflowCanvas v-if="showAnswerPreviewCanvas" :graph="answerGraphForPreview" :read-only="true" />
@@ -448,10 +406,10 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, DArrowLeft, DArrowRight, Delete, EditPen, Plus, Refresh } from '@element-plus/icons-vue'
-import appApi from '@/api/appApi'
+import WorkflowIllustration from '@/components/layout/WorkflowIllustration.vue'
+import { Close, DArrowLeft, DArrowRight, Delete, EditPen, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import taskManageApi, { type GenericGradingConfig, type KnowledgeQaGradingConfig, type MeetingNotesGradingConfig } from '@/api/taskManageApi'
-import type { DifyApp, Task, TaskTestCaseGroup } from '@/api/types'
+import type { Task, TaskTestCaseGroup } from '@/api/types'
 import WorkflowCanvas from '@/components/workflow/WorkflowCanvas.vue'
 import NodeSidebar from '@/components/workflow/NodeSidebar.vue'
 import PropertyPanel from '@/components/workflow/PropertyPanel.vue'
@@ -471,7 +429,6 @@ import { generateDiff } from '@/utils/workflowSerializer'
 import { deepClone, stableStringify } from '@/utils/workflowGraph'
 import {
   getGraphPayload,
-  mergeGraphData,
   parseTaskGraphData,
   toGraphNodeOptions
 } from '@/components/task-manage/graph/taskTemplateGraph'
@@ -482,10 +439,8 @@ const taskStore = useTaskStore()
 // ---------- 加载与 UI 状态 ----------
 const taskLoading = ref(false)
 const saveLoading = ref(false)
-const pullLoading = ref(false)
 const initFromAnswerLoading = ref(false)
 const publishLoading = ref(false)
-const refreshLoading = ref(false)
 
 const task = ref<Task | null>(null)
 const createTaskVisible = ref(false)
@@ -512,15 +467,8 @@ const taskPageSize = ref(10)
 const taskTotal = ref(0)
 let taskListRequestId = 0
 
-// 从 Dify 添加任务弹窗
-const addFromDifyVisible = ref(false)
-const difyAppItems = ref<DifyApp[]>([])
-const difyAppListLoading = ref(false)
-const addFromDifySelectedId = ref<string | null>(null)
-const addFromDifySubmitting = ref(false)
-const taskOperationsPending = computed(() => taskLoading.value || saveLoading.value || pullLoading.value ||
-  initFromAnswerLoading.value || publishLoading.value || refreshLoading.value || importingGraph.value ||
-  addFromDifySubmitting.value)
+const taskOperationsPending = computed(() => taskLoading.value || saveLoading.value ||
+  initFromAnswerLoading.value || publishLoading.value || importingGraph.value)
 
 const selectedNode = ref<any>(null)
 const answerJson = ref('')
@@ -847,85 +795,6 @@ async function importGraphTask(event: Event) {
   }
 }
 
-// 从 Dify 添加任务：打开弹窗并拉取 Dify 应用列表
-async function openAddFromDifyDialog() {
-  addFromDifyVisible.value = true
-  addFromDifySelectedId.value = null
-  difyAppItems.value = []
-  difyAppListLoading.value = true
-  try {
-    const res = await appApi.getAppPage({ page: 1, pageSize: 100 })
-    difyAppItems.value = Array.isArray((res as any)?.items) ? (res as any).items : []
-  } catch (e) {
-    ElMessage.error('获取 Dify 应用列表失败')
-  } finally {
-    difyAppListLoading.value = false
-  }
-}
-
-function addFromDifyClosed() {
-  addFromDifySelectedId.value = null
-  difyAppItems.value = []
-}
-
-// 确认从 Dify 添加：调用 fromApp，刷新任务列表并选中新任务
-async function confirmAddFromDify() {
-  const appId = addFromDifySelectedId.value
-  if (!appId) return
-  addFromDifySubmitting.value = true
-  try {
-    const created = await taskManageApi.fromApp({ difyAppId: appId })
-    addFromDifyVisible.value = false
-    await fetchTaskList()
-    task.value = created
-    showSelectedTask()
-    hydrateFormFromTask()
-    loadTemplateToCanvas()
-    await pullAnswer({ silent: true })
-    const graphObj = getGraphPayload(task.value?.templateGraph)
-    const hasTemplateNodes = Array.isArray(graphObj?.nodes) && graphObj.nodes.length > 0
-    if (!hasTemplateNodes) await initTemplateFromAnswer({ silent: true })
-    markBaseline()
-    ElMessage.success('已从 Dify 添加任务')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '添加失败')
-  } finally {
-    addFromDifySubmitting.value = false
-  }
-}
-
-const pullLatestTask = async () => {
-  const difyAppId = task.value?.difyAppId
-  if (!difyAppId) return
-  if (isDirty.value) {
-    try {
-      await ElMessageBox.confirm('将覆盖当前未保存的更改，是否继续拉取？', '确认覆盖', {
-        confirmButtonText: '继续拉取',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
-    } catch {
-      return
-    }
-  }
-  refreshLoading.value = true
-  selectedNode.value = null
-  try {
-    task.value = await taskManageApi.fromApp({ difyAppId })
-    gradingConfig.value = deepClone(savedGradingConfig.value)
-    knowledgeGradingConfig.value = deepClone(savedKnowledgeGradingConfig.value)
-    genericGradingConfig.value = deepClone(savedGenericGradingConfig.value)
-    hydrateFormFromTask()
-    loadTemplateToCanvas()
-    markBaseline()
-    ElMessage.success('已拉取 Dify 最新配置')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '拉取失败')
-  } finally {
-    refreshLoading.value = false
-  }
-}
-
 const resetToSnapshot = () => {
   if (!baselineTaskSnapshot.value) return
   task.value = deepClone(baselineTaskSnapshot.value)
@@ -938,13 +807,6 @@ const resetToSnapshot = () => {
   loadTemplateToCanvas()
   markBaseline()
   ElMessage.success('已恢复为默认配置')
-}
-
-const formatAnswerTime = (raw: string) => {
-  const d = new Date(raw)
-  if (Number.isNaN(d.getTime())) return String(raw)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 const hydrateFormFromTask = () => {
@@ -970,7 +832,7 @@ const hydrateFormFromTask = () => {
           }
         })
     : []
-  answerJson.value = task.value.difyGraph ? JSON.stringify(task.value.difyGraph, null, 2) : ''
+  answerJson.value = task.value.referenceGraph ? JSON.stringify(task.value.referenceGraph, null, 2) : ''
 }
 
 const loadTemplateToCanvas = () => {
@@ -1004,20 +866,16 @@ const handleNodeSelect = (node: any) => {
 
 const saveTemplate = async () => {
   if (!task.value) return
-  const graphDiff = generateDiff()
-  const baseData = task.value.templateGraph || {}
-  const finalData = mergeGraphData(baseData, graphDiff)
-  task.value.templateGraph = finalData
+  task.value.templateGraph = { graph: generateDiff() }
   taskStore.clearChanges()
   const ok = await saveAll({ silent: true })
   if (!ok) return
   ElMessage.success('模板已保存，可直接进入下一步')
 }
 
-// 从答案中解析出可用的 graph（支持 difyGraph.graph 或嵌套 workflow.graph），始终返回含 nodes/edges 的层
 const getAnswerGraphPayload = (): { nodes?: any[]; edges?: any[] } | null => {
-  if (!task.value?.difyGraph) return null
-  return getGraphPayload(task.value.difyGraph)
+  if (!task.value?.referenceGraph) return null
+  return getGraphPayload(task.value.referenceGraph)
 }
 
 // 预览步骤用：答案图 { nodes, edges }，无则 { nodes: [], edges: [] }
@@ -1049,13 +907,9 @@ const startNodeVariablesFromAnswer = computed(() => {
   })).filter((v: { variable: string }) => v.variable.length > 0)
 })
 
-/** 是否为对话工作流任务（advanced-chat）：对话工作流建议测试需有「输入内容」即用户发送的对话 */
-const isChatWorkflowTask = computed(() => {
-  const mode = (task.value?.difyAppMode ?? '').toString()
-  return mode === 'advanced-chat'
-})
+const isChatWorkflowTask = computed(() => task.value?.workflowMode === 'chat')
 
-const gradingReferenceGraph = computed(() => task.value?.difyGraph ? parseTaskGraphData(task.value.difyGraph) : null)
+const gradingReferenceGraph = computed(() => task.value?.referenceGraph ? parseTaskGraphData(task.value.referenceGraph) : null)
 
 const canConfigureMeetingNotesGrading = computed(() => {
   if (isChatWorkflowTask.value) return false
@@ -1229,33 +1083,13 @@ const answerPreviewStats = computed(() => {
 
 const initTemplateFromAnswer = async (opts?: { silent?: boolean }) => {
   if (!task.value) return
-  let graphPayload = getAnswerGraphPayload()
+  const graphPayload = getAnswerGraphPayload()
   if (!graphPayload) {
-    if (!opts?.silent) ElMessage.info('正在拉取答案…')
-    await pullAnswer({ silent: true })
-    graphPayload = getAnswerGraphPayload()
-  }
-  if (!graphPayload) {
-    if (!opts?.silent) ElMessage.warning('当前任务没有答案图，请先到「答案图预览」步骤点击「刷新答案」，或检查 Dify 应用是否已配置工作流')
+    if (!opts?.silent) ElMessage.warning('当前任务没有答案图，请先导入含答案图的任务配置')
     return
   }
-  // 深拷贝一份，避免与 store 中 originalGraph 同引用导致第二次点击时 watch 不触发、画布不更新
-  const graphPayloadClone = deepClone(graphPayload)
-  const baseData = task.value.templateGraph || {}
-  const normalized = parseTaskGraphData(baseData)
-  const difyGraph = task.value.difyGraph
-  const nextData: Record<string, any> = {
-    ...normalized,
-    graph: graphPayloadClone,
-    features: difyGraph?.features ?? normalized?.features
-  }
-  if (Array.isArray(difyGraph?.environment_variables) && difyGraph.environment_variables.length > 0) {
-    nextData.environment_variables = difyGraph.environment_variables
-  }
-  if (Array.isArray(difyGraph?.conversation_variables) && difyGraph.conversation_variables.length > 0) {
-    nextData.conversation_variables = difyGraph.conversation_variables
-  }
-  task.value.templateGraph = nextData
+  // 模板可编辑，复制后不应更改教师参考图。
+  task.value.templateGraph = { graph: deepClone(graphPayload) }
   loadTemplateToCanvas()
   if (!opts?.silent) ElMessage.success('已用答案覆盖模板')
 }
@@ -1272,10 +1106,7 @@ const onClickInitTemplateFromAnswer = async () => {
 const applyCanvasDiffToTemplateGraph = () => {
   if (!task.value) return
   if (!canvasDirty.value) return
-  const graphDiff = generateDiff()
-  const baseData = task.value.templateGraph || {}
-  const finalData = mergeGraphData(baseData, graphDiff)
-  task.value.templateGraph = finalData
+  task.value.templateGraph = { graph: generateDiff() }
 }
 
 const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
@@ -1330,7 +1161,6 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
       applyCanvasDiffToTemplateGraph()
       const payload: any = {
         id: task.value.id,
-        difyAppId: task.value.difyAppId,
         name: form.name,
         description: form.description,
         difficulty: form.difficulty,
@@ -1374,20 +1204,6 @@ const saveAll = async (opts?: { silent?: boolean }): Promise<boolean> => {
     return false
   } finally {
     saveLoading.value = false
-  }
-}
-
-const pullAnswer = async (opts?: { silent?: boolean }): Promise<void> => {
-  if (!task.value) return
-  pullLoading.value = true
-  try {
-    task.value = await taskManageApi.pullAnswer(task.value.id)
-    hydrateFormFromTask()
-    if (!opts?.silent) ElMessage.success('拉取成功')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '拉取失败')
-  } finally {
-    pullLoading.value = false
   }
 }
 
@@ -1452,7 +1268,7 @@ const unpublishTask = async () => {
   --tm-shadow-hover: var(--workbench-control-shadow);
   --tm-transition: 180ms ease;
   position: relative;
-  padding: 14px;
+  padding: var(--portal-gap);
   box-sizing: border-box;
   height: 100%;
   display: flex;
@@ -1465,9 +1281,9 @@ const unpublishTask = async () => {
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(234px, 25%) minmax(0, 1fr);
+  grid-template-columns: clamp(268px, 26%, 350px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--portal-gap);
   flex: 1;
   min-height: 0;
   padding: 0;
@@ -1495,7 +1311,7 @@ const unpublishTask = async () => {
 .glass-card {
   background: var(--tm-bg);
   border: 1px solid var(--tm-border);
-  border-radius: 10px;
+  border-radius: var(--portal-radius);
   box-shadow: var(--tm-shadow);
   display: flex;
   flex-direction: column;
@@ -1518,7 +1334,7 @@ const unpublishTask = async () => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
+  padding: 16px 14px 14px;
   background: var(--tm-bg);
   border-bottom: 1px solid var(--tm-border);
 }
@@ -1537,19 +1353,23 @@ const unpublishTask = async () => {
   margin-left: auto;
 }
 
-.task-list-card__search {
-  padding: 8px 14px 0;
+.task-list-create :deep(.el-button) {
+  flex: 1 1 auto;
+  padding-inline: 6px;
 }
 
 /* ===== Right config panel ===== */
 .right-panel {
+  container: editor / inline-size;
+  box-sizing: border-box;
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--tm-bg);
   border: 1px solid var(--tm-border);
-  border-radius: 10px;
+  border-radius: var(--portal-radius);
+  box-shadow: var(--portal-shadow);
   overflow: hidden;
 }
 
@@ -1559,21 +1379,11 @@ const unpublishTask = async () => {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 8px 14px 12px;
+  padding: 12px clamp(14px, 1.6vw, 24px) 16px;
 }
 
-.search-bar {
-  padding: 16px 20px 0;
-}
-
-.search-bar :deep(.el-input__wrapper) {
-  border-radius: 8px;
-  transition: box-shadow var(--tm-transition);
-}
-
-.search-bar :deep(.el-input__wrapper:hover),
-.search-bar :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 2px var(--tm-primary) inset;
+.task-list-card__search {
+  padding: 12px 14px 0;
 }
 
 .task-list-container {
@@ -1599,42 +1409,46 @@ const unpublishTask = async () => {
 
 .task-cell {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: var(--tm-bg);
-  cursor: pointer;
-  transition: border-color var(--tm-transition), box-shadow var(--tm-transition);
+  align-items: center;
+  padding-right: 6px;
+  border-radius: 10px;
+  transition: background var(--tm-transition);
 }
-
-.task-cell__delete {
-  flex-shrink: 0;
-  padding: 2px;
-}
-
-.task-cell__delete:hover {
-  color: var(--el-color-danger);
-}
-
-.task-cell:hover {
-  border-color: var(--tm-primary);
-  box-shadow: var(--tm-shadow-hover);
-}
-
+.task-cell:hover, .task-cell:focus-within { background: var(--student-hover); }
 .task-cell.is-selected {
-  border-color: var(--primary-border);
   background: var(--student-accent-soft);
   box-shadow: inset 3px 0 var(--tm-primary);
 }
+.task-cell.is-selected .task-cell__title { color: var(--tm-primary); }
 
 .task-cell__main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  padding: 12px 6px 12px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.task-cell__delete.el-button {
+  flex: none;
+  padding: 6px;
+  color: var(--tm-muted);
+  border-radius: 7px;
+}
+.task-cell__delete.el-button:hover, .task-cell__delete.el-button:focus-visible {
+  color: var(--status-fail-color);
+  background: var(--status-fail-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .task-cell:not(:hover):not(:focus-within) .task-cell__delete { opacity: 0; }
 }
 
 .task-pagination {
@@ -1658,66 +1472,26 @@ const unpublishTask = async () => {
   color: var(--tm-muted);
 }
 
-.task-cell__app {
+.task-cell__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.task-cell__state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.task-cell__state.is-published { color: var(--status-success-color); }
+.task-cell__type {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 140px;
-}
-
-/* 从 Dify 添加任务弹窗 */
-.add-from-dify-body {
-  min-height: 200px;
-}
-
-.add-from-dify-hint {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: var(--tm-muted);
-}
-
-.add-from-dify-list {
-  max-height: 320px;
-  overflow-y: auto;
-  border: 1px solid var(--tm-border);
-  border-radius: 8px;
-  padding: 8px;
-}
-
-.add-from-dify-empty {
-  padding: 24px;
-}
-
-.dify-app-options {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dify-app-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--tm-border);
-  cursor: pointer;
-  transition: border-color var(--tm-transition), background var(--tm-transition);
-}
-
-.dify-app-option:hover {
-  border-color: var(--tm-primary);
-  background: var(--tm-bg-soft);
-}
-
-.dify-app-option.is-selected {
-  border-color: var(--tm-primary);
-  background: var(--tm-bg-soft);
-}
-
-.dify-app-option__name {
-  font-weight: 500;
-  color: var(--tm-text);
+  max-width: 100%;
 }
 
 .empty-state {
@@ -1730,62 +1504,22 @@ const unpublishTask = async () => {
   outline-offset: 2px;
 }
 
-.app-item.is-selected {
-  border: 1px solid var(--tm-border);
-}
-
-.app-icon {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  margin-right: 12px;
-  background: var(--tm-bg-soft);
-}
-
-.app-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.app-name {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 6px 0;
-  color: var(--text-color);
-}
-
-.app-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-}
-
-.app-id {
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .empty-config {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 280px;
-  background: var(--tm-bg-soft);
-  border-radius: 10px;
-  border: 1px dashed var(--tm-border);
+  min-height: 0;
+  text-align: center;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 38%, var(--student-accent-soft), transparent 54%);
 }
-
-.empty-config :deep(.el-empty__description) {
-  margin-top: 12px;
-}
+.empty-config__art { width: min(270px, 75%); max-height: 35%; }
+.empty-config h2 { margin: 10px 0 0; color: var(--tm-text); font-size: 21px; }
+.empty-config p { margin: 10px 0 20px; color: var(--tm-muted); font-size: 14px; line-height: 1.7; }
+.empty-config__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.empty-config__actions :deep(.el-button) { margin: 0; }
 
 .editor-shell {
   flex: 1;
@@ -1857,7 +1591,7 @@ const unpublishTask = async () => {
 
 .basic-info-main {
   background: var(--tm-bg);
-  padding: 18px clamp(8px, 2vw, 26px);
+  padding: 16px 4px;
   min-width: 0;
 }
 
@@ -1866,9 +1600,7 @@ const unpublishTask = async () => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--tm-border);
+  margin-bottom: 16px;
 }
 
 .basic-info__title {
@@ -2226,13 +1958,6 @@ const unpublishTask = async () => {
 
 .policy-tabs :deep(.el-tab-pane) {
   height: 100%;
-}
-
-.app-pagination {
-  padding-top: 12px;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
 }
 
 .template-toolbar {
@@ -2710,7 +2435,6 @@ const unpublishTask = async () => {
 }
 .reopen-task-list { flex: none; align-self: start; margin-bottom: 8px; }
 .template-library-toggle { display: none; }
-.dify-app-option { width: 100%; font: inherit; text-align: left; }
 .card-header-actions { flex-wrap: wrap; }
 .card-header-actions :deep(.el-button) { min-height: 30px; }
 .template-property-inner { max-width: 100%; }
@@ -2720,6 +2444,9 @@ const unpublishTask = async () => {
   .template-node-library-wrap { display: none; position: absolute; z-index: 3; inset: 0 auto 0 0; max-width: 85%; }
   .library-open .template-node-library-wrap { display: flex; }
   .template-property.is-open { position: absolute; z-index: 4; inset: 0 0 0 auto; max-width: 100%; }
+}
+@container editor (max-width: 520px) {
+  .basic-info-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 820px) {
   .task-manage-container { padding: 8px; }

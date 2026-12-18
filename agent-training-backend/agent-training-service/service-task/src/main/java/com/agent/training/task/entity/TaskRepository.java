@@ -29,9 +29,6 @@ public class TaskRepository extends BaseEntity {
     @TableField("description")
     private String description;
     
-    @TableField("dify_app_id")
-    private String difyAppId;
-
     /**
      * 任务底图 (JSON String)
      */
@@ -70,10 +67,10 @@ public class TaskRepository extends BaseEntity {
     /**
      * 参考答案 (JSON String)
      */
-    @TableField(value = "dify_graph", typeHandler = StringToJsonbTypeHandler.class)
-    @io.github.linpeilie.annotations.AutoMapping(targetClass = com.agent.training.task.dto.TaskDTO.class, target = "difyGraph", expression = "java(com.agent.training.task.converter.TaskJsonMapping.map(source.getDifyGraph()))")
-    @io.github.linpeilie.annotations.ReverseAutoMapping(target = "difyGraph", expression = "java(com.agent.training.task.converter.TaskJsonMapping.json(source.getDifyGraph()))")
-    private String difyGraph;
+    @TableField(value = "reference_graph", typeHandler = StringToJsonbTypeHandler.class)
+    @io.github.linpeilie.annotations.AutoMapping(targetClass = com.agent.training.task.dto.TaskDTO.class, target = "referenceGraph", expression = "java(com.agent.training.task.converter.TaskJsonMapping.map(source.getReferenceGraph()))")
+    @io.github.linpeilie.annotations.ReverseAutoMapping(target = "referenceGraph", expression = "java(com.agent.training.task.converter.TaskJsonMapping.json(source.getReferenceGraph()))")
+    private String referenceGraph;
 
     /**
      * 发布状态：DRAFT（草稿，不对学生可见）/PUBLISHED（已发布，对学生可见）
@@ -93,23 +90,9 @@ public class TaskRepository extends BaseEntity {
     @io.github.linpeilie.annotations.ReverseAutoMapping(target = "publishedAt", ignore = true)
     private OffsetDateTime publishedAt;
 
-    /**
-     * Dify App 名称快照
-     */
-    @TableField("dify_app_name")
-    private String difyAppName;
-
-    /**
-     * Dify App 类型快照（workflow/chatbot/agent 等）
-     */
-    @TableField("dify_app_mode")
-    private String difyAppMode;
-
-    /**
-     * 拉取答案更新时间
-     */
-    @TableField("dify_graph_updated_at")
-    private OffsetDateTime difyGraphUpdatedAt;
+    /** 运行方式由任务发布版本决定。 */
+    @TableField("workflow_mode")
+    private String workflowMode;
 
     /**
      * 建议测试用例 (JSON String), [{ "question": "", "hint": "" }]

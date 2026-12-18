@@ -13,18 +13,21 @@ class QueueEvidenceTest(unittest.TestCase):
             {'event': 'workflow_started'},
             {'event': 'workflow_finished', 'data': {'status': 'succeeded', 'outputs': {'result': 'hello'}}},
         ]
-        self.rejection = [
-            {'event': 'run_receipt', 'data': {'runId': 'run-busy'}},
-            {'event': 'error', 'code': 'runtime_busy'},
-        ]
+        self.rejection = [{'event': 'error', 'code': 'runtime_busy'}]
+        other = [{'event': 'run_receipt', 'data': {'runId': 'run-other'}}, *self.success[1:]]
         self.outcomes = [
             stream_outcome(self.request, {'events': self.success}),
+            stream_outcome({**self.request, 'requestId': 'request-other'}, {'events': other}),
             stream_outcome({'requestId': 'request-busy'}, {'events': self.rejection}),
         ]
         self.runs = [
             {**self.outcomes[0], 'audit_rows': 1, 'audit_status': 'SUCCEEDED', 'audit_delivered_at': 'timestamp'},
-            {**self.outcomes[1], 'audit_rows': 0, 'audit_status': None, 'audit_delivered_at': None},
+            {**self.outcomes[1], 'audit_rows': 1, 'audit_status': 'SUCCEEDED', 'audit_delivered_at': 'timestamp'},
         ]
+
+    def test_busy_is_rejected_before_receipt_without_a_persisted_run(self):
+        self.assertIsNone(self.outcomes[-1]['id'])
+        verify_batch_runs(self.outcomes[-1:], [])
 
     def test_reconciles_individual_runs_in_any_query_order(self):
         verify_batch_runs(self.outcomes, self.runs[::-1])
@@ -35,14 +38,14 @@ class QueueEvidenceTest(unittest.TestCase):
             verify_batch_runs(self.outcomes, self.runs)
 
     def test_detects_audit_attached_to_rejected_run(self):
-        for key in ('audit_rows', 'audit_status', 'audit_delivered_at'):
-            self.runs[0][key], self.runs[1][key] = self.runs[1][key], self.runs[0][key]
+        self.runs.append({**self.runs[0], 'request_id': 'request-busy', 'id': 'unexpected'})
         with self.assertRaises(AssertionError):
             verify_batch_runs(self.outcomes, self.runs)
 
     def test_does_not_count_other_failures_as_capacity_rejections(self):
         for events in ([*self.success[:2], self.rejection[-1]],
-                       [self.rejection[0], {'event': 'error', 'code': 'run_result_unknown'}],
+                       [self.success[0], self.rejection[0]],
+                       [{'event': 'error', 'code': 'run_result_unknown'}],
                        []):
             with self.subTest(events=events), self.assertRaises(AssertionError):
                 stream_outcome(self.request, {'events': events})

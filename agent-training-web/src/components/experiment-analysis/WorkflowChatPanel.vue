@@ -2,9 +2,9 @@
   <div class="workflow-chat-panel">
     <header class="chat-section-header">
       <span class="chat-section-title">对话</span>
-      <span class="chat-section-hint">
-        {{ speechEnabled ? 'Enter 发送 · Shift+Enter 换行 · 麦克风语音输入 · 喇叭朗读' : 'Enter 发送 · Shift+Enter 换行' }}
-      </span>
+      <span class="chat-section-hint">最多参考最近 4 轮</span>
+      <el-button size="small" :disabled="loading || messages.length === 0"
+        title="开启新会话，运行记录仍然保留" @click="emit('newChat')">新建对话</el-button>
     </header>
     <div class="chat-messages scrollable" ref="messagesScrollRef">
       <template v-for="(msg, idx) in messages" :key="idx">
@@ -43,31 +43,11 @@
               <span class="chat-typing-dots__dot"></span>
               <span class="chat-typing-dots__dot"></span>
             </div>
-            <div
-              v-if="speechEnabled && msg.role === 'assistant' && getAssistantAnswerText(msg.content).trim()"
-              class="chat-message__actions"
-            >
-              <button
-                type="button"
-                class="chat-tts-btn"
-                :class="{ 'chat-tts-btn--playing': audioPlayingIndex === idx }"
-                :title="audioPlayingIndex === idx ? '停止朗读' : '朗读本条'"
-                :disabled="sttLoading"
-                @click="audioPlayingIndex === idx ? emit('stopAudio') : emit('playAudio', idx)"
-              >
-                <span v-if="audioPlayingIndex === idx" class="chat-tts-eq">
-                  <span class="chat-tts-eq__bar"></span>
-                  <span class="chat-tts-eq__bar"></span>
-                  <span class="chat-tts-eq__bar"></span>
-                </span>
-                <el-icon v-else :size="14"><Headset /></el-icon>
-              </button>
-            </div>
           </div>
         </div>
       </template>
       <div v-if="messages.length === 0 && !loading" class="chat-empty-state">
-        <p class="chat-empty-state__text">在下方输入并发送，开始对话</p>
+        <p class="chat-empty-state__text">{{ runHint || '发送消息开始对话' }}</p>
       </div>
     </div>
     <div v-if="inputList.length > 0 || hasFileUpload" class="chat-vars">
@@ -87,7 +67,7 @@
         />
         <el-switch v-else-if="param.controlType === 'checkbox'" v-model="param.value" class="chat-var-switch" />
         <el-input
-          v-else-if="param.controlType === 'paragraph' || param.controlType === 'json_object'"
+          v-else-if="param.controlType === 'paragraph'"
           v-model="param.value"
           type="textarea"
           :rows="2"
@@ -111,32 +91,12 @@
         @update:model-value="emit('update:modelValue', $event)"
         type="textarea"
         :rows="2"
-        :placeholder="speechEnabled ? '输入消息或点击麦克风说话…' : '输入消息…'"
-        :disabled="loading || sttLoading"
+        placeholder="输入消息，Shift + Enter 换行"
+        :disabled="loading"
         class="chat-input"
-        @keydown.enter="(e: KeyboardEvent) => { if (!e.shiftKey) { e.preventDefault(); emit('send') } }"
+        aria-label="对话消息"
+        @keydown.enter="onMessageEnter"
       />
-      <button
-        v-if="speechEnabled && !loading"
-        type="button"
-        class="chat-mic-btn"
-        :class="{ 'chat-mic-btn--recording': isRecording, 'chat-mic-btn--processing': sttLoading }"
-        :disabled="sttLoading"
-        :title="sttLoading ? '识别中…' : isRecording ? '点击结束录音' : '点击开始录音'"
-        @click="toggleMic"
-      >
-        <span v-if="isRecording" class="chat-mic-wave">
-          <span class="chat-mic-wave__bar"></span>
-          <span class="chat-mic-wave__bar"></span>
-          <span class="chat-mic-wave__bar"></span>
-          <span class="chat-mic-wave__bar"></span>
-          <span class="chat-mic-wave__bar"></span>
-        </span>
-        <el-icon v-else-if="sttLoading" class="chat-mic-btn__icon chat-mic-btn__icon--spin">
-          <Loading />
-        </el-icon>
-        <el-icon v-else class="chat-mic-btn__icon"><Microphone /></el-icon>
-      </button>
       <el-button
         v-if="loading"
         class="chat-send-btn chat-send-btn--stop"
@@ -148,7 +108,8 @@
       <el-button
         v-else
         class="chat-send-btn chat-send-btn--primary"
-        :disabled="!modelValue?.trim()"
+        :disabled="!canRun || !modelValue?.trim()"
+        :title="runHint || undefined"
         @click="emit('send')"
       >
         <el-icon class="chat-send-btn__icon"><Promotion /></el-icon>
@@ -159,11 +120,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { User, Service, Promotion, VideoPause, Headset, Microphone, Loading } from '@element-plus/icons-vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
+import { User, Service, Promotion, VideoPause } from '@element-plus/icons-vue'
 import { renderMarkdown } from '@/utils/markdown'
 import { extractAllThinkBlocks, getDisplayableResultText, stripThinkFromText } from '@/utils/traceOutput'
-import { ElMessage } from 'element-plus'
 import WorkflowFileUpload from './WorkflowFileUpload.vue'
 
 interface ChatInputParam {
@@ -172,80 +132,67 @@ interface ChatInputParam {
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox'
   options?: string[]
 }
 
-withDefaults(
+// 中文输入法确认候选词和 Shift + Enter 换行时不触发发送。
+function onMessageEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.shiftKey) return
+  event.preventDefault()
+  if (props.canRun && !props.loading && props.modelValue?.trim()) emit('send')
+}
+
+const props = withDefaults(
   defineProps<{
     messages: { role: 'user' | 'assistant'; content: string }[]
     modelValue: string
+    canRun: boolean
+    runHint?: string
     loading?: boolean
     inputList?: ChatInputParam[]
     hasFileUpload?: boolean
     uploadedFileName?: string
     fileUploadLoading?: boolean
-    /** 聊天工作流：显示语音输入与朗读 */
-    speechEnabled?: boolean
-    /** 当前正在朗读的助手消息索引，-1 表示无 */
-    audioPlayingIndex?: number
-    sttLoading?: boolean
   }>(),
   {
     inputList: () => [],
     hasFileUpload: false,
     uploadedFileName: '',
     fileUploadLoading: false,
-    speechEnabled: false,
-    audioPlayingIndex: -1,
-    sttLoading: false
   }
 )
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'send'): void
+  (e: 'newChat'): void
   (e: 'stop'): void
-  (e: 'playAudio', index: number): void
-  (e: 'stopAudio'): void
-  (e: 'voiceInput', blob: Blob): void
   (e: 'fileUpload', file: File): void
   (e: 'fileClear'): void
 }>()
 
 const messagesScrollRef = ref<HTMLElement | null>(null)
-const isRecording = ref(false)
-let mediaRecorder: MediaRecorder | null = null
-let recordChunks: Blob[] = []
 
-async function toggleMic() {
-  if (isRecording.value) {
-    mediaRecorder?.stop()
-    return
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    recordChunks = []
-    const mr = new MediaRecorder(stream)
-    mediaRecorder = mr
-    mr.ondataavailable = (ev) => {
-      if (ev.data.size > 0) recordChunks.push(ev.data)
-    }
-    mr.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop())
-      mediaRecorder = null
-      isRecording.value = false
-      const type = mr.mimeType || 'audio/webm'
-      const blob = new Blob(recordChunks, { type })
-      recordChunks = []
-      emit('voiceInput', blob)
-    }
-    mr.start()
-    isRecording.value = true
-  } catch (e: any) {
-    ElMessage.error(e?.message || '无法访问麦克风')
-  }
+function showLatestMessage() {
+  const area = messagesScrollRef.value
+  if (area) area.scrollTop = area.scrollHeight
 }
+
+onMounted(showLatestMessage)
+watch(
+  [() => props.messages.length, () => props.messages[0],
+    () => props.messages[props.messages.length - 1]?.content, () => props.loading],
+  ([count, first], [previousCount, previousFirst]) => {
+    const area = messagesScrollRef.value
+    if (!area) return
+    // 在本轮内容渲染前判断位置。主动发问或切换会话时定位到最新一轮，
+    // 如果等待期间已经向上翻阅，后续回复和加载状态变化不打断阅读。
+    const changedTurn = count !== previousCount || first !== previousFirst
+    const nearBottom = area.scrollHeight - area.clientHeight - area.scrollTop <= 16
+    if (changedTurn || nearBottom) void nextTick(showLatestMessage)
+  }
+)
 
 function escapeHtml(text: string): string {
   if (!text) return ''
@@ -268,7 +215,7 @@ defineExpose({ messagesScrollRef })
 </script>
 
 <style scoped>
-/* 暖色调：融入米黄色面板，与右侧 run-panel 统一 */
+/* 消息与发送按钮共用主题前景色，深色模式下反转对比。 */
 .workflow-chat-panel {
   --chat-bg: var(--panel-bg);
   --chat-surface: var(--student-surface);
@@ -279,11 +226,11 @@ defineExpose({ messagesScrollRef })
   --chat-user-bg: var(--student-accent);
   --chat-user-hover: var(--student-accent-hover);
   --chat-assistant-border: var(--student-border);
-  --chat-radius: 8px;
+  --chat-radius: 12px;
   --chat-radius-lg: 14px;
   --chat-space-xs: 6px;
   --chat-space-sm: 12px;
-  --chat-space-md: 16px;
+  --chat-space-md: 12px;
   --chat-space-lg: 20px;
   --chat-primary: var(--student-accent);
   --chat-primary-light: var(--student-accent-soft);
@@ -291,8 +238,11 @@ defineExpose({ messagesScrollRef })
   display: flex;
   flex-direction: column;
   gap: var(--chat-space-md);
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-height: 310px;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: var(--chat-radius-lg);
   padding: var(--chat-space-sm) var(--chat-space-md);
   background: var(--chat-bg);
 }
@@ -300,14 +250,16 @@ defineExpose({ messagesScrollRef })
 .chat-section-header {
   flex-shrink: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--chat-space-sm);
+  gap: 6px;
   padding-bottom: var(--chat-space-sm);
   border-bottom: 1px solid var(--chat-border);
 }
 
 .chat-section-title {
+  flex: none;
   font-size: 14px;
   font-weight: 700;
   color: var(--chat-primary);
@@ -315,13 +267,15 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-section-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--chat-text-muted);
   letter-spacing: 0.01em;
 }
 
 .chat-vars {
   flex-shrink: 0;
+  max-height: min(36%, 230px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--chat-space-xs);
@@ -375,7 +329,7 @@ defineExpose({ messagesScrollRef })
 
 .chat-messages {
   flex: 1;
-  min-height: 0;
+  min-height: 80px;
   padding: var(--chat-space-md);
   border-radius: var(--chat-radius);
   background: var(--chat-surface);
@@ -383,7 +337,7 @@ defineExpose({ messagesScrollRef })
   display: flex;
   flex-direction: column;
   gap: 4px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--portal-shadow);
 }
 
 .chat-message {
@@ -435,9 +389,9 @@ defineExpose({ messagesScrollRef })
 
 .chat-message--user .chat-message__bubble {
   background: var(--chat-user-bg);
-  color: #ffffff;
+  color: var(--workbench-on-accent);
   border: none;
-  box-shadow: 0 3px 12px rgba(12, 92, 84, 0.2);
+  box-shadow: 0 3px 12px var(--portal-focus);
 }
 
 .chat-message--assistant .chat-message__bubble {
@@ -509,170 +463,15 @@ defineExpose({ messagesScrollRef })
 }
 
 .chat-message__answer {
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid var(--student-border);
   padding-top: 8px;
 }
 
 .chat-message__content :deep(p) { margin: 0 0 0.5em; }
 .chat-message__content :deep(p:last-child) { margin-bottom: 0; }
 /* ── TTS 朗读按钮 ── */
-.chat-message__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.chat-tts-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid var(--chat-border);
-  border-radius: 6px;
-  background: var(--chat-surface);
-  color: var(--chat-text-muted);
-  cursor: pointer;
-  transition: border-color 0.2s ease-out, color 0.2s ease-out, background 0.2s ease-out, box-shadow 0.2s ease-out;
-}
-
-.chat-tts-btn:hover:not(:disabled) {
-  border-color: var(--chat-primary);
-  color: var(--chat-primary);
-  background: var(--chat-primary-light);
-}
-
-.chat-tts-btn--playing {
-  border-color: var(--chat-primary);
-  color: var(--chat-primary);
-  background: var(--chat-primary-light);
-}
-
-.chat-tts-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.chat-tts-eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-}
-
-.chat-tts-eq__bar {
-  width: 2.5px;
-  border-radius: 1px;
-  background: var(--chat-primary);
-  animation: chat-tts-eq-bounce 0.8s ease-in-out infinite alternate;
-}
-
-.chat-tts-eq__bar:nth-child(1) { height: 40%; animation-delay: 0s; }
-.chat-tts-eq__bar:nth-child(2) { height: 80%; animation-delay: 0.15s; }
-.chat-tts-eq__bar:nth-child(3) { height: 55%; animation-delay: 0.3s; }
-
-@keyframes chat-tts-eq-bounce {
-  0%   { height: 30%; }
-  100% { height: 100%; }
-}
-
-/* ── 麦克风按钮 ── */
-.chat-mic-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1.5px solid var(--chat-border);
-  background: var(--chat-surface);
-  color: var(--chat-text-muted);
-  cursor: pointer;
-  transition: border-color 0.2s ease-out, color 0.2s ease-out, background 0.2s ease-out, box-shadow 0.25s ease-out;
-}
-
-.chat-mic-btn:hover:not(:disabled):not(.chat-mic-btn--recording) {
-  border-color: var(--chat-primary);
-  color: var(--chat-primary);
-  background: var(--chat-primary-light);
-}
-
-.chat-mic-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
-.chat-mic-btn__icon {
-  font-size: 16px;
-}
-
-.chat-mic-btn__icon--spin {
-  animation: chat-mic-spin 1s linear infinite;
-}
-
-@keyframes chat-mic-spin {
-  to { transform: rotate(360deg); }
-}
-
-.chat-mic-btn--recording {
-  border-color: var(--el-color-danger);
-  color: var(--el-color-danger);
-  background: var(--status-fail-bg);
-  animation: chat-mic-pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-.chat-mic-btn--processing {
-  border-color: var(--chat-primary);
-  color: var(--chat-primary);
-  background: var(--chat-primary-light);
-  cursor: wait;
-}
-
-.chat-mic-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-@keyframes chat-mic-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.3); }
-  50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
-}
-
-/* ── 录音波形动画 ── */
-.chat-mic-wave {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 16px;
-}
-
-.chat-mic-wave__bar {
-  width: 2.5px;
-  border-radius: 1.5px;
-  background: var(--el-color-danger);
-  animation: chat-mic-wave-anim 0.6s ease-in-out infinite alternate;
-}
-
-.chat-mic-wave__bar:nth-child(1) { height: 30%; animation-delay: 0s; }
-.chat-mic-wave__bar:nth-child(2) { height: 70%; animation-delay: 0.1s; }
-.chat-mic-wave__bar:nth-child(3) { height: 100%; animation-delay: 0.2s; }
-.chat-mic-wave__bar:nth-child(4) { height: 60%; animation-delay: 0.3s; }
-.chat-mic-wave__bar:nth-child(5) { height: 40%; animation-delay: 0.4s; }
-
-@keyframes chat-mic-wave-anim {
-  0%   { transform: scaleY(0.4); }
-  100% { transform: scaleY(1); }
-}
-
 /* ── 无障碍：尊重 reduced-motion ── */
 @media (prefers-reduced-motion: reduce) {
-  .chat-mic-btn--recording { animation: none; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2); }
-  .chat-mic-wave__bar { animation: none; height: 50% !important; }
-  .chat-tts-eq__bar { animation: none; }
-  .chat-mic-btn__icon--spin { animation: none; }
   .chat-typing-dots__dot { animation: none; opacity: 0.7; }
 }
 
@@ -710,12 +509,12 @@ defineExpose({ messagesScrollRef })
   font-size: 13px;
   line-height: 1.5;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--portal-shadow);
 }
 
 .chat-input-wrap :deep(.el-textarea__inner:focus) {
   border-color: var(--chat-primary);
-  box-shadow: 0 0 0 2px rgba(12, 92, 84, 0.12);
+  box-shadow: 0 0 0 2px var(--portal-focus);
   outline: none;
 }
 
@@ -738,13 +537,13 @@ defineExpose({ messagesScrollRef })
 .chat-send-btn--primary {
   background: var(--chat-user-bg);
   border: none;
-  color: #ffffff;
-  box-shadow: 0 2px 6px rgba(12, 92, 84, 0.2);
+  color: var(--workbench-on-accent);
+  box-shadow: 0 2px 6px var(--portal-focus);
 }
 
 .chat-send-btn--primary:not(:disabled):hover {
   background: var(--chat-user-hover);
-  box-shadow: 0 4px 10px rgba(12, 92, 84, 0.25);
+  box-shadow: 0 4px 10px var(--portal-focus);
   transform: translateY(-1px);
 }
 
@@ -761,7 +560,7 @@ defineExpose({ messagesScrollRef })
 
 .chat-send-btn--stop:hover {
   border-color: var(--chat-text-muted);
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--student-hover);
 }
 
 .chat-send-btn:not(:disabled):active {
@@ -779,11 +578,7 @@ defineExpose({ messagesScrollRef })
     padding-bottom: var(--chat-space-xs);
   }
 
-  .chat-section-hint {
-    width: 100%;
-    order: 3;
-    margin-top: 2px;
-  }
+  .chat-section-hint { font-size: 11px; }
 
   .chat-messages {
     padding: var(--chat-space-md);

@@ -33,8 +33,8 @@ def classifyError = { Map envelope, Map data, String event ->
         sample.error_code = code
     }
     // HTTP 层的 429 单独记录。模型限流只根据引擎事件中的错误字段判断。
-    if (event in ['node_retry', 'node_finished', 'workflow_finished', 'error'] && !queueOutcomes.containsKey(code)) {
-        def messages = [data.error, data.error_type, data.message, error.message, envelope.message, code]
+    if (event in ['node_finished', 'workflow_finished', 'error'] && !queueOutcomes.containsKey(code)) {
+        def messages = [data.error, data.message, error.message, envelope.message, code]
         sample.model_rate_limited |= messages.any { value -> value instanceof CharSequence && (value =~ rateLimit).find() }
     }
     queueOutcomes.get(code)
@@ -42,9 +42,6 @@ def classifyError = { Map envelope, Map data, String event ->
 
 def requestId = UUID.randomUUID().toString()
 def body = [userId: student.userId, taskId: student.taskId, requestId: requestId, inputs: student.inputs]
-if (student.query) {
-    body.query = student.query
-}
 sample.request_id = requestId
 sample.outcome = 'transport_error'
 // 保留客户端收到的正文，等整批执行结束再落盘，避免磁盘写入影响本轮计时。
@@ -97,7 +94,6 @@ try {
                     sample.workflow_started_ms = received
                 }
                 break
-            case 'node_retry':
             case 'node_finished':
                 classifyError(frame, data, event)
                 sample.llm_succeeded |= data.node_type == 'llm' && data.status == 'succeeded'

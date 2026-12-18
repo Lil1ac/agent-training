@@ -1,0 +1,58 @@
+{
+  "name": "从资料中读取正文",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "开始",
+          "variables": []
+        },
+        "position": {
+          "x": 10,
+          "y": 160
+        }
+      },
+      {
+        "id": "read",
+        "data": {
+          "type": "document-extractor",
+          "title": "提取课堂资料",
+          "dataset_id": "",
+          "document_id": ""
+        },
+        "position": {
+          "x": 350,
+          "y": 160
+        }
+      },
+      {
+        "id": "z",
+        "data": {
+          "type": "answer",
+          "title": "显示正文",
+          "answer": "{{#read.text#}}"
+        },
+        "position": {
+          "x": 690,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "s",
+        "target": "read"
+      },
+      {
+        "id": "e2",
+        "source": "read",
+        "target": "z"
+      }
+    ]
+  }
+}

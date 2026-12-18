@@ -217,12 +217,12 @@ class TaskAuthorizationTest {
             mvc.perform(get("/api/task/" + task.getId()).header("Authorization", token(role)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.templateGraph.graph").isMap())
-                    .andExpect(teacher ? jsonPath("$.difyGraph.graph").isMap() : jsonPath("$.difyGraph").doesNotExist());
+                    .andExpect(teacher ? jsonPath("$.referenceGraph.graph").isMap() : jsonPath("$.referenceGraph").doesNotExist());
             mvc.perform(post("/api/task/batch").header("Authorization", token(role))
                             .contentType("application/json").content("[\"" + task.getId() + "\"]"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].templateGraph.graph").isMap())
-                    .andExpect(teacher ? jsonPath("$[0].difyGraph.graph").isMap() : jsonPath("$[0].difyGraph").doesNotExist());
+                    .andExpect(teacher ? jsonPath("$[0].referenceGraph.graph").isMap() : jsonPath("$[0].referenceGraph").doesNotExist());
         }
     }
 
@@ -262,7 +262,7 @@ class TaskAuthorizationTest {
         var snapshot = new com.agent.training.task.dto.TaskDTO();
         snapshot.setId(task.getId());
         snapshot.setTemplateGraph(Map.of("graph", Map.of("nodes", List.of())));
-        snapshot.setDifyGraph(Map.of("graph", Map.of("nodes", List.of(Map.of("id", "reference")))));
+        snapshot.setReferenceGraph(Map.of("graph", Map.of("nodes", List.of(Map.of("id", "reference")))));
         return snapshot;
     }
 

@@ -1,8 +1,0 @@
-model: SenseVoiceSmall
-label:
-  en_US: SenseVoiceSmall
-  zh_Hans: SenseVoiceSmall
-model_type: speech2text
-model_properties:
-  file_upload_limit: 25
-  supported_file_extensions: mp3,mp4,mpeg,mpga,m4a,wav,webm

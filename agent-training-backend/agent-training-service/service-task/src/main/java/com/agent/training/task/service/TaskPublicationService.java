@@ -1,6 +1,7 @@
 package com.agent.training.task.service;
 
 import com.agent.training.common.exception.BusinessException;
+import com.agent.training.common.workflow.plan.WorkflowCompiler;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.entity.TaskRepository;
@@ -42,13 +43,26 @@ public class TaskPublicationService {
         TaskRepository task = tasks.selectOne(new QueryWrapper<TaskRepository>().eq("id", taskId).last("FOR UPDATE"));
         if (task == null) throw new BusinessException("task_not_found", "任务不存在");
         TaskDTO draft = converter.toDTO(task);
-        JsonNode graph = graph(mapper.valueToTree(draft.getTemplateGraph()));
+        JsonNode template = mapper.valueToTree(draft.getTemplateGraph());
+        JsonNode graph = graph(template);
         if (!graph.path("nodes").isArray() || graph.path("nodes").isEmpty() || !graph.path("edges").isArray()) {
             throw new BusinessException("bad_request", "模板必须包含有效的 graph.nodes 和 graph.edges");
         }
         var meetingDraft = grading.getDraft(taskId);
         var knowledgeDraft = knowledgeGrading.getDraft(taskId);
         var genericDraft = genericGrading.getDraft(taskId);
+        boolean chat = "chat".equals(draft.getWorkflowMode());
+        if (!chat && !"workflow".equals(draft.getWorkflowMode())) {
+            throw new BusinessException("bad_request", "该工作流模式不受支持");
+        }
+        if (chat && (meetingDraft.enabled() || knowledgeDraft.enabled() || genericDraft.enabled())) {
+            throw new BusinessException("bad_request", "隐藏用例只支持普通工作流，请关闭对话任务判题");
+        }
+        try {
+            WorkflowCompiler.validateTemplate(chat ? WorkflowCompiler.chatGraph(template) : template);
+        } catch (IllegalArgumentException invalid) {
+            throw new BusinessException("bad_request", invalid.getMessage());
+        }
         if (List.of(meetingDraft.enabled(), knowledgeDraft.enabled(), genericDraft.enabled()).stream()
                 .filter(Boolean::booleanValue).count() > 1) {
             throw new BusinessException(409, "每个任务版本只能启用一种判题，请先关闭其他判题配置");
@@ -109,7 +123,7 @@ public class TaskPublicationService {
         var ids = rows.stream().filter(t -> "PUBLISHED".equals(t.getPublishStatus()))
                 .map(TaskRepository::getPublishedVersionId).filter(java.util.Objects::nonNull).toList();
         Map<UUID, TaskDTO> snapshots = ids.isEmpty() ? Map.of() : jdbc.query("SELECT " +
-                        (summaryOnly ? "snapshot - ARRAY['description','templateGraph','difyGraph','testCases','standardStepProtocol']" : "snapshot") +
+                        (summaryOnly ? "snapshot - ARRAY['description','templateGraph','referenceGraph','testCases','standardStepProtocol']" : "snapshot") +
                         " AS snapshot FROM task_publication WHERE id IN (:ids)", Map.of("ids", ids),
                 (row, index) -> deserialize(row.getString("snapshot"))).stream()
                 .collect(Collectors.toMap(TaskDTO::getPublishedVersionId, Function.identity()));
@@ -117,8 +131,8 @@ public class TaskPublicationService {
             if (!"PUBLISHED".equals(task.getPublishStatus())) return converter.toDTO(task);
             TaskDTO snapshot = task.getPublishedVersionId() == null ? null : snapshots.get(task.getPublishedVersionId());
             if (snapshot == null || !task.getId().equals(snapshot.getId())) {
-                // 迁移遗漏时拒绝退回可变草稿，以免静默破坏发布隔离。
-                throw new BusinessException("task_publication_missing", "任务发布版本缺失，请联系管理员执行任务迁移");
+                // 学生端不能读取可变草稿。
+                throw new BusinessException("task_publication_missing", "任务发布版本缺失，请联系教师重新发布");
             }
             snapshot.setSortOrder(task.getSortOrder());
             return snapshot;
@@ -134,16 +148,13 @@ public class TaskPublicationService {
     }
 
     static JsonNode graph(JsonNode template) {
-        return template.has("workflow") ? template.path("workflow").path("graph") : template.path("graph");
+        return template.path("graph");
     }
 
     private JsonNode content(TaskDTO task) {
         ObjectNode value = mapper.valueToTree(task);
         value.remove(List.of("publishedVersionId", "publishStatus", "publishedAt", "createdAt", "updatedAt",
-                "sortOrder", "difyGraphUpdatedAt"));
-        // 历史快照没有新增开关，序列化的 null 与缺失字段等价。
-        if (value.path("knowledgeQaGradingEnabled").isNull()) value.remove("knowledgeQaGradingEnabled");
-        if (value.path("genericGradingEnabled").isNull()) value.remove("genericGradingEnabled");
+                "sortOrder"));
         return value;
     }
 

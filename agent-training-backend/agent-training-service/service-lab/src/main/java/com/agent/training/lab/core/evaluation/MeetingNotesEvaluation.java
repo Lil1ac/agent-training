@@ -26,6 +26,8 @@ public final class MeetingNotesEvaluation {
 
     public enum Kind { MEETING_NOTES, KNOWLEDGE_QA, GENERIC }
 
+    public enum RetryMode { GRADE, RUN, UNAVAILABLE }
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Check(String code, Status status, String message, String label) {
         public Check(String code, Status status, String message) {
@@ -48,7 +50,23 @@ public final class MeetingNotesEvaluation {
     @JsonIgnoreProperties("requiresReview")
     public record Case(String name, Status status, Map<String, String> inputs, String output,
                        List<Check> checks, String reason, List<Evidence> evidence, List<Judgment> judgments,
-                       String referenceText, String expectedFacts, String referenceCitation) {
+                       String referenceText, String expectedFacts, String referenceCitation, RetryMode retryMode) {
+        Case withRetryMode(boolean hasAnswer) {
+            if (status != Status.ERROR) return this;
+            // 旧答卷上的评语可以展示，却不足以构造当时使用的完整模型输入。
+            var mode = hasAnswer ? RetryMode.GRADE
+                    : retryMode == RetryMode.GRADE || judgments != null ? RetryMode.UNAVAILABLE : RetryMode.RUN;
+            return new Case(name, status, inputs, output, checks, reason, evidence, judgments, referenceText,
+                    expectedFacts, referenceCitation, mode);
+        }
+
+        public Case(String name, Status status, Map<String, String> inputs, String output,
+                    List<Check> checks, String reason, List<Evidence> evidence, List<Judgment> judgments,
+                    String referenceText, String expectedFacts, String referenceCitation) {
+            this(name, status, inputs, output, checks, reason, evidence, judgments, referenceText, expectedFacts,
+                    referenceCitation, null);
+        }
+
         public Case(String name, Status status, Map<String, String> inputs, String output,
                     List<Check> checks, String reason) {
             this(name, status, inputs, output, checks, reason, null, null, null, null, null);

@@ -42,11 +42,6 @@ public class TaskDTO implements Serializable {
     private String description;
 
     /**
-     * Dify应用ID
-     */
-    private String difyAppId;
-
-    /**
      * 任务类型
      */
     private String taskType;
@@ -56,10 +51,8 @@ public class TaskDTO implements Serializable {
      */
     private Object standardStepProtocol;
 
-    /**
-     * Dify 实际工作流（从 Console draft 拉取的 graph/features/hash）
-     */
-    private Map<String, Object> difyGraph;
+    /** 教师参考图，学员查询发布版本时移除。 */
+    private Map<String, Object> referenceGraph;
 
     /**
      * 任务难度：简单、中等、困难
@@ -96,20 +89,8 @@ public class TaskDTO implements Serializable {
      */
     private OffsetDateTime publishedAt;
 
-    /**
-     * Dify App 名称快照
-     */
-    private String difyAppName;
-
-    /**
-     * Dify App 类型快照（workflow/chatbot/agent 等）
-     */
-    private String difyAppMode;
-
-    /**
-     * 拉取答案更新时间
-     */
-    private OffsetDateTime difyGraphUpdatedAt;
+    /** 任务运行方式。 */
+    private String workflowMode;
 
     /**
      * 建议测试用例（编排后测试用），question + hint

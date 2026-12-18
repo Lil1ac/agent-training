@@ -1,4 +1,4 @@
-# 复用隔离 Dify 的原生 LLM 节点和模拟供应商适配，两个 Lab 共享同一预算行。
+# 两个 Lab 共享评测预算，固定延时仅由隔离的模型端点产生。
 services:
   postgres:
     extends: { file: ../run_audit/compose.yml, service: postgres }
@@ -8,15 +8,9 @@ services:
     networks: [default, pg-test]
   redis:
     extends: { file: ../run_audit/compose.yml, service: redis }
-  migration:
-    extends: { file: ../run_audit/compose.yml, service: migration }
-  engine-a:
-    extends: { file: ../run_audit/compose.yml, service: engine-a }
-    environment:
-      AGENT_TRAINING_ENGINE_MAX_CONCURRENT: "6"
   fixture:
     extends: { file: ../run_audit/compose.yml, service: fixture }
-    entrypoint: ["/app/api/.venv/bin/python", "/bench/evaluation_fixture.py"]
+    entrypoint: ["python", "/bench/evaluation_fixture.py"]
     environment:
       EVAL_BENCH_ANSWERS: ${EVAL_BENCH_ANSWERS:-8}
     volumes:
@@ -29,7 +23,7 @@ services:
     environment:
       WORKFLOW_AUDIT_TRANSPORT: feign
       WORKFLOW_RUN_QUEUE_MAX_ACTIVE: "2"
-      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://fixture:47193"}}}'
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"nodeRuntimeClient":{"url":"http://fixture:47193"},"platformModelClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://fixture:47193"}}}'
   lab-b: *lab
 networks:
   pg-test: {}

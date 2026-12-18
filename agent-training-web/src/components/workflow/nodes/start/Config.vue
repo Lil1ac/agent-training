@@ -4,9 +4,9 @@
       <div class="section-header">
         <h4>系统变量</h4>
       </div>
-      <p class="form-tip">对话工作流由系统传入本轮输入和附件，下游节点可直接引用。</p>
+      <p class="form-tip">对话框自动提供本轮问题，下游节点可以直接引用。</p>
       <div class="sys-var-readonly-list">
-        <div v-for="sv in CHAT_SYSTEM_VARIABLES" :key="sv.id" class="sys-var-readonly-item">
+        <div v-for="sv in systemVariables" :key="sv.id" class="sys-var-readonly-item">
           <span class="sys-var-readonly__name">{{ sv.name }}</span>
           <code class="sys-var-readonly__ref">{{ sv.ref }}</code>
         </div>
@@ -20,7 +20,7 @@
         添加
       </el-button>
     </div>
-    <p class="form-tip">变量名用于下游节点引用，保存时会转换为 Dify Start 节点 variables。</p>
+    <p class="form-tip">下游节点通过变量名引用输入值。</p>
 
     <div v-if="displayVariables.length === 0" class="empty-tip">暂无变量，请点击添加</div>
     <div v-else class="start-var-list">
@@ -71,10 +71,7 @@
           <el-input v-model="dialogForm.label" placeholder="例如 用户 ID" />
         </el-form-item>
         <el-form-item v-if="isTextLike(dialogForm.type)" label="最大长度">
-          <el-input-number v-model="dialogForm.max_length" :min="1" :max="100000" class="full-width" controls-position="right" />
-        </el-form-item>
-        <el-form-item v-if="dialogForm.type === 'number'" label="单位">
-          <el-input v-model="dialogForm.unit" placeholder="可选，例如 次、元、%" />
+          <el-input-number v-model="dialogForm.max_length" :min="1" :max="12000" class="full-width" controls-position="right" />
         </el-form-item>
 
         <template v-if="dialogForm.type === 'select'">
@@ -94,39 +91,9 @@
           </el-form-item>
         </template>
 
-        <template v-if="isFileLike(dialogForm.type)">
-          <el-form-item label="允许的文件类型" required>
-            <el-checkbox-group v-model="dialogForm.allowed_file_types">
-              <el-checkbox v-for="type in FILE_TYPE_OPTIONS" :key="type" :label="type">{{ fileTypeLabel(type) }}</el-checkbox>
-            </el-checkbox-group>
-          </el-form-item>
-          <el-form-item v-if="dialogAllowedFileTypes.includes('custom')" label="自定义扩展名" required>
-            <el-input
-              v-model="customExtensionsText"
-              placeholder="例如 .txt,.md,.log"
-              @input="syncCustomExtensions"
-            />
-          </el-form-item>
-          <el-form-item label="上传方式" required>
-            <el-checkbox-group v-model="dialogForm.allowed_file_upload_methods">
-              <el-checkbox label="local_file">本地上传</el-checkbox>
-              <el-checkbox label="remote_url">远程 URL</el-checkbox>
-            </el-checkbox-group>
-          </el-form-item>
-          <el-form-item v-if="dialogForm.type === 'file-list'" label="最大文件数">
-            <el-input-number v-model="dialogForm.max_length" :min="1" :max="20" class="full-width" controls-position="right" />
-          </el-form-item>
-        </template>
-
-        <el-form-item v-if="dialogForm.type === 'json_object'" label="JSON Schema">
-          <el-input
-            v-model="dialogForm.json_schema"
-            type="textarea"
-            :rows="5"
-            placeholder='{"type":"object","properties":{}}'
-          />
+        <el-form-item v-if="dialogForm.type === 'file'" label="附件正文">
+          <span>上传一个文件，下游节点直接引用提取出的文本，最多 12000 字符。</span>
         </el-form-item>
-
         <el-form-item v-if="showDefaultField" label="默认值">
           <el-select v-if="dialogForm.type === 'select'" v-model="dialogForm.default" class="full-width" clearable>
             <el-option v-for="opt in normalizedDialogOptions" :key="opt" :label="opt" :value="opt" />
@@ -137,15 +104,8 @@
           <el-input v-else v-model="dialogForm.default" />
         </el-form-item>
 
-        <el-form-item label="提示文案">
-          <el-input v-model="dialogForm.placeholder" placeholder="输入框占位提示，可选" />
-        </el-form-item>
-        <el-form-item label="帮助说明">
-          <el-input v-model="dialogForm.hint" placeholder="字段说明，可选" />
-        </el-form-item>
         <div class="dialog-flags">
           <el-checkbox v-model="dialogForm.required">必填</el-checkbox>
-          <el-checkbox v-model="dialogForm.hide" :disabled="dialogForm.required">隐藏</el-checkbox>
         </div>
       </el-form>
       <template #footer>
@@ -160,16 +120,12 @@
 import { computed, reactive, ref } from 'vue'
 import { Delete, EditPen, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { CHAT_SYS_FILES_VAR, CHAT_SYS_QUERY_VAR, CHAT_SYSTEM_VARIABLES } from '@/utils/workflowChatUtils'
 import {
-  DEFAULT_FILE_UPLOAD_METHODS,
   defaultStartVariableValue as defaultValueForType,
-  isStartFileLike as isFileLike,
   isStartTextLike as isTextLike,
   normalizeStartOptions as normalizeOptions,
   normalizeStartVariable as normalizeVariable,
-  normalizeStartVariableType as normalizeType,
-  toDifyStartVariable as toDifyVariable,
+  startField,
   type StartVariable,
   type StartVariableType
 } from './startVariables'
@@ -181,22 +137,22 @@ const VARIABLE_TYPE_OPTIONS: Array<{ label: string; value: StartVariableType }> 
   { label: '数字', value: 'number' },
   { label: '布尔值', value: 'checkbox' },
   { label: '单文件', value: 'file' },
-  { label: '文件列表', value: 'file-list' },
-  { label: 'JSON 对象', value: 'json_object' }
 ]
-
-const FILE_TYPE_OPTIONS = ['document', 'image', 'audio', 'video', 'custom']
 
 const props = defineProps<{
   formData: Record<string, any>
   updateField: (path: string, value: any) => void
   canEdit: (path: string) => boolean
   isChatWorkflow?: boolean
+  nodeId?: string
 }>()
+
+const systemVariables = computed(() => [
+  { id: 'query', name: '本轮问题', ref: '{{#' + props.nodeId + '.query#}}' }
+])
 
 const dialogVisible = ref(false)
 const editingIndex = ref(-1)
-const customExtensionsText = ref('')
 
 const dialogForm = reactive<StartVariable>({
   variable: '',
@@ -205,49 +161,19 @@ const dialogForm = reactive<StartVariable>({
   max_length: 256,
   required: true,
   options: [],
-  placeholder: '',
   default: '',
-  hint: '',
-  description: '',
-  unit: '',
-  json_schema: '',
-  allowed_file_types: ['document'],
-  allowed_file_extensions: [],
-  allowed_file_upload_methods: [...DEFAULT_FILE_UPLOAD_METHODS],
-  hide: false
 })
 
 const displayVariables = computed(() => {
   const list = Array.isArray(props.formData?.variables) ? props.formData.variables : []
   return list
     .map((variable: any, index: number) => ({ variable: normalizeVariable(variable), index }))
-    .filter((item: { variable: StartVariable }) => {
-      if (!props.isChatWorkflow) return true
-      return !isChatSystemVariable(item.variable.variable)
-    })
 })
 
 const normalizedDialogOptions = computed(() => normalizeOptions(dialogForm.options))
-const showDefaultField = computed(() => !isFileLike(dialogForm.type) && dialogForm.type !== 'json_object')
-const dialogAllowedFileTypes = computed(() => dialogForm.allowed_file_types ?? [])
-
-function isChatSystemVariable(variable: string): boolean {
-  return variable === CHAT_SYS_QUERY_VAR || variable === CHAT_SYS_FILES_VAR
-}
-
+const showDefaultField = computed(() => dialogForm.type !== 'file')
 function variableTypeLabel(type: string): string {
-  return VARIABLE_TYPE_OPTIONS.find((item) => item.value === normalizeType(type))?.label ?? type
-}
-
-function fileTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    document: '文档',
-    image: '图片',
-    audio: '音频',
-    video: '视频',
-    custom: '自定义'
-  }
-  return labels[type] ?? type
+  return VARIABLE_TYPE_OPTIONS.find(item => item.value === type)?.label ?? type
 }
 
 function formatDefaultValue(value: unknown): string {
@@ -257,19 +183,16 @@ function formatDefaultValue(value: unknown): string {
 }
 
 function getVariables(): StartVariable[] {
-  return Array.isArray(props.formData?.variables)
-    ? props.formData.variables.map(toDifyVariable)
-    : []
+  return props.formData.variables.map(normalizeVariable)
 }
 
 function writeVariables(list: StartVariable[]) {
-  props.updateField('data.variables', list.map(toDifyVariable))
+  props.updateField('data.variables', list.map(startField))
 }
 
 function resetDialogForm(variable?: StartVariable) {
   const next = variable ?? makeNewVariable()
   Object.assign(dialogForm, normalizeVariable(next))
-  customExtensionsText.value = (dialogForm.allowed_file_extensions ?? []).join(',')
 }
 
 function makeNewVariable(): StartVariable {
@@ -280,7 +203,7 @@ function makeNewVariable(): StartVariable {
     index += 1
     variable = `text_${index}`
   }
-  return toDifyVariable({ variable, label: variable, type: 'text-input', required: true })
+  return normalizeVariable({ variable, label: variable, type: 'text-input', required: true })
 }
 
 function openCreateDialog() {
@@ -305,16 +228,10 @@ function onVariableNameInput(value: string) {
 }
 
 function onDialogTypeChange() {
-  const type = normalizeType(dialogForm.type)
-  dialogForm.type = type
+  const type = dialogForm.type
   dialogForm.default = defaultValueForType(type)
   if (type === 'select' && dialogForm.options.length === 0) dialogForm.options = ['选项1']
   if (isTextLike(type)) dialogForm.max_length = type === 'text-input' ? 256 : 4096
-  if (isFileLike(type)) {
-    dialogForm.max_length = type === 'file-list' ? 5 : 1
-    dialogForm.allowed_file_types = ['document']
-    dialogForm.allowed_file_upload_methods = [...DEFAULT_FILE_UPLOAD_METHODS]
-  }
 }
 
 function addOption() {
@@ -327,22 +244,18 @@ function removeOption(index: number) {
   dialogForm.options.splice(index, 1)
 }
 
-function syncCustomExtensions() {
-  dialogForm.allowed_file_extensions = customExtensionsText.value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .map((item) => item.startsWith('.') ? item : `.${item}`)
-}
-
 function validateDialog(): boolean {
   const variable = dialogForm.variable.trim()
   if (!variable) {
     ElMessage.warning('变量名不能为空')
     return false
   }
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(variable)) {
-    ElMessage.warning('变量名只能包含字母、数字、下划线，且不能以数字开头')
+  if (!/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(variable) || ['constructor', 'prototype', '__proto__'].includes(variable)) {
+    ElMessage.warning('变量名应以字母或下划线开头，最多 64 个字符，请避开保留名称')
+    return false
+  }
+  if (props.isChatWorkflow && variable === 'query') {
+    ElMessage.warning('query 用于本轮对话，请更换变量名')
     return false
   }
   if (!dialogForm.label.trim()) {
@@ -362,34 +275,14 @@ function validateDialog(): boolean {
       ElMessage.warning('下拉选择至少需要一个选项')
       return false
     }
-    if (options.length !== rawOptions.filter((item) => String(item ?? '').trim()).length) {
+    if (options.length !== rawOptions.length) {
       ElMessage.warning('选项不能为空或重复')
       return false
     }
   }
-  if (isFileLike(dialogForm.type)) {
-    const allowedFileTypes = dialogForm.allowed_file_types ?? []
-    const uploadMethods = dialogForm.allowed_file_upload_methods ?? []
-    if (!allowedFileTypes.length) {
-      ElMessage.warning('请选择允许的文件类型')
-      return false
-    }
-    if (allowedFileTypes.includes('custom') && !dialogForm.allowed_file_extensions?.length) {
-      ElMessage.warning('自定义文件类型需要填写扩展名')
-      return false
-    }
-    if (!uploadMethods.length) {
-      ElMessage.warning('请选择上传方式')
-      return false
-    }
-  }
-  if (dialogForm.type === 'json_object' && dialogForm.json_schema?.trim()) {
-    try {
-      JSON.parse(dialogForm.json_schema)
-    } catch {
-      ElMessage.warning('JSON Schema 不是合法 JSON')
-      return false
-    }
+  if (dialogForm.type === 'file' && list.some((item, i) => i !== editingIndex.value && item.type === 'file')) {
+    ElMessage.warning('每个工作流只允许一个单文件变量')
+    return false
   }
   return true
 }
@@ -397,7 +290,7 @@ function validateDialog(): boolean {
 function confirmDialog() {
   if (!validateDialog()) return
   const list = getVariables()
-  const payload = toDifyVariable(dialogForm)
+  const payload = normalizeVariable(dialogForm)
   if (editingIndex.value >= 0) list.splice(editingIndex.value, 1, payload)
   else list.push(payload)
   writeVariables(list)

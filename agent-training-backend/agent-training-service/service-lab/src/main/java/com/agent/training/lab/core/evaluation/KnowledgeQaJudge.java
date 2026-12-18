@@ -2,16 +2,12 @@ package com.agent.training.lab.core.evaluation;
 
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.task.dto.KnowledgeQaGradingConfig;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,12 +40,9 @@ class KnowledgeQaJudge {
     private final ObjectMapper mapper;
 
     List<Judgment> assess(KnowledgeQaGradingConfig config, KnowledgeQaGradingConfig.Case test, String answer,
-                          List<Evidence> evidence, KnowledgeQaEngine.CaseAttempt attempt) {
+                          List<Evidence> evidence) {
         try {
-            var binding = models.resolveLlm(config.judgeModelId());
-            if (binding == null || !Objects.equals(binding.provider(), config.judgeProvider())
-                    || !Objects.equals(binding.model(), config.judgeModel())
-                    || !Objects.equals(binding.revision(), config.judgeModelRevision())) {
+            if (!matches(config)) {
                 return unavailable("评分模型版本已变化");
             }
             var data = new LinkedHashMap<String, Object>();
@@ -60,25 +53,23 @@ class KnowledgeQaJudge {
             data.put("studentAnswer", answer);
             data.put("retrievedEvidence", evidence);
             String payload = mapper.writeValueAsString(data);
-            var receipt = runtime.execute(graph(config.judgeProvider(), config.judgeModel()), Map.of("instructions", PROMPT, "requirement", payload),
-                    SCOPE, SCOPE, null, Duration.ofSeconds(55), attempt);
-            return receipt.succeeded() ? parse(receipt.output("plan"), answer, evidence) : unavailable("模型评审未返回有效结果");
+            String text = runtime.judge(SCOPE, config.judgeModelId(), config.judgeProvider(), config.judgeModel(),
+                    config.judgeModelRevision(), PROMPT, payload);
+            if (!matches(config)) return unavailable("模型评审未返回有效结果");
+            return parse(text, answer, evidence);
+        } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
+            throw busy;
         } catch (Exception error) {
             // 原始失败响应可能包含隐藏题或模型提供方细节，只展示通用原因。
             return unavailable("模型评审暂不可用，请根据材料逐项确认");
         }
     }
 
-    Map<String, Object> graph(String provider, String name) throws java.io.IOException {
-        try (var stream = new ClassPathResource("task-authoring/model-workflow.json").getInputStream()) {
-            // 沿用内置的无工具模型图。裁判规则与答卷数据分别进入系统与用户消息。
-            JsonNode graph = mapper.readTree(stream);
-            ((ObjectNode) graph.at("/graph/nodes/0/data/variables/1")).put("max_length", 40_000);
-            ObjectNode model = (ObjectNode) graph.at("/graph/nodes/1/data/model");
-            model.put("provider", provider).put("name", name);
-            model.putObject("completion_params").put("temperature", 0.1).put("max_tokens", 1200);
-            return mapper.convertValue(graph, new TypeReference<>() {});
-        }
+    private boolean matches(KnowledgeQaGradingConfig config) {
+        var binding = models.resolveLlm(config.judgeModelId());
+        return binding != null && Objects.equals(binding.provider(), config.judgeProvider())
+                && Objects.equals(binding.model(), config.judgeModel())
+                && Objects.equals(binding.revision(), config.judgeModelRevision());
     }
 
     List<Judgment> parse(String text, String answer, List<Evidence> evidence) throws java.io.IOException {

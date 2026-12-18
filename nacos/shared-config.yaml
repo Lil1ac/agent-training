@@ -24,14 +24,3 @@ spring:
 jwt:
   secret: ${JWT_SECRET:dev-secret-key-for-local-use-only-change-in-production-32chars}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}  # 24小时
-
-# --- Dify ---
-dify:
-  api:
-    base-url: ${DIFY_API_BASE_URL:http://localhost:81}
-    knowledge-api-key: ${DIFY_KNOWLEDGE_API_KEY:}
-  auth:
-    email: ${DIFY_AUTH_EMAIL:}
-    password: ${DIFY_AUTH_PASSWORD:}
-    expire-time: 3600
-    refresh-interval: 1800

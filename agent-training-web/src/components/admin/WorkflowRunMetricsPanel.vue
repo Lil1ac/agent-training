@@ -4,14 +4,14 @@
       <div>
         <h2 id="run-metrics-heading">工作流运行监控</h2>
         <p v-if="failed" role="status">暂时无法读取指标，请稍后重试。</p>
-        <p v-else-if="updatedAt">自动刷新 · 最后更新 {{ updatedAt }}</p>
+        <p v-else-if="updatedAt" class="metrics-live">自动刷新 · 更新于 {{ updatedAt }}</p>
         <p v-else>正在读取指标…</p>
       </div>
       <el-button class="metrics-refresh" :icon="Refresh" :disabled="loading" @click="refresh">刷新</el-button>
     </div>
     <dl class="run-metrics-grid">
       <div v-for="metric in items" :key="metric.label" class="run-metric">
-        <dt>{{ metric.label }}</dt>
+        <dt><el-icon aria-hidden="true"><component :is="metric.icon" /></el-icon>{{ metric.label }}</dt>
         <dd>{{ metric.value }}</dd>
       </div>
     </dl>
@@ -20,7 +20,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { Clock, DataLine, DocumentChecked, Refresh, Tickets } from '@element-plus/icons-vue'
 import adminApi, { type WorkflowRunMetrics } from '@/api/adminApi'
 
 const metrics = ref<WorkflowRunMetrics | null>(null)
@@ -41,10 +41,10 @@ function waitingLabel(value: number | null) {
 const items = computed(() => {
   const data = metrics.value
   return [
-    { label: '排队数', value: data?.queued ?? '—' },
-    { label: '运行数', value: data?.running ?? '—' },
-    { label: '待审计数', value: data?.auditPending ?? '—' },
-    { label: '最久等待时间', value: data ? waitingLabel(data.oldestWaitMs) : '—' }
+    { label: '排队数', icon: Tickets, value: data?.queued ?? '—' },
+    { label: '运行数', icon: DataLine, value: data?.running ?? '—' },
+    { label: '待审计数', icon: DocumentChecked, value: data?.auditPending ?? '—' },
+    { label: '最久等待时间', icon: Clock, value: data ? waitingLabel(data.oldestWaitMs) : '—' }
   ]
 })
 
@@ -98,10 +98,26 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .run-metrics {
-  padding: clamp(18px, 2.3vw, 28px);
-  border-radius: 16px;
-  color: var(--workbench-on-accent);
-  background: var(--student-accent);
+  --monitor-line: color-mix(in srgb, var(--brand-on-solid) 17%, transparent);
+  --monitor-secondary: color-mix(in srgb, var(--brand-on-solid) 85%, transparent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(18px, 2.3vw, 30px);
+  border-radius: var(--portal-radius);
+  color: var(--brand-on-solid);
+  background: var(--monitor-gradient);
+  box-shadow: var(--portal-shadow);
+}
+.run-metrics::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(var(--monitor-line) 1px, transparent 1.4px);
+  background-size: 16px 16px;
+  mask-image: linear-gradient(125deg, transparent 37%, currentColor);
 }
 .run-metrics-header {
   display: flex;
@@ -110,14 +126,34 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 .run-metrics-header h2 { margin: 0; font-size: clamp(19px, 2vw, 24px); font-weight: 650; }
-.run-metrics-header p { margin: 5px 0 0; font-size: 13px; line-height: 1.5; }
+.run-metrics-header p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  color: var(--monitor-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.metrics-live::before {
+  content: '';
+  display: inline-block;
+  vertical-align: 2px;
+  width: 7px;
+  height: 7px;
+  margin: 0 8px 0 3px;
+  border-radius: 50%;
+  background: var(--brand-mint);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-mint) 12%, transparent);
+}
 .metrics-refresh {
-  --el-button-bg-color: transparent;
-  --el-button-text-color: var(--workbench-on-accent);
-  --el-button-border-color: color-mix(in srgb, currentColor 50%, transparent);
-  --el-button-hover-bg-color: var(--workbench-on-accent);
-  --el-button-hover-text-color: var(--student-accent);
+  --el-button-bg-color: color-mix(in srgb, var(--brand-on-solid) 8%, transparent);
+  --el-button-text-color: var(--brand-on-solid);
+  --el-button-border-color: var(--monitor-line);
+  --el-button-hover-bg-color: var(--brand-on-solid);
+  --el-button-hover-text-color: var(--brand-solid);
   --el-button-hover-border-color: transparent;
+  --el-button-disabled-bg-color: transparent;
+  --el-button-disabled-text-color: var(--monitor-secondary);
+  --el-button-disabled-border-color: var(--monitor-line);
 }
 .run-metrics-grid {
   display: grid;
@@ -125,12 +161,19 @@ onBeforeUnmount(() => {
   gap: 22px 18px;
   margin: 22px 0 0;
   padding-top: 20px;
-  border-top: 1px solid color-mix(in srgb, currentColor 27%, transparent);
+  border-top: 1px solid var(--monitor-line);
 }
 .run-metric { min-width: 0; }
-.run-metric dt { font-size: 13px; }
+.run-metric dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--monitor-secondary);
+}
+.run-metric dt .el-icon { font-size: 16px; }
 .run-metric dd {
-  margin: 5px 0 0;
+  margin: 8px 0 0;
   font-size: clamp(23px, 2.7vw, 34px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;

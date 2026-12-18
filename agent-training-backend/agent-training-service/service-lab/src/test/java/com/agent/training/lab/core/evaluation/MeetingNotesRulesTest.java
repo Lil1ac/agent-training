@@ -57,6 +57,6 @@ class MeetingNotesRulesTest {
                 Map.of("id", "end", "data", Map.of("type", "end", "outputs",
                         List.of(Map.of("variable", "minutes", "value_selector", List.of("format", "output")))))),
                 "edges", List.of(Map.of("source", "start", "target", "format"), Map.of("source", "format", "target", "end")),
-                "environment_variables", List.of(Map.of("name", "IGNORED", "value", "ignored")));
+                "unused", List.of(Map.of("name", "IGNORED", "value", "ignored")));
     }
 }

@@ -9,7 +9,7 @@
         <version>3.2.0</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
-    <groupId>com.dify.demo</groupId>
+    <groupId>com.agent.training</groupId>
     <artifactId>agent-training-backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
@@ -17,10 +17,11 @@
     <description>Agent 实训平台后端（Spring Cloud）</description>
     <modules>
         <module>agent-training-common</module>
-        <module>agent-training-infrastructure</module>
         <module>agent-training-api</module>
+        <module>agent-training-infrastructure</module>
         <module>agent-training-service</module>
     </modules>
+
     <properties>
         <java.version>17</java.version>
         <spring-cloud.version>2023.0.0</spring-cloud.version>

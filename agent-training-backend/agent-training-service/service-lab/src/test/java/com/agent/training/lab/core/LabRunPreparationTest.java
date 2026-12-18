@@ -9,12 +9,12 @@ import com.agent.training.lab.common.step.StandardStepValidator;
 import com.agent.training.lab.core.dto.LabRunRequest;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationStore;
 import com.agent.training.lab.core.service.impl.LabWorkflowServiceImpl;
-import com.agent.training.lab.core.validation.TaskConfigValidator;
+import com.agent.training.lab.common.runtime.student.StudentWorkflowEngine;
 import com.agent.training.lab.core.validation.WorkflowResourceAuthorization;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.dify.infra.console.response.DifyWorkflowRunResponse;
+import com.agent.training.lab.common.runtime.WorkflowRunRequest;
+import com.agent.training.lab.common.runtime.WorkflowRunResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,44 +47,47 @@ class LabRunPreparationTest {
 
     LabRunPreparationTest() {
         task.setId(taskId);
-        task.setDifyAppMode("advanced-chat");
+        task.setWorkflowMode("chat");
         when(tasks.getTaskById(taskId)).thenReturn(task);
         when(admission.admit(eq(user), eq(taskId), anyString(), eq(task), anyMap(), any(), any()))
                 .thenReturn(new WorkflowRun.Admission(mock(WorkflowRun.class), true));
-        when(engine.runStream(any(), anyString(), anyMap(), any(), any())).thenReturn(Flux.empty());
-        var response = new DifyWorkflowRunResponse();
+        when(engine.replayStream(any())).thenReturn(Flux.empty());
+        var response = new WorkflowRunResponse();
         response.setStatus("succeeded");
         var stored = mock(WorkflowRun.class);
         when(stored.receipt()).thenReturn(new WorkflowRun.Receipt(UUID.randomUUID(), WorkflowRun.Status.SUCCEEDED,
-                1, false, false, false));
+                1, false, false));
         when(store.find(any(UUID.class), eq(user), eq("experiment"))).thenReturn(stored);
-        when(engine.runBlocking(any(), anyString(), anyMap(), any(), any()))
+        when(engine.replayBlocking(any()))
                 .thenReturn(new WorkflowRun.BlockingResult(UUID.randomUUID(), response));
         var converter = new StudentTaskProgressConverter();
+        var student = mock(StudentWorkflowEngine.class);
+        var bindings = new StudentWorkflowEngine.Bindings(Map.of(), Map.of());
+        when(student.prepareAdmission(eq(user), eq(taskId), anyMap(), anyMap(), anyBoolean()))
+                .thenReturn(new StudentWorkflowEngine.Prepared(null, null, bindings, List.of()));
         var workflows = new LabWorkflowServiceImpl(progress, steps, tasks, resources, admission, engine,
-                mock(ExecutionClient.class), mapper, converter);
-        lab = new LabServiceImpl(workflows, progress, tasks, mock(TaskConfigValidator.class), steps, mapper,
-                converter, mock(GraphSnapshotRunClient.class), store, engine, mock(WorkflowRunStopService.class),
-                mock(MeetingNotesEvaluationStore.class));
+                mock(ExecutionClient.class), mapper, converter, student);
+        lab = new LabServiceImpl(workflows, progress, tasks, steps, mapper,
+                converter, store, engine, mock(WorkflowRunStopService.class), mock(MeetingNotesEvaluationStore.class),
+                mock(NodeCapabilities.class));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"workflow-stream", "chat-stream", "blocking"})
-    void allEntrypointsKeepFilesConversationAndVariableOverrides(String operation) throws Exception {
+    void allEntrypointsFreezeConversationAndTypedInputs(String operation) throws Exception {
         var request = request();
         String original = mapper.writeValueAsString(request);
         invoke(operation, request);
-        var wire = ArgumentCaptor.forClass(DifyWorkflowRunRequest.class);
+        var payload = ArgumentCaptor.forClass(WorkflowRunQueueStore.Payload.class);
         var graph = ArgumentCaptor.forClass(Map.class);
-        if (operation.equals("blocking")) verify(engine).runBlocking(any(), eq("advanced-chat"), graph.capture(), wire.capture(), any());
-        else verify(engine).runStream(any(), eq("advanced-chat"), graph.capture(), wire.capture(), any());
-        assertThat(wire.getValue().getInputs()).isEqualTo(Map.of("count", 0, "enabled", false));
-        assertThat(wire.getValue().getFiles()).isEqualTo(request.getFiles());
-        assertThat(wire.getValue().getQuery()).isEqualTo("hello");
-        assertThat(wire.getValue().getConversationId()).isEqualTo("conversation");
-        assertThat(wire.getValue().getParentMessageId()).isEqualTo("parent-message");
-        assertThat(graph.getValue().get("environment_variables")).isEqualTo(request.getEnvironmentVariables());
-        assertThat(graph.getValue().get("conversation_variables")).isEqualTo(List.of());
+        verify(admission).admit(eq(user), eq(taskId), eq("experiment"), eq(task), graph.capture(), any(), payload.capture());
+        assertThat(payload.getValue().appMode()).isEqualTo("chat");
+        var wire = payload.getValue().request();
+        assertThat(wire.getInputs()).isEqualTo(Map.of("count", 0, "enabled", false, "query", "hello"));
+        assertThat(wire.getQuery()).isEqualTo("hello");
+        assertThat(wire.getConversationId()).isEqualTo("conversation");
+        assertThat(wire.getParentMessageId()).isEqualTo("parent-message");
+        assertThat(graph.getValue()).isEqualTo(request.getGraph());
         assertThat(mapper.writeValueAsString(request)).isEqualTo(original);
         verify(tasks, times(1)).getTaskById(taskId);
         verify(resources).authorize(eq(user), eq(graph.getValue()));
@@ -92,11 +95,11 @@ class LabRunPreparationTest {
 
     @Test
     void normalWorkflowDoesNotRemoveInputsNamedQueryOrFiles() {
-        task.setDifyAppMode("workflow");
+        task.setWorkflowMode("workflow");
         invoke("workflow-stream", request());
-        var wire = ArgumentCaptor.forClass(DifyWorkflowRunRequest.class);
-        verify(engine).runStream(any(), eq("workflow"), anyMap(), wire.capture(), any());
-        var inputs = (Map<?, ?>) wire.getValue().getInputs();
+        var payload = ArgumentCaptor.forClass(WorkflowRunQueueStore.Payload.class);
+        verify(admission).admit(eq(user), eq(taskId), eq("experiment"), eq(task), anyMap(), any(), payload.capture());
+        var inputs = (Map<?, ?>) payload.getValue().request().getInputs();
         assertThat(inputs.containsKey("query")).isTrue();
         assertThat(inputs.containsKey("files")).isTrue();
     }
@@ -109,7 +112,7 @@ class LabRunPreparationTest {
         var run = mock(WorkflowRun.class);
         when(store.findExisting(eq(user), eq(taskId), eq("experiment"), any())).thenReturn(run);
         when(engine.replayStream(run)).thenReturn(Flux.empty());
-        var response = new DifyWorkflowRunResponse();
+        var response = new WorkflowRunResponse();
         response.setStatus("succeeded");
         when(engine.replayBlocking(run)).thenReturn(new WorkflowRun.BlockingResult(UUID.randomUUID(), response));
         invoke(operation, request);
@@ -118,7 +121,7 @@ class LabRunPreparationTest {
 
     private LabRunRequest request() {
         var request = new LabRunRequest();
-        request.setGraph(Map.of("nodes", List.of(Map.of("id", "start")), "conversation_variables", List.of("old")));
+        request.setGraph(Map.of("nodes", List.of(Map.of("id", "start")), "edges", List.of()));
         var inputs = new LinkedHashMap<String, Object>();
         inputs.put("query", "system-key");
         inputs.put("files", "system-files");
@@ -127,12 +130,9 @@ class LabRunPreparationTest {
         inputs.put("missing", null);
         inputs.put("empty", "  ");
         request.setInputs(inputs);
-        request.setFiles(List.of(Map.of("type", "document", "upload_file_id", "file-1")));
         request.setQuery("hello");
         request.setConversationId("conversation");
         request.setParentMessageId("parent-message");
-        request.setEnvironmentVariables(List.of(Map.of("name", "setting", "value", "new")));
-        request.setConversationVariables(List.of());
         return request;
     }
 

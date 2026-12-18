@@ -19,6 +19,8 @@
     "lab_submission_notice_outbox",
     "lab_workflow_evaluation",
     "lab_workflow_evaluation_case",
+    "lab_evaluation_answer",
+    "lab_knowledge_trial",
     "lab_evaluation_budget",
     "lab_run_queue_control",
     "lab_run_queue_event",
@@ -33,16 +35,15 @@
     "execution_snapshot",
     "execution_notice_outbox"
   ],
-  "agent_dify_admin": [
+  "agent_resource": [
     "student_dataset",
     "student_dataset_document",
     "knowledge_document_archive",
+    "workflow_attachment",
+    "workflow_attachment_cleanup",
     "knowledge_sync_job",
     "knowledge_dataset_configuration",
     "knowledge_document_content",
-    "workflow_model_default",
-    "platform_model_provider",
-    "platform_model_credential",
-    "platform_workflow_model"
+    "knowledge_native_segment"
   ]
 }

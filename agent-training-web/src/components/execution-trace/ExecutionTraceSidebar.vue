@@ -5,9 +5,9 @@
       <div class="filter-sidebar__field filter-sidebar__field--search">
         <el-input
           v-model="localKeyword"
+          aria-label="搜索任务名或输入内容"
           :placeholder="inline ? '任务名 / 关键词' : '任务名或输入内容'"
           clearable
-          size="small"
           @clear="emitChange"
           @keyup.enter="emitChange"
         >
@@ -19,9 +19,9 @@
       <div class="filter-sidebar__field">
         <el-select
           v-model="localTaskId"
+          aria-label="筛选任务"
           placeholder="任务"
           clearable
-          size="small"
           class="filter-sidebar__select"
           @change="emitChange"
         >
@@ -37,9 +37,9 @@
       <div class="filter-sidebar__field">
         <el-select
           v-model="localStatus"
+          aria-label="筛选状态"
           placeholder="状态"
           clearable
-          size="small"
           class="filter-sidebar__select"
           @change="emitChange"
         >
@@ -51,9 +51,9 @@
       <div class="filter-sidebar__field">
         <el-select
           v-model="localExecutionMode"
+          aria-label="筛选执行模式"
           placeholder="执行模式"
           clearable
-          size="small"
           class="filter-sidebar__select"
           @change="emitChange"
         >
@@ -63,7 +63,7 @@
         </el-select>
       </div>
       <div class="filter-sidebar__field filter-sidebar__field--action">
-        <el-button type="primary" size="small" @click="emitChange">
+        <el-button type="primary" @click="emitChange">
           {{ inline ? '筛选' : '应用筛选' }}
         </el-button>
       </div>
@@ -148,7 +148,7 @@ function emitChange() {
   display: grid;
   grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 0.9fr) minmax(90px, 0.7fr) minmax(110px, 0.8fr) auto;
   align-items: start;
-  gap: 7px;
+  gap: 10px;
 }
 
 .filter-sidebar__fields:not(.filter-sidebar__fields--row) {
@@ -171,13 +171,16 @@ function emitChange() {
 
 @media (max-width: 1100px) {
   .filter-sidebar__fields--row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(130px, 1.4fr) minmax(110px, 1fr) minmax(86px, .75fr) minmax(104px, .85fr) auto;
   }
 }
 
 @media (max-width: 720px) {
   .filter-sidebar__fields--row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
+  .filter-sidebar__field--action { grid-column: 1 / -1; }
+  .filter-sidebar__field--action .el-button { width: 100%; }
 }
 </style>

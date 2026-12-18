@@ -33,7 +33,7 @@ class AutomaticEvaluationTest {
         when(progress.get(student, task, "standard")).thenReturn(progressState);
         var run = new WorkflowRunStore.Submission(submission, student, task, "standard", null, null);
         when(runs.findSubmission(submission)).thenReturn(new WorkflowRunStore.SubmissionEvidence(
-                run, null, null, null, null, null, null, false));
+                run, null, null, null, null, null, null, false, false));
 
         var items = List.of(new Judgment("criteria-A", Status.FAILED, "model A", "teacher quote", null),
                 new Judgment("criteria-B", Status.PASSED, "model B", "teacher quote", null));

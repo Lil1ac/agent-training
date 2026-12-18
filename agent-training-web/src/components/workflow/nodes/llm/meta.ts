@@ -14,17 +14,4 @@ export const defaultData = () => ({
     { role: 'system', text: '', id: randomUUID() }
   ],
   context: { enabled: false, variable_selector: [] },
-  vision: { enabled: false }
 })
-
-export function outputVariables(data?: Record<string, any>): { name: string; type: string }[] {
-  const vars = [
-    { name: 'text', type: 'String' },
-    { name: 'reasoning_content', type: 'String' },
-    { name: 'usage', type: 'Object' }
-  ]
-  if (data?.structured_output_enabled && data?.structured_output?.schema?.properties) {
-    vars.push({ name: 'structured_output', type: 'Object' })
-  }
-  return vars
-}

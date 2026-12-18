@@ -39,7 +39,7 @@
 import { computed } from 'vue'
 import { Plus, Delete } from '@element-plus/icons-vue'
 import VariableSelector from '../../VariableSelector.vue'
-import { toDifyValueType } from '../shared/valueTypes'
+import { toValueType } from '../shared/valueTypes'
 
 const props = defineProps<{
   formData: Record<string, any>
@@ -68,7 +68,7 @@ function addOutput() {
 
 function onOutputSourceChange(output: Record<string, any>, val: [string, string], variableType?: string) {
   output.value_selector = val
-  if (variableType !== undefined) output.value_type = toDifyValueType(variableType)
+  if (variableType !== undefined) output.value_type = toValueType(variableType)
   updateOutputs()
 }
 

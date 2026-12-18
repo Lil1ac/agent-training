@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DatabaseRoleIsolationPostgresTest {
     @Test
     void allFiveServiceAccountsPassTheActualCatalogQuery() {
-        for (String service : new String[]{"user", "task", "lab", "execution", "dify-admin"}) {
+        for (String service : new String[]{"user", "task", "lab", "execution", "resource"}) {
             assertThatCode(() -> DatabaseRoleIsolationConfig.verify(source("agent_" + service.replace('-', '_')),
                     "agent-service-" + service)).doesNotThrowAnyException();
         }

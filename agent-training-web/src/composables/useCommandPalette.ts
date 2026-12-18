@@ -38,6 +38,7 @@ interface PageEntry {
 
 const studentPages: PageEntry[] = [
   { name: 'learning-dashboard', title: '实训首页', description: '查看学习计划和最近执行', path: '/learning/dashboard' },
+  { name: 'learning-knowledge', title: '我的知识库', description: '管理个人文档，查看教师共享资料', path: '/learning/knowledge' },
   { name: 'learning-execution-trace', title: '我的执行记录', description: '查看历史运行和追踪详情', path: '/learning/execution-trace' },
   { name: 'learning-my-statistics', title: '我的统计', description: '查看练习统计和任务表现', path: '/learning/my-statistics' }
 ]

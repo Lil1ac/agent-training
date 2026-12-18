@@ -3,26 +3,28 @@ import request from '@/utils/request'
 export interface KnowledgeSegment {
   id: string
   position: number
+  sourcePage?: number
+  extractionMethod?: string
   content: string
-  answer?: string | null
   enabled: boolean
-  children: Array<{ id: string; content: string }>
 }
+export function segmentSource(segment: KnowledgeSegment): string {
+  if (!segment.sourcePage || !segment.extractionMethod) return ''
+  if (segment.extractionMethod === 'docx') return 'Word 正文'
+  return '第 ' + segment.sourcePage + ' 页 · ' + (segment.extractionMethod === 'ocr' ? 'OCR' : '文字层')
+}
+
 export interface KnowledgeContent {
   originalText: string
   text: string
-  docForm: string
   revision: number
-  parseStage: 'EXTRACTED' | 'SEGMENTED'
   syncStatus: string
   segments: { items: KnowledgeSegment[]; total: number; page: number; pageSize: number }
 }
 export interface KnowledgeContentEdit {
   revision: number
   content?: string
-  answer?: string
   enabled?: boolean
-  children?: string[]
 }
 const path = (dataset: string, document: string) => `/knowledge/student/datasets/${dataset}/documents/${document}/content`
 export const knowledgeContentApi = {

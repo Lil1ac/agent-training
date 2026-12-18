@@ -25,6 +25,8 @@
       </template>
     </div>
     <PortalNavLink name="learning-exams" label="公开测试" :icon="Tickets" :active="String(route.name).includes('exam')" />
+    <PortalNavLink name="learning-knowledge" label="我的知识库" :icon="Collection" />
+    <span class="nav-section-label">学习分析</span>
     <PortalNavLink name="learning-execution-trace" label="我的执行记录" :icon="Clock" />
     <PortalNavLink name="learning-my-statistics" label="我的统计" :icon="DataAnalysis" />
     <template v-if="isTeacher">
@@ -38,7 +40,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { House, Monitor, ArrowDown, Tickets, Clock, DataAnalysis, OfficeBuilding, Setting } from '@element-plus/icons-vue'
+import { House, Monitor, ArrowDown, Tickets, Collection, Clock, DataAnalysis, OfficeBuilding, Setting } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import useAuth from '@/composables/useAuth'
@@ -108,15 +110,15 @@ onMounted(fetchTasks)
 <style scoped>
 .disclosure { margin-left: auto; transition: transform 160ms ease; font-size: 12px !important; }
 .disclosure.expanded { transform: rotate(180deg); }
-.task-tree { margin: 5px 4px 12px 21px; padding-left: 13px; border-left: 1px solid var(--student-border); }
+.task-tree { margin: 7px 0 14px 21px; padding-left: 11px; border-left: 1px solid var(--student-border); }
 .task-group + .task-group { margin-top: 9px; }
 .group-label, .tree-hint { display: block; padding: 4px 6px; color: var(--student-muted); font-size: 12px; }
 .group-label { font-weight: 600; }
 .tree-retry { padding: 4px 6px; border: 0; background: transparent; color: var(--student-accent); font: inherit; cursor: pointer; text-decoration: underline; }
 .sub-nav-item {
   display: block;
-  padding: 6px;
-  border-radius: 5px;
+  padding: 8px;
+  border-radius: 7px;
   color: var(--student-muted);
   font-size: 13px;
   text-decoration: none;
@@ -124,5 +126,8 @@ onMounted(fetchTasks)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sub-nav-item:hover, .sub-nav-item.active { color: var(--student-accent); background: var(--student-accent-soft); }
+.sub-nav-item.active { color: var(--student-accent); background: var(--student-accent-soft); font-weight: 600; }
+@media (hover: hover) {
+  .sub-nav-item:hover { background: var(--student-hover); color: var(--student-accent); }
+}
 </style>

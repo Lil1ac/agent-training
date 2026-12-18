@@ -32,8 +32,10 @@
       </section>
       <div class="result-with-think__body-wrap">
         <span v-if="hasThink" class="result-with-think__body-label">最终回答</span>
-        <div v-if="resultHtml" class="result-with-think__body markdown-body" v-html="resultHtml" />
-        <p v-else class="result-with-think__empty">{{ emptyMessage }}</p>
+        <slot name="output">
+          <div v-if="resultHtml" class="result-with-think__body markdown-body" v-html="resultHtml" />
+          <p v-else class="result-with-think__empty">{{ emptyMessage }}</p>
+        </slot>
       </div>
     </template>
   </div>

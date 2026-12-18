@@ -22,7 +22,6 @@ public class WorkflowRunQueueStream {
     private final WorkflowRunStopService stops;
     private final ObjectMapper mapper;
 
-    public boolean manages(WorkflowRun run) { return queue.manages(run.id()); }
     public boolean hasPending(java.util.UUID userId) { return queue.hasPending(userId); }
 
     public Flux<ServerSentEvent<String>> observe(WorkflowRun run) {

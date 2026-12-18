@@ -4,7 +4,7 @@
 
     <div class="section">
       <h4>迭代器来源</h4>
-      <p class="section-tip">从上游节点选择输出变量，该变量应为数组（如参数提取器的 array[string]），迭代会对数组每一项执行一次内部子流。</p>
+      <p class="section-tip">选择数组变量，结果按原数组的顺序收集。</p>
       <div class="selector-with-type">
         <VariableSelector
           :model-value="iteratorSelector"
@@ -32,6 +32,11 @@
     </div>
 
     <div class="section">
+      <div class="parallel-nums-row">
+        <span class="field-label">最多处理项数</span>
+        <el-input-number :model-value="formData.limit ?? 8" :min="1" :max="32" size="small" step-strictly
+          :disabled="!canEdit('data.limit')" @change="updateField('data.limit', $event ?? 8)" />
+      </div>
       <h4>并行执行</h4>
       <el-checkbox
         :model-value="!!formData.is_parallel"
@@ -44,9 +49,9 @@
         <div class="parallel-nums-row">
           <span class="field-label">并行数</span>
           <el-input-number
-            :model-value="formData.parallel_nums ?? 10"
+            :model-value="formData.parallel_nums ?? 2"
             :min="1"
-            :max="64"
+            :max="4"
             size="small"
             :disabled="!canEdit('data.parallel_nums')"
             @update:model-value="(v: number) => updateField('data.parallel_nums', v)"
@@ -55,31 +60,7 @@
       </template>
     </div>
 
-    <div class="section">
-      <h4>错误处理</h4>
-      <el-select
-        :model-value="formData.error_handle_mode ?? 'terminated'"
-        size="small"
-        style="width: 100%"
-        :disabled="!canEdit('data.error_handle_mode')"
-        @update:model-value="(v: string) => updateField('data.error_handle_mode', v)"
-      >
-        <el-option label="终止" value="terminated" />
-        <el-option label="继续下一项" value="continue" />
-      </el-select>
-      <p class="form-tip">迭代内某次执行失败时的行为（与 Dify 一致）</p>
-    </div>
-
-    <div class="section">
-      <h4>输出</h4>
-      <el-checkbox
-        :model-value="!!formData.flatten_output"
-        :disabled="!canEdit('data.flatten_output')"
-        @update:model-value="(v: boolean) => updateField('data.flatten_output', v)"
-      >
-        扁平化输出（flatten_output）
-      </el-checkbox>
-    </div>
+    <p class="form-tip">超过项数上限或单项失败时，终止本次迭代。</p>
   </div>
 </template>
 
@@ -123,16 +104,8 @@ function getVariableType(nodes: any[], nodeId: string, varKey: string): string |
   return found?.type ?? null
 }
 
-/** 规范化为 Dify 小写类型：String -> string，Array[string] -> array[string] */
-function toDifyType(t: string): string {
-  const s = (t || '').trim()
-  if (!s) return 'string'
-  const lower = s.toLowerCase()
-  if (lower.startsWith('array[')) return lower
-  const elem = lower.replace(/^array/i, '').replace(/[\[\]]/g, '') || 'string'
-  if (['string', 'number', 'object', 'boolean'].includes(elem)) return elem
-  if (lower === 'string' || lower === 'number' || lower === 'object' || lower === 'boolean') return lower
-  return 'string'
+function toValueType(type: string): string {
+  return type.toLowerCase() || 'string'
 }
 
 /** 迭代器来源变量的类型，自动识别并写入 data.iterator_input_type；无法识别时显示已保存值 */
@@ -140,7 +113,7 @@ const resolvedIteratorType = computed(() => {
   const [nodeId, varKey] = iteratorSelector.value
   const raw = getVariableType(props.sourceNodes || [], nodeId, varKey)
   if (!raw) return null
-  const normalized = toDifyType(raw)
+  const normalized = toValueType(raw)
   return normalized.startsWith('array[') ? normalized : `array[${normalized}]`
 })
 const displayIteratorType = computed(() => resolvedIteratorType.value || (iteratorSelector.value[0] && props.formData?.iterator_input_type) || null)
@@ -150,7 +123,7 @@ const resolvedOutputType = computed(() => {
   const [nodeId, varKey] = outputSelector.value
   const raw = getVariableType(props.iterationChildNodes || [], nodeId, varKey)
   if (!raw) return null
-  const elem = toDifyType(raw)
+  const elem = toValueType(raw)
   return elem.startsWith('array[') ? elem : `array[${elem}]`
 })
 const displayOutputType = computed(() => resolvedOutputType.value || (outputSelector.value[0] && props.formData?.output_type) || null)
@@ -161,7 +134,7 @@ function onIteratorSelectorChange(value: [string, string]) {
   const [nodeId, varKey] = arr
   const raw = getVariableType(props.sourceNodes || [], nodeId, varKey)
   if (raw) {
-    const normalized = toDifyType(raw)
+    const normalized = toValueType(raw)
     const iteratorInputType = normalized.startsWith('array[') ? normalized : `array[${normalized}]`
     props.updateField('data.iterator_input_type', iteratorInputType)
   }
@@ -173,7 +146,7 @@ function onOutputSelectorChange(value: [string, string]) {
   const [nodeId, varKey] = arr
   const raw = getVariableType(props.iterationChildNodes || [], nodeId, varKey)
   if (raw) {
-    const elem = toDifyType(raw)
+    const elem = toValueType(raw)
     const outputType = elem.startsWith('array[') ? elem : `array[${elem}]`
     props.updateField('data.output_type', outputType)
   }

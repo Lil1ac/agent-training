@@ -1,7 +1,7 @@
 package com.agent.training.task.service;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.GenericGradingConfig;
@@ -32,7 +32,6 @@ import static com.agent.training.task.service.TaskConfigImportService.requiredTe
 @Service
 @RequiredArgsConstructor
 public class GenericGradingService {
-    private static final Set<String> NODE_TYPES = Set.of("start", "template-transform", "knowledge-retrieval", "llm", "end");
     private static final Set<String> INPUT_TYPES = Set.of("text-input", "paragraph");
     private static final Set<String> OUTPUT_TYPES = Set.of("string", "number", "boolean", "object", "array",
             "array[string]", "array[number]", "array[object]", "array[boolean]");
@@ -96,7 +95,8 @@ public class GenericGradingService {
         GenericGradingDraft draft = GenericGradingDraft.validate(config);
         var task = tasks.selectById(taskId);
         if (task == null) throw new BusinessException("task_not_found", "任务不存在");
-        JsonNode reference = validateTask(converter.toDTO(task), draft);
+        var current = converter.toDTO(task);
+        JsonNode reference = validateTask(current, draft);
         Map<String, Object> graph = mapper.convertValue(reference, new TypeReference<>() {});
         return new GenericGradingPreview(graph, pinResources(draft));
     }
@@ -109,7 +109,7 @@ public class GenericGradingService {
         require(!semantic || judge != null && draft.judgeModelId().equals(judge.id())
                         && judge.provider() != null && !judge.provider().isBlank()
                         && judge.model() != null && !judge.model().isBlank() && judge.revision() != null,
-                "请选择运行端已同步的聊天模型作为判题模型");
+                "请选择资源目录中可用的聊天模型作为判题模型");
         return new GenericGradingConfig(1, true, draft.datasetId(), draft.judgeModelId(), draft.cases(),
                 revision, judge == null ? null : judge.provider(), judge == null ? null : judge.model(),
                 judge == null ? null : judge.revision());
@@ -121,7 +121,7 @@ public class GenericGradingService {
             throw new BusinessException(409, "通用判题草稿已变更，请重新发布以确认资料和模型版本");
         }
         JsonNode reference = validateTask(task, draft);
-        task.setDifyGraph(mapper.convertValue(reference, new TypeReference<>() {}));
+        task.setReferenceGraph(mapper.convertValue(reference, new TypeReference<>() {}));
         return prepared.pinned();
     }
 
@@ -143,24 +143,27 @@ public class GenericGradingService {
     }
 
     private JsonNode validateTask(TaskDTO task, GenericGradingDraft draft) {
-        require("workflow".equals(task.getDifyAppMode()), "通用判题目前只支持普通工作流");
+        require("workflow".equals(task.getWorkflowMode()), "通用判题目前只支持普通工作流");
         JsonNode protocol = mapper.valueToTree(task.getStandardStepProtocol());
         require("STANDARD".equals(protocol.path("mode").asText()) && protocol.path("steps").isArray()
                         && !protocol.path("steps").isEmpty(), "通用判题需要配置标准演练步骤");
         String dataset = draft.datasetId() == null ? null : draft.datasetId().toString();
-        JsonNode reference = mapper.valueToTree(task.getDifyGraph());
+        JsonNode reference = mapper.valueToTree(task.getReferenceGraph());
         TaskConfigGraph answer = readGraph(reference, true, dataset);
         TaskConfigGraph template = readGraph(mapper.valueToTree(task.getTemplateGraph()), false, dataset);
         template.requireSubgraphOf(answer);
-        answer.validateReferences(answer);
-        template.validateReferences(answer);
+        answer.validateReferences();
+        template.validateReferences();
         require(answer.inputs().size() <= 16 && answer.inputs().keySet().stream()
                         .allMatch(name -> FIELD_NAME.matcher(name).matches()) && answer.inputs().values().stream()
                         .allMatch(input -> INPUT_TYPES.contains(input.path("type").asText())),
                 "通用判题只支持开始节点的文本与段落输入，最多 16 项，变量名须使用英文标识符");
-        var end = answer.nodes().values().stream().filter(node -> "end".equals(TaskConfigGraph.type(node)))
+        var end = answer.nodes().values().stream().filter(node -> Set.of("end", "answer").contains(TaskConfigGraph.type(node)))
                 .findFirst().orElseThrow();
-        JsonNode outputs = end.path("data").path("outputs");
+        // 单轮回答只暴露固定的 answer，复用下方断言与用例字段校验。
+        JsonNode outputs = "answer".equals(TaskConfigGraph.type(end))
+                ? mapper.createArrayNode().add(mapper.createObjectNode().put("variable", "answer"))
+                : end.path("data").path("outputs");
         require(outputs.isArray() && !outputs.isEmpty() && outputs.size() <= 16,
                 "结束节点须声明 1 至 16 个输出");
         Set<String> names = new HashSet<>();
@@ -173,24 +176,36 @@ public class GenericGradingService {
         }
         validateCases(draft, answer, names);
         answer.nodes().values().stream().filter(node -> "knowledge-retrieval".equals(TaskConfigGraph.type(node)))
-                .forEach(node -> ((ObjectNode) node.path("data")).putArray("dataset_ids").add(dataset));
+                .forEach(node -> ((ObjectNode) node.path("data")).put("dataset_id", dataset));
+        try {
+            var plan = com.agent.training.common.workflow.plan.GradingPlan.compile(reference, draft.datasetId()).plan();
+            for (var test : draft.cases()) plan.bind(mapper.valueToTree(test.inputs()));
+        } catch (IllegalArgumentException invalid) {
+            throw new BusinessException("bad_request", invalid.getMessage());
+        }
         return reference;
     }
 
     private TaskConfigGraph readGraph(JsonNode source, boolean answer, String dataset) {
-        JsonNode container = source.has("workflow") ? source.path("workflow") : source;
         TaskConfigGraph.rejectSensitiveData(source, dataset);
-        require(noVariables(container.path("environment_variables")) && noVariables(container.path("conversation_variables")),
-                "通用判题工作流不使用环境变量或会话变量");
-        TaskConfigGraph graph = TaskConfigGraph.read(mapper.createObjectNode().set("graph", TaskPublicationService.graph(source)),
-                answer, new HashSet<>());
+        TaskConfigGraph graph = TaskConfigGraph.read(source, answer, new HashSet<>());
         require(graph.nodes().size() <= 10
-                        && graph.nodes().keySet().stream().allMatch(id -> NODE_ID.matcher(id).matches())
-                        && graph.nodes().values().stream().allMatch(node -> NODE_TYPES.contains(TaskConfigGraph.type(node))),
-                "通用判题工作流最多 10 个节点，只支持开始、模板转换、知识检索、大模型和结束节点，节点 ID 须使用英文标识符");
+                && graph.nodes().keySet().stream().allMatch(id -> NODE_ID.matcher(id).matches()),
+                "通用判题工作流最多 10 个节点，请检查节点类型和英文节点 ID");
         for (JsonNode node : graph.nodes().values()) {
             String type = TaskConfigGraph.type(node);
             JsonNode data = node.path("data");
+            // 隐藏用例不得作为外部 HTTP 参数，检索证据必须能唯一对应顶层的节点 ID。
+            boolean remote = "tool".equals(type) && data.path("tool").asText().startsWith("mcp.");
+            if ("agent".equals(type)) {
+                for (var tool : data.path("tools")) remote |= tool.asText().startsWith("mcp.");
+            }
+            require(!remote && !Set.of("http-request", "document-extractor").contains(type)
+                            && (!"code".equals(type) || "training.expr/1".equals(data.path("language").asText())),
+                    "通用判题禁止第三方工具、HTTP、沙箱脚本和文档全文读取节点");
+            require(!"knowledge-retrieval".equals(type)
+                    || com.agent.training.common.workflow.plan.WorkflowCompiler.ownerOf(node) == null,
+                    "通用判题的检索节点须位于容器外");
             if (answer && "llm".equals(type)) {
                 require("chat".equals(data.path("model").path("mode").asText())
                                 && !data.path("vision").path("enabled").asBoolean(false)
@@ -198,16 +213,12 @@ public class GenericGradingService {
                         "通用判题参考图须使用普通聊天模型输出；可在提示词中要求生成 JSON 文本");
             }
             if (!"knowledge-retrieval".equals(type)) continue;
-            JsonNode ids = node.path("data").path("dataset_ids");
-            require(dataset != null && (ids.isMissingNode() || ids.isArray()
-                            && (ids.isEmpty() || ids.size() == 1 && dataset.equals(ids.path(0).textValue()))),
+            JsonNode binding = node.path("data").path("dataset_id");
+            require(dataset != null && (binding.isMissingNode() || binding.isTextual()
+                            && (binding.textValue().isBlank() || dataset.equals(binding.textValue()))),
                     "知识检索节点须使用所选的同一判题共享知识库");
         }
         return graph;
-    }
-
-    private static boolean noVariables(JsonNode value) {
-        return value.isMissingNode() || value.isArray() && value.isEmpty();
     }
 
     private static void validateCases(GenericGradingDraft draft, TaskConfigGraph answer, Set<String> outputs) {

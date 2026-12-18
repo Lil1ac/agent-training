@@ -81,8 +81,8 @@ async def burst(task, version, students, graph, first, barrier):
         finishes.append(finish)
         dto = json.loads(body)["data"]
         assert dto["id"] == task and dto["publishedVersionId"] == version and dto["sortOrder"] == 17
-        assert dto["templateGraph"]["graph"] == graph and dto.get("difyGraph") is None
-        assert dto.get("difyGraphUpdatedAt") is None and b"teacher-only" not in body
+        assert dto["templateGraph"]["graph"] == graph and dto.get("referenceGraph") is None
+        assert dto.get("referenceGraphUpdatedAt") is None and b"teacher-only" not in body
         normalized = {k: v for k, v in dto.items() if k not in ("id", "publishedVersionId", "publishedAt", "createdAt", "updatedAt")}
         hashes.add(hashlib.sha256(json.dumps(normalized, sort_keys=True).encode()).hexdigest())
         body_bytes = len(body)

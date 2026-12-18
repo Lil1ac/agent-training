@@ -105,7 +105,7 @@ def task = response.data
 vars.put('published_version_id', task?.publishedVersionId?.toString() ?: '')
 if (response.code != 200 || task?.id != props.getProperty('task_id') ||
     task?.publishedVersionId != props.getProperty('published_version_id') || task?.publishStatus != 'PUBLISHED' ||
-    task?.difyGraph != null) {
+    task?.referenceGraph != null) {
     AssertionResult.setFailure(true)
     AssertionResult.setFailureMessage('Expected the published version and student-visible data')
 }

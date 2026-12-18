@@ -40,6 +40,8 @@ public class StandardStepProtocolDTO {
     public static class ConnectRuleDTO {
         /** 边的 source/target 节点 ID */
         private String sourceNodeId;
+        /** 普通连线可省略，分支按工作流的 port 精确匹配。 */
+        private String sourceHandle;
         private String targetNodeId;
     }
 
@@ -58,10 +60,11 @@ public class StandardStepProtocolDTO {
         /** 按 ID：NODE_EXISTS(nodeId[, type])、EDGE_EXISTS(sourceId,targetId)、FIELD_EQUALS(nodeId, fieldPath, value) */
         private String nodeId;
         private String sourceNodeId;
+        /** 普通连线可省略，分支按工作流的 port 精确匹配。 */
+        private String sourceHandle;
         private String targetNodeId;
         /** EDGE_EXISTS 时用于展示：源/目标节点类型，便于前端展示「请连接「LLM」→「知识库检索」」 */
         private String sourceNodeType;
         private String targetNodeType;
     }
 }
-

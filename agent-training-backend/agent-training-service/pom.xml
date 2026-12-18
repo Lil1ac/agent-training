@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.dify.demo</groupId>
+        <groupId>com.agent.training</groupId>
         <artifactId>agent-training-backend</artifactId>
         <version>0.0.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
@@ -17,7 +17,7 @@
     <modules>
         <module>service-user</module>
         <module>service-task</module>
-        <module>service-dify-admin</module>
+        <module>service-resource</module>
         <module>service-lab</module>
         <module>service-execution</module>
         <module>service-gateway</module>

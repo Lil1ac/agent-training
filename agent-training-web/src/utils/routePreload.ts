@@ -17,6 +17,7 @@ const routeModuleMap: Record<string, string[]> = {
     '@/components/workflow/WorkflowEditor.vue',
     '@/layout/StudentLayout.vue'
   ],
+  'learning-knowledge': ['@/views/student/MyKnowledge.vue', '@/layout/StudentLayout.vue'],
   'learning-execution-trace': ['@/views/student/ExecutionTrace.vue', '@/layout/StudentLayout.vue'],
   'learning-my-statistics': ['@/views/student/MyExecutionStatistics.vue', '@/layout/StudentLayout.vue'],
   'workspace-dashboard': ['@/views/teacher/TeacherDashboard.vue', '@/layout/TeacherLayout.vue'],

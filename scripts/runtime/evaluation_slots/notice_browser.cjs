@@ -46,8 +46,9 @@ async function verify() {
   try {
     const student = await openInbox(browser, actors.bob, 'student')
     await student.getByRole('button', { name: '自动评测异常' }).click()
-    await student.getByRole('dialog', { name: '我的答卷' }).waitFor()
-    await student.getByText(/个用例/).waitFor()
+    const paper = student.getByRole('dialog', { name: '我的答卷' })
+    await paper.getByRole('status').getByText('评测异常', { exact: true }).waitFor()
+    await paper.getByText(/交卷编号/).waitFor()
     const teacher = await openInbox(browser, actors.teacher, 'teacher')
     assert.equal(await teacher.getByRole('button', { name: /答卷需要复核/ }).count(), 0)
     console.log('学生可从铃铛查看异常答卷，教师无判题待办。')

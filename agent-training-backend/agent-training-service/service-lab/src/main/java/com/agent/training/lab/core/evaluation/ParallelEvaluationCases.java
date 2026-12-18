@@ -27,13 +27,14 @@ final class ParallelEvaluationCases {
                 """, answer.completed(), answer.completed(), answer.completed(), answer.id());
         Claim claim = jdbc.queryForObject("""
                 UPDATE lab_workflow_evaluation_case SET status='RUNNING', claim_token=?, prepared_token=?,
-                       claim_until=CURRENT_TIMESTAMP + INTERVAL '3 minutes'
+                       claim_until=clock_timestamp() + INTERVAL '3 minutes'
                  WHERE submitted_run_id=? AND case_index=(
                        SELECT case_index FROM lab_workflow_evaluation_case
                         WHERE submitted_run_id=? AND status='PENDING' AND available_at<=statement_timestamp()
                         ORDER BY case_index LIMIT 1)
-                RETURNING case_index, capacity_retries
-                """, (row, i) -> new Claim(answer.id(), token, row.getInt(1), row.getInt(2), answer.kind(), false, true),
+                RETURNING case_index, capacity_retries, grade_only
+                """, (row, i) -> new Claim(answer.id(), token, row.getInt(1), row.getInt(2), answer.kind(), false, true,
+                row.getBoolean(3)),
                 token, token, answer.id(), answer.id());
         jdbc.update("""
                 UPDATE lab_workflow_evaluation SET status='RUNNING', available_at=statement_timestamp()
@@ -46,9 +47,9 @@ final class ParallelEvaluationCases {
         if (!lockAnswer(claim.id())) return false;
         int started = jdbc.update("""
                 UPDATE lab_workflow_evaluation_case SET prepared_token=NULL,
-                       claim_until=CURRENT_TIMESTAMP + INTERVAL '3 minutes'
+                       claim_until=clock_timestamp() + INTERVAL '3 minutes'
                  WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=?
-                   AND prepared_token=? AND claim_until>CURRENT_TIMESTAMP
+                   AND prepared_token=? AND claim_until>clock_timestamp()
                 """, claim.id(), claim.caseIndex(), claim.token(), claim.token());
         if (started == 0) return false;
         if (total > 0) expand(claim.id(), total);
@@ -70,12 +71,24 @@ final class ParallelEvaluationCases {
         jdbc.update("UPDATE lab_workflow_evaluation SET total_cases=? WHERE submitted_run_id=? AND total_cases IS NULL", total, id);
     }
 
+    boolean releaseForGrading(Claim claim, String fallback) {
+        if (!lockAnswer(claim.id())) return false;
+        // result 先存一份只供异常收尾的展示副本。正常评分会覆盖它，未结算时不计入已完成前缀。
+        return jdbc.update("""
+                UPDATE lab_workflow_evaluation_case
+                   SET status='PENDING', claim_token=NULL, claim_until=NULL, capacity_retries=0, grade_only=TRUE,
+                       available_at=clock_timestamp(), result=CAST(? AS jsonb)
+                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=?
+                   AND prepared_token IS NULL AND NOT grade_only AND claim_until>clock_timestamp()
+                """, fallback, claim.id(), claim.caseIndex(), claim.token()) == 1;
+    }
+
     boolean complete(Claim claim, String result, int total) {
         if (!lockAnswer(claim.id())) return false;
         int changed = jdbc.update("""
                 UPDATE lab_workflow_evaluation_case SET status='DONE', result=CAST(? AS jsonb),
                        claim_token=NULL, prepared_token=NULL, claim_until=NULL
-                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>CURRENT_TIMESTAMP
+                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>clock_timestamp()
                 """, result, claim.id(), claim.caseIndex(), claim.token());
         if (changed == 0) return false;
         expand(claim.id(), total);
@@ -90,7 +103,7 @@ final class ParallelEvaluationCases {
                        error_reason=CASE WHEN ? THEN '运行服务持续繁忙' END,
                        capacity_retries=capacity_retries+1, available_at=CURRENT_TIMESTAMP + INTERVAL '5 seconds',
                        claim_token=NULL, prepared_token=NULL, claim_until=NULL
-                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>CURRENT_TIMESTAMP
+                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>clock_timestamp()
                 """, exhausted, exhausted, claim.id(), claim.caseIndex(), claim.token());
         if (changed == 0) return;
         jdbc.update("UPDATE lab_workflow_evaluation SET capacity_refusals=capacity_refusals+1 WHERE submitted_run_id=?", claim.id());
@@ -102,7 +115,7 @@ final class ParallelEvaluationCases {
         int changed = jdbc.update("""
                 UPDATE lab_workflow_evaluation_case SET status='ERROR', error_reason=?, claim_token=NULL,
                        prepared_token=NULL, claim_until=NULL
-                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>CURRENT_TIMESTAMP
+                 WHERE submitted_run_id=? AND case_index=? AND status='RUNNING' AND claim_token=? AND claim_until>clock_timestamp()
                 """, reason, claim.id(), claim.caseIndex(), claim.token());
         if (changed > 0) publish(claim.id());
     }
@@ -134,7 +147,14 @@ final class ParallelEvaluationCases {
                 """, Integer.class, id).isEmpty();
     }
 
-    private void publish(UUID id) {
+    void publish(UUID id) {
+        // 裁判退出时原答卷已经提交。仅这一例标记评分异常，不能据此取消同卷其他学生图的执行。
+        jdbc.update("""
+                UPDATE lab_workflow_evaluation_case
+                   SET status='DONE', result=result || jsonb_build_object(
+                       'reason', COALESCE(error_reason,'语义评分中断，已保留原作答')), error_reason=NULL
+                 WHERE submitted_run_id=? AND status='ERROR' AND grade_only AND result IS NOT NULL
+                """, id);
         // 无法确认一例的终态时，撤销尚未起跑的同卷租约；已启动的兄弟用例仍占位并可交回证据。
         jdbc.update("""
                 UPDATE lab_workflow_evaluation_case SET status='PENDING', claim_token=NULL, prepared_token=NULL, claim_until=NULL
@@ -148,7 +168,7 @@ final class ParallelEvaluationCases {
                     SELECT count(*) FILTER (WHERE status='RUNNING') AS running,
                            count(*) FILTER (WHERE status='PENDING') AS pending,
                            bool_or(status='ERROR') AS aborted,
-                           min(case_index) FILTER (WHERE result IS NULL) AS first_missing,
+                           min(case_index) FILTER (WHERE status<>'DONE' OR result IS NULL) AS first_missing,
                            bool_or(result->>'status'='FAILED') AS failed,
                            bool_or(result->>'status' IN ('ERROR','REVIEW_REQUIRED')) AS unresolved
                       FROM cases
@@ -158,7 +178,8 @@ final class ParallelEvaluationCases {
                                    WHEN pending>0 THEN 'PENDING' WHEN unresolved THEN 'ERROR'
                                    WHEN failed THEN 'FAILED' ELSE 'PASSED' END,
                        reason=COALESCE((SELECT error_reason FROM cases WHERE error_reason IS NOT NULL ORDER BY case_index LIMIT 1),
-                           (SELECT result->>'reason' FROM cases WHERE result->>'reason' IS NOT NULL ORDER BY case_index DESC LIMIT 1),
+                           (SELECT result->>'reason' FROM cases WHERE status='DONE' AND result->>'reason' IS NOT NULL
+                             ORDER BY case_index DESC LIMIT 1),
                            e.reason),
                        case_results=COALESCE((SELECT jsonb_agg(
                            COALESCE(result,jsonb_build_object('name','用例 ' || (case_index+1),'status','ERROR',

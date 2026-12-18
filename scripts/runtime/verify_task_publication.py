@@ -1,4 +1,4 @@
-"""在隔离全栈环境验证发布、版本门禁和真实 Dify 审计；不连接日常平台数据库。"""
+"""在隔离全栈环境验证发布、版本门禁和平台运行审计；不连接日常平台数据库。"""
 import json
 import os
 import time
@@ -8,18 +8,14 @@ from uuid import uuid4
 
 import httpx
 
-from verify_run_chain import graph, user_headers
+from verify_run_chain import graph, service_url, user_headers
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / os.environ.get('AGENT_VERIFICATION_CACHE', '.cache/task-publication')
-OFFSET = int(os.environ.get('AGENT_VERIFICATION_PORT_OFFSET', '30000'))
 
 
 def main():
-    state = json.loads((CACHE / 'state.json').read_text(encoding='utf-8'))
-    assert state['postgres'].startswith(('agent-task-publication-', 'agent-run-verification-'))
-    os.environ['JWT_SECRET'] = state['jwt_secret']
-    gateway = f'http://127.0.0.1:{18080 + OFFSET}'
+    gateway = service_url('gateway')
     client = httpx.Client(base_url=gateway + '/agent/api', timeout=45, trust_env=False)
     teacher_id = str(uuid4())
     teacher = user_headers(teacher_id, 'teacher')
@@ -115,9 +111,9 @@ def main():
         new_trace = run(mode, 'version-two-' + mode)
         assert new_trace['taskVersionId'] == version2
     assert call('GET', '/execution-trace/' + old_trace['id'])['taskVersionId'] == version1
-    cases.append('real_dify_runs_after_reset_and_historical_audit_keeps_original_version')
+    cases.append('workflow_runs_after_reset_and_historical_audit_keeps_original_version')
 
-    internal = f'http://127.0.0.1:{18081 + OFFSET}/internal/tasks/{task_id}/versions/{version1}'
+    internal = service_url('task') + f'/internal/tasks/{task_id}/versions/{version1}'
     assert httpx.get(internal, headers=teacher, trust_env=False).status_code == 401
     historical_response = httpx.get(internal, headers=user_headers('agent-service-execution', 'service', 'service'),
                                     trust_env=False)
@@ -136,7 +132,7 @@ def main():
         'studentToken': student['Authorization'][7:], 'teacherToken': teacher['Authorization'][7:],
         'teacher': {'id': teacher_id, 'username': '发布验证教师', 'role': 'teacher'}, 'taskId': task_id}), encoding='utf-8')
     report = {'passed': True, 'cases': cases, 'task_id': task_id, 'versions': [version1, version2],
-              'real_dify_successful_runs': 3, 'historical_trace_id': old_trace['id']}
+              'workflow_successful_runs': 3, 'historical_trace_id': old_trace['id']}
     (CACHE / 'http-results.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps(report, ensure_ascii=True))
 

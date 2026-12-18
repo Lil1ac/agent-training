@@ -12,12 +12,12 @@
           <el-option label="教师" value="teacher" />
           <el-option label="管理员" value="admin" />
         </el-select>
-        <el-button native-type="submit">查询</el-button>
+        <el-button type="primary" native-type="submit">查询</el-button>
         <el-button text @click="resetFilters">重置</el-button>
       </template>
-      <el-table :data="list" empty-text="暂无匹配的账号" @selection-change="handleSelectionChange">
+      <ResponsiveTable :data="list" empty-text="暂无匹配的账号" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="48" />
-        <el-table-column label="用户" min-width="180" show-overflow-tooltip>
+        <el-table-column label="用户" min-width="230" show-overflow-tooltip>
           <template #default="{ row }">
             <div class="user-cell">
               <span class="user-avatar" :class="avatarClass(row.role)">{{ (row.username || '?').charAt(0).toUpperCase() }}</span>
@@ -42,7 +42,7 @@
             <el-button type="danger" link size="small" :icon="Delete" @click="deleteUser(row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+      </ResponsiveTable>
       <template #pagination>
         <el-pagination
           v-model:current-page="page"
@@ -99,6 +99,7 @@
 
 <script setup lang="ts">
 import AdminCollection from '@/components/admin/AdminCollection.vue'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Edit, Plus, Search } from '@element-plus/icons-vue'
@@ -349,6 +350,14 @@ loadList()
   flex-direction: column;
   min-width: 0;
   gap: 2px;
+}
+
+.user-name, .user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container admin-collection (max-width: 600px) {
+  .user-name, .user-email { white-space: normal; overflow-wrap: anywhere; }
 }
 
 .user-name {

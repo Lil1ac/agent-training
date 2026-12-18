@@ -18,7 +18,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 
-from service_roles import OWNERSHIP, RETIRED, build_sql
+from service_roles import OWNERSHIP, build_sql
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/database-isolation"
@@ -39,7 +39,7 @@ def denied(statement: str) -> str:
     """
 
 
-def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", model_ownership: bool = False) -> None:
+def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend") -> None:
     CACHE.mkdir(parents=True, exist_ok=True)
     name = "agent-db-isolation-" + uuid.uuid4().hex[:8]
     password = secrets.token_hex(24)
@@ -84,14 +84,11 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
             time.sleep(0.5)
         else:
             raise RuntimeError("PostgreSQL startup timed out")
-        for service in ("user", "task", "lab", "execution", "dify-admin"):
+        for service in ("user", "task", "lab", "execution", "resource"):
             path = ROOT / f"agent-training-backend/agent-training-service/service-{service}/src/main/resources/schema.sql"
             content = path.read_bytes()
             report["schema_sha256"][service] = hashlib.sha256(content).hexdigest()
             sql(content.decode("utf-8"))
-        for table in RETIRED:
-            sql(f"CREATE TABLE {table}(id bigserial PRIMARY KEY, historical_data text); "
-                f"INSERT INTO {table}(historical_data) VALUES ('preserved');")
         # 老库的通用更新时间触发器仍被业务表使用；收回直接 EXECUTE 不影响正常触发。
         sql("CREATE FUNCTION update_updated_at_column() RETURNS trigger LANGUAGE plpgsql AS "
             "'BEGIN NEW.updated_at = CURRENT_TIMESTAMP; RETURN NEW; END;'; "
@@ -124,7 +121,7 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
                SELECT id FROM audit_log;""", "agent_user")
         task, version, student, progress, run_id = [str(uuid.uuid4()) for _ in range(5)]
         sql(f"""BEGIN;
-            INSERT INTO task_repository(id,name) VALUES ('{task}','隔离验收');
+            INSERT INTO task_repository(id,name,workflow_mode) VALUES ('{task}','隔离验收','workflow');
             SELECT id FROM task_repository WHERE id='{task}' FOR UPDATE;
             INSERT INTO task_publication(id,task_id,snapshot,published_at)
             VALUES ('{version}','{task}','{{"id":"{task}","publishedVersionId":"{version}"}}',now());
@@ -138,7 +135,10 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
               request_hash,graph_revision,graph_data,status,reconcile_at)
               VALUES ('{run_id}','{progress}','{student}','{task}','{version}','experiment',gen_random_uuid(),
               'hash',1,'{{}}','RUNNING',now());
-            INSERT INTO lab_run_queue_event(run_id,data) VALUES ('{run_id}','{{}}');
+            UPDATE lab_workflow_run SET dag_token=gen_random_uuid(),
+                dag_input='{{}}',dag_bindings='{{}}',dag_lease_until=now(),dag_attempts=1 WHERE id='{run_id}';
+            INSERT INTO lab_run_queue_event(run_id,event_type,dag_node_id,dag_fingerprint,data)
+                VALUES ('{run_id}','node_started','s','v1','{{}}');
             INSERT INTO lab_run_queue_control VALUES (1,32,4) ON CONFLICT(id) DO UPDATE SET max_active=4;
             UPDATE lab_workflow_run SET status='SUCCEEDED' WHERE id='{run_id}';
             INSERT INTO lab_workflow_submission(submitted_run_id) VALUES ('{run_id}');
@@ -154,10 +154,9 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
             UPDATE execution_trace SET outputs='{{"result":true}}' WHERE id='{run_id}';""", "agent_execution")
         assert sql("SELECT count(*) FILTER (WHERE status='SUCCEEDED')::numeric / NULLIF(count(*),0) FROM execution_trace;",
                    "agent_execution") == "1.00000000000000000000"
-        sql("INSERT INTO workflow_model_default VALUES ('llm','test','test');", "agent_dify_admin")
         sql(f"""INSERT INTO student_dataset(user_id,dataset_id,dataset_name) VALUES ('{student}','isolation','隔离验收');
                UPDATE student_dataset SET description='verified' WHERE dataset_id='isolation';
-               DELETE FROM student_dataset WHERE dataset_id='isolation';""", "agent_dify_admin")
+               DELETE FROM student_dataset WHERE dataset_id='isolation';""", "agent_resource")
         passed("owned CRUD, publication transaction, saved edge/revision, audit sequence and statistics")
 
         cross_checks = 0
@@ -175,19 +174,12 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
                         probes.append(denied(statement))
                         cross_checks += 1
             own = own_tables[0]
-            for table in RETIRED:
-                probes.append(denied(f"SELECT * FROM {table}"))
-                probes.append(denied(f"DELETE FROM {table}"))
-                probes.append(denied(f"SELECT nextval('{table}_id_seq')"))
             for statement in (f"TRUNCATE {own}", f"ALTER TABLE {own} ADD COLUMN forbidden int", f"DROP TABLE {own}",
                               "CREATE TABLE forbidden(id int)", "CREATE TEMP TABLE forbidden(id int)",
                               "CREATE SCHEMA forbidden", "SET ROLE postgres"):
                 probes.append(denied(statement))
             sql("\n".join(probes), role)
         report["cross_service_denied_operations"] = cross_checks
-        for table in RETIRED:
-            assert sql(f"SELECT historical_data FROM {table}") == "preserved"
-        passed("retired application-pool records preserved and inaccessible to runtime accounts")
         sql(denied("UPDATE task_publication SET snapshot='{}'") + denied("DELETE FROM task_publication"), "agent_task")
         sql(denied("UPDATE lab_workflow_submission SET submitted_at=now()")
             + denied("DELETE FROM lab_workflow_submission"), "agent_lab")
@@ -247,6 +239,24 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
             DELETE FROM lab_workflow_evaluation_case WHERE submitted_run_id='{exam_run}';
             ROLLBACK;""", "agent_lab")
         sql(denied("SELECT result FROM lab_workflow_evaluation_case"), "agent_task")
+        # 评分输入比调度行活得更久，Lab 只能追加，不能用重试结果改写原答案。
+        sql(f"""BEGIN;
+            INSERT INTO lab_evaluation_answer(submitted_run_id,case_index,task_version_id,policy_hash,input_hash,material)
+            VALUES ('{exam_run}',0,'{uuid.uuid4()}','policy','hash','{{}}');
+            SELECT material FROM lab_evaluation_answer WHERE submitted_run_id='{exam_run}';
+            ROLLBACK;""", "agent_lab")
+        sql(denied("UPDATE lab_evaluation_answer SET material='{}'"), "agent_lab")
+        sql(denied("DELETE FROM lab_evaluation_answer"), "agent_lab")
+        sql(denied("SELECT material FROM lab_evaluation_answer"), "agent_task")
+        sql(f"""BEGIN;
+            INSERT INTO lab_knowledge_trial(owner_id,run_id,request_hash,status)
+            VALUES ('{student}','{uuid.uuid4()}','hash','RUNNING');
+            UPDATE lab_knowledge_trial SET status='UNKNOWN',node_log=NULL WHERE owner_id='{student}';
+            DELETE FROM lab_knowledge_trial WHERE owner_id='{student}';
+            ROLLBACK;""", "agent_lab")
+        sql(denied("SELECT execution FROM lab_knowledge_trial"), "agent_task")
+        sql(denied("SELECT dag_input,dag_bindings FROM lab_workflow_run"), "agent_task")
+        sql(denied("SELECT node_log FROM lab_knowledge_trial"), "agent_execution")
         public_test = str(uuid.uuid4())
         sql(f"INSERT INTO lab_exam(id,owner_id,title,starts_at,public_test) VALUES ('{public_test}','{student}','公开测试',now(),true);", "agent_lab")
         for _ in range(2):
@@ -295,11 +305,6 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
         env = {**os.environ, "ROLE_ISOLATION_TEST_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{port}/verification"}
         for role, secret in credentials.items():
             env["ROLE_ISOLATION_TEST_" + role.upper() + "_PASSWORD"] = secret
-        if model_ownership:
-            env["MODEL_REGISTRY_TEST_JDBC_URL"] = env["ROLE_ISOLATION_TEST_JDBC_URL"]
-            env["MODEL_REGISTRY_TEST_DB_PASSWORD"] = password
-        modules = ("agent-training-service/service-lab,agent-training-service/service-dify-admin,"
-                   "agent-training-service/service-gateway") if model_ownership else "agent-training-common"
         maven = shutil.which("mvn.cmd" if os.name == "nt" else "mvn")
         if not maven:
             raise RuntimeError("Maven is required for startup guard regression tests")
@@ -307,7 +312,7 @@ def verify(report_file: Path, backend: Path = ROOT / "agent-training-backend", m
         with (CACHE / "maven.log").open("w", encoding="utf-8") as log:
             maven_started = time.time()
             process = subprocess.Popen([maven, "-o", "-q", "-f", str(backend / "pom.xml"),
-                                        "-pl", modules, "-am", "test"], stdout=log, stderr=subprocess.STDOUT, env=env)
+                                        "-pl", "agent-training-common", "-am", "test"], stdout=log, stderr=subprocess.STDOUT, env=env)
             while process.poll() is None:
                 time.sleep(1)
             if process.returncode:
@@ -336,6 +341,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=CACHE / "verification.json")
     parser.add_argument("--backend", type=Path, default=ROOT / "agent-training-backend", help="可指定独立构建副本")
-    parser.add_argument("--model-ownership", action="store_true", help="同时验证模型迁移后的完整服务和真实数据库")
     args = parser.parse_args()
-    verify(args.report.resolve(), args.backend.resolve(), args.model_ownership)
+    verify(args.report.resolve(), args.backend.resolve())

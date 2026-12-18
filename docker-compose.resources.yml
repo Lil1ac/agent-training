@@ -1,0 +1,20 @@
+# 本机开发增量配置。与 docker-compose.yml 一起加载。独立私有桶仅向本机发布 S3 端口。
+services:
+  db:
+    image: pgvector/pgvector:0.8.1-pg15@sha256:94aee7e88f98125114657cab98e28c5dfa8dd517a6bf83fd98b503439f1e3de6
+  resource-s3:
+    image: chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    command: ["mini", "-dir=/data", "-ip.bind=0.0.0.0", "-admin.ui=false", "-admin.allowInsecureBind=false", "-mq.broker=false", "-master.volumeSizeLimitMB=128"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${WORKFLOW_STORAGE_ACCESS_KEY:?Set WORKFLOW_STORAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${WORKFLOW_STORAGE_SECRET_KEY:?Set WORKFLOW_STORAGE_SECRET_KEY}
+      S3_BUCKET: ${WORKFLOW_STORAGE_BUCKET:-training-private}
+    ports:
+      - "127.0.0.1:18333:8333"
+    networks: [resource-bucket]
+    volumes:
+      - resource_s3_data:/data
+networks:
+  resource-bucket: {}
+volumes:
+  resource_s3_data: {}

@@ -1,4 +1,4 @@
-"""通过隔离网关验证任务配置生成、预览、发布、标准演练及真实 Dify 提交。"""
+"""用实际教学任务包核对导入、发布、演练、交卷、评分和重置。"""
 
 import json
 import os
@@ -40,7 +40,7 @@ def require(condition, message):
 def compile_fixture():
     # 复用教师导入生成器，直接返回内存对象，独立运行之间不共享文件。
     compiler = run_path(str(GENERATOR))
-    dsl = compiler['read_object'](FIXTURES / 'meeting-notes.yml')
+    dsl = compiler['read_object'](FIXTURES / 'meeting-notes.flow.json')
     recipe = read_json(FIXTURES / 'meeting-notes.recipe.json')
     return compiler['compile_task'](dsl, recipe)
 
@@ -211,13 +211,13 @@ def grading_evidence(detail):
     }
 
 
-def verify(client, *, teacher_headers, check_grading=True, poll_timeout=60):
+def verify(client, *, teacher_headers, check_grading=True, poll_timeout=60, extra=None):
     """使用调用方已启动的隔离网关验收练习发布、提交流程，仅返回可公开的聚合结果。"""
-    result, _ = _verify(client, teacher_headers, compile_fixture(), check_grading, poll_timeout)
+    result, _ = _verify(client, teacher_headers, compile_fixture(), check_grading, poll_timeout, extra=extra)
     return result
 
 
-def _verify(client, teacher, config, check_grading, poll_timeout):
+def _verify(client, teacher, config, check_grading, poll_timeout, *, extra=None):
     require(poll_timeout > 0, '实训验收轮询超时必须大于零')
 
     def call(method, path, headers=None, status=200, error=None, raw=False, **kwargs):
@@ -252,7 +252,7 @@ def _verify(client, teacher, config, check_grading, poll_timeout):
     created = call('POST', base, teacher, json=preview['draft'])
     task_id = created['id']
     require(created['publishStatus'] == 'DRAFT' and not created.get('publishedVersionId'), '配置导入必须创建草稿')
-    require(created['templateGraph'] == config['templateGraph'] and created['difyGraph'] == config['answerGraph'],
+    require(created['templateGraph'] == config['templateGraph'] and created['referenceGraph'] == config['answerGraph'],
             '草稿模板图或教师参考图与任务配置不一致')
     require(created['testCases'] == config['testCases'] and created['standardStepProtocol'] == config['standardStepProtocol'],
             '草稿建议用例或标准演练步骤与任务配置不一致')
@@ -260,7 +260,8 @@ def _verify(client, teacher, config, check_grading, poll_timeout):
 
     # 通过现有教师编辑和发布入口保存微调，不从导入接口写发布状态。
     changed = config['description'] + '\n\n请检查纪要中的待办负责人。'
-    call('PUT', '/task/manage/' + task_id, teacher, json={'description': changed})
+    changes = {'description': changed}
+    call('PUT', '/task/manage/' + task_id, teacher, json=changes)
     if check_grading:
         grading_path = f'/task/manage/{task_id}/grading'
         grading_config = {'enabled': True, 'cases': [GRADING_CASE]}
@@ -272,7 +273,7 @@ def _verify(client, teacher, config, check_grading, poll_timeout):
     require(published['publishedVersionId'] and published['description'] == changed, '教师微调未随任务版本发布')
     for public_task in (call('GET', '/task/' + task_id, student),
                         call('POST', '/task/batch', student, json=[task_id])[0]):
-        require(public_task['description'] == changed and not public_task.get('difyGraph'),
+        require(public_task['description'] == changed and not public_task.get('referenceGraph'),
                 '学生任务未展示当前版本或暴露教师参考图')
         if check_grading:
             require(not public_task.get('meetingNotesGrading'), '学生任务包含完整的会议纪要评分配置')
@@ -343,23 +344,20 @@ def _verify(client, teacher, config, check_grading, poll_timeout):
                 **sample, **grading_evidence(fixed_grading), 'failed_rules': sorted(FIXED_TEMPLATE_FAILURES),
             },
         }
+    if extra:
+        result['native'] = extra(client, call, teacher, student, params)
     return result, {'task_id': task_id, 'run_id': submitted_run, 'rerun_id': rerun['runId']}
 
 
 def main():
-    # 旧命令继续使用原隔离环境的状态文件、生成物与输出字段，发布包调用不读取这些配置。
-    from verify_run_chain import user_headers
+    from verify_run_chain import service_url, user_headers
 
     cache = ROOT / os.environ.get('AGENT_VERIFICATION_CACHE', '.cache/training-task-builder')
-    offset = int(os.environ.get('AGENT_VERIFICATION_PORT_OFFSET', '31000'))
-    state = read_json(cache / 'state.json')
-    require(re.fullmatch(r'agent-run-verification-[0-9a-f]{8}', state['postgres']), '需要独立验证数据库')
-    os.environ['JWT_SECRET'] = state['jwt_secret']
     config = compile_fixture()
     (cache / 'generated-meeting-notes.json').write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n',
                                                        encoding='utf-8', newline='\n')
     teacher = user_headers(str(uuid4()), 'teacher')
-    with httpx.Client(base_url=f'http://127.0.0.1:{18080 + offset}/agent/api', timeout=45, trust_env=False) as client:
+    with httpx.Client(base_url=service_url('gateway') + '/agent/api', timeout=45, trust_env=False) as client:
         result, identifiers = _verify(client, teacher, config, check_grading=False, poll_timeout=15)
     print(json.dumps({
         **identifiers,

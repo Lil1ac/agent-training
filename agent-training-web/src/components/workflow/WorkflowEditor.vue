@@ -61,13 +61,11 @@
         </el-dropdown>
       </el-button-group>
     </template>
-    <template #property-panel="{ node, difyAppMode }">
+    <template #property-panel="{ node, workflowMode }">
       <PropertyPanel
         :node="node"
         :task-id="isExperimentMode ? effectiveTaskId : taskId"
-        :dify-app-mode="difyAppMode"
-        :environment-variables="environmentVariablesList"
-        :conversation-variables="conversationVariablesList"
+        :workflow-mode="workflowMode"
         :step-allow-edit-node-ids="isExperimentMode ? [] : (isAllStepsCompleted ? [] : stepDerivedFromValidators.allowEditNodeIds)"
         :step-editable-fields-by-node-id="isExperimentMode ? {} : (isAllStepsCompleted ? {} : stepDerivedFromValidators.editableFieldsByNodeId)"
       />
@@ -80,19 +78,16 @@
         v-if="isChatWorkflow"
         v-model="rightPanelChatInput"
         :messages="rightPanelChatMessages"
+        :can-run="rightPanelCanRun"
+        :run-hint="rightPanelRunHint"
         :loading="rightPanelRunLoading"
         :input-list="rightPanelInputList"
         :has-file-upload="hasFileUpload"
         :uploaded-file-name="uploadedFileName"
         :file-upload-loading="fileUploadLoading"
-        speech-enabled
-        :audio-playing-index="rightPanelChatAudioIndex"
-        :stt-loading="rightPanelChatSttLoading"
+        @new-chat="_clearChat"
         @send="rightPanelRunHandler"
         @stop="rightPanelStopHandler"
-        @play-audio="rightPanelPlayAudioHandler"
-        @stop-audio="rightPanelStopAudioHandler"
-        @voice-input="handleChatVoiceInput"
         @file-upload="doUploadFile"
         @file-clear="clearUploadedFile"
       />
@@ -101,11 +96,13 @@
         v-else
         :input-list="rightPanelInputList"
         :last-run-result-text="rightPanelResultText"
+        :output-fields="lastRunOutputFields"
         :last-run-error="lastRunError"
         :user-input-summary="lastRunInputSummary"
         :run-loading="rightPanelRunLoading"
         :run-queued="currentRunStatus === 'QUEUED' || currentRunStatus === 'CLAIMED'"
         :can-run="rightPanelCanRun"
+        :run-hint="rightPanelRunHint"
         :has-file-upload="hasFileUpload"
         :uploaded-file-name="uploadedFileName"
         :file-upload-loading="fileUploadLoading"
@@ -131,7 +128,10 @@
         :trace-page-size="tracePageSize"
         :detail-trace="detailTrace"
         :task-name="currentTaskName"
-        :dify-app-mode="difyAppMode"
+        :workflow-mode="workflowMode"
+        :resume-mode="!examId && isChatWorkflow ? effectiveMode : undefined"
+        :resume-disabled="resumingChat || rightPanelRunLoading"
+        @resume-conversation="resumeConversation"
         @trace-page-change="onTracePageChange"
         @open-run-detail="openRunDetail"
         @clear-detail-trace="clearDetailTrace"
@@ -145,7 +145,8 @@
  * 标准演练视图。画布相关 UI 与逻辑（布局、节点库、属性面板、执行条、运行记录、Start 输入同步等）与自由实验共用，
  * 由 WorkflowWorkbenchLayout 与 useWorkbenchStartNodeInputs 等统一实现；此处仅保留标准演练独有逻辑（含「校验本步」）。
  */
-import { computed, onMounted, onUnmounted, ref, watch, inject, nextTick } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, inject, nextTick, provide } from 'vue'
+import { experimentTrialKey } from './trial/experimentTrial'
 import type { Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh, Check, ArrowDown, ArrowLeft, DocumentChecked } from '@element-plus/icons-vue'
@@ -157,7 +158,7 @@ import taskApi from '@/api/taskApi'
 import type { StandardTrainingView, StandardStep, StepValidationResult, StepValidationError, StudentWorkflow, StandardStepProtocol, Task } from '@/api/types'
 import type { GuideStep } from '@/components/workflow/TaskGuidePanel.vue'
 import { useTaskStore } from '@/stores/taskStore'
-import { generateDiff, processGraphData, validateDifyDSLGraph } from '@/utils/workflowSerializer'
+import { generateDiff, processGraphData, validateWorkflowGraph } from '@/utils/workflowSerializer'
 import { useRunHistory, type InputParam } from '@/components/experiment-analysis/composables/useRunHistory'
 
 import WorkflowWorkbenchLayout from '@/components/workflow/WorkflowWorkbenchLayout.vue'
@@ -169,32 +170,24 @@ import WorkflowChatPanel from '@/components/experiment-analysis/WorkflowChatPane
 import TaskTestCasesPanel from '@/components/experiment-analysis/TaskTestCasesPanel.vue'
 import { isRagStep, getRagChunks } from '@/components/experiment-analysis/shared/ragStep'
 import { buildInputsFromParams, useWorkbenchStartNodeInputs } from '@/components/workflow/composables/useWorkbenchStartNodeInputs'
-import { useConversationVariables } from '@/components/workflow/composables/useConversationVariables'
 import RunHistoryDrawerContent from '@/components/experiment-analysis/RunHistoryDrawerContent.vue'
 import { isChatWorkflow as isChatWorkflowUtil } from '@/utils/workflowChatUtils'
 import { getLabelForPath } from '@/components/task-manage/config/protocol/configurableFields'
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
 import { useExecutionLogEntries, type LogEntry } from '@/components/experiment-analysis/composables/useExecutionLogEntries'
-import { processDifySSEEvent } from '@/utils/difySSE'
-import labSpeechApi from '@/api/labSpeechApi'
-import { base64ChunksToAudioBlob } from '@/utils/audio'
+import { processWorkflowEvent, type WorkflowOutputField } from '@/utils/workflowEvents'
 import {
   isWorkflowRunningError,
   useWorkflowRunPreflight
 } from '@/components/workflow/composables/useWorkflowRun'
-import { parseWorkflowStreamData } from '@/utils/difySSE'
+import { parseWorkflowStreamData } from '@/utils/workflowEvents'
 import { useWorkflowRunAnimation } from '@/components/workflow/composables/useWorkflowRunAnimation'
-import { normalizeStartNodeIdToSys } from '@/utils/workflowChatUtils'
 import { useWorkflowChat } from '@/components/workflow/composables/useWorkflowChat'
 import {
   evaluationStatusLabels, evaluationTagType, useEvaluationResult
 } from '@/components/workflow/composables/useEvaluationResult'
 import { deepClone } from '@/utils/workflowGraph'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
-import {
-  normalizeWorkflowForDify,
-  normalizeConversationVariables
-} from '@/utils/workflowDifyNormalize'
 
 const props = withDefaults(defineProps<{ taskId?: string; examId?: string; mode?: 'standard' | 'experiment' }>(), { taskId: '', mode: 'standard' })
 const labApi = createLabApi(props.examId ? { id: props.examId, taskId: props.taskId } : undefined)
@@ -263,55 +256,17 @@ const experimentSaveLoading = ref(false)
 const restoreLoading = ref(false)
 const resetToTemplateLoading = ref(false)
 
-/** 是否为聊天工作流（仅根据 difyAppMode === 'advanced-chat'）；标准模式用 viewData，实验模式用 currentTask */
-const isChatWorkflow = computed(() => isChatWorkflowUtil(isExperimentMode.value ? currentTask.value?.difyAppMode : viewData.value?.difyAppMode))
+/** 是否为聊天工作流（仅根据 workflowMode === 'chat'）；标准模式用 viewData，实验模式用 currentTask */
+const isChatWorkflow = computed(() => isChatWorkflowUtil(isExperimentMode.value ? currentTask.value?.workflowMode : viewData.value?.workflowMode))
 
 /** 运行记录用：当前任务名称 */
 const currentTaskName = computed(() => isExperimentMode.value ? (currentTask.value?.name ?? '') : (viewData.value?.taskName ?? ''))
 
-/** 运行记录用：当前 difyAppMode */
-const difyAppMode = computed(() => isExperimentMode.value ? currentTask.value?.difyAppMode : viewData.value?.difyAppMode)
-
-/** 全局变量（两模式共用 composable，布局内渲染按钮与抽屉） */
-const {
-  environmentVariablesList,
-  conversationVariablesList,
-  featuresConfig,
-  globalVarsDrawerVisible,
-  syncConversationVariablesFromGraph,
-  addEnvironmentVariable,
-  removeEnvironmentVariable,
-  touchEnvironmentVariables,
-  addConversationVariable,
-  removeConversationVariable,
-  touchConversationVariables,
-  touchFeatures,
-  openDrawer: openGlobalVarsDrawer,
-  setDrawerVisible: setGlobalVarsDrawerVisible
-} = useConversationVariables({
-  getGraphData: () => isExperimentMode.value
-    ? (studentWorkflow.value?.graphData ?? currentTask.value?.templateGraph)
-    : (viewData.value?.state?.graphData ?? viewData.value?.taskGraphData),
-  isChatWorkflow,
-  getFallbackGraphData: () => isExperimentMode.value
-    ? currentTask.value?.templateGraph
-    : viewData.value?.taskGraphData,
-  getAppMode: () => difyAppMode.value
-})
-
-function currentTopLevelGraph(base: unknown, graphDiff: unknown) {
-  return normalizeWorkflowForDify({
-    base,
-    graph: graphDiff as Record<string, unknown>,
-    appMode: difyAppMode.value,
-    features: featuresConfig.value,
-    environmentVariables: environmentVariablesList.value,
-    conversationVariables: conversationVariablesList.value
-  })
-}
-
-function currentConversationVariablesPayload() {
-  return normalizeConversationVariables(conversationVariablesList.value, difyAppMode.value)
+/** 运行记录用：当前 workflowMode */
+const workflowMode = computed(() => isExperimentMode.value ? currentTask.value?.workflowMode : viewData.value?.workflowMode)
+// 保存、交卷和两类运行传递完全相同的图。会话和附件只属于本次请求。
+function currentWorkflow() {
+  return { graph: generateDiff() }
 }
 
 // 同屏实验台：右侧 Insight Panel 常驻，不再使用弹窗/抽屉显隐
@@ -321,7 +276,6 @@ const validateLoading = ref(false)
 const completeLoading = ref(false)
 const runLoading = ref(false)
 const resetLoading = ref(false)
-const currentDifyTaskId = ref<string | null>(null)
 const currentRunId = ref<string | null>(null)
 const currentRunStatus = ref('')
 const runAbortController = ref<AbortController | null>(null)
@@ -336,7 +290,7 @@ const {
 } = useRunHistory(taskId, currentUserId)
 
 	/** 仅声明用到的实例方法，避免 InstanceType<typeof WorkflowWorkbenchLayout> 导致堆栈深度过高 */
-	const layoutRef = ref<{ focusNodeById?: (nodeId: string) => void } | null>(null)
+	const layoutRef = ref<{ focusNodeById?: (nodeId: string) => void; showRunPanel?: () => void } | null>(null)
 	/** 运行刚结束，用于右侧回答区飞入高亮动效 */
 	const runJustFinished = ref(false)
 	const activeNodeId = ref<string | null>(null)
@@ -357,6 +311,11 @@ const {
 } = useWorkflowRunAnimation(logEntries)
 /** 本次运行累积的流式输出正文，用于结果展示 */
 const lastRunResultText = ref('')
+const lastRunOutputFields = ref<WorkflowOutputField[]>([])
+function resetRunOutput() {
+  lastRunResultText.value = ''
+  lastRunOutputFields.value = []
+}
 const lastRunInputSummary = ref('')
 /** 本次运行失败时的错误信息（workflow_finished status 为 failed 时设置） */
 const lastRunError = ref('')
@@ -367,42 +326,16 @@ const {
   chatInput,
   conversationId,
   parentMessageId,
-  ttsAudioChunks,
-  chatSttLoading,
   abortController: chatAbortController,
-  chatSpeechAudioPlayingIndex,
-  handleChatPlayAudio,
-  handleChatStopAudio,
-  clearTtsCache: _clearTtsCache,
-  playBlobForIndex: _playBlobForIndex,
   pushUserMessage: _pushUserMessage,
   pushAssistantPlaceholder: _pushAssistantPlaceholder,
   clearChat: _clearChat
-} = useWorkflowChat({ getUserId: () => currentUserId.value })
+} = useWorkflowChat()
 
 const { assertPreflightNotRunning } = useWorkflowRunPreflight({
   getUserId: () => currentUserId.value,
   onPreflightBlocked: (message) => appendLog(message, 'info')
 })
-
-async function handleChatVoiceInput(blob: Blob) {
-  if (!currentUserId.value) {
-    ElMessage.warning('未登录')
-    return
-  }
-  chatSttLoading.value = true
-  try {
-    const text = await labSpeechApi.audioToText(blob)
-    const t = (text || '').trim()
-    if (t) {
-      chatInput.value = chatInput.value ? `${chatInput.value.trimEnd()} ${t}` : t
-    }
-  } catch (e: any) {
-    ElMessage.error(e?.message || '语音识别失败')
-  } finally {
-    chatSttLoading.value = false
-  }
-}
 
 /** 统一的 SSE 事件处理器（标准/实验统一） */
 function handleSSEEvent(eventData: any) {
@@ -416,41 +349,25 @@ function handleSSEEvent(eventData: any) {
   if (eventData.event === 'error') {
     lastRunError.value = workflowErrorToChinese(eventData.message || eventData.data?.message || '执行失败')
   }
-  processDifySSEEvent(eventData, {
+  processWorkflowEvent(eventData, {
     pushEntry,
     appendLog,
-    addChunkText: (text) => { lastRunResultText.value += text },
-    appendStreamChunk: (text, assistantPlain) => {
-      lastRunResultText.value += text
+    onOutputFields: (fields) => { lastRunOutputFields.value = fields },
+    onText: (text) => {
+      lastRunResultText.value = text
       if (isChatWorkflow.value) {
         const last = chatMessages.value[chatMessages.value.length - 1]
-        if (last && last.role === 'assistant' && assistantPlain) last.content += assistantPlain
+        if (last?.role === 'assistant') last.content = text
       }
     },
-    setTaskId: (id) => { if (!currentDifyTaskId.value) currentDifyTaskId.value = id },
-    setConversationId: (id) => { conversationId.value = id },
-    setParentMessageId: (id) => { parentMessageId.value = id },
-    onTtsAudioChunk: (b64) => {
-      if (isChatWorkflow.value && b64) ttsAudioChunks.value.push(b64)
+    onChatTurn: (thread, parent) => {
+      conversationId.value = thread
+      parentMessageId.value = parent
     },
-    onTtsEnd: () => {
-      if (!isChatWorkflow.value) return
-      const chunks = [...ttsAudioChunks.value]
-      ttsAudioChunks.value = []
-      if (chunks.length === 0) return
-      try {
-        const blob = base64ChunksToAudioBlob(chunks)
-        const idx = chatMessages.value.length - 1
-        if (idx >= 0 && chatMessages.value[idx]?.role === 'assistant') {
-          _playBlobForIndex(idx, blob)
-        }
-      } catch {
-        /* ignore */
-      }
-    },
-    onWorkflowFinished: () => { clearActiveOnFinish() },
-    onWorkflowFinishedWithStatus: (status, error) => {
+    onFinished: (status, error) => {
+      clearActiveOnFinish()
       if (status === 'failed') lastRunError.value = workflowErrorToChinese(error || '执行失败')
+      if (status === 'unknown') lastRunError.value = '运行结果待核对，请先查看运行记录，避免重复调用外部服务。'
       if (stopLoading.value) {
         if (status === 'stopped') ElMessage.success(eventData.data?.reason === 'queue_cancelled' ? '已取消排队' : '引擎已确认停止')
         else ElMessage.info('运行已结束，以实际运行结果为准')
@@ -471,24 +388,70 @@ const rightPanelRunLoading = computed(() => isExperimentMode.value ? experimentR
 const rightPanelCanRun = computed(() => isExperimentMode.value
   ? (!experimentVersionOutdated.value && !!studentWorkflow.value?.id && !!studentWorkflow.value?.graphData)
   : canRun.value)
+// 只解释已有的运行条件，运行前仍由各模式的处理函数进行校验。
+const rightPanelRunHint = computed(() => {
+  if (rightPanelCanRun.value || rightPanelRunLoading.value) return ''
+  if (isExperimentMode.value) {
+    if (experimentVersionOutdated.value) return '重置为新模板后即可运行'
+    return studentWorkflow.value?.id ? '请先保存工作流配置' : '请先加载工作流'
+  }
+  if (protocolOutdated.value) return '重置进度后即可使用新版步骤'
+  return viewData.value?.protocol ? '完成全部演练步骤后即可运行' : '请先加载演练步骤'
+})
 const rightPanelRunHandler = computed(() => {
   if (isExperimentMode.value) return isChatWorkflow.value ? runChatWorkflow : runWorkflow
   return isChatWorkflow.value ? runStandardChat : runStandard
 })
+const resumingChat = ref(false)
+let resumeEpoch = 0
+watch([taskId, effectiveMode, runHistoryDrawerVisible], () => {
+  // 切换课程或关闭抽屉时，迟到的请求不得替换当前对话。
+  resumeEpoch++
+  resumingChat.value = false
+})
+
+async function resumeConversation(id: string) {
+  if (resumingChat.value || rightPanelRunLoading.value || props.examId || !isChatWorkflow.value) return
+  const ticket = ++resumeEpoch
+  resumingChat.value = true
+  try {
+    const snapshot = await labApi.resumeConversation(effectiveMode.value, taskId.value, id)
+    if (ticket !== resumeEpoch || rightPanelRunLoading.value || !runHistoryDrawerVisible.value) return
+    if (!snapshot?.parentMessageId || snapshot.conversationId !== id || !snapshot.messages?.length) {
+      ElMessage.warning('本会话暂时不可继续，请新建对话')
+      return
+    }
+    // 不从执行预览拼接提示词，不提交历史正文。保留输入框里尚未发出的草稿。
+    const draft = chatInput.value
+    _clearChat()
+    chatInput.value = draft
+    chatMessages.value = snapshot.messages.flatMap(pair => [
+      { role: 'user' as const, content: pair.question },
+      { role: 'assistant' as const, content: pair.answer }
+    ])
+    conversationId.value = snapshot.conversationId
+    parentMessageId.value = snapshot.parentMessageId
+    clearDetailTrace()
+    runHistoryDrawerVisible.value = false
+    layoutRef.value?.showRunPanel?.()
+    if (snapshot.turn > snapshot.messages.length) ElMessage.info('已载入最近 ' + snapshot.messages.length + ' 轮问答')
+  } catch (error: any) {
+    if (ticket === resumeEpoch) ElMessage.warning(error?.message || '会话不可用，请新建对话')
+  } finally {
+    if (ticket === resumeEpoch) resumingChat.value = false
+  }
+}
+
 const rightPanelChatInput = chatInput
 const rightPanelChatMessages = chatMessages
-const rightPanelChatAudioIndex = chatSpeechAudioPlayingIndex
-const rightPanelChatSttLoading = chatSttLoading
 const rightPanelStopHandler = () => stopRunClick()
-const rightPanelPlayAudioHandler = handleChatPlayAudio
-const rightPanelStopAudioHandler = handleChatStopAudio
 
 function getRunFailureMessage(error: any, contextText: string): string {
   const status = error?.status || error?.response?.status
   const code = error?.code || error?.response?.data?.error?.code || error?.response?.data?.code
   const raw = String(error?.message || '')
   if (code === 'runtime_busy') {
-    return 'Dify 引擎当前并发已满，请稍后重试'
+    return '当前运行数量已达上限，请稍后重试'
   }
   if (status === 500) {
     return `${contextText}服务暂时异常（500），请稍后重试；若持续出现请联系教师。`
@@ -513,13 +476,12 @@ async function executeWorkflowRun(payload: LabRunRequest, mode: 'standard' | 'ex
     return fields.length === 1 ? text : `${key}：${text}`
   }).join('\n')
   loading.value = true
-  currentDifyTaskId.value = null
   currentRunId.value = null
   runAbortController.value = null
   detailTraceRef.value = null
   selectedTraceForDetailRef.value = null
   clearLogEntries()
-  lastRunResultText.value = ''
+  resetRunOutput()
   lastRunError.value = ''
   clearActiveOnFinish()
   focusNodeId.value = null
@@ -556,7 +518,6 @@ async function executeWorkflowRun(payload: LabRunRequest, mode: 'standard' | 'ex
     if (chat && last?.role === 'assistant' && !last.content.trim()) last.content = message
   } finally {
     loading.value = false
-    currentDifyTaskId.value = null
     currentRunId.value = null
     currentRunStatus.value = ''
     runAbortController.value = null
@@ -650,19 +611,6 @@ const effectiveLogEntries = computed<LogEntry[]>(() =>
   displayedTrace.value ? logEntriesFromTrace.value : logEntries.value
 )
 
-/** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
-const nodeConfigByNodeId = computed<Record<string, { code?: string; code_language?: string }>>(() => {
-  const nodes = taskStore.originalGraph?.nodes ?? []
-  const map: Record<string, { code?: string; code_language?: string }> = {}
-  for (const n of nodes) {
-    const t = n.data?.type ?? n.data?.originalType ?? n.type
-    if (t === 'code') {
-      map[n.id] = { code: n.data?.code ?? '', code_language: n.data?.code_language ?? 'python3' }
-    }
-  }
-  return map
-})
-
 /** 配置气泡打开时高亮与选中节点相连的边 */
 const highlightEdgeIdsWhenConfigOpen = computed(() => {
   const node = selectedNode.value
@@ -702,11 +650,10 @@ const workbenchContext = computed(() => {
       canvasStepPolicy: undefined,
       canvasCurrentStep: undefined,
       nodeExecutionByNodeId: nodeExecutionByNodeId.value,
-      nodeConfigByNodeId: nodeConfigByNodeId.value,
       focusNodeId: experimentFocusNodeId.value,
       highlightNodeIds: [],
       highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
-      difyAppMode: currentTask.value?.difyAppMode ?? undefined,
+      workflowMode: currentTask.value?.workflowMode ?? undefined,
       stepAllowedNodeTypes: undefined,
       guideSteps: taskStepsValue,
       guideAllowComplete: !experimentVersionOutdated.value,
@@ -730,21 +677,6 @@ const workbenchContext = computed(() => {
       onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
       taskDescription: currentTask.value?.description ?? '',
       guideAllCompleted: taskStepsValue.length === 0 ? true : taskStepsValue.every((s: any) => s.status === 'done'),
-      appConfig: isChatWorkflow.value ? {
-        environmentList: environmentVariablesList,
-        conversationList: conversationVariablesList,
-        features: featuresConfig,
-        drawerVisible: globalVarsDrawerVisible,
-        addEnvironment: addEnvironmentVariable,
-        removeEnvironment: removeEnvironmentVariable,
-        touchEnvironment: touchEnvironmentVariables,
-        addConversation: addConversationVariable,
-        removeConversation: removeConversationVariable,
-        touchConversation: touchConversationVariables,
-        touchFeatures,
-        openDrawer: openGlobalVarsDrawer,
-        setDrawerVisible: setGlobalVarsDrawerVisible
-      } : undefined
     } as unknown as WorkbenchLayoutContext
   }
 
@@ -759,11 +691,10 @@ const workbenchContext = computed(() => {
     canvasStepPolicy: effectiveStepPolicy.value,
     canvasCurrentStep: currentStep.value,
     nodeExecutionByNodeId: nodeExecutionByNodeId.value,
-    nodeConfigByNodeId: nodeConfigByNodeId.value,
     focusNodeId: focusNodeId.value,
     highlightNodeIds: [],
     highlightEdgeIds: highlightEdgeIdsWhenConfigOpen.value,
-    difyAppMode: viewData.value?.difyAppMode ?? undefined,
+    workflowMode: viewData.value?.workflowMode ?? undefined,
     stepAllowedNodeTypes: isAllStepsCompleted.value ? [] : stepAllowedNodeTypesForSidebar.value,
     guideSteps: guidedSteps.value,
     guideShowReset: false,
@@ -786,21 +717,6 @@ const workbenchContext = computed(() => {
     onRunHistoryDrawerOpen: onRunHistoryDrawerOpen,
     taskDescription: viewData.value?.taskDescription ?? '',
     guideAllCompleted: isAllStepsCompleted.value,
-    appConfig: isChatWorkflow.value ? {
-      environmentList: environmentVariablesList,
-      conversationList: conversationVariablesList,
-      features: featuresConfig,
-      drawerVisible: globalVarsDrawerVisible,
-      addEnvironment: addEnvironmentVariable,
-      removeEnvironment: removeEnvironmentVariable,
-      touchEnvironment: touchEnvironmentVariables,
-      addConversation: addConversationVariable,
-      removeConversation: removeConversationVariable,
-      touchConversation: touchConversationVariables,
-      touchFeatures,
-      openDrawer: openGlobalVarsDrawer,
-      setDrawerVisible: setGlobalVarsDrawerVisible
-    } : undefined
   } as unknown as WorkbenchLayoutContext
 })
 
@@ -816,38 +732,53 @@ const hasFileUpload = computed(() => startNodeHasFileVariable.value)
 
 const uploadedFileId = ref<string | null>(null)
 const uploadedFileName = ref('')
-const uploadedFileType = ref('document')
 const fileUploadLoading = ref(false)
+let uploadGeneration = 0
 
 const doUploadFile = async (file: File) => {
   const uploadTaskId = isStandardMode.value ? taskId.value : effectiveTaskId.value
-  if (!file || !currentUserId.value || !uploadTaskId) return
+  if (!file || !currentUserId.value || !uploadTaskId || fileUploadLoading.value) return
+  const generation = ++uploadGeneration
   try {
     fileUploadLoading.value = true
     const mode = isStandardMode.value ? 'standard' : 'experiment'
     const res = await labApi.uploadFile(currentUserId.value, uploadTaskId, file, mode)
+    if (generation !== uploadGeneration) return
     if (!res?.id) throw new Error('上传未返回文件 ID')
     uploadedFileId.value = res.id
     uploadedFileName.value = file.name
-    const category = file.type.split('/')[0]
-    uploadedFileType.value = ['image', 'audio', 'video'].includes(category) ? category : 'document'
   } catch (e: any) {
-    ElMessage.error(e?.message || '上传失败')
+    if (generation === uploadGeneration) ElMessage.error(e?.message || '上传失败')
   } finally {
-    fileUploadLoading.value = false
+    if (generation === uploadGeneration) fileUploadLoading.value = false
   }
 }
 
 const clearUploadedFile = () => {
+  uploadGeneration++
+  fileUploadLoading.value = false
   uploadedFileId.value = null
   uploadedFileName.value = ''
+}
+
+watch([effectiveTaskId, currentUserId, effectiveMode, () => startNodeFileVariable.value?.name], clearUploadedFile)
+
+function attachmentReady() {
+  if (fileUploadLoading.value) {
+    ElMessage.warning('请等待附件上传完成')
+    return false
+  }
+  if (startNodeFileVariable.value?.required && !uploadedFileId.value) {
+    ElMessage.warning('请先上传附件')
+    return false
+  }
+  return true
 }
 
 function addUploadedFile(inputs: Record<string, unknown>) {
   const variable = startNodeFileVariable.value
   if (!variable || !uploadedFileId.value) return
-  const file = { type: uploadedFileType.value, transfer_method: 'local_file', upload_file_id: uploadedFileId.value }
-  inputs[variable.name] = variable.multiple ? [file] : file
+  inputs[variable.name] = { attachmentId: uploadedFileId.value }
 }
 
 function fillTestInputs(variableValues: Record<string, string>) {
@@ -881,7 +812,7 @@ const guidedSteps = computed<GuideStep[]>(() => {
     let status: GuideStep['status'] = 'wait'
     if (!protocolOutdated.value && i < idx) status = 'done'
     else if (!protocolOutdated.value && i === idx) status = 'active'
-    const targetNodeId = (s as any).validators?.find((v: any) => v.type === 'NODE_EXISTS')?.nodeId ?? (s as any).targetNodeId
+    const targetNodeId = s.validators?.find(v => v.type === 'NODE_EXISTS')?.nodeId ?? s.policy?.targetNodeId
     return {
       id: s.stepId || String(i + 1),
       title: s.title,
@@ -896,6 +827,13 @@ const guidedSteps = computed<GuideStep[]>(() => {
 // 后端返回按协议内容计算的版本；步骤数量相同也可能是另一套教学要求。
 const experimentVersionOutdated = computed(() => !!studentWorkflow.value && !!currentTask.value &&
   (studentWorkflow.value.taskVersionId ?? null) !== (currentTask.value.publishedVersionId ?? null))
+
+// 只有独立的自由实验向检索节点提供调试上下文，公开测试、标准演练和教师画布不提供。
+provide(experimentTrialKey, computed(() => {
+  const versionId = studentWorkflow.value?.taskVersionId
+  if (!isExperimentMode.value || props.examId || !versionId || !effectiveTaskId.value || experimentVersionOutdated.value) return null
+  return { taskId: effectiveTaskId.value, versionId }
+}))
 
 const protocolOutdated = computed(() => !!viewData.value?.state &&
   viewData.value.state.protocolVersion !== viewData.value.protocol?.version)
@@ -938,9 +876,7 @@ const handleSubmitTask = async () => {
   if (!currentUserId.value || !taskId.value || !canSubmit.value || submitLoading.value) return
   submitLoading.value = true
   try {
-    const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
-    const graph = generateDiff()
-    const submissionGraph = currentTopLevelGraph(base, isChatWorkflow.value ? normalizeStartNodeIdToSys(graph) : graph)
+    const submissionGraph = currentWorkflow()
     await labApi.submitTask(taskId.value, 'standard', submissionGraph)
     await loadView()
     void refreshEvaluation()
@@ -989,12 +925,7 @@ const stepAllowedNodeTypesForSidebar = computed(() => {
   const types = new Set<string>()
   for (const v of step.validators) {
     if (v.type !== 'NODE_EXISTS' || !v.nodeType) continue
-    const requiredNodeId = (v as any).nodeId ?? (v as any).node_id
-    if (!requiredNodeId) {
-      types.add(v.nodeType)
-      continue
-    }
-    if (!nodeIdsOnCanvas.has(requiredNodeId)) types.add(v.nodeType)
+    if (v.nodeId && !nodeIdsOnCanvas.has(v.nodeId)) types.add(v.nodeType)
   }
   return Array.from(types)
 })
@@ -1005,24 +936,21 @@ const stepDerivedFromValidators = computed(() => {
   if (!step?.validators?.length) {
     return {
       allowedAddNodeTypes: [] as string[],
-      allowedConnect: [] as Array<{ sourceNodeId: string; targetNodeId: string }>,
+      allowedConnect: [] as Array<{ sourceNodeId: string; targetNodeId: string; sourceHandle?: string }>,
       allowEditNodeIds: [] as string[],
       editableFieldsByNodeId: {} as Record<string, string[]>
     }
   }
   const allowedAddNodeTypes = new Set<string>()
-  const allowedConnect: Array<{ sourceNodeId: string; targetNodeId: string }> = []
+  const allowedConnect: Array<{ sourceNodeId: string; targetNodeId: string; sourceHandle?: string }> = []
   const editableFieldsByNodeId: Record<string, string[]> = {}
   for (const v of step.validators) {
     if (v.type === 'NODE_EXISTS' && v.nodeType) allowedAddNodeTypes.add(v.nodeType)
     if (v.type === 'EDGE_EXISTS') {
-      const src = (v as any).sourceNodeId ?? (v as any).source_node_id
-      const tgt = (v as any).targetNodeId ?? (v as any).target_node_id
-      if (src != null && src !== '' && tgt != null && tgt !== '') {
-        allowedConnect.push({ sourceNodeId: String(src), targetNodeId: String(tgt) })
-      }
+      const { sourceNodeId, targetNodeId, sourceHandle } = v
+      if (sourceNodeId && targetNodeId) allowedConnect.push({ sourceNodeId, targetNodeId, sourceHandle })
     }
-    const fieldPath = (v as any).fieldPath ?? (v as any).field_path
+    const fieldPath = v.fieldPath
     if (v.type === 'FIELD_EQUALS' && v.nodeId && fieldPath) {
       if (!editableFieldsByNodeId[v.nodeId]) editableFieldsByNodeId[v.nodeId] = []
       if (!editableFieldsByNodeId[v.nodeId].includes(fieldPath)) {
@@ -1051,9 +979,9 @@ const handleReset = async () => {
     await labApi.resetState(currentUserId.value, taskId.value, 'standard')
     ElMessage.success('重置成功')
     
-    // 新模板和变量需要新的 Dify 会话，不能继续沿用重置前的会话值。
+  // 重置进度后，旧会话中的消息与当前图不再匹配。
     _clearChat()
-    lastRunResultText.value = ''
+    resetRunOutput()
     lastRunInputSummary.value = ''
     lastRunError.value = ''
     clearLogEntries()
@@ -1085,7 +1013,6 @@ const loadView = async () => {
 
   taskStore.setTaskData(graphObj, undefined, [])
   taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
-  syncConversationVariablesFromGraph()
 }
 
 onMounted(async () => {
@@ -1135,10 +1062,7 @@ const saveGraph = async () => {
   if (!currentUserId.value) return
   try {
     saveLoading.value = true
-    let graphDiff = generateDiff()
-    if (isChatWorkflow.value) graphDiff = normalizeStartNodeIdToSys(graphDiff)
-    const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
-    const graphData = currentTopLevelGraph(base, graphDiff)
+    const graphData = currentWorkflow()
     const state = await labApi.saveWorkflow({
       userId: currentUserId.value,
       taskId: taskId.value,
@@ -1147,7 +1071,6 @@ const saveGraph = async () => {
     if (viewData.value) viewData.value.state = state as any
     taskStore.setTaskData(processGraphData(state.graphData), undefined, [])
     taskStore.setStepPolicy(effectiveStepPolicy.value || null, stepDerivedFromValidators.value)
-    syncConversationVariablesFromGraph()
     // 保存后按新图的 Start 节点刷新实验输入，与画布一致
     const newGraphObj = processGraphData(state.graphData)
     const valueMapFromCurrent = new Map(inputList.value.map((p) => [p.key, p.value]))
@@ -1317,12 +1240,11 @@ const runStandard = async () => {
     ElMessage.warning('请先完成所有步骤')
     return
   }
-  if (!(await assertPreflightNotRunning()) || runLoading.value) return
+  if (!attachmentReady() || !(await assertPreflightNotRunning()) || runLoading.value) return
 
   const inputs = buildInputsFromParams(inputList.value)
   addUploadedFile(inputs)
-  const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
-  const runtimeGraph = currentTopLevelGraph(base, generateDiff())
+  const runtimeGraph = currentWorkflow()
 
   await executeWorkflowRun(
     { userId: currentUserId.value, taskId: taskId.value, inputs, graph: runtimeGraph }, 'standard', false)
@@ -1333,15 +1255,13 @@ const runStandardChat = async () => {
   if (!currentUserId.value || !canRun.value || runLoading.value) return
   const query = chatInput.value?.trim() || ''
   if (!query) return
-  if (!(await assertPreflightNotRunning()) || runLoading.value) return
+  if (!attachmentReady() || !(await assertPreflightNotRunning()) || runLoading.value) return
   chatMessages.value.push({ role: 'user', content: query })
   chatMessages.value.push({ role: 'assistant', content: '' })
   chatInput.value = ''
-  ttsAudioChunks.value = []
   const inputs = buildInputsFromParams(inputList.value)
   addUploadedFile(inputs)
-  const base = viewData.value?.state?.graphData ?? viewData.value?.taskGraphData ?? {}
-  const runtimeGraph = currentTopLevelGraph(base, normalizeStartNodeIdToSys(generateDiff()))
+  const runtimeGraph = currentWorkflow()
   const payload: import('@/api/labApi').LabRunRequest = {
     userId: currentUserId.value,
     taskId: taskId.value,
@@ -1349,8 +1269,7 @@ const runStandardChat = async () => {
     graph: runtimeGraph,
     query,
     conversation_id: conversationId.value ?? undefined,
-    parent_message_id: parentMessageId.value ?? undefined,
-    conversation_variables: currentConversationVariablesPayload()
+    parent_message_id: parentMessageId.value ?? undefined
   }
   await executeWorkflowRun(payload, 'standard', true)
 }
@@ -1437,10 +1356,6 @@ const experimentHandleTaskSelect = async (id: string) => {
   studentWorkflow.value = null
   selectedNode.value = null
   freeModeCompletedSteps.value = []
-  environmentVariablesList.value = []
-  conversationVariablesList.value = []
-  featuresConfig.value = {}
-  setGlobalVarsDrawerVisible(false)
   chatMessages.value = []
   conversationId.value = null
   parentMessageId.value = null
@@ -1482,7 +1397,6 @@ const fetchStudentWorkflow = async () => {
     taskStore.setTaskData(graphObj ? deepClone(graphObj) : { nodes: [], edges: [] }, undefined, [])
     taskStore.setStepPolicy(null)
     syncInputParams()
-    syncConversationVariablesFromGraph()
   } catch (error) {
     console.error('获取学员工作流失败', error)
     if (currentTask.value) {
@@ -1490,7 +1404,6 @@ const fetchStudentWorkflow = async () => {
       taskStore.setTaskData(graphObj ? deepClone(graphObj) : { nodes: [], edges: [] }, undefined, [])
       taskStore.setStepPolicy(null)
       syncInputParams()
-      syncConversationVariablesFromGraph()
     }
   }
 }
@@ -1547,9 +1460,8 @@ const handleResetToTemplate = async () => {
     localTask.value = await taskApi.getTaskById(effectiveTaskId.value)
     await fetchStudentWorkflow()
     syncInputParams()
-    syncConversationVariablesFromGraph()
     _clearChat()
-    lastRunResultText.value = ''
+    resetRunOutput()
     lastRunError.value = ''
     clearLogEntries()
     ElMessage.success('已重置为任务初始模板')
@@ -1570,27 +1482,12 @@ const saveWorkflow = async () => {
   if (!studentWorkflow.value) return
   experimentSaveLoading.value = true
   try {
-    let graphDiff = generateDiff()
-    if (isChatWorkflow.value) graphDiff = normalizeStartNodeIdToSys(graphDiff)
-    if (!validateDifyDSLGraph(graphDiff)) {
+    const graphDiff = generateDiff()
+    if (!validateWorkflowGraph(graphDiff)) {
       ElMessage.warning('图结构校验未完全通过，请检查节点 id、类型与位置后重试')
+      return
     }
-    let baseData: any = {}
-    try {
-      if (studentWorkflow.value.graphData) {
-        baseData = typeof studentWorkflow.value.graphData === 'string'
-          ? JSON.parse(studentWorkflow.value.graphData)
-          : studentWorkflow.value.graphData
-      } else if (currentTask.value?.templateGraph) {
-        baseData = typeof currentTask.value.templateGraph === 'string'
-          ? JSON.parse(currentTask.value.templateGraph)
-          : currentTask.value.templateGraph
-      }
-    } catch (e) {
-      console.warn('解析基础数据失败，将创建新结构', e)
-    }
-    if (!baseData) baseData = {}
-    const finalData = currentTopLevelGraph(baseData, graphDiff)
+    const finalData = { graph: graphDiff }
     studentWorkflow.value.graphData = finalData
     const res = await labApi.saveWorkflow({ userId: currentUserId.value, taskId: effectiveTaskId.value, graphData: studentWorkflow.value.graphData }, 'experiment') as any
     if (res) {
@@ -1599,7 +1496,6 @@ const saveWorkflow = async () => {
       taskStore.setTaskData(graphObj ? deepClone(graphObj) : { nodes: [], edges: [] }, undefined, [])
       taskStore.setStepPolicy(null)
       syncInputParams()
-      syncConversationVariablesFromGraph()
       ElMessage.success('保存成功')
     }
   } catch (error) {
@@ -1621,14 +1517,14 @@ const runWorkflow = async () => {
     ElMessage.warning(studentWorkflow.value?.id ? '请先保存配置' : '工作流未初始化')
     return
   }
-  if (!(await assertPreflightNotRunning('experiment')) || experimentRunLoading.value) return
+  if (!attachmentReady() || !(await assertPreflightNotRunning('experiment')) || experimentRunLoading.value) return
   const inputs = buildInputsFromParams(experimentInputList.value)
   addUploadedFile(inputs)
   const req: LabRunRequest = {
     inputs,
     userId: currentUserId.value,
     taskId: effectiveTaskId.value,
-    graph: currentTopLevelGraph(studentWorkflow.value.graphData, generateDiff())
+    graph: currentWorkflow()
   }
   await executeWorkflowRun(req, 'experiment', false)
 }
@@ -1648,7 +1544,7 @@ const runChatWorkflow = async () => {
     ElMessage.warning('请先保存配置')
     return
   }
-  if (!(await assertPreflightNotRunning('experiment')) || experimentRunLoading.value) return
+  if (!attachmentReady() || !(await assertPreflightNotRunning('experiment')) || experimentRunLoading.value) return
   const query = chatInput.value?.trim() || ''
   if (!query) {
     ElMessage.warning('请输入消息')
@@ -1657,9 +1553,7 @@ const runChatWorkflow = async () => {
   chatMessages.value.push({ role: 'user', content: query })
   chatMessages.value.push({ role: 'assistant', content: '' })
   chatInput.value = ''
-  ttsAudioChunks.value = []
-  const graphDiff = normalizeStartNodeIdToSys(generateDiff())
-  const graphPayload = currentTopLevelGraph(studentWorkflow.value.graphData, graphDiff)
+  const graphPayload = currentWorkflow()
   const inputs = buildInputsFromParams(experimentInputList.value)
   addUploadedFile(inputs)
   const req: LabRunRequest = {
@@ -1668,10 +1562,8 @@ const runChatWorkflow = async () => {
     graph: graphPayload,
     query,
     inputs,
-    files: [],
     conversation_id: conversationId.value ?? undefined,
-    parent_message_id: parentMessageId.value ?? undefined,
-    conversation_variables: currentConversationVariablesPayload()
+    parent_message_id: parentMessageId.value ?? undefined
   }
   await executeWorkflowRun(req, 'experiment', true)
 }

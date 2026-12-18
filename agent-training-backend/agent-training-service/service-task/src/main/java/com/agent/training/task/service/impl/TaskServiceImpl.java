@@ -1,5 +1,6 @@
 package com.agent.training.task.service.impl;
 
+import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.model.PageResult;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -71,6 +72,7 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
 
     @Override
     public TaskRepository createTask(TaskRepository task) {
+        validateMode(task.getWorkflowMode());
         log.info("创建任务: name={}", task.getName());
         task.setPublishStatus("DRAFT");
         task.setPublishedAt(null);
@@ -81,6 +83,8 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
 
     @Override
     public TaskRepository updateTask(UUID id, TaskRepository task) {
+        // 修改草稿允许只提交变更字段。显式填写模式时应在写库前报出可读错误。
+        if (task.getWorkflowMode() != null) validateMode(task.getWorkflowMode());
         log.info("更新任务草稿: id={}", id);
         task.setPublishStatus(null);
         task.setPublishedAt(null);
@@ -90,6 +94,11 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
         return getById(id);
     }
 
+    private static void validateMode(String mode) {
+        if (!"workflow".equals(mode) && !"chat".equals(mode)) {
+            throw new BusinessException("bad_request", "该工作流模式不受支持");
+        }
+    }
     @Override
     public boolean deleteTask(UUID id) {
         log.info("删除任务: id={}", id);
@@ -116,7 +125,7 @@ public class TaskServiceImpl extends ServiceImpl<TaskRepositoryMapper, TaskRepos
                 .select(TaskRepository.class, c -> {
                     String property = c.getProperty();
                     return !"description".equals(property) &&
-                            !"difyGraph".equals(property) &&
+                            !"referenceGraph".equals(property) &&
                             !"templateGraph".equals(property) &&
                             !"testCases".equals(property) &&
                             !"standardStepProtocol".equals(property);

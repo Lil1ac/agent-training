@@ -2,9 +2,6 @@ package com.agent.training.lab.common.runtime;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -12,26 +9,39 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Map;
 import java.util.UUID;
 import java.util.List;
-import java.nio.charset.StandardCharsets;
-import org.springframework.http.codec.ServerSentEvent;
 
 /** 持久化排队的事务边界：容量检查与写入必须在同一个短事务中完成。 */
 @Repository
 @RequiredArgsConstructor
 public class WorkflowRunQueueStore {
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
     private final WorkflowRunStore runs;
     private final WorkflowRunQueueProperties settings;
 
-    public record Payload(String appMode, DifyWorkflowRunRequest request, Object traceInputs) {}
-    public record Claim(WorkflowRun run, UUID token, Map<String,Object> graph, Payload payload) {}
+    public record Payload(String appMode, WorkflowRunRequest request,
+                          com.agent.training.lab.common.runtime.student.StudentWorkflowEngine.Bindings bindings) {}
+    public record Claim(UUID runId, UUID token) {}
     public record Event(long id, String type, String data) {}
 
     public boolean enabled() { return settings.isEnabled(); }
 
     public boolean hasPending(UUID userId) {
-        return enabled() && hasPendingRun(userId);
+        return hasPendingRun(userId);
+    }
+
+    /** 未启用排队时，在同一受理事务内检查学员互斥和执行预算。 */
+    public void checkDirect(UUID userId) {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?::text, 791))", userId);
+        if (hasPendingRun(userId)) {
+            throw new BusinessException("workflow_running", "已有运行正在等待或执行，请先停止该运行");
+        }
+        // 不使用连接池容量作为执行容量。未启用等待队列时超出预算直接拒绝。
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(15116, 791)");
+        if (jdbc.queryForObject("""
+                SELECT count(*) FROM lab_workflow_run WHERE status='RUNNING'
+                """, Integer.class) >= settings.getMaxActive()) {
+            throw new BusinessException("runtime_busy", "Java 工作流执行位置已满，请稍后重试");
+        }
     }
 
     private boolean hasPendingRun(UUID userId) {
@@ -49,19 +59,6 @@ public class WorkflowRunQueueStore {
                       AND r.finished_at<CURRENT_TIMESTAMP-INTERVAL '1 hour'
                     ORDER BY e.id LIMIT 5000)
                 """);
-    }
-
-    public boolean manages(UUID id) {
-        return enabled() && Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT queue_payload IS NOT NULL FROM lab_workflow_run WHERE id=?",Boolean.class,id));
-    }
-
-    /** 只标记本领取者的不确定结果，不允许迟到工作线程影响后一次领取。 */
-    public boolean markUncertain(Claim claim) {
-        return jdbc.update("""
-                UPDATE lab_workflow_run SET status='UNKNOWN',finished_at=CURRENT_TIMESTAMP
-                 WHERE id=? AND status='RUNNING' AND queue_claim_token=? AND terminal_event IS NULL
-                """,claim.run().id(),claim.token())==1;
     }
 
     @Transactional
@@ -92,62 +89,22 @@ public class WorkflowRunQueueStore {
                 UPDATE lab_workflow_run r SET status = 'CLAIMED', queue_claim_token = ?,
                     queue_claim_until = statement_timestamp() + make_interval(secs => ?)
                 FROM ready WHERE r.id = ready.id
-                RETURNING r.id, r.user_id, r.mode, r.graph_data, r.queue_payload
-                """, (row, index) -> new Claim(runs.find(row.getObject("id", UUID.class),
-                        row.getObject("user_id", UUID.class), row.getString("mode")), token,
-                        read(row.getString("graph_data"), Map.class), read(row.getString("queue_payload"), Payload.class)),
+                RETURNING r.id
+                """, (row, index) -> new Claim(row.getObject("id", UUID.class), token),
                 settings.getMaxWaiting(), settings.getMaxActive(), allowWaiting, token, settings.getClaimSeconds());
         return claims.isEmpty() ? null : claims.get(0);
     }
 
-    public boolean beginDispatch(Claim claim) { return runs.beginQueuedDispatch(claim.run().id(),claim.token()); }
-
-    /** 仅用于引擎在 workflow_started 之前明确返回 runtime_busy 的情况。 */
-    @Transactional
-    public void capacityRejected(Claim claim) {
-        lockBudget();
-        var rows=jdbc.queryForList("""
-                SELECT stop_requested_at IS NOT NULL AS stopped,queue_deadline<=CURRENT_TIMESTAMP AS expired
-                 FROM lab_workflow_run WHERE id=? AND queue_claim_token=? AND status='RUNNING' FOR UPDATE
-                """,claim.run().id(),claim.token());
-        if (rows.isEmpty()) return;
-        if (Boolean.TRUE.equals(rows.get(0).get("stopped"))) {
-            runs.recordTerminal(claim.run().id(),WorkflowRun.Status.STOPPED,
-                    "{\"event\":\"workflow_finished\",\"data\":{\"status\":\"stopped\",\"reason\":\"queue_cancelled\"}}",null);
-            return;
-        }
-        boolean expired=Boolean.TRUE.equals(rows.get(0).get("expired"));
-        if (expired || occupancy().waiting() >= settings.getMaxWaiting()) {
-            runs.recordTerminal(claim.run().id(),WorkflowRun.Status.FAILED,json(Map.of("event","error",
-                    "code",expired?"run_queue_timeout":"run_queue_full","message",expired?"等待运行超时":"引擎忙且等待队列已满")),null);
-            return;
-        }
-        jdbc.update("""
-                UPDATE lab_workflow_run SET status='QUEUED',queue_claim_token=NULL,queue_claim_until=NULL,
-                    dispatched_at=NULL,queue_available_at=CURRENT_TIMESTAMP+INTERVAL '500 milliseconds'
-                 WHERE id=? AND queue_claim_token=?
-                """,claim.run().id(),claim.token());
+    public boolean beginDispatch(Claim claim) {
+        return runs.beginQueuedDispatch(claim.runId(), claim.token());
     }
-
-    @Transactional
-    public void appendEvent(Claim claim, ServerSentEvent<String> event) {
-        if (event.data()==null || event.data().isBlank()) return;
-        int bytes = event.data().getBytes(StandardCharsets.UTF_8).length;
-        int updated = jdbc.update("""
-                UPDATE lab_workflow_run SET queue_event_count=queue_event_count+1,queue_event_bytes=queue_event_bytes+?
-                 WHERE id=? AND queue_claim_token=? AND queue_event_count<? AND queue_event_bytes+?<=?
-                """,bytes,claim.run().id(),claim.token(),settings.getMaxEventsPerRun(),bytes,settings.getMaxEventBytesPerRun());
-        if (updated!=1) throw new BusinessException("run_stream_limit", "运行事件超过中继上限或领取已失效，请查询运行审计");
-        jdbc.update("INSERT INTO lab_run_queue_event(run_id,event_type,data) VALUES(?,?,?)",claim.run().id(),event.event(),event.data());
-    }
-
     public List<Event> eventsAfter(UUID runId,long cursor) {
         return jdbc.query("SELECT id,event_type,data FROM lab_run_queue_event WHERE run_id=? AND id>? ORDER BY id LIMIT 128",
                 (row,i)->new Event(row.getLong("id"),row.getString("event_type"),row.getString("data")),runId,cursor);
     }
 
     @Transactional
-    public WorkflowRun enqueue(StudentTaskProgress progress, WorkflowRunKey key, Payload payload) {
+    public WorkflowRun enqueue(StudentTaskProgress progress, WorkflowRunKey key) {
         lockBudget();
         expireWaitingRuns();
 
@@ -171,13 +128,13 @@ public class WorkflowRunQueueStore {
         }
 
         WorkflowRun run = runs.insert(progress, key);
-        // 占位与冻结入参同事务提交。派发器领取令牌后才会发起引擎请求。
+        // 输入和资源绑定由准入事务统一冻结，队列不再单独持有一份执行请求。
         jdbc.update("""
-                UPDATE lab_workflow_run SET status = ?, queue_payload = ?::jsonb,
+                UPDATE lab_workflow_run SET status = ?,
                     queue_deadline = CURRENT_TIMESTAMP + make_interval(secs => ?),
                     queue_available_at = CURRENT_TIMESTAMP
                 WHERE id = ?
-                """, hasSlot ? "CLAIMED" : "QUEUED", json(payload), settings.getMaxWaitSeconds(), run.id());
+                """, hasSlot ? "CLAIMED" : "QUEUED", settings.getMaxWaitSeconds(), run.id());
         return runs.find(run.id(), run.userId(), run.mode());
     }
 
@@ -232,15 +189,5 @@ public class WorkflowRunQueueStore {
                 || ((Number)budget.get("max_active")).intValue() != settings.getMaxActive()) {
             throw new IllegalStateException("Lab queue capacity settings disagree with the database budget");
         }
-    }
-
-    private String json(Object value) {
-        try { return mapper.writeValueAsString(value); }
-        catch (JsonProcessingException error) { throw new IllegalArgumentException("Invalid queued run payload", error); }
-    }
-
-    private <T> T read(String value, Class<T> type) {
-        try { return mapper.readValue(value,type); }
-        catch (JsonProcessingException error) { throw new IllegalStateException("Invalid stored queue payload",error); }
     }
 }

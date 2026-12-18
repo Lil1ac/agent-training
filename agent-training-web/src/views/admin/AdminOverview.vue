@@ -56,7 +56,7 @@ const groups = [
 .admin-overview {
   display: grid;
   min-width: 0;
-  gap: 24px;
+  gap: var(--portal-gap);
 }
 .entry-header, .workspace-links, .workspace-links a {
   display: flex;
@@ -75,45 +75,53 @@ const groups = [
 .entry-groups {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 16px;
+  gap: var(--portal-gap);
 }
 .entry-group {
   min-width: 0;
   padding: 16px;
   border: 1px solid var(--student-border);
-  border-radius: 14px;
+  border-radius: var(--portal-radius);
+  box-shadow: var(--portal-shadow);
   background: var(--student-surface);
 }
 .entry-group h3 {
-  margin: 0 8px 8px;
-  font-size: 13px;
-  color: var(--student-muted);
+  margin: 2px 10px 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--portal-line);
+  font-size: 15px;
+  color: var(--student-text);
   font-weight: 600;
 }
 .entry-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 11px 8px;
-  border-radius: 8px;
+  padding: 12px 10px;
+  border-radius: 11px;
+  transition: background 160ms ease;
   color: var(--student-text);
   text-decoration: none;
 }
-.entry-link:hover, .entry-link:focus-visible { background: var(--student-accent-soft); }
+.entry-link:hover, .entry-link:focus-visible { background: var(--student-hover); }
+.entry-link:hover .entry-arrow { color: var(--student-accent); transform: translateX(2px); }
+.entry-link:nth-of-type(2) { --entry-color: var(--portal-violet); }
+.entry-link:nth-of-type(3) { --entry-color: var(--portal-mint); }
+.entry-link:nth-of-type(4) { --entry-color: var(--student-warning); }
 .entry-icon {
   display: grid;
   flex: 0 0 36px;
   height: 36px;
   place-items: center;
   border-radius: 10px;
-  color: var(--student-accent);
-  background: var(--student-accent-soft);
+  color: var(--entry-color, var(--student-accent));
+  background: color-mix(in srgb, currentColor 10%, var(--student-surface));
   font-size: 18px;
 }
 .entry-copy { display: grid; min-width: 0; gap: 3px; }
 .entry-copy strong { font-size: 15px; font-weight: 650; }
 .entry-copy > span, .entry-arrow { font-size: 13px; color: var(--student-muted); }
-.entry-arrow { margin-left: auto; }
+.entry-arrow { margin-left: auto; transition: transform 160ms ease; }
 @media (max-width: 600px) {
   .admin-overview { gap: 18px; }
   .entry-group { padding: 12px; }

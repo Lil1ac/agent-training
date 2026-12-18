@@ -20,23 +20,15 @@
     }
   ],
   "templateGraph": {
+    "flowVersion": "training.flow/1",
     "graph": {
       "nodes": [
         {
           "id": "start",
-          "type": "custom",
-          "width": 242,
-          "height": 124,
           "position": {
             "x": 80,
             "y": 220
           },
-          "positionAbsolute": {
-            "x": 80,
-            "y": 220
-          },
-          "sourcePosition": "right",
-          "targetPosition": "left",
           "data": {
             "type": "start",
             "title": "会议素材",
@@ -47,46 +39,31 @@
                 "label": "会议主题",
                 "type": "text-input",
                 "required": true,
-                "default": "",
-                "max_length": 120,
-                "options": []
+                "max_length": 120
               },
               {
                 "variable": "decisions",
                 "label": "会议决定",
                 "type": "paragraph",
                 "required": true,
-                "default": "",
-                "max_length": 2000,
-                "options": []
+                "max_length": 2000
               },
               {
                 "variable": "actions",
                 "label": "后续待办",
                 "type": "paragraph",
                 "required": true,
-                "default": "",
-                "max_length": 2000,
-                "options": []
+                "max_length": 2000
               }
             ]
           }
         },
         {
           "id": "end",
-          "type": "custom",
-          "width": 242,
-          "height": 90,
           "position": {
             "x": 688,
             "y": 220
           },
-          "positionAbsolute": {
-            "x": 688,
-            "y": 220
-          },
-          "sourcePosition": "right",
-          "targetPosition": "left",
           "data": {
             "type": "end",
             "title": "输出纪要",
@@ -95,35 +72,19 @@
           }
         }
       ],
-      "edges": [],
-      "viewport": {
-        "x": 0,
-        "y": 0,
-        "zoom": 1
-      }
-    },
-    "features": {},
-    "environment_variables": [],
-    "conversation_variables": []
+      "edges": []
+    }
   },
   "answerGraph": {
+    "flowVersion": "training.flow/1",
     "graph": {
       "nodes": [
         {
           "id": "start",
-          "type": "custom",
-          "width": 242,
-          "height": 124,
           "position": {
             "x": 80,
             "y": 220
           },
-          "positionAbsolute": {
-            "x": 80,
-            "y": 220
-          },
-          "sourcePosition": "right",
-          "targetPosition": "left",
           "data": {
             "type": "start",
             "title": "会议素材",
@@ -134,46 +95,31 @@
                 "label": "会议主题",
                 "type": "text-input",
                 "required": true,
-                "default": "",
-                "max_length": 120,
-                "options": []
+                "max_length": 120
               },
               {
                 "variable": "decisions",
                 "label": "会议决定",
                 "type": "paragraph",
                 "required": true,
-                "default": "",
-                "max_length": 2000,
-                "options": []
+                "max_length": 2000
               },
               {
                 "variable": "actions",
                 "label": "后续待办",
                 "type": "paragraph",
                 "required": true,
-                "default": "",
-                "max_length": 2000,
-                "options": []
+                "max_length": 2000
               }
             ]
           }
         },
         {
           "id": "format",
-          "type": "custom",
-          "width": 242,
-          "height": 90,
           "position": {
             "x": 384,
             "y": 220
           },
-          "positionAbsolute": {
-            "x": 384,
-            "y": 220
-          },
-          "sourcePosition": "right",
-          "targetPosition": "left",
           "data": {
             "type": "template-transform",
             "title": "排版纪要",
@@ -209,19 +155,10 @@
         },
         {
           "id": "end",
-          "type": "custom",
-          "width": 242,
-          "height": 90,
           "position": {
             "x": 688,
             "y": 220
           },
-          "positionAbsolute": {
-            "x": 688,
-            "y": 220
-          },
-          "sourcePosition": "right",
-          "targetPosition": "left",
           "data": {
             "type": "end",
             "title": "输出纪要",
@@ -242,42 +179,18 @@
       "edges": [
         {
           "id": "start-source-format-target",
-          "type": "custom",
           "source": "start",
-          "sourceHandle": "source",
           "target": "format",
-          "targetHandle": "target",
-          "data": {
-            "sourceType": "start",
-            "targetType": "template-transform",
-            "isInIteration": false,
-            "isInLoop": false
-          }
+          "port": "source"
         },
         {
           "id": "format-source-end-target",
-          "type": "custom",
           "source": "format",
-          "sourceHandle": "source",
           "target": "end",
-          "targetHandle": "target",
-          "data": {
-            "sourceType": "template-transform",
-            "targetType": "end",
-            "isInIteration": false,
-            "isInLoop": false
-          }
+          "port": "source"
         }
-      ],
-      "viewport": {
-        "x": 0,
-        "y": 0,
-        "zoom": 1
-      }
-    },
-    "features": {},
-    "environment_variables": [],
-    "conversation_variables": []
+      ]
+    }
   },
   "standardStepProtocol": {
     "mode": "STANDARD",

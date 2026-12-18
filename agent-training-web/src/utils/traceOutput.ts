@@ -2,67 +2,10 @@
  * 从执行记录的 outputs 中取正文、移除 think、提取思考链，
  * 供 StandardTraining / ExecutionTrace 等页面复用。
  */
+
 interface TraceLike {
+  parsedLogs?: unknown
   outputs?: unknown
-}
-
-function isImageUrl(v: unknown): v is string {
-  if (typeof v !== 'string') return false
-  const s = v.trim()
-  if (!/^https?:\/\//i.test(s)) return false
-  return /\.(png|jpg|jpeg|webp|gif|bmp|svg)(?:\?.*)?$/i.test(s)
-}
-
-function normalizeImageUrls(raw: unknown): string[] {
-  const out: string[] = []
-  const pushUrl = (v: unknown) => {
-    if (!isImageUrl(v)) return
-    const u = v.trim()
-    if (!out.includes(u)) out.push(u)
-  }
-
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const obj = raw as Record<string, unknown>
-    pushUrl(obj.image_url)
-    pushUrl(obj.url)
-    pushUrl(obj.result)
-    pushUrl(obj.output)
-    const arr = obj.image_urls
-    if (Array.isArray(arr)) arr.forEach(pushUrl)
-    const urls = obj.urls
-    if (Array.isArray(urls)) urls.forEach(pushUrl)
-    const result = obj.result
-    if (Array.isArray(result)) result.forEach(pushUrl)
-  }
-
-  return out
-}
-
-function imageUrlsToMarkdown(urls: string[]): string {
-  if (!urls.length) return ''
-  return urls.map((url, idx) => `![生成图片${idx + 1}](${url})`).join('\n\n')
-}
-
-function structuredObjectToDisplayText(obj: Record<string, unknown>): string {
-  let msgText = ''
-  for (const k of MESSAGE_KEYS as readonly string[]) {
-    const v = obj[k]
-    if (typeof v === 'string') {
-      const t = v.trim()
-      if (!t) continue
-      msgText = t
-      break
-    }
-  }
-
-  const imageMd = imageUrlsToMarkdown(normalizeImageUrls(obj))
-  if (msgText) {
-    if (isImageUrl(msgText)) return imageMd || `![生成图片](${msgText})`
-    return msgText
-  }
-  if (imageMd) return imageMd
-
-  return ''
 }
 
 export function getOutputText(trace: TraceLike | null | undefined): string {
@@ -71,8 +14,13 @@ export function getOutputText(trace: TraceLike | null | undefined): string {
   if (!o) return ''
   if (typeof o === 'string') return o
   if (typeof o === 'object' && !Array.isArray(o)) {
-    const text = structuredObjectToDisplayText(o as Record<string, unknown>)
-    if (text) return text
+    const fields = Object.entries(o)
+    if (fields.length === 0) return ''
+    const [name, value] = fields[0]!
+    if (fields.length === 1 && ['answer', 'content', 'text'].includes(name) && typeof value === 'string') return value
+    // 结构化输出按原始 JSON 导出。字段里的标签属于数据，不能被当作推理区间删除。
+    const body = JSON.stringify(o, null, 2).replace(/</g, '\\u003c')
+    return '```json\n' + body + '\n```'
   }
   return ''
 }
@@ -124,7 +72,6 @@ export function stripThinkFromText(text: string): string {
 }
 
 /** 已知消息字段，用于从“仅 JSON”结果中取正文；无这些字段时按结构化输出展示。 */
-const MESSAGE_KEYS = ['text', 'result', 'answer', 'message', 'content', 'output'] as const
 
 /**
  * 从“推理正文 + 尾部 JSON”中拆出推理与结构化输出，供模型未使用 <think> 时使用。
@@ -163,43 +110,11 @@ export function splitReasoningAndStructuredOutput(text: string): { reasoning: st
  * 若为“仅结构化 JSON”，则格式化展示，避免右侧最终回答被清空。
  */
 export function getDisplayableResultText(raw: string): string {
-  const t = stripThinkFromText(raw || '').trim()
-  if (!t) return ''
-  // 先尝试拆分“推理 + 尾部 JSON”：最终回答只展示 JSON 部分。
-  const { structuredOutput } = splitReasoningAndStructuredOutput(t)
-  if (structuredOutput) {
-    try {
-      const parsed = JSON.parse(structuredOutput)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const text = structuredObjectToDisplayText(parsed as Record<string, unknown>)
-        return text || formatJsonForDisplay(structuredOutput)
-      }
-    } catch {
-      // 非合法 JSON，下面按整段文本处理。
-    }
-  }
-  // 整段是单个 JSON 对象或数组，无推理前缀。
-  if ((t.startsWith('{') && t.includes('}')) || (t.startsWith('[') && t.includes(']'))) {
-    try {
-      const parsed = JSON.parse(t)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const text = structuredObjectToDisplayText(parsed as Record<string, unknown>)
-        if (text) return text
-        // 无消息字段时视为结构化输出，格式化展示，避免右侧被清空。
-        return formatJsonForDisplay(t)
-      }
-    } catch {
-      // 非合法 JSON，按原文展示。
-    }
-  }
-  return t
-}
-
-function formatJsonForDisplay(jsonStr: string): string {
+  const text = stripThinkFromText(raw || '').trim()
+  if (!text.startsWith('{') && !text.startsWith('[')) return text
   try {
-    const o = JSON.parse(jsonStr)
-    return JSON.stringify(o, null, 2)
+    return JSON.stringify(JSON.parse(text), null, 2)
   } catch {
-    return jsonStr
+    return text
   }
 }

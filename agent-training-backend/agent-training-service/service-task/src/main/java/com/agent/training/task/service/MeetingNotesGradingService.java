@@ -117,13 +117,17 @@ public class MeetingNotesGradingService {
     }
 
     private void validateTask(TaskDTO draft) {
-        require("workflow".equals(draft.getDifyAppMode()), "会议纪要判题仅用于普通工作流");
+        require("workflow".equals(draft.getWorkflowMode()), "会议纪要判题仅用于普通工作流");
         JsonNode protocol = mapper.valueToTree(draft.getStandardStepProtocol());
         require("STANDARD".equals(protocol.path("mode").asText()) && protocol.path("steps").isArray()
                 && !protocol.path("steps").isEmpty(), "会议纪要判题需要配置标准演练步骤");
         validateGraph(draft.getTemplateGraph(), false);
-        TaskConfigGraph reference = validateGraph(draft.getDifyGraph(), true);
-        // 已由 TaskConfigGraph 验证线性连通。参考图须具备正式执行所需的节点与变量映射。
+        TaskConfigGraph reference = validateGraph(draft.getReferenceGraph(), true);
+        try {
+            com.agent.training.common.workflow.plan.WorkflowCompiler.compile(mapper.valueToTree(draft.getReferenceGraph()));
+        } catch (IllegalArgumentException invalid) {
+            throw new BusinessException("bad_request", invalid.getMessage());
+        }
         require(reference.nodes().size() == NODE_TYPES.size(), "参考工作流须依次连接开始、模板转换和结束节点");
         JsonNode transform = findNode(reference, "template-transform");
         String transformId = transform.path("id").asText();
@@ -145,8 +149,7 @@ public class MeetingNotesGradingService {
     }
 
     private TaskConfigGraph validateGraph(Map<String, Object> data, boolean answer) {
-        JsonNode graph = TaskPublicationService.graph(mapper.valueToTree(data));
-        var config = TaskConfigGraph.read(mapper.createObjectNode().set("graph", graph), answer, new HashSet<>());
+        var config = TaskConfigGraph.read(mapper.valueToTree(data), answer, new HashSet<>());
         require(config.nodes().size() <= NODE_TYPES.size()
                         && config.nodes().values().stream().allMatch(node -> NODE_TYPES.contains(TaskConfigGraph.type(node))),
                 config.label() + "仅支持开始、模板转换和结束节点");

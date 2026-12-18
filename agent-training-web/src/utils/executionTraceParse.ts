@@ -4,10 +4,11 @@
 import type { ExecutionTrace, ParsedStep } from '@/types'
 
 /** 层级时间轴：普通步骤、循环组或迭代组（循环/迭代占一项，内部分轮） */
-export type TimelineItem =
-  | { type: 'step'; step: ParsedStep }
-  | { type: 'loop'; loopStep: ParsedStep; rounds: { roundIndex: number; steps: ParsedStep[] }[] }
-  | { type: 'iteration'; iterationStep: ParsedStep; rounds: { roundIndex: number; steps: ParsedStep[] }[] }
+export interface TimelineItem {
+  type: 'step' | 'loop' | 'iteration'
+  step: ParsedStep
+  rounds: { roundIndex: number; steps: ParsedStep[] }[]
+}
 
 interface ParsedLogsObject {
   steps?: ParsedStep[]
@@ -24,6 +25,19 @@ function parseParsedLogs(raw: unknown): ParsedLogsObject | null {
   }
 }
 
+export function nativeInstance(meta: Record<string, unknown> | null | undefined): string | undefined {
+  if (typeof meta?.instance === 'string' && meta.instance) return meta.instance
+}
+
+function instanceTitle(title: string, meta: Record<string, unknown> | null | undefined): string {
+  if (nativeInstance(meta) && meta?.agent_step != null) {
+    if (meta.agent_phase === 'model') return `${title} · 决策 ${meta.agent_step}`
+    if (meta.agent_phase === 'tool') return `${title} · 工具 ${meta.agent_step}`
+  }
+  return title
+}
+
+
 /** 是否包含 node_finished 步骤 */
 export function hasNodeSteps(trace: ExecutionTrace | null | undefined): boolean {
   const steps = parseParsedLogs(trace?.parsedLogs)?.steps
@@ -31,7 +45,7 @@ export function hasNodeSteps(trace: ExecutionTrace | null | undefined): boolean 
   return steps.some((s) => s.event === 'node_finished')
 }
 
-/** 从 parsedLogs 取 summary（total_tokens、cost、workflow_error 等） */
+/** 从 parsedLogs 取 summary（total_tokens、workflow_error 等） */
 export function getSummaryFromParsedLogs(parsed: unknown): Record<string, unknown> | null {
   return parseParsedLogs(parsed)?.summary ?? null
 }
@@ -73,135 +87,57 @@ export function getSystemPromptFromParsedLogs(parsedLogs: unknown): string {
   return ''
 }
 
-function getLoopIndex(step: ParsedStep): number {
-  if (step.loop_index !== undefined) return Number(step.loop_index)
-  const meta = step.execution_metadata as Record<string, unknown> | undefined
-  return meta?.loop_index != null ? Number(meta.loop_index) : 0
-}
-
-function isLoopNodeStep(step: ParsedStep): boolean {
-  return (step.node_type || '').toLowerCase() === 'loop'
-}
-
-function getIterationId(step: ParsedStep): string | undefined {
-  if (step.iteration_id != null) return String(step.iteration_id)
-  const meta = step.execution_metadata as Record<string, unknown> | undefined
-  return meta?.iteration_id != null ? String(meta.iteration_id) : undefined
-}
-
-function getIterationIndex(step: ParsedStep): number {
-  const meta = step.execution_metadata as Record<string, unknown> | undefined
-  if (step.iteration_index !== undefined) return Number(step.iteration_index)
-  return meta?.iteration_index != null ? Number(meta.iteration_index) : 0
-}
-
-function isIterationNodeStep(step: ParsedStep): boolean {
-  return (step.node_type || '').toLowerCase() === 'iteration'
-}
-
-/**
- * 从步骤数组构建层级时间轴。
- * snapshot 表和 parsedLogs 的来源不同，但循环/迭代分组规则必须保持一致。
- */
-export function buildTimelineFromSteps(steps: ParsedStep[]): TimelineItem[] {
-  if (steps.length === 0) return []
-
-  const items: TimelineItem[] = []
-  let i = 0
-
-  while (i < steps.length) {
-    const step = steps[i]
-    const loopId = step.loop_id != null ? String(step.loop_id) : undefined
-    const iterationId = getIterationId(step)
-
-    if (loopId) {
-      const block: ParsedStep[] = []
-      while (i < steps.length) {
-        const s = steps[i]
-        const inLoop = s.loop_id != null && String(s.loop_id) === loopId
-        const isLoopStep = isLoopNodeStep(s) && s.node_id === loopId
-        if (inLoop || isLoopStep) {
-          block.push(s)
-          i++
-        } else {
-          break
-        }
-      }
-
-      const loopStep = block.find((s) => isLoopNodeStep(s) && s.node_id === loopId)
-      const bodySteps = block.filter((s) => !(isLoopNodeStep(s) && s.node_id === loopId))
-
-      const roundsMap = new Map<number, ParsedStep[]>()
-      for (const s of bodySteps) {
-        const idx = getLoopIndex(s)
-        const list = roundsMap.get(idx) ?? []
-        list.push(s)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys())
-        .sort((a, b) => a - b)
-        .map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
-
-      const fallbackLoopStep: ParsedStep = loopStep ?? {
-        ...bodySteps[0],
-        node_id: loopId,
-        node_type: 'loop',
-        title: '循环'
-      }
-      items.push({ type: 'loop', loopStep: loopStep ?? fallbackLoopStep, rounds })
-      continue
-    }
-
-    if (iterationId != null) {
-      const block: ParsedStep[] = []
-      while (i < steps.length) {
-        const s = steps[i]
-        const inIter = getIterationId(s) === iterationId
-        const isIterStep = isIterationNodeStep(s) && s.node_id === iterationId
-        if (inIter || isIterStep) {
-          block.push(s)
-          i++
-        } else {
-          break
-        }
-      }
-
-      const iterationStep = block.find((s) => isIterationNodeStep(s) && s.node_id === iterationId)
-      const bodySteps = block.filter((s) => !(isIterationNodeStep(s) && s.node_id === iterationId))
-
-      const roundsMap = new Map<number, ParsedStep[]>()
-      const iterIndexAuto = new Map<string, number>()
-      for (const s of bodySteps) {
-        const meta = s.execution_metadata as Record<string, unknown> | undefined
-        const hasExplicitIndex = s.iteration_index !== undefined || (meta?.iteration_index != null)
-        let idx = getIterationIndex(s)
-        if (!hasExplicitIndex) {
-          const key = `${String(s.node_id ?? '')}_${iterationId}`
-          idx = iterIndexAuto.get(key) ?? 0
-          iterIndexAuto.set(key, idx + 1)
-        }
-        const list = roundsMap.get(idx) ?? []
-        list.push(s)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys())
-        .sort((a, b) => a - b)
-        .map((roundIndex) => ({ roundIndex, steps: roundsMap.get(roundIndex)! }))
-
-      const fallbackIterationStep: ParsedStep = iterationStep ?? {
-        ...bodySteps[0],
-        node_id: iterationId,
-        node_type: 'iteration',
-        title: '迭代'
-      }
-      items.push({ type: 'iteration', iterationStep: iterationStep ?? fallbackIterationStep, rounds })
-      continue
-    }
-
-    items.push({ type: 'step', step })
-    i++
+/** 每次模型决策、工具调用、循环体执行都有独立实例。终态覆盖开始事件，位置按首次出现保留。 */
+function mergeNodeEvents(source: ParsedStep[]): ParsedStep[] {
+  const instances = new Map<string, ParsedStep>()
+  for (const step of source) {
+    if (step.event !== 'node_started' && step.event !== 'node_finished') continue
+    const key = nativeInstance(step.execution_metadata)
+    if (!key || !step.node_id || instances.get(key)?.event === 'node_finished') continue
+    instances.set(key, step.execution_metadata?.agent_phase
+      ? { ...step, title: instanceTitle(step.title || 'Agent', step.execution_metadata) }
+      : step)
   }
+  return [...instances.values()]
+}
 
+/** 容器结果可能晚于子步骤到达。只用引擎给出的归属和轮次，不能从相邻事件推断并行顺序。 */
+export function buildTimelineFromSteps(source: ParsedStep[], ended = false): TimelineItem[] {
+  const items: TimelineItem[] = []
+  const containers = new Map<string, TimelineItem>()
+  for (const event of mergeNodeEvents(source)) {
+    // 中途停止时可能只有开始事件。保留实际事件，并明确节点尚无结果。
+    const step = ended && event.event === 'node_started' ? { ...event, status: 'unknown' } : event
+    const meta = step.execution_metadata
+    const owner = meta?.loop_id ?? meta?.iteration_id
+    const kind = meta?.loop_id ? 'loop' : meta?.iteration_id ? 'iteration' : step.node_type
+    if (kind !== 'loop' && kind !== 'iteration') {
+      items.push({ type: 'step', step, rounds: [] })
+      continue
+    }
+    const id = String(owner ?? step.node_id)
+    let group = containers.get(id)
+    if (!group) {
+      // 首个子步骤出现时先显示容器，不借用子步骤的输出、耗时或成功状态。
+      const header = { node_id: id, node_type: kind, event: 'node_started', status: ended ? 'unknown' : undefined, title: kind === 'loop' ? '循环' : '迭代' }
+      group = { type: kind, step: header, rounds: [] }
+      containers.set(id, group)
+      items.push(group)
+    }
+    if (!owner) {
+      group.step = step
+      continue
+    }
+    const index = meta?.[kind + '_index']
+    if (typeof index !== 'number') continue
+    let round = group.rounds.find(r => r.roundIndex === index)
+    if (!round) {
+      round = { roundIndex: index, steps: [] }
+      group.rounds.push(round)
+    }
+    round.steps.push(step)
+  }
+  for (const group of containers.values()) group.rounds.sort((a, b) => a.roundIndex - b.roundIndex)
   return items
 }
 
@@ -210,60 +146,15 @@ export function buildTimelineFromSteps(steps: ParsedStep[]): TimelineItem[] {
  * 顺序为执行顺序：循环项出现在其首轮步骤的位置（循环先于子步骤展示）。
  */
 export function parseNodeStepsHierarchical(trace: ExecutionTrace | null | undefined): TimelineItem[] {
-  return buildTimelineFromSteps(parseNodeSteps(trace))
+  const steps = parseParsedLogs(trace?.parsedLogs)?.steps
+  return Array.isArray(steps) ? buildTimelineFromSteps(steps, true) : []
 }
 
 /** 底部执行流使用的 step 日志条目。 */
 export type LogEntryStep = { type: 'step'; step: Record<string, unknown> }
 
-/** 取 step 的执行顺序用于排序（index / created_at / at） */
-function stepOrder(step: Record<string, unknown>): number {
-  const idx = step.index
-  if (typeof idx === 'number' && !Number.isNaN(idx)) return idx
-  const created = step.created_at
-  if (typeof created === 'number' && !Number.isNaN(created)) return created
-  const at = step.at
-  if (typeof at === 'number' && !Number.isNaN(at)) return at
-  return 0
-}
-
+/** 审计数组已按提交顺序记录。画布下标无法表达并发分支和同一容器的多次执行。 */
 export function parseTraceToLogEntries(parsedLogs: unknown): LogEntryStep[] {
-  const rawSteps = parseParsedLogs(parsedLogs)?.steps ?? []
-  const steps = rawSteps
-    .filter((s) => s?.node_id != null)
-    .map((s) => s as Record<string, unknown>)
-  const sortedSteps = [...steps].sort((a, b) => stepOrder(a) - stepOrder(b))
-
-  // 按事件顺序推断 iteration_id（与 ExecutionLogStrip mergedNodes 一致）：
-  // iteration_started 开启区间，iteration 容器的 node_finished 关闭区间，
-  // 区间内的步骤若自身无 iteration_id 则继承当前迭代容器 id。
-  let currentIterationId: string | null = null
-  const enriched = sortedSteps.map((step) => {
-    const nodeId = String(step.node_id ?? '')
-    const execMeta = (step.execution_metadata as Record<string, unknown>) ?? {}
-    const nodeType = String(step.node_type ?? '').toLowerCase()
-    let iterId: string | undefined =
-      step.iteration_id != null ? String(step.iteration_id) : (execMeta?.iteration_id != null ? String(execMeta.iteration_id) : undefined)
-
-    const isIterationStart =
-      step.event === 'iteration_started' ||
-      (step.event === 'node_started' && nodeType === 'iteration' && !iterId)
-    const isIterationContainerFinish =
-      step.event === 'node_finished' && nodeType === 'iteration' && nodeId === currentIterationId
-
-    if (isIterationStart) currentIterationId = nodeId
-    if (iterId == null && currentIterationId != null && (nodeId !== currentIterationId || nodeType !== 'iteration')) {
-      iterId = currentIterationId
-    }
-
-    let enrichedStep: Record<string, unknown> = step
-    if (iterId != null && step.iteration_id == null) {
-      enrichedStep = { ...step, iteration_id: iterId }
-    }
-
-    if (isIterationContainerFinish) currentIterationId = null
-    return { type: 'step' as const, step: enrichedStep }
-  })
-
-  return enriched
+  const steps = parseParsedLogs(parsedLogs)?.steps ?? []
+  return steps.filter(s => s?.node_id != null).map(step => ({ type: 'step', step: { ...step } }))
 }

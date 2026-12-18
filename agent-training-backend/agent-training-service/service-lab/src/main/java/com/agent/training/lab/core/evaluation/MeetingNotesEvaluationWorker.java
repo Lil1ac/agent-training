@@ -13,7 +13,9 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Status;
@@ -54,47 +56,56 @@ public class MeetingNotesEvaluationWorker {
                 });
     }
 
-    private void execute(MeetingNotesEvaluationStore.Claim claim) {
-        var evidence = runs.findSubmission(claim.id());
-        if (evidence == null || evidence.taskVersionId() == null || !"standard".equals(evidence.submission().mode())) {
+    void execute(MeetingNotesEvaluationStore.Claim claim) {
+        var submission = runs.forEvaluation(claim.id(), !claim.gradeOnly());
+        if (submission == null || submission.taskVersionId() == null) {
             evaluations.finish(claim, Status.ERROR, "交卷版本或运行快照不可用");
             return;
         }
-        var submission = evidence.submission();
-        var attempt = new KnowledgeQaEngine.CaseAttempt(claim.id(), claim.caseIndex(), claim.token());
+        KnowledgeQaEngine.CaseAttempt attempt;
         Map<String, Object> graph;
         try {
-            graph = mapper.readValue(evidence.graphData(), new TypeReference<>() {});
-        } catch (java.io.IOException invalid) {
+            // 评分重试只读取原卷，只有首次执行才读取冻结图和资源版本。
+            var bindings = !claim.gradeOnly() ? mapper.readValue(submission.bindings(),
+                    com.agent.training.lab.common.runtime.student.StudentWorkflowEngine.Bindings.class) : null;
+            attempt = new KnowledgeQaEngine.CaseAttempt(claim.id(), claim.caseIndex(), claim.token(), bindings);
+            graph = claim.gradeOnly() ? Map.of() : mapper.readValue(submission.graphData(), new TypeReference<>() {});
+        } catch (java.io.IOException | IllegalArgumentException invalid) {
             evaluations.finish(claim, Status.ERROR, "交卷图无法读取");
             return;
         }
         try {
             if (claim.kind() == MeetingNotesEvaluation.Kind.GENERIC) {
-                var config = tasks.getGenericGrading(submission.taskId(), evidence.taskVersionId());
+                var config = tasks.getGenericGrading(submission.taskId(), submission.taskVersionId());
                 if (config == null || config.schemaVersion() != 1 || !config.enabled() || config.cases() == null
                         || claim.caseIndex() >= config.cases().size()) {
                     evaluations.finish(claim, Status.ERROR, "该版本的正式用例不可用");
                     return;
                 }
-                runCase(claim, config.cases().size(), () -> generic.run(graph, config, config.cases().get(claim.caseIndex()),
-                        submission.userId(), submission.taskId(), attempt));
+                var test = config.cases().get(claim.caseIndex());
+                runGradedCase(claim, submission.taskVersionId(), config.cases().size(), config, GenericEvaluationJudge.PROMPT,
+                        () -> generic.prepare(graph, config, test, submission.userId(), submission.taskId(), attempt),
+                        work -> generic.grade(work, config, test, submission.userId()));
             } else if (claim.kind() == MeetingNotesEvaluation.Kind.KNOWLEDGE_QA) {
-                var config = tasks.getKnowledgeQaGrading(submission.taskId(), evidence.taskVersionId());
-                if (config == null || !config.enabled() || claim.caseIndex() >= config.cases().size()) {
-                    evaluations.finish(claim, Status.ERROR, "该版本的正式用例不可用");
-                    return;
-                }
-                runCase(claim, config.cases().size(), () -> knowledgeQa.run(graph, config, config.cases().get(claim.caseIndex()),
-                        submission.userId(), submission.taskId(), attempt));
-            } else {
-                var config = tasks.getMeetingNotesGrading(submission.taskId(), evidence.taskVersionId());
+                var config = tasks.getKnowledgeQaGrading(submission.taskId(), submission.taskVersionId());
                 if (config == null || !config.enabled() || config.cases() == null || claim.caseIndex() >= config.cases().size()) {
                     evaluations.finish(claim, Status.ERROR, "该版本的正式用例不可用");
                     return;
                 }
-                runCase(claim, config.cases().size(), () -> runner.run(graph, config.cases().get(claim.caseIndex()),
-                        submission.userId(), submission.taskId()));
+                runGradedCase(claim, submission.taskVersionId(), config.cases().size(), config, KnowledgeQaJudge.PROMPT,
+                        () -> knowledgeQa.prepare(graph, config, config.cases().get(claim.caseIndex()),
+                                submission.userId(), submission.taskId(), attempt),
+                        work -> knowledgeQa.grade(work, config, submission.userId(), attempt));
+            } else {
+                var config = tasks.getMeetingNotesGrading(submission.taskId(), submission.taskVersionId());
+                if (config == null || !config.enabled() || config.cases() == null || claim.caseIndex() >= config.cases().size()) {
+                    evaluations.finish(claim, Status.ERROR, "该版本的正式用例不可用");
+                    return;
+                }
+                int total = config.cases().size();
+                runPhase(claim, total, () -> evaluations.finishCase(claim,
+                        runner.run(graph, config.cases().get(claim.caseIndex()), submission.userId(),
+                                submission.taskId()), total));
             }
         } catch (MeetingNotesEvaluationRunner.CapacityUnavailable busy) {
             metrics.counter("lab.evaluation.capacity.refused").increment();
@@ -103,14 +114,38 @@ public class MeetingNotesEvaluationWorker {
         }
     }
 
-    private void runCase(MeetingNotesEvaluationStore.Claim claim, int total, Supplier<MeetingNotesEvaluation.Case> execute) {
+    private void runGradedCase(MeetingNotesEvaluationStore.Claim claim, UUID version, int total,
+                               Object config, String instructions, Supplier<GradingWork> prepare,
+                               Function<GradingWork, MeetingNotesEvaluation.Case> grade) {
+        String policy = evaluations.gradingPolicy(claim, config, instructions);
+        if (claim.gradeOnly()) {
+            // 阶段由数据库领取决定。旧材料缺失时也不能退回执行学生图。
+            var saved = evaluations.readAnswer(claim, version, policy);
+            if (saved.isEmpty()) {
+                evaluations.finish(claim, Status.ERROR, "缺少原始评分材料，无法补评");
+                return;
+            }
+            runPhase(claim, total, () -> evaluations.finishCase(claim, grade.apply(saved.orElseThrow()), total));
+            return;
+        }
+        runPhase(claim, total, () -> {
+            var work = prepare.get();
+            if (work.needsJudge()) {
+                evaluations.queueGrade(claim, version, policy, work);
+            } else {
+                evaluations.finishCase(claim, work.answer(), total);
+            }
+        });
+    }
+
+    private void runPhase(MeetingNotesEvaluationStore.Claim claim, int total, Runnable execute) {
         if (!evaluations.startCase(claim, total)) return;
         long start = System.nanoTime();
         try {
-            var result = execute.get();
-            evaluations.finishCase(claim, result, total);
+            execute.run();
         } finally {
-            metrics.timer("lab.evaluation.case.duration", "kind", claim.kind().name())
+            metrics.timer("lab.evaluation.case.duration", "kind", claim.kind().name(),
+                    "phase", claim.gradeOnly() ? "GRADE" : "RUN")
                     .record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         }
     }

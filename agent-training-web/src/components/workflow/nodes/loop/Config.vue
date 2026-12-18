@@ -39,12 +39,7 @@
           >
             <el-option label="String" value="string" />
             <el-option label="Number" value="number" />
-            <el-option label="Object" value="object" />
             <el-option label="Boolean" value="boolean" />
-            <el-option label="Array[string]" value="array[string]" />
-            <el-option label="Array[number]" value="array[number]" />
-            <el-option label="Array[object]" value="array[object]" />
-            <el-option label="Array[boolean]" value="array[boolean]" />
           </el-select>
           <el-select
             v-model="item.value_type"
@@ -57,7 +52,10 @@
             <el-option label="常量" value="constant" />
             <el-option label="变量" value="variable" />
           </el-select>
-          <el-input
+          <VariableSelector v-if="item.value_type === 'variable'"
+            :source-nodes="sourceNodes ?? []" :model-value="pair(item.value)"
+            @update:model-value="changeSource(idx, $event)" />
+          <el-input v-else
             v-model="item.value"
             placeholder="初始值"
             size="small"
@@ -174,39 +172,34 @@
       <el-input-number
         :model-value="formData.loop_count ?? 10"
         :min="1"
-        :max="100"
+        :max="32"
         size="small"
         :disabled="!canEdit('data.loop_count')"
         @update:model-value="updateField('data.loop_count', $event)"
       />
     </div>
 
-    <div class="section">
-      <h4>错误处理</h4>
-      <el-select
-        :model-value="formData.error_handle_mode ?? 'terminated'"
-        size="small"
-        style="width: 100%"
-        :disabled="!canEdit('data.error_handle_mode')"
-        @update:model-value="updateField('data.error_handle_mode', $event)"
-      >
-        <el-option label="终止循环" value="terminated" />
-        <el-option label="继续下一轮" value="continue" />
-      </el-select>
-      <p class="form-tip">循环内节点执行失败时的行为（与 Dify 一致）</p>
-    </div>
+    <p class="form-tip">每轮写入后判断终止条件，任一子节点失败则停止。</p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import VariableSelector from '../../VariableSelector.vue'
 import { Delete, Plus } from '@element-plus/icons-vue'
 import {
   createDefaultLoopVariable,
   createDefaultBreakCondition,
-  type DifyLoopVariable,
-  type DifyLoopBreakCondition
+  type LoopVariable,
+  type LoopBreakCondition
 } from './loopTypes'
+
+const pair = (value: unknown): [string, string] => Array.isArray(value) ? [value[0], value[1]] : ['', '']
+function changeSource(index: number, value: [string, string]) {
+  if (!props.canEdit('data.loop_variables')) return
+  props.updateField('data.loop_variables', loopVariables.value.map((item, i) =>
+    index === i ? { ...item, value } : item))
+}
 
 const props = withDefaults(
   defineProps<{
@@ -214,7 +207,6 @@ const props = withDefaults(
     updateField: (path: string, value: any) => void
     canEdit: (path: string) => boolean
     sourceNodes?: any[]
-    /** 当前节点 id（循环节点），break_conditions 的 variable_selector[0] 与之对齐 Dify */
     nodeId?: string
   }>(),
   { nodeId: '' }
@@ -231,7 +223,7 @@ const breakConditions = computed(() =>
 const loopNodeId = computed(() => props.nodeId || '')
 
 function addLoopVariable() {
-  const list: DifyLoopVariable[] = [...loopVariables.value]
+  const list: LoopVariable[] = [...loopVariables.value]
   list.push(createDefaultLoopVariable())
   props.updateField('data.loop_variables', list)
 }
@@ -246,7 +238,7 @@ function emitLoopVariables() {
 }
 
 function addBreakCondition() {
-  const list: DifyLoopBreakCondition[] = [...breakConditions.value]
+  const list: LoopBreakCondition[] = [...breakConditions.value]
   const firstVar = loopVariables.value[0]?.label ?? ''
   list.push(createDefaultBreakCondition(loopNodeId.value, firstVar))
   props.updateField('data.break_conditions', list)

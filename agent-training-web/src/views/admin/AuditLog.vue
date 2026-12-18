@@ -25,10 +25,10 @@
           value-format="YYYY-MM-DD"
           clearable
         />
-        <el-button native-type="submit">查询</el-button>
+        <el-button type="primary" native-type="submit">查询</el-button>
         <el-button text @click="resetFilters">重置</el-button>
       </template>
-      <el-table :data="list" empty-text="暂无匹配的审计记录">
+      <ResponsiveTable :data="list" empty-text="暂无匹配的审计记录">
         <el-table-column label="时间" width="190" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="time-cell">{{ formatDateTime(row.createdAt) }}</span>
@@ -56,7 +56,7 @@
         <el-table-column label="IP" width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ formatEmpty(row.ip) }}</template>
         </el-table-column>
-      </el-table>
+      </ResponsiveTable>
       <template #pagination>
         <el-pagination
           v-model:current-page="page"
@@ -77,6 +77,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import AdminCollection from '@/components/admin/AdminCollection.vue'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
 import auditApi from '@/api/auditApi'
 import type { AuditLogItem } from '@/api/auditApi'
 import userApi from '@/api/userApi'

@@ -1,70 +1,83 @@
 <template>
-  <StepCardFrame
-    :step="step"
-    :type-label="typeLabelDisplay"
-    :title="step.title || step.node_id || fallbackTitle"
-    card-class="edp-card--generic"
-  >
-    <div class="edp-generic-section">
-      <div v-if="hasInputs" class="edp-generic-block">
-        <span class="edp-generic-label">输入</span>
-        <pre class="edp-pre">{{ formatJson(step.inputs) }}</pre>
+  <StepCardFrame :step="step" :type-label="typeLabel" :title="title">
+    <div class="node-box">
+      <template v-if="action">
+        <div v-if="action.type === 'tool'" class="node-row">
+          <span class="node-label">调用工具 {{ action.name }}</span>
+          <pre class="node-value">{{ formatValueFull(action.arguments) }}</pre>
+        </div>
+        <div v-else class="node-row">
+          <span class="node-label">最终回答</span>
+          <pre class="node-value">{{ action.text }}</pre>
+        </div>
+      </template>
+      <div v-for="field in fields" :key="field.name" class="node-row">
+        <span class="node-key">{{ field.label }}</span>
+        <pre class="node-value">{{ field.value }}</pre>
       </div>
-      <div v-if="hasOutputs" class="edp-generic-block">
-        <span class="edp-generic-label">输出</span>
-        <pre v-if="!outputsEmpty" class="edp-pre">{{ formatJson(step.outputs) }}</pre>
-        <p v-else class="edp-generic-empty-msg">（无有效输出）</p>
-      </div>
-      <div v-if="!hasInputs && !hasOutputs" class="edp-generic-empty">(无输入输出)</div>
+      <span v-if="usage" class="node-label">{{ usage }}</span>
+      <span v-if="!fields.length && !action && !step.error" class="node-empty">
+        {{ step.status === 'unknown' ? '结果未确认' : step.event === 'node_started' ? '执行中' : '无输出' }}
+      </span>
     </div>
   </StepCardFrame>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatJson, isOutputsEmpty } from './shared'
-import type { ParsedStep } from './shared'
+import { getNodeTypeLabel } from '@/components/workflow/nodes'
+import type { ParsedStep } from '@/api/types'
+import { formatValueFull } from './shared'
 import StepCardFrame from './StepCardFrame.vue'
 
-const props = defineProps<{
-  step: ParsedStep
-  stepIndex?: number
-}>()
+const props = defineProps<{ step: ParsedStep }>()
+const type = computed(() => props.step.node_type ?? '')
+const typeLabel = computed(() => getNodeTypeLabel(type.value))
+const meta = computed(() => props.step.execution_metadata)
+const title = computed(() => props.step.title || typeLabel.value)
+const output = computed(() => props.step.outputs ?? {})
+const action = computed(() => type.value === 'agent' && meta.value?.agent_phase === 'model'
+  ? output.value.action as { type: string; name?: string; arguments?: unknown; text?: string } | undefined
+  : undefined)
 
-const fallbackTitle = computed(() => `节点 ${(props.stepIndex ?? 0) + 1}`)
-
-const hasInputs = computed(() => props.step.inputs && Object.keys(props.step.inputs).length > 0)
-const hasOutputs = computed(() => props.step.outputs && Object.keys(props.step.outputs).length > 0)
-const outputsEmpty = computed(() => isOutputsEmpty(props.step.outputs as Record<string, unknown>))
-
-const normalizedNodeType = computed(() => (props.step.node_type || '').toLowerCase().replace(/_/g, '-'))
-
-const typeLabelDisplay = computed(() => {
-  const t = normalizedNodeType.value
-  const labels: Record<string, string> = {
-    'loop': '循环',
-    'iteration': '迭代',
-    'iteration-start': '迭代开始',
-    'template-transform': '模板转换'
-  }
-  return labels[t] || props.step.node_type || '节点'
+// 同名字段也可以是学员定义的变量。仅模型类节点将 usage 解释成用量。
+const usage = computed(() => {
+  if (!['agent', 'llm', 'parameter-extractor', 'question-classifier'].includes(type.value)) return ''
+  const count = output.value.usage as Record<string, number> | undefined
+  if (count?.prompt_tokens == null && count?.completion_tokens == null) return ''
+  return '输入 ' + (count.prompt_tokens ?? '—') + ' · 输出 ' + (count.completion_tokens ?? '—') + ' tokens'
 })
+const labels: Record<string, Record<string, string>> = {
+  agent: { steps: '决策轮数', tool_calls: '工具调用次数', text: '最终回答', name: '工具', result: '工具返回' },
+  'question-classifier': { class_id: '分类 ID', class_name: '分类名称', branch: '出口' },
+  'if-else': { branch: '命中分支' },
+  iteration: { output: '迭代结果' },
+  loop: { loop_round: '执行轮数', exit: '退出原因' },
+  'http-request': { status_code: '状态码', body: '响应内容' },
+  'list-operator': { result: '列表', length: '项数' },
+  'document-extractor': { text: '文档正文' },
+  llm: { text: '模型回答' },
+  answer: { answer: '回答' }
+}
+const exitReason: Record<string, string> = { break: '主动结束', condition: '满足退出条件', limit: '达到轮数上限' }
+const fields = computed(() => Object.entries(output.value)
+  .filter(([key]) => !(key === 'action' && action.value) &&
+    !(key === 'usage' && ['agent', 'llm', 'parameter-extractor', 'question-classifier'].includes(type.value)))
+  .map(([name, value]) => ({
+    name,
+    label: labels[type.value]?.[name] ?? name,
+    value: type.value === 'loop' && name === 'exit' ? exitReason[String(value)] ?? String(value) : formatValueFull(value)
+  })))
 </script>
 
 <style scoped>
-.edp-generic-section {
+.node-box {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
-.edp-generic-block {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.edp-generic-label {
+.node-label {
   font-size: 11px;
   font-weight: 700;
   color: var(--panel-muted);
@@ -72,32 +85,35 @@ const typeLabelDisplay = computed(() => {
   letter-spacing: 0.05em;
 }
 
-.edp-pre {
+.node-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.node-key {
+  font-weight: 600;
+  color: var(--panel-muted);
+}
+
+.node-value {
   margin: 0;
-  padding: 10px 12px;
+  font-family: ui-monospace, monospace;
   font-size: 12px;
   line-height: 1.5;
-  overflow-x: auto;
+  color: var(--text-color);
+  white-space: pre-wrap;
+  word-break: break-word;
   max-height: 400px;
   overflow-y: auto;
-  font-family: ui-monospace, monospace;
-  color: var(--text-color);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
+  padding: 8px 10px;
 }
 
-.edp-generic-empty,
-.edp-generic-empty-msg {
+.node-empty {
   color: var(--panel-muted);
   font-size: 13px;
-}
-
-.edp-generic-empty-msg {
-  margin: 0;
-  padding: 10px 12px;
-  background: var(--panel-bg);
-  border-radius: 8px;
-  border: 1px solid var(--panel-border);
 }
 </style>

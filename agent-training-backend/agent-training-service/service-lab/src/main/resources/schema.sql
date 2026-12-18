@@ -35,14 +35,25 @@ CREATE TABLE IF NOT EXISTS lab_workflow_run (
     request_hash VARCHAR(64) NOT NULL,
     graph_revision BIGINT NOT NULL,
     graph_data JSONB NOT NULL,
-    status VARCHAR(20) NOT NULL CHECK (status IN ('RUNNING', 'SUCCEEDED', 'FAILED', 'STOPPED', 'UNKNOWN')),
+    status VARCHAR(20) NOT NULL CHECK (status IN ('QUEUED','CLAIMED','RUNNING','SUCCEEDED','FAILED','STOPPED','UNKNOWN')),
     terminal_event JSONB,
     reconcile_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at TIMESTAMPTZ,
     stop_requested_at TIMESTAMPTZ,
-    stop_dispatched_at TIMESTAMPTZ,
-    stop_next_at TIMESTAMPTZ,
+    queue_deadline TIMESTAMPTZ,
+    queue_available_at TIMESTAMPTZ,
+    queue_claim_token UUID,
+    queue_claim_until TIMESTAMPTZ,
+    dispatched_at TIMESTAMPTZ,
+    dispatch_attempts INTEGER NOT NULL DEFAULT 0,
+    queue_event_count INTEGER NOT NULL DEFAULT 0,
+    queue_event_bytes BIGINT NOT NULL DEFAULT 0,
+    dag_input JSONB,
+    dag_bindings JSONB,
+    dag_token UUID,
+    dag_lease_until TIMESTAMPTZ,
+    dag_attempts INTEGER NOT NULL DEFAULT 0,
     audit_payload JSONB,
     audit_delivered_at TIMESTAMPTZ,
     audit_next_at TIMESTAMPTZ,
@@ -58,9 +69,6 @@ CREATE INDEX IF NOT EXISTS ix_lab_workflow_run_audit
     ON lab_workflow_run (audit_next_at, run_sequence) WHERE audit_payload IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_lab_workflow_run_reconcile
     ON lab_workflow_run (reconcile_at) WHERE status = 'RUNNING';
-
-CREATE INDEX IF NOT EXISTS ix_lab_workflow_run_stop
-    ON lab_workflow_run (stop_next_at) WHERE stop_next_at IS NOT NULL AND terminal_event IS NULL;
 
 -- 交卷独立于可重置的进度，引用受理时冻结的运行图。
 CREATE TABLE IF NOT EXISTS lab_workflow_submission (
@@ -124,6 +132,37 @@ CREATE INDEX IF NOT EXISTS ix_lab_evaluation_case_running
 CREATE INDEX IF NOT EXISTS ix_lab_evaluation_parallel_ready
     ON lab_workflow_evaluation(available_at, submitted_run_id) WHERE status IN ('PENDING','RUNNING');
 
+-- 评分输入独立于会在整卷结束时删除的调度行。保留序列化顺序，避免重评改变模型收到的输入顺序。
+ALTER TABLE lab_workflow_evaluation_case ADD COLUMN IF NOT EXISTS grade_only BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS lab_evaluation_answer (
+    submitted_run_id UUID NOT NULL REFERENCES lab_workflow_evaluation(submitted_run_id) ON DELETE CASCADE,
+    case_index INTEGER NOT NULL CHECK (case_index >= 0),
+    task_version_id UUID NOT NULL,
+    policy_hash VARCHAR(64) NOT NULL,
+    input_hash VARCHAR(64) NOT NULL,
+    material TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (submitted_run_id, case_index)
+);
+
+-- 教师试验与正式评测隔离。产物仅短期可用，过期后保留请求摘要一段时间以拒绝迟到重放。
+CREATE TABLE IF NOT EXISTS lab_knowledge_trial (
+    owner_id UUID NOT NULL,
+    run_id UUID NOT NULL,
+    request_hash VARCHAR(64) NOT NULL,
+    claim_token UUID NOT NULL DEFAULT gen_random_uuid(),
+    status VARCHAR(10) NOT NULL CHECK (status IN ('RUNNING','DONE','UNKNOWN','EXPIRED')),
+    claim_until TIMESTAMPTZ NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '2 minutes'),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '30 minutes'),
+    execution TEXT,
+    PRIMARY KEY (owner_id, run_id),
+    CHECK ((status = 'DONE') = (execution IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lab_trial_active ON lab_knowledge_trial(owner_id) WHERE status='RUNNING';
+CREATE INDEX IF NOT EXISTS ix_lab_trial_expiry ON lab_knowledge_trial(expires_at);
+-- 旧版本的 RUNNING 行可能已经发出请求，保留 NULL 表示不允许恢复。
+ALTER TABLE lab_knowledge_trial ADD COLUMN IF NOT EXISTS node_log TEXT;
+
 -- 首次结束自动判题时记录时间，重试保留原时间。
 CREATE OR REPLACE FUNCTION lab_stamp_auto_verdict() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -150,21 +189,6 @@ CREATE OR REPLACE TRIGGER lab_student_workflow_graph_revision
     BEFORE UPDATE OF graph_data ON student_workflow
     FOR EACH ROW EXECUTE FUNCTION lab_advance_graph_revision();
 
--- 有界排队（与 V20261114 增量迁移保持一致）
--- 增量迁移：保留所有运行、审计和学生图；先迁移，再启用排队开关。
-ALTER TABLE lab_workflow_run DROP CONSTRAINT IF EXISTS lab_workflow_run_status_check;
-ALTER TABLE lab_workflow_run ADD CONSTRAINT lab_workflow_run_status_check
-    CHECK (status IN ('QUEUED','CLAIMED','RUNNING','SUCCEEDED','FAILED','STOPPED','UNKNOWN'));
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_payload JSONB;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_deadline TIMESTAMPTZ;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_available_at TIMESTAMPTZ;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_claim_token UUID;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_claim_until TIMESTAMPTZ;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS dispatch_attempts INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_event_count INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_event_bytes BIGINT NOT NULL DEFAULT 0;
-
 -- 同一逻辑引擎入口共用此控制行。锁仅覆盖容量核算及领取，绝不覆盖网络调用。
 CREATE TABLE IF NOT EXISTS lab_run_queue_control (
     id INTEGER PRIMARY KEY CHECK (id=1),
@@ -181,10 +205,20 @@ CREATE TABLE IF NOT EXISTS lab_run_queue_event (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id UUID NOT NULL REFERENCES lab_workflow_run(id),
     event_type TEXT,
+    dag_node_id VARCHAR(128),
+    dag_fingerprint VARCHAR(64),
     data TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_lab_run_queue_event_cursor ON lab_run_queue_event(run_id,id);
+
+-- 直接受理或队列派发后，工作线程按租约领取运行单。
+CREATE INDEX IF NOT EXISTS ix_lab_dag_ready ON lab_workflow_run(dag_lease_until, run_sequence)
+    WHERE status='RUNNING';
+
+-- 复用短期事件表。一个节点每阶段只保存一次，终态审计另行保留。
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lab_dag_event ON lab_run_queue_event(run_id, dag_node_id, event_type)
+    WHERE dag_node_id IS NOT NULL;
 
 -- Lab 持有答题与成绩。只在首次访问时从 Task 的不可变试卷复制运行所需信息。
 CREATE TABLE IF NOT EXISTS lab_exam (
@@ -393,3 +427,11 @@ CREATE OR REPLACE TRIGGER lab_submission_receipt AFTER INSERT ON lab_workflow_su
 -- AFTER 看到 lab_exam_verdict 修正后的结论，结算失败则整个事务及通知一起回滚。
 CREATE OR REPLACE TRIGGER lab_submission_verdict_notice AFTER INSERT OR UPDATE ON lab_workflow_evaluation
     FOR EACH ROW EXECUTE FUNCTION lab_submission_notice();
+
+-- 会话沿用原运行单。一次成功运行就是一对不可变的问答，重发无需复制历史或另建消息。
+ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS chat_id UUID;
+ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS chat_parent_id UUID;
+ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS chat_turn INTEGER;
+-- 活跃和结果不明的请求也占用轮次。只有明确取消或失败后才允许从同一父消息发起新请求。
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lab_chat_turn ON lab_workflow_run(chat_id, chat_turn)
+    WHERE chat_id IS NOT NULL AND status NOT IN ('FAILED','STOPPED');

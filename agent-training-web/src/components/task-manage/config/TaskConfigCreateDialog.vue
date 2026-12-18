@@ -75,12 +75,15 @@
     <div v-if="preview" class="config-preview" aria-label="任务配置预览">
       <h3>{{ preview.draft.name }}</h3>
       <div class="config-metadata">
-        <span>普通工作流</span>
+        <span>{{ preview.draft.mode === 'chat' ? '聊天工作流' : '普通工作流' }}</span>
         <span v-if="preview.draft.difficulty">{{ preview.draft.difficulty }}</span>
         <span v-if="preview.draft.taskType">{{ preview.draft.taskType }}</span>
         <el-tag v-for="tag in preview.draft.tags" :key="tag" size="small" effect="plain">{{ tag }}</el-tag>
       </div>
-      <p v-if="preview.draft.description" class="config-description">{{ preview.draft.description }}</p>
+      <section v-for="(section, index) in descriptionSections" :key="index" class="config-description">
+        <h4>{{ section.title }}</h4>
+        <p>{{ section.content }}</p>
+      </section>
 
       <el-alert v-if="preview.warnings.length" type="warning" title="配置提示" :closable="false" show-icon>
         <ul class="config-warnings">
@@ -147,6 +150,7 @@ import taskManageApi, { type TaskConfigPreview } from '@/api/taskManageApi'
 import type { Task } from '@/api/types'
 import { getGraphPayload, toGraphNodeOptions } from '@/components/task-manage/graph/taskTemplateGraph'
 import { loadModelCatalog, useModelCatalog } from '@/composables/useModelCatalog'
+import { splitMarkdownByHeadings } from '@/utils/markdown'
 import type { ApiResponse } from '@/utils/request'
 
 const visible = defineModel<boolean>({ required: true })
@@ -210,6 +214,9 @@ const activeSelection = computed(() => {
   return selection
 })
 const preview = computed(() => activeSelection.value?.result ?? null)
+
+// 按任务书标题分节，导入预览中的正文保留为纯文本。
+const descriptionSections = computed(() => splitMarkdownByHeadings(preview.value?.draft.description ?? ''))
 
 const graphSummaries = computed(() => {
   const draft = preview.value?.draft
@@ -380,8 +387,8 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 .config-preview {
   display: grid;
-  gap: 12px;
-  padding-top: 16px;
+  gap: 16px;
+  padding-top: 18px;
   border-top: 1px solid var(--card-border);
   overflow-wrap: anywhere;
 }
@@ -403,7 +410,9 @@ function getErrorMessage(error: unknown, fallback: string) {
   color: var(--text-color-secondary);
 }
 
-.config-description,
+.config-description h4 { color: var(--student-text); font-size: 14px; }
+.config-description p { margin-top: 4px; line-height: 1.7; color: var(--portal-secondary); }
+.config-description p,
 .config-section li p,
 .config-test dd {
   white-space: pre-wrap;

@@ -3,10 +3,11 @@
  * 对应界面：步骤详情里的「本步动作」折叠块及策略相关表单。
  */
 import { computed, ref, watch } from 'vue'
+import { workflowExits } from '@/utils/workflowGraphSpec'
 import type { Ref, ComputedRef } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
 import { WORKFLOW_NODE_LABEL_MAP } from '@/utils/workflowNodeMeta'
-import { collectLeafPathsWithPromptRoles, deepGet, unwrapDifyFieldValue } from '../utils/fieldPath'
+import { deepGet } from '../utils/fieldPath'
 import {
   getFieldOptionsForNodeType,
   getPathsForEdit,
@@ -23,6 +24,7 @@ export type StepAction = {
   nodeId?: string
   nodeType?: string
   sourceNodeId?: string
+  sourceHandle?: string
   targetNodeId?: string
   fieldNodeId?: string
   fieldPath?: string
@@ -45,6 +47,7 @@ export function useStepPolicy(
     nodeId: string
     nodeType: string
     sourceNodeId: string
+    sourceHandle?: string
     targetNodeId: string
     fieldNodeId: string
     fieldPath: string
@@ -160,16 +163,7 @@ export function useStepPolicy(
     const node = selectedFieldNode.value
     if (!node?.data) return []
     const nodeType = node.data.type || node.data.originalType || ''
-    const options = getFieldOptionsForNodeType(nodeType, node.data)
-    const leafPaths = collectLeafPathsWithPromptRoles(node.data, 'data')
-    const byPath = new Map<string, string>()
-    options.forEach((o) => byPath.set(o.value, o.label))
-    leafPaths.forEach((p) => {
-      if (!byPath.has(p)) byPath.set(p, getLabelForPath(p, nodeType) || p)
-    })
-    return Array.from(byPath.entries())
-      .map(([value, label]) => ({ label, value }))
-      .sort((a, b) => a.value.localeCompare(b.value))
+    return getFieldOptionsForNodeType(nodeType)
   })
 
   function syncFormFromValidators() {
@@ -190,6 +184,7 @@ export function useStepPolicy(
             id: createId(),
             type: 'CONNECT_EDGE',
             sourceNodeId: raw.sourceNodeId || '',
+          sourceHandle: raw.sourceHandle || undefined,
             targetNodeId: raw.targetNodeId || ''
           })
         } else if (raw.type === 'FIELD_EQUALS') {
@@ -228,6 +223,7 @@ export function useStepPolicy(
           nodeId: '',
           nodeType: '',
           sourceNodeId: first.sourceNodeId || '',
+          sourceHandle: first.sourceHandle || undefined,
           targetNodeId: first.targetNodeId || '',
           fieldNodeId: '',
           fieldPath: '',
@@ -337,11 +333,12 @@ export function useStepPolicy(
           type: 'EDGE_EXISTS',
           sourceNodeId,
           targetNodeId: targetNodeIdForEdge,
+          sourceHandle: action.sourceHandle,
           sourceNodeType: normType(sourceNode?.data?.type) || undefined,
           targetNodeType: normType(targetNode?.data?.type) || undefined,
           message: `请连接「${sourceName}」→「${targetName}」`
         })
-        policy.allowConnect.push({ sourceNodeId, targetNodeId: targetNodeIdForEdge })
+        policy.allowConnect.push({ sourceNodeId, targetNodeId: targetNodeIdForEdge, sourceHandle: action.sourceHandle })
       } else if (action.type === 'CONFIGURE_FIELD') {
         const fieldNodeId = action.fieldNodeId || ''
         const fieldPath = action.fieldPath || ''
@@ -427,10 +424,13 @@ export function useStepPolicy(
       }
     } else if (type === 'CONNECT_EDGE') {
       if (!form.sourceNodeId || !form.targetNodeId) return false
+      const exits = workflowExits(nodesForSelect.value.find(n => n.id === form.sourceNodeId))
+      if (exits.length && !exits.some(exit => exit.id === form.sourceHandle)) return false
       action = {
         id: editingActionId.value || createId(),
         type,
         sourceNodeId: form.sourceNodeId,
+        sourceHandle: form.sourceHandle || undefined,
         targetNodeId: form.targetNodeId
       }
     } else if (type === 'CONFIGURE_FIELD') {
@@ -483,6 +483,7 @@ export function useStepPolicy(
         nodeId: '',
         nodeType: '',
         sourceNodeId: action.sourceNodeId || '',
+        sourceHandle: action.sourceHandle || undefined,
         targetNodeId: action.targetNodeId || '',
         fieldNodeId: '',
         fieldPath: '',
@@ -548,8 +549,7 @@ export function useStepPolicy(
     const node = selectedFieldNode.value
     const path = stepActionForm.value.fieldPath
     if (!node || !path) return
-    let value = deepGet(node, path)
-    value = unwrapDifyFieldValue(value)
+    const value = deepGet(node, path)
     if (value === undefined || value === null) {
       stepActionForm.value.equalsToText = ''
     } else if (typeof value === 'object') {

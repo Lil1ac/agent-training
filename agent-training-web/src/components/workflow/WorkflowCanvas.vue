@@ -77,9 +77,10 @@ import IterationStartNode from './nodes/iteration-start/IterationStartNode.vue'
 import { useAppStore } from '@/stores/appStore'
 import { useTaskStore } from '@/stores/taskStore'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
-import { difyToVueFlow } from '@/utils/workflowTransformer'
+import { graphToVueFlow } from '@/utils/workflowTransformer'
 import { getDefaultDataForType } from './nodes'
-import { getStartNodeIdForNewLoop, getStartNodeIdForNewIteration, getChildNodeIdsForLoop, getChildNodeIdsForIteration } from '@/components/workflow/nodes/shared/workflowLoop'
+import { getDefaultLlmModel } from '@/config/defaultModel'
+import { getStartNodeIdForNewLoop, getStartNodeIdForNewIteration, getChildNodeIds } from '@/components/workflow/nodes/shared/workflowLoop'
 import { ElMessage } from 'element-plus'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
@@ -103,14 +104,12 @@ const props = withDefaults(defineProps<{
   nodeExecutionByNodeId?: Record<string, any>
   focusNodeId?: string | null
   breakpointNodeIds?: string[]
-  difyAppMode?: string
   /** 当前选中的节点，用于 zoom/pan 后重算悬浮检查器锚点 */
   selectedNode?: any
 }>(), {
   readOnly: false,
   stepPolicy: undefined,
   currentStep: undefined,
-  difyAppMode: undefined,
   graph: undefined,
   highlightNodeIds: () => [],
   highlightEdgeIds: () => [],
@@ -293,7 +292,7 @@ watch(
       edges.value = []
       return
     }
-    const { nodes: n, edges: e } = difyToVueFlow(g)
+    const { nodes: n, edges: e } = graphToVueFlow(g)
     const highlightIds = props.highlightNodeIds || []
     nodes.value = n.map((node: any) => ({
       ...node,
@@ -315,6 +314,7 @@ const onConnect = (params: any) => {
     const tgt = String(params.target ?? '')
     const allowed = taskStore.stepAllowedConnect.some(
       r => String(r?.sourceNodeId ?? '') === src && String(r?.targetNodeId ?? '') === tgt
+        && (!r.sourceHandle || r.sourceHandle === (params.sourceHandle || 'source'))
     )
     if (!allowed) {
       ElMessage.warning('本步骤不允许该连线')
@@ -329,31 +329,26 @@ const onConnect = (params: any) => {
   const targetNode = nodes.value.find((n: any) => n.id === params.target)
   const sourceType = sourceNode?.data?.originalType || sourceNode?.data?.type || 'custom'
   const targetType = targetNode?.data?.originalType || targetNode?.data?.type || 'custom'
-
-  const sourceLoopId = sourceNode?.parentNode || sourceNode?.data?.loop_id || ''
-  const targetLoopId = targetNode?.parentNode || targetNode?.data?.loop_id || ''
-  const isInLoop = !!(sourceLoopId && sourceLoopId === targetLoopId)
-  const sourceParent = sourceNode?.parentNode ? nodes.value.find((n: any) => n.id === sourceNode.parentNode) : null
-  const targetParent = targetNode?.parentNode ? nodes.value.find((n: any) => n.id === targetNode.parentNode) : null
-  const sourceIterationId = (sourceParent?.data?.type === 'iteration' || sourceParent?.data?.originalType === 'iteration') ? sourceNode?.parentNode : (sourceNode?.data?.iteration_id || '')
-  const targetIterationId = (targetParent?.data?.type === 'iteration' || targetParent?.data?.originalType === 'iteration') ? targetNode?.parentNode : (targetNode?.data?.iteration_id || '')
-  const isInIteration = !!(sourceIterationId && sourceIterationId === targetIterationId)
-
-  const edgeData: Record<string, unknown> = {
-    sourceType,
-    targetType,
-    isInIteration,
-    isInLoop,
-    ...(isInLoop ? { loop_id: sourceLoopId } : {}),
-    ...(isInIteration ? { iteration_id: sourceIterationId } : {})
+  if (['end', 'answer', 'loop-end'].includes(sourceType) || ['start', 'loop-start', 'iteration-start'].includes(targetType)) {
+    ElMessage.warning('开始节点不能接收入边，终点不能再连接下游')
+    return
   }
+  if (sourceNode?.parentNode !== targetNode?.parentNode) {
+    ElMessage.warning('请在同一个容器内连线。容器的输入和输出请在参数面板选择')
+    return
+  }
+  if (params.source === params.target || edges.value.some(e => e.source === params.source && e.target === params.target
+    && (e.sourceHandle || 'source') === (params.sourceHandle || 'source'))) {
+    ElMessage.warning('不能连接自身或重复连线')
+    return
+  }
+  // 连线只记录端点和出口，容器归属由两个节点共同确定。
   edges.value.push({
     ...params,
     id: edgeId,
     type: 'default',
     class: 'edge-data-packet',
-    data: edgeData,
-    zIndex: isInLoop || isInIteration ? 1002 : 0,
+    zIndex: sourceNode?.parentNode ? 1002 : 0,
     selectable: true
   })
 }
@@ -391,48 +386,19 @@ const onNodesChange = (changes: any[]) => {
       const removedNode = prevNodesRef.value.find((n: any) => n.id === change.id)
       const nodeType = removedNode?.data?.type || removedNode?.data?.originalType || ''
 
-      // 单独删除 loop-start 时禁止；若父循环已被删（整体删循环），则允许
-      if (nodeType === 'loop-start') {
-        const loopId = removedNode?.parentNode || (removedNode?.id?.endsWith?.('start') ? removedNode.id.slice(0, -5) : '')
-        const loopStillExists = (nodes.value || []).some((n: any) => n.id === loopId)
-        if (loopStillExists) {
-          ElMessage.warning('循环开始节点不可删除')
+      // 容器入口只能随父节点一起删除。通过真实父节点关系处理任意合法节点 ID。
+      if (nodeType === 'loop-start' || nodeType === 'iteration-start') {
+        if (nodes.value.some(n => n.id === removedNode?.parentNode)) {
+          ElMessage.warning('请删除整个容器，不能单独删除入口节点')
           return
         }
       }
-      // 单独删除 iteration-start 时禁止
-      if (nodeType === 'iteration-start') {
-        const iterId = removedNode?.parentNode || removedNode?.parentId || (removedNode?.id?.endsWith?.('start') ? removedNode.id.slice(0, -5) : '')
-        const iterStillExists = (nodes.value || []).some((n: any) => n.id === iterId)
-        if (iterStillExists) {
-          ElMessage.warning('迭代开始节点不可删除')
-          return
-        }
-      }
-
-      // 删除循环容器时级联删除所有子节点和相关边（使用公共 loop 逻辑）
-      if (nodeType === 'loop') {
-        const loopId = change.id
-        const childIds = getChildNodeIdsForLoop(loopId, nodes.value || [])
-        childIds.forEach((id: string) => {
-          nodes.value = nodes.value.filter((n: any) => n.id !== id)
-          taskStore.removeNode(id)
-        })
-        edges.value = edges.value.filter(
-          (e: any) => e.source !== loopId && e.target !== loopId && !childIds.includes(e.source) && !childIds.includes(e.target)
-        )
-      }
-      // 删除迭代容器时级联删除所有子节点和相关边
-      if (nodeType === 'iteration') {
-        const iterationId = change.id
-        const childIds = getChildNodeIdsForIteration(iterationId, nodes.value || [])
-        childIds.forEach((id: string) => {
-          nodes.value = nodes.value.filter((n: any) => n.id !== id)
-          taskStore.removeNode(id)
-        })
-        edges.value = edges.value.filter(
-          (e: any) => e.source !== iterationId && e.target !== iterationId && !childIds.includes(e.source) && !childIds.includes(e.target)
-        )
+      if (nodeType === 'loop' || nodeType === 'iteration') {
+        const children = getChildNodeIds(change.id, nodes.value)
+        const removed = new Set([change.id, ...children])
+        children.forEach(id => taskStore.removeNode(id))
+        nodes.value = nodes.value.filter(node => !removed.has(node.id))
+        edges.value = edges.value.filter(edge => !removed.has(edge.source) && !removed.has(edge.target))
       }
 
       taskStore.removeNode(change.id)
@@ -517,11 +483,28 @@ const onDrop = (event: DragEvent) => {
   const { left, top } = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const position = project({ x: event.clientX - left, y: event.clientY - top })
 
+  const loopContainer = findLoopContainerAtPosition(position)
+  const iterationContainer = findIterationContainerAtPosition(position)
+// 单轮回答是终点，不能在 End 之外再追加一个。
+if (['end', 'answer'].includes(nodeTypeInfo.type)
+  && nodes.value.some(n => ['end', 'answer'].includes(n.data?.type))) {
+  ElMessage.warning('结束和回答节点只能选一个，请先移除现有终点')
+  return
+}
+if ((loopContainer || iterationContainer) && ['start', 'end', 'answer', 'loop', 'iteration'].includes(nodeTypeInfo.type)) {
+  ElMessage.warning('开始、结束、回答、循环和迭代节点只能放在最外层')
+  return
+}
+if ((!loopContainer || iterationContainer) && ['assigner', 'loop-end'].includes(nodeTypeInfo.type)) {
+  ElMessage.warning('请将该节点拖入循环容器')
+  return
+}
+
   // 拖入循环节点：创建循环容器 + loop-start 子节点
   if (nodeTypeInfo.type === 'loop') {
     const loopId = resolveNodeIdForStep('loop') ?? generateId()
     const loopStartId = getStartNodeIdForNewLoop(loopId)
-    const loopData = getDefaultDataForType('loop') as Record<string, any>
+    const loopData = getDefaultDataForType('loop')
     loopData.start_node_id = loopStartId
 
     const loopNode = {
@@ -546,8 +529,6 @@ const onDrop = (event: DragEvent) => {
         type: 'loop-start',
         originalType: 'loop-start',
         title: '',
-        isInLoop: true,
-        loop_id: loopId,
         isNew: true
       },
       draggable: false,
@@ -564,7 +545,7 @@ const onDrop = (event: DragEvent) => {
   if (nodeTypeInfo.type === 'iteration') {
     const iterationId = resolveNodeIdForStep('iteration') ?? generateId()
     const iterStartId = getStartNodeIdForNewIteration(iterationId)
-    const iterData = getDefaultDataForType('iteration') as Record<string, any>
+    const iterData = getDefaultDataForType('iteration')
     iterData.start_node_id = iterStartId
 
     const iterNode = {
@@ -589,8 +570,6 @@ const onDrop = (event: DragEvent) => {
         type: 'iteration-start',
         originalType: 'iteration-start',
         title: '',
-        isInIteration: true,
-        iteration_id: iterationId,
         isNew: true
       },
       draggable: false,
@@ -603,9 +582,7 @@ const onDrop = (event: DragEvent) => {
     return
   }
 
-  // 其他节点：检测是否落入循环或迭代容器内
-  const loopContainer = findLoopContainerAtPosition(position)
-  const iterationContainer = findIterationContainerAtPosition(position)
+  // 普通节点使用容器局部坐标。
 
   const preferredId = resolveNodeIdForStep(nodeTypeInfo.type)
   const data: Record<string, any> = {
@@ -614,28 +591,21 @@ const onDrop = (event: DragEvent) => {
     isNew: true
   }
 
+  if (['agent', 'parameter-extractor', 'question-classifier'].includes(nodeTypeInfo.type)) {
+    data.model = { ...getDefaultLlmModel(), mode: 'chat', completion_params: { max_tokens: 1024 } }
+  }
+
   const newNode: Record<string, any> = {
     id: preferredId ?? generateId(),
     type: 'custom',
     data
   }
 
-  if (iterationContainer) {
-    // 落入迭代容器：设为子节点，位置相对于迭代容器
-    const iterPos = iterationContainer.position || { x: 0, y: 0 }
-    newNode.position = { x: position.x - iterPos.x, y: position.y - iterPos.y }
-    newNode.parentNode = iterationContainer.id
+  const parent = iterationContainer ?? loopContainer
+  if (parent) {
+    newNode.position = { x: position.x - parent.position.x, y: position.y - parent.position.y }
+    newNode.parentNode = parent.id
     newNode.zIndex = 1002
-    data.isInIteration = true
-    data.iteration_id = iterationContainer.id
-  } else if (loopContainer) {
-    // 落入循环容器：设为子节点，位置相对于循环容器
-    const loopPos = loopContainer.position || { x: 0, y: 0 }
-    newNode.position = { x: position.x - loopPos.x, y: position.y - loopPos.y }
-    newNode.parentNode = loopContainer.id
-    newNode.zIndex = 1002
-    data.isInLoop = true
-    data.loop_id = loopContainer.id
   } else {
     newNode.position = position
   }
@@ -655,13 +625,14 @@ function mergeExecutionIntoNodes(nodeList: any[], execMap?: Record<string, any>)
   }))
 }
 
+// 只有加载新图时才从快照恢复连线。字段编辑（包括删除分类）不能把已删出口重新写回当前画布。
 watch(
   () => taskStore.originalGraph,
   () => {
     if (isExternalGraph.value) return
     const newGraph = taskStore.originalGraph
     if (newGraph) {
-      const { nodes: newNodes, edges: newEdges } = difyToVueFlow(newGraph)
+      const { nodes: newNodes, edges: newEdges } = graphToVueFlow(newGraph)
       const existingIds = new Set(newNodes.map((n: any) => n.id))
       const added = (taskStore.addedNodes || []).filter((n: any) => n?.id && !existingIds.has(n.id))
       const mergedNodes = [...newNodes, ...added]
@@ -672,7 +643,7 @@ watch(
       edges.value = []
     }
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 watch(

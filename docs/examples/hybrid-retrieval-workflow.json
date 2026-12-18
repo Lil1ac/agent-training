@@ -1,0 +1,81 @@
+{
+  "name": "按问题查找课程资料",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "输入问题",
+          "variables": [
+            {
+              "variable": "q",
+              "label": "问题",
+              "type": "paragraph",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 20,
+          "y": 160
+        }
+      },
+      {
+        "id": "k",
+        "data": {
+          "type": "knowledge-retrieval",
+          "title": "查找课程资料",
+          "dataset_id":"",
+          "query_variable_selector": [
+            "s",
+            "q"
+          ],
+          "retrieval": {
+            "search_method": "full_text_search",
+            "top_k": 4,
+            "reranking_enable": false
+          }
+        },
+        "position": {
+          "x": 354,
+          "y": 160
+        }
+      },
+      {
+        "id": "z",
+        "data": {
+          "type": "end",
+          "title": "查看原文与来源",
+          "outputs": [
+            {
+              "variable": "items",
+              "value_selector": [
+                "k",
+                "result"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 690,
+          "y": 160
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "s",
+        "target": "k"
+      },
+      {
+        "id": "e2",
+        "source": "k",
+        "target": "z"
+      }
+    ]
+  }
+}

@@ -8,7 +8,8 @@
           <span>返回会话列表</span>
         </button>
         <span class="chrc-header-title">对话记录</span>
-        <span class="chrc-header-meta">共 {{ traces.length }} 轮</span>
+        <span class="chrc-header-meta">本页 {{ traces.length }} 轮</span>
+        <slot name="actions" />
       </div>
 
       <div class="chrc-messages">
@@ -50,7 +51,7 @@
             v-if="hasNodeSteps(detailTrace)"
             :trace="detailTrace"
             :task-name="taskName"
-            :dify-app-mode="difyAppMode"
+            :workflow-mode="workflowMode"
           />
           <TraceDetailFallback
             v-else
@@ -79,7 +80,7 @@ const props = defineProps<{
   detailTrace: ExecutionTrace | null
   selectedTraceId: string | null
   taskName?: string
-  difyAppMode?: string
+  workflowMode?: string
 }>()
 
 const emit = defineEmits<{
@@ -137,6 +138,7 @@ function getAssistantFullAnswer(trace: ExecutionTrace): string {
 }
 
 .chrc-header {
+  flex-wrap: wrap;
   flex-shrink: 0;
   display: flex;
   align-items: center;

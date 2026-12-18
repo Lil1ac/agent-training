@@ -1,101 +1,58 @@
 <template>
   <div class="model-settings">
-    <el-tabs v-model="activeTab" class="settings-tabs">
-      <el-tab-pane label="供应商与凭据" name="providers">
-        <WorkflowProviderSettings @changed="refresh" />
-      </el-tab-pane>
-      <el-tab-pane label="默认模型" name="defaults">
-        <section class="model-panel" aria-labelledby="default-models-heading">
-          <header class="model-panel__header">
-            <div class="model-panel__heading">
-              <h2 id="default-models-heading">实训默认模型</h2>
-              <p>新建节点时，系统将使用对应类型的默认模型。</p>
-            </div>
-            <el-button :icon="Refresh" :loading="refreshing" @click="refresh">刷新平台目录</el-button>
-          </header>
-          <div class="model-panel__body model-defaults-grid">
-            <el-form
-              v-for="item in modelTypes"
-              :key="item.type"
-              class="model-default"
-              label-position="top"
-              @submit.prevent="save(item.type)"
-            >
-              <el-form-item class="model-default__field">
-                <template #label>
-                  <span class="model-default__label">
-                    <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
-                    {{ item.title }}
-                  </span>
-                </template>
-                <WorkflowModelSelect
-                  :type="item.type"
-                  :selection="chosen[item.type] ?? catalogs[item.type].catalog?.configuredDefault"
-                  :disabled="saving[item.type]"
-                  @select="chosen[item.type] = $event"
-                />
-              </el-form-item>
-              <div class="model-default__actions">
-                <el-button
-                  type="primary"
-                  native-type="submit"
-                  :loading="saving[item.type]"
-                  :disabled="!chosen[item.type] || catalogs[item.type].loading || catalogs[item.type].error"
-                >
-                  保存默认模型
-                </el-button>
-              </div>
-            </el-form>
-          </div>
-        </section>
-      </el-tab-pane>
-    </el-tabs>
+    <el-alert v-if="catalogError" type="warning" :closable="false">
+      暂时无法读取模型配置
+      <el-button link type="primary" @click="loadModels">重试</el-button>
+    </el-alert>
+    <section v-else class="model-panel" aria-labelledby="native-models-heading">
+      <header class="model-panel__header">
+        <div class="model-panel__heading">
+          <h2 id="native-models-heading">平台直连模型</h2>
+          <p>模型和凭据由部署环境管理。目录展示当前配置，实际可用性以调用结果为准。</p>
+        </div>
+        <el-button :icon="Refresh" :loading="refreshing" @click="loadModels">刷新目录</el-button>
+      </header>
+      <div v-loading="refreshing" class="model-panel__body model-defaults-grid">
+        <div v-for="item in directModels" :key="item.title" class="model-default">
+          <span class="model-default__label">
+            <el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
+            {{ item.title }}
+          </span>
+          <strong class="direct-model" :class="{ 'is-empty': !item.model }">{{ item.model || '未配置' }}</strong>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { ChatDotRound, Refresh, Sort } from '@element-plus/icons-vue'
-import WorkflowModelSelect from '@/components/workflow/nodes/shared/WorkflowModelSelect.vue'
-import WorkflowProviderSettings from './WorkflowProviderSettings.vue'
-import type { ModelSelection, WorkflowModelType } from '@/api/modelCatalogApi'
-import { loadModelCatalog, saveDefaultModel, useModelCatalog } from '@/composables/useModelCatalog'
-
-const activeTab = ref('providers')
-const modelTypes = [
-  { type: 'llm', title: '对话模型', icon: ChatDotRound },
-  { type: 'rerank', title: '知识检索重排模型', icon: Sort }
-] as const
-
-const catalogs = { llm: useModelCatalog('llm'), rerank: useModelCatalog('rerank') }
-const chosen = reactive<Partial<Record<WorkflowModelType, ModelSelection>>>({})
-const saving = reactive({ llm: false, rerank: false })
+import { onMounted, ref, shallowRef } from 'vue'
+import { ChatDotRound, Connection, Refresh, Sort } from '@element-plus/icons-vue'
+import { modelCatalogApi } from '@/api/modelCatalogApi'
 const refreshing = ref(false)
 
-async function refresh() {
+const catalogError = ref(false)
+const directModels = shallowRef<{ title: string; model?: string; icon: typeof ChatDotRound }[]>([])
+
+async function loadModels() {
+  catalogError.value = false
   refreshing.value = true
   try {
-    await Promise.all(modelTypes.map(({ type }) => loadModelCatalog(type, true)))
+    const [chat, embedding, rerank] = await Promise.all([
+      modelCatalogApi.get('llm'), modelCatalogApi.get('text-embedding'), modelCatalogApi.get('rerank')
+    ])
+    directModels.value = [
+      { title: '对话模型', model: chat.defaultModel?.model, icon: ChatDotRound },
+      { title: '向量模型', model: embedding.defaultModel?.model, icon: Connection },
+      { title: '重排模型', model: rerank.defaultModel?.model, icon: Sort }
+    ]
+  } catch {
+    catalogError.value = true
   } finally {
     refreshing.value = false
   }
 }
-
-async function save(type: WorkflowModelType) {
-  const selection = chosen[type]
-  if (!selection || saving[type]) return
-  saving[type] = true
-  try {
-    await saveDefaultModel(type, selection)
-    if (!catalogs[type].error) delete chosen[type]
-    ElMessage.success('已保存实训默认模型')
-  } catch {
-    // 请求层会显示服务端的校验信息。
-  } finally {
-    saving[type] = false
-  }
-}
+onMounted(loadModels)
 </script>
 
 <style scoped src="./model-settings-panel.css"></style>
@@ -104,10 +61,6 @@ async function save(type: WorkflowModelType) {
 .model-settings {
   min-width: 0;
 }
-.settings-tabs { --el-color-primary: var(--student-accent); }
-.settings-tabs :deep(.el-tabs__item) { font-weight: 600; }
-.settings-tabs :deep(.el-tabs__header) { margin: 0 0 14px; }
-.settings-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; background: var(--student-border); }
 
 .model-defaults-grid {
   display: grid;
@@ -120,14 +73,19 @@ async function save(type: WorkflowModelType) {
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  padding: 14px;
-  border-radius: 9px;
-  background: var(--student-shell-bg);
+  padding: 18px;
+  border: 1px solid var(--student-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--student-accent-soft) 32%, var(--student-surface));
 }
 
-.model-default__field {
-  margin-bottom: 14px;
+.direct-model {
+  font: 600 16px/1.6 var(--font-body);
+  color: var(--student-text);
+  overflow-wrap: anywhere;
+  margin-top: 12px;
 }
+.direct-model.is-empty { color: var(--student-muted); font-weight: 400; }
 
 .model-default__label {
   display: inline-flex;
@@ -142,8 +100,4 @@ async function save(type: WorkflowModelType) {
   font-size: 16px;
 }
 
-.model-default__actions {
-  display: flex;
-  justify-content: flex-end;
-}
 </style>

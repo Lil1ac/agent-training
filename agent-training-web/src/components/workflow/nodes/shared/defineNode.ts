@@ -1,25 +1,18 @@
 import type { Component } from 'vue'
 import type {
   CanvasNodeContext,
-  GetOutputVariablesOptions,
-  NormalizeDifyDataContext,
   NormalizeFormDataContext,
   SourceHandle,
   WorkflowNodeDefinition,
   WorkflowNodeSidebarMeta,
-  WorkflowOutputVariable
 } from '../types'
-import { normalizeDifyNodeData } from './difyNormalize'
+import { initialNodeData, nativeSummary } from '@/utils/workflowGraphSpec'
 
 interface NodeMetaLike {
   type: string
   label: string
   icon: Component
   defaultData: () => Record<string, unknown>
-  outputVariables?: (
-    data: Record<string, any>,
-    options?: GetOutputVariablesOptions
-  ) => WorkflowOutputVariable[]
 }
 
 interface DefineNodeOptions {
@@ -30,10 +23,6 @@ interface DefineNodeOptions {
     data: Record<string, any>,
     context: NormalizeFormDataContext
   ) => Record<string, any>
-  normalizeDifyData?: (
-    data: Record<string, any>,
-    context: NormalizeDifyDataContext
-  ) => Record<string, any>
   sidebar?: WorkflowNodeSidebarMeta
 }
 
@@ -42,16 +31,11 @@ export function defineNode(meta: NodeMetaLike, options: DefineNodeOptions = {}):
     type: meta.type,
     label: meta.label,
     icon: meta.icon,
-    defaultData: meta.defaultData,
+    defaultData: () => initialNodeData(meta.type, meta.defaultData()),
     configComponent: options.configComponent,
-    outputVariables: (data, outputOptions) => meta.outputVariables?.(data || {}, outputOptions) ?? [],
-    canvasSummary: options.canvasSummary ?? (() => []),
+    canvasSummary: (data, context) => nativeSummary(meta.type, data) ?? options.canvasSummary?.(data, context) ?? [],
     sourceHandles: options.sourceHandles ?? (() => []),
     normalizeFormData: options.normalizeFormData ?? (data => data),
-    normalizeDifyData: (data, context) => {
-      const normalized = options.normalizeDifyData?.(data || {}, context) ?? data
-      return normalizeDifyNodeData(meta.type, normalized || {})
-    },
     sidebar: options.sidebar ?? { draggable: true }
   }
 }

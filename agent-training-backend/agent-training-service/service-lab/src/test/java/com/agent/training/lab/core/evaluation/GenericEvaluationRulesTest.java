@@ -71,7 +71,7 @@ class GenericEvaluationRulesTest {
     void validatesDynamicSemanticIdsAndActualEvidence() throws Exception {
         Check first = semantic("fidelity");
         Check second = semantic("reinvention");
-        var judge = new GenericEvaluationJudge(null, null, null, mapper);
+        var judge = new GenericEvaluationJudge(null, null, mapper);
         var items = List.of(new GenericEvaluationJudge.Item(first.id(), first.criterion(), null, "湿地保护", List.of()),
                 new GenericEvaluationJudge.Item(second.id(), second.criterion(), null, "文章提到巡护", List.of()));
 

@@ -1,6 +1,6 @@
 -- 用途：
 -- 1. 批量创建 50 个 JMeter 测试学生账号
--- 2. 使用本次隔离测试环境指定的密码
+-- 3. 账号名与 classroom-run-chain-data.example.csv 对应
 -- 3. 可直接导出成 test-data.csv 所需格式
 --
 -- 适用前提：
@@ -34,7 +34,7 @@ SELECT
     format('jmeter_stu_%s', lpad(gs::text, 3, '0')) AS username,
     md5(NULLIF(:'jmeter_password', '')) AS password,
     format('jmeter_stu_%s@test.local', lpad(gs::text, 3, '0')) AS email,
-    'USER' AS role,
+    'student' AS role,
     0 AS deleted,
     NULL AS external_id,
     NULL AS external_type,
@@ -55,25 +55,3 @@ SELECT
 FROM users
 WHERE username LIKE 'jmeter_stu_%'
 ORDER BY username;
-
--- 三、导出 JMeter 所需的测试数据字段
--- 说明：
--- - 这里默认 mode=standard
--- - task_id 先留空，你把结果导出来后填真实 task_id
--- - graph_data_json 默认 {}
-SELECT
-    username,
-    'REPLACE_WITH_TEST_PASSWORD' AS password,
-    '' AS task_id,
-    'standard' AS mode,
-    '' AS keyword,
-    1 AS page,
-    10 AS size,
-    '{}' AS graph_data_json
-FROM users
-WHERE username LIKE 'jmeter_stu_%'
-ORDER BY username;
-
--- 四、如果需要删除这批测试账号，可执行下面这段
--- DELETE FROM users
--- WHERE username LIKE 'jmeter_stu_%';

@@ -7,6 +7,7 @@
         <p>正在登录…</p>
       </div>
       <div v-else class="sso-error" role="alert">
+        <el-icon :size="34"><Warning /></el-icon>
         <h1>登录未完成</h1>
         <p>{{ error }}</p>
         <el-button type="primary" @click="$router.push('/login')">返回登录</el-button>
@@ -16,6 +17,7 @@
 </template>
 
 <script setup lang="ts">
+import { Warning } from '@element-plus/icons-vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -84,10 +86,11 @@ function parseJwtPayload(token: string): Record<string, any> {
 <style scoped>
 .sso-callback-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--student-shell-bg);
+  background: radial-gradient(ellipse at center, var(--auth-orbit), var(--auth-sky));
 }
 
 .sso-callback-content {
@@ -97,7 +100,8 @@ function parseJwtPayload(token: string): Record<string, any> {
   width: min(340px, calc(100vw - 80px));
   padding: 32px 18px;
   border: 1px solid var(--student-border);
-  border-radius: 14px;
+  border-radius: 22px;
+  box-shadow: var(--portal-float-shadow);
   background: var(--student-surface);
   text-align: center;
 }

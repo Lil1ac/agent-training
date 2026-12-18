@@ -1,41 +1,19 @@
-# 启动指定服务的开发环境
-# 用法: .\start-service.ps1 [service-name]
-# 示例: .\start-service.ps1 gateway
-#        .\start-service.ps1 task
-#        .\start-service.ps1 all
-
+# 本地启动入口。所有服务共用相同的配置读取与凭据隔离逻辑。
 param(
     [Parameter(Mandatory=$true)]
-    [ValidateSet("gateway", "task", "execution", "lab", "user", "dify-admin", "all")]
+    [ValidateSet("gateway", "task", "execution", "lab", "user", "resource", "all")]
     [string]$Service
 )
-
 $env:SPRING_PROFILES_ACTIVE = "dev"
-
-$serviceMap = @{
-    "gateway" = "service-gateway"
-    "task" = "service-task"
-    "execution" = "service-execution"
-    "lab" = "service-lab"
-    "user" = "service-user"
-    "dify-admin" = "service-dify-admin"
+$launcher = Join-Path $PSScriptRoot 'run-with-env.ps1'
+if ($Service -ne 'all') {
+    & $launcher -Service "service-$Service"
+    exit $LASTEXITCODE
 }
 
-Push-Location $PSScriptRoot\..\agent-training-backend
-
-try {
-    if ($Service -eq "all") {
-        Write-Host "启动所有服务..." -ForegroundColor Green
-        foreach ($svc in $serviceMap.Values) {
-            Write-Host "正在启动 $svc ..." -ForegroundColor Cyan
-            Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$PWD'; `$env:SPRING_PROFILES_ACTIVE='dev'; mvn -f agent-training-service/$svc/pom.xml spring-boot:run"
-            Start-Sleep -Seconds 3
-        }
-    } else {
-        $folder = $serviceMap[$Service]
-        Write-Host "启动 $folder (profile: dev)..." -ForegroundColor Green
-        mvn -f agent-training-service/$folder/pom.xml spring-boot:run
-    }
-} finally {
-    Pop-Location
+foreach ($name in 'user', 'resource', 'execution', 'task', 'lab', 'gateway') {
+    $process = Start-Process -WindowStyle Hidden -FilePath powershell -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $launcher), '-Service', "service-$name"
+    ) -PassThru
+    Write-Host "service-$name (PID $($process.Id))"
 }

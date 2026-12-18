@@ -39,7 +39,7 @@
 
             <div class="filter-actions">
               <span v-if="lastLoadedAt" class="exec-stats__updated">更新于 {{ lastLoadedAt }}</span>
-              <el-button :loading="loading" size="small" @click="loadTasksAndStats">
+              <el-button :loading="loading" @click="loadTasksAndStats">
                 <el-icon><Refresh /></el-icon>
                 刷新
               </el-button>
@@ -54,10 +54,10 @@
     <div v-loading="loading" class="exec-stats__body">
       <template v-if="!loading && filteredTaskRows.length > 0">
         <TeacherMetricStrip label="演练指标" :items="[
-          { label: '总演练次数', value: aggregate.total.toLocaleString(), note: '覆盖 ' + aggregate.activeTaskCount + ' 个有数据任务' },
-          { label: '整体成功率', value: aggregate.successRateText },
-          { label: '平均耗时', value: aggregate.avgDurationText, note: '按任务执行量加权' },
-          { label: '待关注任务', value: aggregate.attentionCount, note: '成功率低于 60%' }
+          { label: '总演练次数', icon: DataLine, value: aggregate.total.toLocaleString(), note: '覆盖 ' + aggregate.activeTaskCount + ' 个有数据任务' },
+          { label: '整体成功率', icon: CircleCheck, tone: 'success', value: aggregate.successRateText },
+          { label: '平均耗时', icon: Timer, tone: 'violet', value: aggregate.avgDurationText, note: '按任务执行量加权' },
+          { label: '待关注任务', icon: Warning, tone: 'warning', value: aggregate.attentionCount, note: '成功率低于 60%' }
         ]" />
 
         <!-- Charts Grid -->
@@ -197,23 +197,25 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, computed } from 'vue'
+import { distributionOption, useChartPalette } from '@/composables/useChartPalette'
 import { useRoute } from 'vue-router'
 import { PieChart, Refresh, Search, Top, WarningFilled } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { Task } from '@/api/types'
+import { DataLine, CircleCheck, Timer, Warning } from '@element-plus/icons-vue'
 import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import TaskRuntimeMetricsPanel from '@/components/teacher/TaskRuntimeMetricsPanel.vue'
 import { formatDurationMs } from '@/utils/executionTraceFormat'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart as EchartsPieChart } from 'echarts/charts'
-import { TooltipComponent, LegendComponent, GridComponent, GraphicComponent } from 'echarts/components'
+import { TitleComponent, TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
 import { LegacyGridContainLabel } from 'echarts/features'
 import VChart from 'vue-echarts'
 
-use([CanvasRenderer, BarChart, LineChart, EchartsPieChart, TooltipComponent, LegendComponent, GridComponent, GraphicComponent, LegacyGridContainLabel])
+use([CanvasRenderer, BarChart, LineChart, EchartsPieChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, LegacyGridContainLabel])
 
 interface TaskStats {
   total: number
@@ -245,17 +247,7 @@ const sortKey = ref<'total' | 'successRate' | 'avgDuration' | 'name'>('total')
 const dailyStats = ref<Array<{ date: string; count: number; succeeded: number; failed: number; stopped: number }>>([])
 const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
 const lastLoadedAt = ref('')
-const chartPalette = ref({
-  primary: 'var(--el-color-primary)',
-  success: 'var(--status-success-color)',
-  danger: 'var(--status-fail-color)',
-  muted: 'var(--panel-muted)',
-  accent: 'var(--node-type-loop)',
-  warning: 'var(--el-color-warning)',
-  text: 'var(--panel-text)',
-  grid: 'var(--panel-border)',
-  surface: 'var(--panel-surface)'
-})
+const chartPalette = useChartPalette()
 
 const taskRows = computed<TaskRow[]>(() => tasks.value.map(task => {
   const stats = statsMap.value.get(task.id) ?? { total: 0, succeeded: 0, failed: 0, stopped: 0 }
@@ -360,7 +352,8 @@ const trendOption = computed(() => {
   const dates = list.map(item => item.date.slice(5))
   return {
     color: [chartPalette.value.primary, chartPalette.value.success, chartPalette.value.danger],
-    tooltip: { trigger: 'axis' },
+    animation: chartPalette.value.animation,
+    tooltip: { ...chartPalette.value.tooltip, trigger: 'axis' },
     legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: chartPalette.value.muted } },
     grid: { left: 12, right: 22, bottom: 12, top: 38, containLabel: true },
     xAxis: {
@@ -414,24 +407,7 @@ const resultPieOption = computed(() => {
     { value: stopped, name: '停止', itemStyle: { color: chartPalette.value.muted } }
   ].filter(item => item.value > 0)
 
-  return {
-    tooltip: { trigger: 'item' },
-    legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: chartPalette.value.muted } },
-    graphic: data.length === 0 ? [{
-      type: 'text',
-      left: 'center',
-      top: 'middle',
-      style: { text: '暂无数据', fontSize: 13, fill: chartPalette.value.muted }
-    }] : undefined,
-    series: [{
-      name: '结果',
-      type: 'pie',
-      radius: ['52%', '74%'],
-      center: ['50%', '44%'],
-      label: { show: data.length > 0, formatter: '{b}\n{c}' },
-      data
-    }]
-  }
+  return distributionOption('结果', data, chartPalette.value)
 })
 
 const modePieData = computed(() => {
@@ -443,25 +419,15 @@ const modePieData = computed(() => {
   ].filter(item => item.value > 0)
 })
 
-const modePieOption = computed(() => ({
-  tooltip: { trigger: 'item' },
-  legend: { bottom: 0, itemWidth: 10, itemHeight: 10, textStyle: { color: chartPalette.value.muted } },
-  series: [{
-    name: '模式',
-    type: 'pie',
-    radius: ['52%', '74%'],
-    center: ['50%', '44%'],
-    label: { formatter: '{b}\n{c}' },
-    data: modePieData.value
-  }]
-}))
+const modePieOption = computed(() => distributionOption('模式', modePieData.value, chartPalette.value))
 
 const taskBarOption = computed(() => {
   const rows = filteredTaskRows.value.filter(row => row.total > 0).slice(0, 10).reverse()
   const labels = rows.map(row => truncate(row.name, 14))
   return {
     color: [chartPalette.value.primary],
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    animation: chartPalette.value.animation,
+    tooltip: { ...chartPalette.value.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' } },
     grid: { left: 12, right: 20, bottom: 8, top: 12, containLabel: true },
     xAxis: {
       type: 'value',
@@ -473,7 +439,7 @@ const taskBarOption = computed(() => {
       data: labels,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: chartPalette.value.grid } },
-      axisLabel: { color: chartPalette.value.text }
+      axisLabel: { color: chartPalette.value.text, overflow: 'truncate', width: 126 }
     },
     series: [{
       name: '演练次数',
@@ -515,22 +481,6 @@ function formatRate(row: Pick<TaskRow, 'finished' | 'successRate'>) {
 
 function truncate(value: string, maxLength: number) {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value
-}
-
-function syncPaletteFromCss() {
-  const styles = getComputedStyle(document.documentElement)
-  const read = (name: string) => styles.getPropertyValue(name).trim()
-  chartPalette.value = {
-    primary: read('--student-accent') || chartPalette.value.primary,
-    success: read('--status-success-color') || chartPalette.value.success,
-    danger: read('--status-fail-color') || chartPalette.value.danger,
-    muted: read('--panel-muted') || chartPalette.value.muted,
-    accent: read('--node-type-loop') || chartPalette.value.accent,
-    warning: read('--el-color-warning') || chartPalette.value.warning,
-    text: read('--panel-text') || chartPalette.value.text,
-    grid: read('--panel-border') || chartPalette.value.grid,
-    surface: read('--panel-surface') || chartPalette.value.surface
-  }
 }
 
 async function loadDailyStats() {
@@ -586,15 +536,7 @@ async function loadTasksAndStats() {
   }
 }
 
-let themeObserver: MutationObserver | undefined
-onMounted(() => {
-  // ECharts 绘制到 Canvas，主题切换后需重新读取样式变量。
-  syncPaletteFromCss()
-  themeObserver = new MutationObserver(syncPaletteFromCss)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
-  loadTasksAndStats()
-})
-onUnmounted(() => themeObserver?.disconnect())
+onMounted(loadTasksAndStats)
 </script>
 
 <style scoped>
@@ -603,7 +545,7 @@ onUnmounted(() => themeObserver?.disconnect())
   --es-muted: var(--student-muted);
   --es-surface: var(--student-surface);
   --es-border: var(--student-border);
-  --es-shadow: var(--workbench-control-shadow);
+  --es-shadow: var(--portal-shadow);
   --es-hover: var(--student-hover);
   --es-primary: var(--student-accent);
   --es-primary-soft: var(--student-accent-soft);
@@ -613,15 +555,15 @@ onUnmounted(() => themeObserver?.disconnect())
   --es-success-soft: var(--status-success-bg);
   --es-warning: var(--el-color-warning);
   --es-warning-soft: color-mix(in srgb, var(--student-warning) 10%, var(--student-surface));
-  --es-radius: 10px;
+  --es-radius: var(--portal-radius);
   --es-radius-sm: 8px;
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 14px;
+  gap: var(--portal-gap);
   box-sizing: border-box;
-  padding: min(24px, var(--portal-gutter));
+  padding: var(--portal-gutter);
 }
 
 /* ═══ Header ═══ */
@@ -643,7 +585,7 @@ onUnmounted(() => themeObserver?.disconnect())
   border: 1px solid var(--es-border);
   border-radius: var(--es-radius);
   box-shadow: var(--es-shadow);
-  padding: 12px 16px;
+  padding: 16px 20px;
 }
 
 .filter-panel__fields {
@@ -686,7 +628,7 @@ onUnmounted(() => themeObserver?.disconnect())
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--portal-gap);
   padding-bottom: 20px;
 }
 
@@ -696,7 +638,7 @@ onUnmounted(() => themeObserver?.disconnect())
 
 .charts-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 0.7fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -721,7 +663,7 @@ onUnmounted(() => themeObserver?.disconnect())
 .panel__title {
   margin: 0;
   color: var(--es-text);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 650;
   line-height: 1.35;
 }
@@ -973,13 +915,11 @@ onUnmounted(() => themeObserver?.disconnect())
 
 @media (max-width: 1180px) {
 
-  .charts-grid {
-    grid-template-columns: 1fr;
-  }
+  .filter-panel__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 768px) {
-  .filter-panel__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts-grid { grid-template-columns: minmax(0, 1fr); }
   .filter-actions { flex-wrap: wrap; }
   .exec-stats { height: auto; }
   .exec-stats__body { overflow: visible; }

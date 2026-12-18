@@ -47,8 +47,7 @@ public class StudentSnapshotCache {
     }
 
     public static TaskDTO studentView(TaskDTO dto) {
-        dto.setDifyGraph(null);
-        dto.setDifyGraphUpdatedAt(null);
+        dto.setReferenceGraph(null);
         return dto;
     }
 

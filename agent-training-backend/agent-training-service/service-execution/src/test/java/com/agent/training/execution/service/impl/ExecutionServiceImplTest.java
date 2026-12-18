@@ -69,7 +69,7 @@ class ExecutionServiceImplTest {
     void duplicateTraceAcknowledgesExistingRecordWithoutWritingSnapshotsAgain() {
         ExecutionTrace existing = new ExecutionTrace();
         existing.setId(UUID.randomUUID());
-        existing.setRunId("dify-run");
+        existing.setRunId("workflow-run");
         existing.setUserId(UUID.randomUUID());
         when(traceMapper.insertIfAbsent(existing)).thenReturn(0);
         when(traceMapper.selectById(existing.getId())).thenReturn(existing);

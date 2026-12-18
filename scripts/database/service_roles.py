@@ -14,14 +14,13 @@ import subprocess
 
 DIRECTORY = Path(__file__).resolve().parent
 OWNERSHIP = json.loads((DIRECTORY / "ownership.json").read_text(encoding="utf-8"))
-RETIRED = json.loads((DIRECTORY / "retired-tables.json").read_text(encoding="utf-8"))
 
 
 def privileges(table: str) -> str:
     if table == "lab_evaluation_budget":
         return "SELECT"
     # 已发布的试卷、任务快照、交卷引用和成绩事件只追加。运行账号仅维护可变的成绩汇总。
-    append_only = {"task_publication", "lab_workflow_submission", "task_exam", "task_exam_question",
+    append_only = {"task_publication", "lab_workflow_submission", "lab_evaluation_answer", "task_exam", "task_exam_question",
                    "task_exam_candidate", "lab_exam_score_event"}
     return "SELECT,INSERT" if table in append_only else "SELECT,INSERT,UPDATE,DELETE"
 
@@ -47,11 +46,6 @@ CREATE TEMP TABLE service_table_owner (
 ) ON COMMIT DROP;
 INSERT INTO service_table_owner VALUES
 """ + ",\n".join(rows) + ";\n"
-    sql += "CREATE TEMP TABLE service_retired_table(table_name text PRIMARY KEY) ON COMMIT DROP;\n"
-    for table in RETIRED:
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
-            raise ValueError("Invalid retired table identifier")
-        sql += f"INSERT INTO service_retired_table VALUES ('{table}');\n"
     sql += (DIRECTORY / "preflight.sql").read_text(encoding="utf-8")
     if mode == "apply":
         sql += (DIRECTORY / "apply.sql").read_text(encoding="utf-8")

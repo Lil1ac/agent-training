@@ -10,8 +10,3 @@ export const defaultData = () => ({
   template: '',
   variables: []
 })
-
-const OUTPUT_VARS = [{ name: 'output', type: 'String' }]
-export function outputVariables(): { name: string; type: string }[] {
-  return OUTPUT_VARS
-}

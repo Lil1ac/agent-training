@@ -1,11 +1,11 @@
 /**
- * 工作流运行输入组合逻辑：根据 Start 节点变量生成运行表单，并转换为 Dify inputs。
+ * 工作流运行输入组合逻辑：根据 Start 节点变量生成运行表单，并转换为运行输入。
  * 供标准演练/自由实验共用，文件变量上传流程由调用方处理。
  */
 import { computed } from 'vue'
 import { useTaskStore } from '@/stores/taskStore'
 
-export type InputParamControlType = 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
+export type InputParamControlType = 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox'
 
 export interface InputParamLike {
   key: string
@@ -17,22 +17,13 @@ export interface InputParamLike {
   options?: string[]
 }
 
-export function toDifyInputValue(param: InputParamLike): any {
+export function toInputValue(param: InputParamLike): any {
   if (param.controlType === 'number') {
     if (param.value === '' || param.value == null) return ''
     const n = Number(param.value)
     return Number.isNaN(n) ? param.value : n
   }
   if (param.controlType === 'checkbox') return Boolean(param.value)
-  if (param.controlType === 'json_object') {
-    if (param.value == null || param.value === '') return ''
-    if (typeof param.value !== 'string') return param.value
-    try {
-      return JSON.parse(param.value)
-    } catch {
-      return param.value
-    }
-  }
   return param.value
 }
 
@@ -40,30 +31,16 @@ export function buildInputsFromParams(params: InputParamLike[]): Record<string, 
   const inputs: Record<string, any> = {}
   params.forEach((param) => {
     const key = (param.key || '').trim()
-    if (key) inputs[key] = toDifyInputValue(param)
+    if (key) inputs[key] = toInputValue(param)
   })
   return inputs
 }
 
-function normalizeOptions(raw: unknown): string[] | undefined {
-  if (!Array.isArray(raw)) return undefined
-  const seen = new Set<string>()
-  const list: string[] = []
-  for (const item of raw) {
-    const value = typeof item === 'object' && item != null
-      ? String((item as any).label ?? (item as any).value ?? '').trim()
-      : String(item ?? '').trim()
-    if (!value || seen.has(value)) continue
-    seen.add(value)
-    list.push(value)
-  }
-  return list.length > 0 ? list : undefined
-}
 
 function isStartNode(n: any): boolean {
   if (!n?.data) return false
   const t = (n.data.type ?? n.data.originalType ?? '').toString().toLowerCase()
-  return t === 'start' || n.id === 'sys'
+  return t === 'start'
 }
 
 function getStartNodeFromStore() {
@@ -85,7 +62,7 @@ function findStartNodeInGraph(nodes: any[]): any {
 }
 
 function isFileVariableType(type: string): boolean {
-  return type === 'file-list' || type === 'file' || type === 'file[]' || type === 'files'
+  return type === 'file'
 }
 
 function normalizeControlType(type: string): InputParamControlType {
@@ -94,7 +71,6 @@ function normalizeControlType(type: string): InputParamControlType {
   if (t === 'select') return 'select'
   if (t === 'number') return 'number'
   if (t === 'checkbox') return 'checkbox'
-  if (t === 'json_object' || t === 'json' || t === 'object') return 'json_object'
   return 'text-input'
 }
 
@@ -106,8 +82,7 @@ function defaultValueForControl(type: InputParamControlType): any {
 function makeInputFromStartVariable(v: any, currentMap: Map<string, any>): InputParamLike | null {
   const t = (v?.type ?? '').toString().toLowerCase()
   if (isFileVariableType(t)) return null
-  const key = (v?.variable ?? v?.label ?? '').trim()
-  if (!key) return null
+  const key = v.variable.trim()
   const controlType = normalizeControlType(t)
   return {
     key,
@@ -116,14 +91,12 @@ function makeInputFromStartVariable(v: any, currentMap: Map<string, any>): Input
     label: (v?.label ?? key).trim(),
     required: v?.required === true,
     controlType,
-    options: normalizeOptions(v?.options)
+    options: v.options
   }
 }
 
 function filterChatSystemVariables(variables: any[], isChatWorkflow: boolean): any[] {
-  if (!isChatWorkflow) return variables
-  const chatOnly = new Set(['query', 'files', 'input'])
-  return variables.filter((v: any) => !chatOnly.has((v?.variable ?? v?.label ?? '').toLowerCase().trim()))
+  return isChatWorkflow ? variables.filter(field => field.variable !== 'query') : variables
 }
 
 export function useWorkbenchStartNodeInputs() {
@@ -134,7 +107,7 @@ export function useWorkbenchStartNodeInputs() {
     if (!fileVar) return null
     return {
       name: (fileVar.variable ?? fileVar.label ?? 'file').trim() || 'file',
-      multiple: String(fileVar.type).toLowerCase() !== 'file'
+      required: fileVar.required === true,
     }
   })
   const startNodeHasFileVariable = computed(() => startNodeFileVariable.value !== null)

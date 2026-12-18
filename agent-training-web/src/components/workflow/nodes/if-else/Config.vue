@@ -163,7 +163,7 @@ watch(
       return
     }
     casesList.value = cases.map((c: any, idx: number) => {
-      const caseId = idx === 0 ? 'true' : (c.case_id || genId())
+      const caseId = c.case_id || (idx === 0 ? 'true' : genId())
       const conds = Array.isArray(c.conditions) ? c.conditions : []
       return {
         _caseId: c._caseId || c.case_id || genId(),
@@ -190,7 +190,7 @@ function isValueEmptyOperator(op: string) {
   return op === 'empty' || op === 'not empty' || op === 'null' || op === 'not null' || op === 'exists' || op === 'not exists'
 }
 
-/** 将选择器类型转为 Dify varType（如 string、array[number]） */
+/** 将选择器类型转为 条件类型（如 string、array[number]） */
 function normalizeVarType(uiType: string | undefined): string {
   if (!uiType || !String(uiType).trim()) return 'string'
   const t = String(uiType).trim().toLowerCase().replace(/\s/g, '')
@@ -206,7 +206,7 @@ function normalizeVarType(uiType: string | undefined): string {
   return 'string'
 }
 
-function toDifyCondition(c: LocalCondition) {
+function toCondition(c: LocalCondition) {
   return {
     id: c._id,
     varType: c.varType ?? 'string',
@@ -218,10 +218,10 @@ function toDifyCondition(c: LocalCondition) {
 
 function emitCases() {
   const cases = casesList.value.map((item, idx) => ({
-    ...(idx === 0 ? { id: 'true' } : {}),
-    case_id: idx === 0 ? 'true' : item.case_id,
+    ...(idx === 0 ? { id: item.case_id } : {}),
+    case_id: item.case_id,
     logical_operator: item.logical_operator,
-    conditions: item.conditions.map(toDifyCondition)
+    conditions: item.conditions.map(toCondition)
   }))
   props.updateField('data.cases', cases)
 }

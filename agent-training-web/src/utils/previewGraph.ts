@@ -1,232 +1,113 @@
-import type { StandardStep, StandardStepPolicy, StandardStepValidator, DifyGraph } from '@/types'
-import { randomUUID } from '@/utils/uuid'
-import { deepClone } from '@/utils/workflowGraph'
+import type { StandardStep, WorkflowEdge, WorkflowGraph, WorkflowNode } from '@/types'
+import { deepClone, setByPath } from './workflowGraph.ts'
 
-interface PreviewGraphResult {
-  nodes: DifyGraph['nodes']
-  edges: DifyGraph['edges']
-  warnings: string[]
-  highlightNodeIds: string[]
-  highlightEdgeIds: string[]
+type GraphInput = Partial<WorkflowGraph> | { graph: WorkflowGraph } | null | undefined
+
+/** 发布快照用 graph 保存画布，编辑中的草稿直接传入画布。 */
+export function extractGraphForCanvas(input: GraphInput): WorkflowGraph {
+  const graph = input && 'graph' in input ? input.graph : input
+  return { nodes: graph?.nodes ?? [], edges: graph?.edges ?? [] }
 }
 
-function extractGraph(obj: any): { nodes: any[]; edges: any[] } {
-  if (!obj || typeof obj !== 'object') return { nodes: [], edges: [] }
-  let g = obj
-  if (obj.workflow?.graph) g = obj.workflow.graph
-  else if (obj.graph) g = obj.graph
-  const nodes = Array.isArray(g?.nodes) ? g.nodes : []
-  const edges = Array.isArray(g?.edges) ? g.edges : []
-  return { nodes, edges }
+function edgeKey(edge: WorkflowEdge) {
+  return JSON.stringify([edge.source, edge.port ?? 'source', edge.target])
 }
 
-function findNodeById(nodes: any[], id: string) {
-  return nodes.find(n => String(n?.id) === String(id))
+/** 编辑中的步骤尚未经过服务端校验，按 TaskConfigProtocol 的规则只允许 data 下的字段。 */
+function validPath(path?: string): path is string {
+  return !!path && /^data(?:\.[A-Za-z0-9_-]+)+$/.test(path)
+    && !path.split('.').some(key => ['constructor', 'prototype', '__proto__'].includes(key))
 }
 
-function findEdgeByEndpoints(edges: any[], source: string, target: string) {
-  return edges.find(
-    e => String(e?.source) === String(source) && String(e?.target) === String(target)
-  )
-}
-
-/**
- * 剥离节点的可配置内容，仅保留结构/展示用字段。
- * 未在步骤 1..K 中被「配置字段」的节点使用空参数/Prompt。
- */
-function stripNodeContentForPreview(node: any): any {
-  if (!node) return node
-  const clone = deepClone(node)
-  const data = clone?.data
-  if (data && typeof data === 'object') {
-    data.variables = []
-    data.prompt_template = []
+function readField(node: WorkflowNode | undefined, path: string): unknown {
+  let value: unknown = node
+  for (const key of path.split('.')) {
+    if (!value || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value, key)) return undefined
+    value = (value as Record<string, unknown>)[key]
   }
-  return clone
+  return value
 }
 
-function normalizeFieldPath(p: string): string {
-  return (p && String(p).startsWith('data.')) ? String(p).slice(5) : (p || '')
-}
-
-/** 从答案节点的 prompt_template 中取首个指定 role 的消息（用于回填） */
-function getMessageByRole(pt: any[], role: string): { text?: string; id?: string } | null {
-  if (!Array.isArray(pt)) return null
-  for (const item of pt) {
-    if (item && typeof item === 'object' && String(item.role) === role) return item
-  }
-  return null
-}
-
-/** 将答案节点中指定 role 的消息合并进预览节点的 prompt_template，只更新该 role 的 text */
-function mergePromptRole(previewData: Record<string, any>, answerData: Record<string, any>, role: string) {
-  const ansPt = answerData.prompt_template
-  const msg = getMessageByRole(Array.isArray(ansPt) ? ansPt : [], role)
-  if (!msg) return
-  if (!Array.isArray(previewData.prompt_template)) previewData.prompt_template = []
-  const list = previewData.prompt_template
-  let found = list.find((m: any) => m && String(m.role) === role)
-  if (found) {
-    found.text = msg.text != null ? String(msg.text) : ''
-    if (msg.id != null) found.id = msg.id
-  } else {
-    list.push({ role, text: msg.text != null ? String(msg.text) : '', id: msg.id || randomUUID() })
-  }
-}
-
-/**
- * 按「步骤 1..maxIndex 中已配置的字段路径」回填预览节点内容，支持分步回填 prompt_template.system / .user / .assistant。
- */
-function fillConfiguredContent(
-  nodeMap: Map<string, any>,
-  answerNodes: any[],
-  configuredFieldsByNode: Map<string, Set<string>>
-) {
-  for (const [nodeId, paths] of configuredFieldsByNode) {
-    const previewNode = nodeMap.get(nodeId)
-    const answerNode = findNodeById(answerNodes, nodeId)
-    if (!previewNode?.data || !answerNode?.data) continue
-    const ansData = answerNode.data as Record<string, any>
-    const prevData = previewNode.data as Record<string, any>
-    for (const rawPath of paths) {
-      const path = normalizeFieldPath(rawPath)
-      if (path === 'variables') {
-        if (Array.isArray(ansData.variables)) {
-          prevData.variables = deepClone(ansData.variables)
-        }
-      } else if (path === 'prompt_template') {
-        if (Array.isArray(ansData.prompt_template)) {
-          prevData.prompt_template = deepClone(ansData.prompt_template)
-        }
-      } else if (path === 'prompt_template.system' || path === 'prompt_template.user' || path === 'prompt_template.assistant') {
-        const role = path.split('.')[1]
-        mergePromptRole(prevData, ansData, role)
-      }
-      // 其他字段路径可在此扩展
-    }
-  }
-}
-
-/**
- * 根据步骤列表与模板图，计算「执行到当前选中步骤」时的预览图状态。
- * 从 templateGraph 出发，按顺序应用 ADD_NODE / CONNECT_EDGE / FIELD_EQUALS，返回节点、边、告警及高亮。
- * 规则：节点先以「空参数」加入；若在步骤 1..K 中有 FIELD_EQUALS(该节点)，则从答案图回填该节点的 parameters/Prompt，使每步的实时图与步骤一一对应。
- */
+/** 与发布校验顺序一致，每一步先加入节点，再校验连线和字段。预览只修改副本。 */
 export function generatePreview(
   steps: StandardStep[],
-  templateGraph: any,
-  answerGraph: any,
+  templateGraph: GraphInput,
+  answerGraph: GraphInput,
   selectedStepIndex: number
-): PreviewGraphResult {
-  const template = extractGraph(templateGraph)
-  const answer = extractGraph(answerGraph)
-  const nodeMap = new Map<string, any>()
-  const edgeByKey = new Map<string, any>()
+) {
+  const template = deepClone(extractGraphForCanvas(templateGraph))
+  const answer = extractGraphForCanvas(answerGraph)
+  const reference = new Map(answer.nodes.map(node => [node.id, node]))
+  const nodes = new Map(template.nodes.map(node => [node.id, node]))
+  const edges = new Map(template.edges.map(edge => [edgeKey(edge), edge]))
   const warnings: string[] = []
-  let highlightNodeIds: string[] = []
-  let highlightEdgeIds: string[] = []
-  /** 在步骤 1..maxIndex 中因 FIELD_EQUALS 而被配置过的 (nodeId -> 该节点已配置的 fieldPath 集合) */
-  const configuredFieldsByNode = new Map<string, Set<string>>()
+  const highlightNodeIds = new Set<string>()
+  const highlightEdgeIds = new Set<string>()
 
-  const addNode = (node: any) => {
-    if (!node?.id) return
-    const id = String(node.id)
-    if (nodeMap.has(id)) return
-    nodeMap.set(id, stripNodeContentForPreview(node))
-  }
-
-  const addEdge = (edge: any) => {
-    if (!edge?.source || !edge?.target) return
-    const key = `${edge.source}-${edge.target}`
-    if (edgeByKey.has(key)) return
-    edgeByKey.set(key, deepClone(edge))
-  }
-
-  // 1. 以模板图为起点
-  template.nodes.forEach(addNode)
-  template.edges.forEach((e: any) => addEdge(e))
-
-  const maxIndex = Math.min(selectedStepIndex, steps.length - 1)
-  if (maxIndex < 0) {
-    return {
-      nodes: Array.from(nodeMap.values()),
-      edges: Array.from(edgeByKey.values()),
-      warnings: [],
-      highlightNodeIds: [],
-      highlightEdgeIds: []
+  const end = Math.min(selectedStepIndex, steps.length - 1)
+  for (let index = 0; index <= end; index++) {
+    const validators = steps[index]?.validators ?? []
+    const warn = (detail: string) => warnings.push(`步骤 ${index + 1}：${detail}`)
+    for (const rule of validators) {
+      if (rule.type !== 'NODE_EXISTS') continue
+      const node = rule.nodeId && reference.get(rule.nodeId)
+      if (!node) {
+        warn('参考图中找不到要添加的节点')
+        continue
+      }
+      if (!nodes.has(node.id)) {
+        // 只展示节点本身，尚未要求填写的提示词、文档及工具参数不能提前出现在进度图。
+        const { type, title } = node.data
+        nodes.set(node.id, { ...deepClone(node), data: { type, title } })
+      }
+      if (index === end) highlightNodeIds.add(node.id)
     }
-  }
 
-  for (let i = 0; i <= maxIndex; i++) {
-    const step = steps[i]
-    const validators: StandardStepValidator[] = Array.isArray(step?.validators) ? (step!.validators as StandardStepValidator[]) : []
-    const policy: StandardStepPolicy | undefined = step?.policy
-    const isSelected = i === maxIndex
-    if (!validators.length) continue
-
-    for (const validator of validators) {
-      if (validator?.type === 'NODE_EXISTS') {
-        const nodeId = validator.nodeId || (policy as any)?.targetNodeId
-        if (nodeId) {
-          const node = findNodeById(answer.nodes, nodeId)
-          if (node) {
-            addNode(node)
-            if (isSelected) highlightNodeIds = [String(nodeId)]
-          }
+    for (const rule of validators) {
+      if (rule.type === 'EDGE_EXISTS') {
+        const { sourceNodeId: source, targetNodeId: target, sourceHandle } = rule
+        if (!source || !target || !nodes.has(source) || !nodes.has(target)) {
+          warn('连线前需要先添加起点和终点')
+          continue
         }
-      } else if (validator?.type === 'FIELD_EQUALS') {
-        const nodeId = validator.nodeId
-        const fieldPath = (validator as any).fieldPath ?? (validator as any).field_path
-        if (nodeId) {
-          const id = String(nodeId)
-          if (!configuredFieldsByNode.has(id)) configuredFieldsByNode.set(id, new Set())
-          if (fieldPath) {
-            configuredFieldsByNode.get(id)!.add(fieldPath)
-          } else {
-            // 兼容旧协议：未指定 fieldPath 时按整段回填
-            configuredFieldsByNode.get(id)!.add('data.variables').add('data.prompt_template')
-          }
-          if (isSelected) highlightNodeIds = [id]
+        const matches = answer.edges.filter(e => e.source === source && e.target === target
+          && (!sourceHandle || (e.port ?? 'source') === sourceHandle))
+        const [edge] = matches
+        if (matches.length > 1) {
+          warn(`${source} → ${target} 有多个出口，请指定连线出口`)
+          continue
         }
-      } else if (validator?.type === 'EDGE_EXISTS') {
-        const sourceId = validator.sourceNodeId || (policy as any)?.allowConnect?.[0]?.sourceNodeId
-        const targetId = validator.targetNodeId || (policy as any)?.allowConnect?.[0]?.targetNodeId
-        if (sourceId && targetId) {
-          const hasSource = nodeMap.has(String(sourceId))
-          const hasTarget = nodeMap.has(String(targetId))
-          if (!hasSource) warnings.push(`步骤 ${i + 1}：连线前源节点 "${sourceId}" 尚未添加`)
-          if (!hasTarget) warnings.push(`步骤 ${i + 1}：连线前目标节点 "${targetId}" 尚未添加`)
-          const edge = findEdgeByEndpoints(answer.edges, sourceId, targetId)
-          if (edge) {
-            addEdge(edge)
-            if (isSelected) {
-              const eid = edge.id || `${sourceId}-${targetId}`
-              highlightEdgeIds = [eid]
-              highlightNodeIds = [String(sourceId), String(targetId)]
-            }
-          } else {
-            if (isSelected && hasSource && hasTarget) {
-              highlightNodeIds = [String(sourceId), String(targetId)]
-              const eid = `e-${sourceId}-${targetId}`
-              highlightEdgeIds = [eid]
-              addEdge({ id: eid, source: sourceId, target: targetId })
-            }
-          }
+        if (!edge) {
+          warn(`参考图中找不到连线 ${source} → ${target}`)
+          continue
         }
+        const key = edgeKey(edge)
+        if (!edges.has(key)) edges.set(key, deepClone(edge))
+        if (index === end) {
+          highlightEdgeIds.add(edges.get(key)!.id || [source, edge.port ?? 'source', target, 'target'].join('-'))
+          highlightNodeIds.add(source)
+          highlightNodeIds.add(target)
+        }
+      } else if (rule.type === 'FIELD_EQUALS') {
+        const { nodeId, fieldPath } = rule
+        const node = nodeId && nodes.get(nodeId)
+        if (!node || !validPath(fieldPath)) {
+          warn('字段配置缺少有效的节点或字段路径')
+          continue
+        }
+        const value = readField(reference.get(node.id), fieldPath)
+        // 尚未在教学环境绑定的资源字段可以留空。
+        if (value !== undefined) setByPath(node, fieldPath, deepClone(value))
+        if (index === end) highlightNodeIds.add(node.id)
       }
     }
   }
 
-  fillConfiguredContent(nodeMap, answer.nodes, configuredFieldsByNode)
-
-  const previewNodes = Array.from(nodeMap.values())
-  const previewEdges = Array.from(edgeByKey.values())
-
   return {
-    nodes: previewNodes,
-    edges: previewEdges,
+    nodes: [...nodes.values()],
+    edges: [...edges.values()],
     warnings,
-    highlightNodeIds,
-    highlightEdgeIds
+    highlightNodeIds: [...highlightNodeIds],
+    highlightEdgeIds: [...highlightEdgeIds],
   }
 }

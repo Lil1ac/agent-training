@@ -1,5 +1,4 @@
 # 生产部署时请在项目根目录创建 .env，设置 POSTGRES_PASSWORD、REDIS_PASSWORD 等，勿提交 .env
-version: '3.8'
 services:
   db:
     image: postgres:15

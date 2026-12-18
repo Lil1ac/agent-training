@@ -21,6 +21,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 POSTGRES_IMAGE = "postgres:15"
+VECTOR_IMAGE = "pgvector/pgvector:0.8.1-pg15@sha256:94aee7e88f98125114657cab98e28c5dfa8dd517a6bf83fd98b503439f1e3de6"
 # 只继承 JVM 所需的系统参数，避免加载日常数据库、Nacos 或 SSO 配置。
 SYSTEM_ENV_KEYS = {"PATH", "SYSTEMROOT", "WINDIR", "HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR"}
 STARTUP_REASONS = (
@@ -117,20 +118,39 @@ def database_sql(name, sql):
     ).stdout.decode().strip()
 
 
+def _remove_owned_container(name):
+    # Docker 客户端超时后守护进程可能已删除容器。仅重复删除本轮随机命名的同一资源。
+    for attempt in range(2):
+        try:
+            result = docker("rm", "--force", "--volumes", name, check=False)
+        except subprocess.TimeoutExpired:
+            if attempt == 0:
+                continue
+            raise RuntimeError(f"临时 Docker 容器清理超时，请检查 {name}") from None
+        absent = "no such container" in result.stderr.decode("utf-8", errors="replace").casefold()
+        require(result.returncode == 0 or absent, f"临时 Docker 容器清理失败：{name}")
+        return
+
+
 @contextmanager
 def owned_container(name):
     # 在发出创建命令前登记，客户端超时或中断也要尝试清理已建立的容器。
     try:
         yield
-    finally:
-        result = docker("rm", "--force", "--volumes", name, check=False)
-        error = result.stderr.decode("utf-8", errors="replace").casefold()
-        absent = "no such container" in error
-        require(result.returncode == 0 or absent, f"临时 Docker 容器清理失败：{name}")
+    except BaseException:
+        # 保留首次验收异常及中断，单独报告需要核对的资源，避免打印 Docker 参数或环境。
+        try:
+            _remove_owned_container(name)
+        except Exception:
+            print(f"未确认临时 Docker 容器已清理，请检查 {name}", file=sys.stderr)
+        raise
+    else:
+        _remove_owned_container(name)
 
 
 @contextmanager
-def database(schema):
+def database(schema, *, vector=False):
+    image = VECTOR_IMAGE if vector else POSTGRES_IMAGE
     name = f"agent-release-smoke-{uuid4().hex}"
     password = secrets.token_hex(24)
     with owned_container(name):
@@ -138,10 +158,10 @@ def database(schema):
             "run", "--detach", "--pull=never", "--name", name,
             "--publish", "127.0.0.1::5432",
             "--tmpfs", "/var/lib/postgresql/data",
-            "--env", "POSTGRES_DB=verification", "--env", "POSTGRES_PASSWORD", POSTGRES_IMAGE,
+            "--env", "POSTGRES_DB=verification", "--env", "POSTGRES_PASSWORD", image,
             env={**os.environ, "POSTGRES_PASSWORD": password}, check=False,
         )
-        require(started.returncode == 0, f"隔离 PostgreSQL 无法创建，请确认本机 Docker 中已有 {POSTGRES_IMAGE}")
+        require(started.returncode == 0, f"隔离 PostgreSQL 无法创建，请确认本机 Docker 中已有 {image}")
         deadline = time.monotonic() + 45
         while docker("exec", name, "pg_isready", "-h", "127.0.0.1", "-d", "verification",
                      "-U", "postgres", check=False).returncode:
@@ -158,8 +178,15 @@ def database(schema):
 
 @contextmanager
 def start_jar(java, name, jar, workdir, env):
+    # 六个服务、容器和浏览器同时驻留时，限制本机验收进程的堆外开销，生产启动命令不受影响。
+    memory = ["-Xms32m", "-Xmx192m"]
+    if os.environ.get("TRAINING_VERIFY_COMPACT") == "1":
+        memory = ["-Xms16m", "-Xmx144m", "-Xss512k", "-XX:CompressedClassSpaceSize=112m",
+                  "-XX:ReservedCodeCacheSize=40m", "-XX:MaxDirectMemorySize=48m",
+                  "-Dio.netty.allocator.numDirectArenas=1", "-Dio.netty.allocator.numHeapArenas=1",
+                  "-Dserver.tomcat.threads.min-spare=2", "-Dspring.datasource.hikari.minimum-idle=1"]
     process = subprocess.Popen(
-        [str(java), "-Xms32m", "-Xmx192m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1",
+        [str(java), *memory, "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1",
          "-XX:ActiveProcessorCount=2",
          "-Dfile.encoding=UTF-8", "-jar", str(jar)],
         cwd=workdir, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -176,7 +203,8 @@ def start_jar(java, name, jar, workdir, env):
         with process.stdout as stream:
             for line in stream:
                 match = port_pattern.search(line)
-                if match:
+                # 管理端口可能在业务端口之后启动，不能将其作为业务服务地址。
+                if match and (env.get("SERVER_PORT") in (None, "0", match.group(1).decode())):
                     port = match.group(1).decode()
                 if port and started_pattern.search(line):
                     ready.put((port, ""))

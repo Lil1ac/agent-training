@@ -6,7 +6,7 @@
 |------|------|
 | [本地运行说明.md](本地运行说明.md) | 多 Profile（dev/prod）、本地启动要点 |
 | [运行时验证](../../scripts/runtime/README.md) | 在隔离环境验证练习提交、运行排队、可观测性和审计 |
-| [Dify 解耦阶段总结](../dify-decoupling-summary.md) | 本阶段结束；已完成能力、暂缓项目、架构边界及历史验收范围 |
+| [平台验证记录](../verification/workflow-platform.md) | 服务、工作流、文件与检索的验证范围 |
 | [生产环境部署说明.md](生产环境部署说明.md) | 环境变量、安全、各服务变量清单 |
 | [部署到云主机步骤.md](部署到云主机步骤.md) | 云主机 SSH 与部署操作步骤 |
 | [JWT与水杉SSO登录开发总结.md](JWT与水杉SSO登录开发总结.md) | JWT 认证体系 + 水杉 SSO 对接 |

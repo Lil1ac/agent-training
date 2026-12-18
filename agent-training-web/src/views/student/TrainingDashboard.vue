@@ -5,10 +5,10 @@
 <template>
   <div class="dashboard-page" aria-label="实训首页">
     <header class="dashboard-header">
-      <h1>{{ user?.username ? user.username + '，你好' : '我的实训' }}</h1>
+      <h2>{{ user?.username ? user.username + '，你好' : '我的实训' }}</h2>
       <nav class="quick-entries" aria-label="学习数据">
-        <router-link :to="{ name: 'learning-execution-trace' }"><el-icon><DataLine /></el-icon>执行记录</router-link>
-        <router-link :to="{ name: 'learning-my-statistics' }"><el-icon><DataBoard /></el-icon>我的统计</router-link>
+        <router-link aria-label="执行记录" :to="{ name: 'learning-execution-trace' }"><el-icon><DataLine /></el-icon>执行记录</router-link>
+        <router-link aria-label="我的统计" :to="{ name: 'learning-my-statistics' }"><el-icon><DataBoard /></el-icon>我的统计</router-link>
         <el-dropdown v-if="isTeacher" trigger="click" @command="handleQuickCommand">
           <button type="button" class="quick-more" aria-label="更多入口"><el-icon><MoreFilled /></el-icon></button>
           <template #dropdown>
@@ -22,145 +22,116 @@
     </header>
     <div class="learning-overview">
       <section v-if="featuredTask" class="learning-focus">
-        <div class="focus-context">
-          <el-icon><Compass /></el-icon>
-          {{ resumeTask ? '进行中的演练' : '实训任务' }}
-        </div>
-        <h2>{{ featuredTask.name }}</h2>
-        <div class="focus-bottom">
-          <span v-if="resumeTask && featuredSteps?.totalSteps">
+        <WorkflowIllustration class="focus-art" />
+        <div class="focus-copy">
+          <div class="focus-context"><el-icon><Compass /></el-icon>{{ resumeTask ? '进行中的演练' : '实训任务' }}</div>
+          <h2 class="task-title-summary" :title="featuredTask.name">{{ featuredTask.name }}</h2>
+          <div v-if="resumeTask && featuredSteps?.totalSteps" class="focus-progress">
+            <span class="focus-track" aria-hidden="true"><span :style="{ width: featuredTask.progress + '%' }" /></span>
             已完成 {{ Math.min(featuredSteps.currentStepIndex, featuredSteps.totalSteps) }} / {{ featuredSteps.totalSteps }} 步
-          </span>
-          <span v-else>{{ featuredTask.taskType }} · {{ getDifficultyLabel(featuredTask.difficulty) }}</span>
+          </div>
+          <div v-else class="focus-progress">{{ [featuredTask.taskType, getDifficultyLabel(featuredTask.difficulty)].filter(Boolean).join(' / ') }}</div>
           <router-link class="focus-link" :to="{ name: resumeTask ? 'learning-training-standard' : 'learning-training-mode', params: { taskId: featuredTask.id } }">
             {{ resumeTask ? '继续演练' : '查看任务' }} <el-icon aria-hidden="true"><Right /></el-icon>
           </router-link>
         </div>
       </section>
-      <dl class="learning-metrics">
-        <div><dt>今日运行</dt><dd>{{ dashboardStats?.todayCount ?? '—' }}</dd></div>
-        <div><dt>运行成功率</dt><dd>{{ successRateText }}</dd></div>
-      </dl>
+      <section class="learning-summary" aria-label="学习概览">
+        <dl class="learning-metrics">
+          <div>
+            <dt><el-icon><VideoPlay /></el-icon>今日运行</dt>
+            <dd>{{ dashboardStats?.todayCount ?? '—' }}</dd>
+          </div>
+          <div>
+            <dt><el-icon><CircleCheck /></el-icon>运行成功率</dt>
+            <dd>{{ successRateText }}</dd>
+          </div>
+        </dl>
+        <div v-if="levelTasks.length && stepProgressByTaskId" class="summary-progress">
+          <div>已完成全部步骤 <span><b>{{ completedTasks }}</b> / {{ levelTasks.length }}</span></div>
+          <div class="summary-track" aria-hidden="true"><span :style="{ width: 100 * completedTasks / levelTasks.length + '%' }" /></div>
+        </div>
+      </section>
     </div>
     <section class="study-plan-card" aria-label="任务目录">
       <header class="card-title-row">
         <div class="catalog-title"><h2>任务目录</h2><span>{{ filteredLevelTasks.length }} 项任务</span></div>
-        <div v-if="topicsWithTasksFiltered.length" class="card-actions">
-          <button type="button" class="text-btn" @click="expandAllTopics">全部展开</button>
-          <button type="button" class="text-btn" @click="collapseAllTopics">全部折叠</button>
-        </div>
+        <button v-if="topicsWithTasksFiltered.length" type="button" class="text-btn"
+          @click="allExpanded ? collapseAllTopics() : expandAllTopics()">
+          <el-icon><component :is="allExpanded ? DArrowLeft : DArrowRight" /></el-icon>{{ allExpanded ? '全部折叠' : '全部展开' }}
+        </button>
       </header>
-            <!-- 筛选与排序 -->
-            <div v-if="levelTasks.length > 0" class="study-plan-filters">
-              <el-input
-                v-model="studyPlanSearch"
-                placeholder="搜索任务名"
-                clearable
-                class="filter-search"
-                :prefix-icon="Search"
-              />
-              <el-select
-                v-model="studyPlanDifficulty"
-                placeholder="难度"
-                clearable
-                class="filter-difficulty"
-              >
-                <el-option
-                  v-for="opt in DIFFICULTY_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <el-select
-                v-model="studyPlanTags"
-                placeholder="标签"
-                multiple
-                collapse-tags
-                collapse-tags-tooltip
-                clearable
-                class="filter-tags"
-              >
-                <el-option
-                  v-for="opt in TAG_OPTIONS"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <el-select
-                v-model="studyPlanSort"
-                class="filter-sort"
-              >
-                <el-option
-                  v-for="opt in studyPlanSortOptions"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-              <div class="filter-group-toggle">
-                <el-radio-group v-model="studyPlanGroupByTopic" size="small">
-                  <el-radio-button :value="true">分专题</el-radio-button>
-                  <el-radio-button :value="false">不分专题</el-radio-button>
-                </el-radio-group>
-              </div>
-            </div>
-            <el-skeleton v-if="loading && !levelTasks.length" :rows="3" animated class="study-plan-empty" />
-            <el-empty v-else-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="study-plan-empty" />
-            <el-empty v-else-if="topicsWithTasksFiltered.length === 0" description="没有匹配的任务，试试调整筛选条件" :image-size="50" class="study-plan-empty" />
-            <template v-else>
-              <div
-                v-for="topic in topicsWithTasksFiltered"
-                :key="topic.id"
-                class="study-plan-section"
-                :class="{ 'is-expanded': expandedTopicIds.includes(topic.id) }"
-              >
-                <div
-                  class="study-plan-section-header"
-                  tabindex="0"
-                  role="button"
-                  :aria-expanded="expandedTopicIds.includes(topic.id)"
-                  :aria-label="`${topic.title}，${topic.completedCount}/${topic.tasks.length} 项任务已完成演练步骤`"
-                  @click="toggleTopic(topic.id)"
-                  @keydown.enter.prevent="toggleTopic(topic.id)"
-                  @keydown.space.prevent="toggleTopic(topic.id)"
-                >
-                  <el-icon class="section-chevron"><ArrowRight /></el-icon>
-                  <span class="section-title">{{ topic.title }}</span>
-                  <span class="section-progress">{{ topic.completedCount }}/{{ topic.tasks.length }} 项已完成演练步骤</span>
-                </div>
-                <div v-show="expandedTopicIds.includes(topic.id)" class="study-plan-section-body">
-                  <div
-                    v-for="row in topic.tasks"
-                    :key="row.task.id"
-                    class="task-row"
-                    tabindex="0"
-                    role="button"
-                    :aria-label="`${row.task.name}，${row.difficultyLabel}，${row.statusLabel}`"
-                    @click="enterTraining(row.task)"
-                    @keydown.enter.prevent="enterTraining(row.task)"
-                    @keydown.space.prevent="enterTraining(row.task)"
-                  >
-                    <span class="task-row-symbol" aria-hidden="true"><el-icon><Connection /></el-icon></span>
-                    <span class="task-row-status" :class="row.statusClass" :title="row.statusLabel">
-                      <el-icon v-if="row.progress === 100"><CircleCheckFilled /></el-icon>
-                      <span v-else class="task-row-status-dot" />
-                      {{ row.statusLabel }}
-                    </span>
-                    <span class="task-row-main">
-                      <span class="task-row-name" :title="row.task.name">{{ row.task.name }}</span>
-                      <span v-if="getTaskTags(row.task).length > 0" class="task-row-tags" aria-label="任务标签">
-                        <span v-for="tag in getTaskTags(row.task)" :key="tag" class="task-row-tag">{{ tag }}</span>
-                      </span>
-                    </span>
-                    <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
-                    <span class="task-row-rate">{{ row.runSuccessRateText }}</span>
-                    <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
-                  </div>
-                </div>
-              </div>
-            </template>
+      <div v-if="levelTasks.length && loadFailed" class="catalog-retry" role="status">
+        <span>部分学习数据暂时无法加载</span>
+        <el-button link type="primary" :disabled="loading" @click="fetchData">重新加载</el-button>
+      </div>
+      <div v-if="levelTasks.length" class="study-plan-filters">
+        <el-input v-model="studyPlanSearch" placeholder="搜索任务名" aria-label="搜索任务名" clearable class="filter-search" :prefix-icon="Search" />
+        <el-select v-model="studyPlanDifficulty" placeholder="难度" aria-label="按难度筛选" clearable class="filter-difficulty">
+          <el-option v-for="opt in DIFFICULTY_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+        <el-select v-model="studyPlanTags" placeholder="标签" aria-label="按标签筛选" multiple collapse-tags collapse-tags-tooltip clearable class="filter-tags">
+          <el-option v-for="opt in TAG_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+        <el-select v-model="studyPlanSort" aria-label="任务排序" class="filter-sort">
+          <el-option v-for="opt in studyPlanSortOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+        </el-select>
+        <div class="filter-group-toggle" role="group" aria-label="任务分组">
+          <button type="button" :aria-pressed="studyPlanGroupByTopic" @click="studyPlanGroupByTopic = true"><el-icon><FolderOpened /></el-icon>分专题</button>
+          <button type="button" :aria-pressed="!studyPlanGroupByTopic" @click="studyPlanGroupByTopic = false"><el-icon><List /></el-icon>不分专题</button>
+        </div>
+      </div>
+      <el-skeleton v-if="loading && !levelTasks.length" :rows="3" animated class="study-plan-empty" />
+      <el-empty v-else-if="loadFailed && !levelTasks.length" description="暂时无法加载任务目录" :image-size="60">
+        <el-button @click="fetchData">重新加载</el-button>
+      </el-empty>
+      <el-empty v-else-if="levelTasks.length === 0" description="暂无实训任务" :image-size="60" class="study-plan-empty" />
+      <el-empty v-else-if="topicsWithTasksFiltered.length === 0" description="没有匹配的任务" :image-size="50" class="study-plan-empty">
+        <el-button @click="resetFilters">清空筛选</el-button>
+      </el-empty>
+      <template v-else>
+        <div
+          v-for="topic in topicsWithTasksFiltered"
+          :key="topic.id"
+          class="study-plan-section"
+          :class="{ 'is-expanded': expandedTopicIds.includes(topic.id) }"
+        >
+          <button type="button" class="study-plan-section-header"
+            :aria-expanded="expandedTopicIds.includes(topic.id)"
+            :aria-label="stepProgressByTaskId ? `${topic.title}，${topic.completedCount}/${topic.tasks.length} 项任务已完成演练步骤` : topic.title"
+            @click="toggleTopic(topic.id)"
+          >
+            <el-icon class="section-chevron"><ArrowRight /></el-icon>
+            <span class="section-title">{{ topic.title }}</span>
+            <span v-if="stepProgressByTaskId" class="section-progress">{{ topic.completedCount }}/{{ topic.tasks.length }} 项已完成全部步骤</span>
+          </button>
+          <div v-show="expandedTopicIds.includes(topic.id)" class="study-plan-section-body">
+            <router-link v-for="row in topic.tasks" :key="row.task.id" class="task-row"
+              :to="{ name: 'learning-training-mode', params: { taskId: row.task.id } }"
+              :aria-label="`${row.task.name}，${row.difficultyLabel}，${row.statusLabel}`"
+              @keydown.space.prevent="enterTraining(row.task)"
+            >
+              <span class="task-row-symbol" :class="row.visual.tone" aria-hidden="true">
+                <el-icon><component :is="row.visual.icon" /></el-icon>
+              </span>
+              <span class="task-row-status" :class="row.statusClass" :title="row.statusLabel">
+                <el-icon v-if="row.progress === 100"><CircleCheckFilled /></el-icon>
+                <span v-else class="task-row-status-dot" />
+                {{ row.statusLabel }}
+              </span>
+              <span class="task-row-main">
+                <span class="task-row-name task-title-summary" :title="row.task.name">{{ row.task.name }}</span>
+                <span v-if="getTaskTags(row.task).length > 0" class="task-row-tags" aria-label="任务标签">
+                  <span v-for="tag in getTaskTags(row.task)" :key="tag" class="task-row-tag">{{ tag }}</span>
+                </span>
+              </span>
+              <span class="task-row-difficulty" :class="`is-${row.difficultyClass}`">{{ row.difficultyLabel }}</span>
+              <span class="task-row-rate">{{ row.runSuccessRateText }}</span>
+              <el-icon class="row-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+            </router-link>
+          </div>
+        </div>
+      </template>
     </section>
   </div>
 </template>
@@ -168,14 +139,18 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Compass, Connection, Right, DataLine, DataBoard, CircleCheckFilled, ArrowRight, MoreFilled, Search } from '@element-plus/icons-vue'
+import {
+  Compass, Connection, Right, DataLine, DataBoard, CircleCheckFilled, ArrowRight, MoreFilled,
+  Search, VideoPlay, CircleCheck, FolderOpened, List, DArrowLeft, DArrowRight,
+  Collection, ChatDotRound, Box, SetUp
+} from '@element-plus/icons-vue'
+import WorkflowIllustration from '@/components/layout/WorkflowIllustration.vue'
 import taskApi from '@/api/taskApi'
 import executionTraceApi from '@/api/executionTraceApi'
 import labApi from '@/api/labApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
 import useAuth from '@/composables/useAuth'
 import type { Task, ExecutionTrace } from '@/api/types'
-import { ElMessage } from 'element-plus'
 import {
   getTopicsByTaskType,
   taskBelongsToTaskType,
@@ -186,12 +161,18 @@ import {
   DIFFICULTY_OPTIONS
 } from '@/constants/studyPlan'
 
-// echarts 暂时隐藏（五维雷达）
-// import { use } from 'echarts/core'
-// import { CanvasRenderer } from 'echarts/renderers'
-// import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
-// import VChart from 'vue-echarts'
-// use([CanvasRenderer, TooltipComponent, LegendComponent, GridComponent])
+const taskTypes = {
+  基础功能: { icon: Box, tone: 'basic' },
+  知识问答: { icon: Collection, tone: 'knowledge' },
+  插件工具: { icon: SetUp, tone: 'tools' },
+  智能对话: { icon: ChatDotRound, tone: 'chat' },
+  流程编排: { icon: Connection, tone: 'flow' }
+}
+
+function taskVisual(task: Task) {
+  const key = task.taskType?.trim() as keyof typeof taskTypes
+  return Object.prototype.hasOwnProperty.call(taskTypes, key) ? taskTypes[key] : taskTypes.流程编排
+}
 
 const { user } = useAuth()
 const router = useRouter()
@@ -202,13 +183,13 @@ const isTeacher = computed(() => {
 })
 
 const loading = ref(true)
+const loadFailed = ref(false)
 const tasks = ref<Task[]>([])
 const dashboardStats = ref<DashboardStatsResponse | null>(null)
-const recentTracesFull = ref<ExecutionTrace[]>([]) // 用于 lastRunByTaskId 与 radar
-const taskStatsMap = ref<Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>>(new Map())
-/** 各任务的标准演练步骤进展与状态：currentStepIndex、totalSteps、status（NOT_STARTED/IN_PROGRESS/SUBMITTED） */
-const stepProgressByTaskId = ref<Map<string, { currentStepIndex: number; totalSteps: number; status?: string; protocolOutdated?: boolean }>>(new Map())
-const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
+const recentTracesFull = ref<ExecutionTrace[]>([])
+// null 表示尚未取得该组数据，空对象表示已查询、当前没有记录。
+const statsByTaskId = ref<Record<string, DashboardStatsResponse> | null>(null)
+const stepProgressByTaskId = ref<Awaited<ReturnType<typeof labApi.getViewBatch>> | null>(null)
 /** 学习计划专题展开状态 */
 const expandedTopicIds = ref<string[]>([])
 
@@ -226,6 +207,12 @@ const studyPlanSortOptions = [
   { label: '未完成优先', value: 'progress' },
   { label: '名称 A-Z', value: 'name' }
 ]
+
+function resetFilters() {
+  studyPlanSearch.value = ''
+  studyPlanTags.value = []
+  studyPlanDifficulty.value = ''
+}
 
 function toggleTopic(topicId: string) {
   const idx = expandedTopicIds.value.indexOf(topicId)
@@ -263,7 +250,7 @@ const successRateText = computed(() => {
 const levelTasks = computed((): LevelTask[] => {
   const stepProgress = stepProgressByTaskId.value
   return tasks.value.map(t => {
-    const step = stepProgress.get(t.id)
+    const step = stepProgress?.[t.id]
     let progress = 0
     if (step && !step.protocolOutdated && step.totalSteps > 0) {
       const completed = Math.min(step.currentStepIndex, step.totalSteps)
@@ -285,23 +272,27 @@ const resumeTask = computed(() => {
   const recent = recentTracesFull.value.find(trace => inProgress.some(task => task.id === trace.taskId))
   return inProgress.find(task => task.id === recent?.taskId) ?? inProgress[0]
 })
+// 完成演练步骤与提交判题分开统计。筛选目录不应改变学习概览。
+const completedTasks = computed(() => levelTasks.value.filter(task => task.isCompleted).length)
 const featuredTask = computed(() => resumeTask.value ?? levelTasks.value[0])
-const featuredSteps = computed(() => featuredTask.value && stepProgressByTaskId.value.get(featuredTask.value.id))
+const featuredSteps = computed(() => featuredTask.value && stepProgressByTaskId.value?.[featuredTask.value.id])
 
 /** 运行成功率来自学生自己的执行记录；交卷判分由标准演练展示。 */
 function buildTaskRow(task: LevelTask) {
-  const stats = taskStatsMap.value.get(task.id)
-  const total = stats ? stats.succeeded + stats.failed + stats.stopped : 0
-  const runSuccessRateText = stats && total > 0
-    ? `运行成功率 ${Math.round(100 * stats.succeeded / total)}%`
-    : '暂无运行记录'
+  const stats = statsByTaskId.value?.[task.id]
+  const succeeded = stats?.succeededCount ?? 0
+  const total = succeeded + (stats?.failedCount ?? 0) + (stats?.stoppedCount ?? 0)
+  const runSuccessRateText = !statsByTaskId.value ? '—'
+    : total ? `运行成功率 ${Math.round(100 * succeeded / total)}%` : '暂无运行记录'
   const difficultyLabel = getDifficultyLabel(task.difficulty)
   const difficultyClass = getDifficultyClass(task.difficulty)
   const progress = task.progress ?? 0
   const backendStatus = task.status ?? ''
   let statusLabel = '未开始'
   let statusClass = 'status-pending'
-  if (backendStatus === 'PROTOCOL_OUTDATED') {
+  if (!stepProgressByTaskId.value) {
+    statusLabel = loading.value ? '加载中' : '进度未知'
+  } else if (backendStatus === 'PROTOCOL_OUTDATED') {
     statusLabel = '步骤已更新'
     statusClass = 'status-attempted'
   } else if (backendStatus === 'SUBMITTED') {
@@ -310,28 +301,16 @@ function buildTaskRow(task: LevelTask) {
   } else if (backendStatus === 'IN_PROGRESS') {
     statusLabel = '进行中'
     statusClass = 'status-attempted'
-  } else if (backendStatus === 'NOT_STARTED' || !backendStatus) {
-    if (progress === 100) {
-      statusLabel = '演练步骤已完成'
-      statusClass = 'status-solved'
-    } else if (progress > 0) {
-      statusLabel = '尝试中'
-      statusClass = 'status-attempted'
-    } else {
-      statusLabel = '未开始'
-      statusClass = 'status-pending'
-    }
-  } else {
-    if (progress === 100) {
-      statusLabel = '演练步骤已完成'
-      statusClass = 'status-solved'
-    } else if (progress > 0) {
-      statusLabel = '尝试中'
-      statusClass = 'status-attempted'
-    }
+  } else if (progress === 100) {
+    statusLabel = '演练步骤已完成'
+    statusClass = 'status-solved'
+  } else if (progress > 0) {
+    statusLabel = '尝试中'
+    statusClass = 'status-attempted'
   }
   return {
     task,
+    visual: taskVisual(task),
     progress,
     difficultyLabel,
     difficultyClass,
@@ -415,111 +394,40 @@ function handleQuickCommand(command: string) {
   else if (command === 'workspace-task-manage') router.push({ name: 'workspace-task-manage' })
 }
 
-// 五维雷达：五个任务类型完成的数量的百分比当作得分（基础功能、插件工具、知识问答、流程编排、智能对话）—— 暂时隐藏
-// const RADAR_TASK_TYPES = ['基础功能', '插件工具', '知识问答', '流程编排', '智能对话'] as const
-// const radarOption = computed(() => {
-//   const list = levelTasks.value
-//   const indicators = RADAR_TASK_TYPES.map(name => ({ name, max: 100 }))
-//   const values = RADAR_TASK_TYPES.map(typeId => {
-//     const inType = list.filter(t => taskBelongsToTaskType(t, typeId))
-//     const total = inType.length
-//     if (total === 0) return 0
-//     const completed = inType.filter(t => t.progress === 100).length
-//     return Math.round((completed / total) * 100)
-//   })
-//   return {
-//     backgroundColor: 'transparent',
-//     indicator: indicators,
-//     tooltip: {},
-//     radar: {
-//       indicator: indicators,
-//       splitArea: { areaStyle: { color: ['rgba(13, 92, 84, 0.06)', 'rgba(13, 92, 84, 0.02)'] } },
-//       axisLine: { lineStyle: { color: '#e8e4dd' } },
-//       splitLine: { lineStyle: { color: '#e8e4dd' } }
-//     },
-//     series: [
-//       {
-//         type: 'radar',
-//         data: [
-//           {
-//             value: values,
-//             name: '能力',
-//             areaStyle: { color: 'rgba(13, 92, 84, 0.22)' },
-//             lineStyle: { color: '#0d5c54' },
-//             itemStyle: { color: '#0d5c54' }
-//           }
-//         ]
-//       }
-//     ]
-//   }
-// })
+const allExpanded = computed(() => topicsWithTasksFiltered.value.every(topic => expandedTopicIds.value.includes(topic.id)))
 
 async function fetchData() {
+  loading.value = true
+  loadFailed.value = false
   try {
     const tasksRes = await taskApi.getAllTasks()
     tasks.value = tasksRes || []
 
-    if (!currentUserId.value) {
+    const userId = currentUserId.value
+    if (!userId) {
       dashboardStats.value = null
       recentTracesFull.value = []
-      lastRunByTaskId.value = new Map()
-      taskStatsMap.value = new Map()
-      stepProgressByTaskId.value = new Map()
+      statsByTaskId.value = null
+      stepProgressByTaskId.value = null
       return
     }
 
-    const [stats, traceRes] = await Promise.all([
-      executionTraceApi.getDashboardStats({ userId: currentUserId.value }),
-      executionTraceApi.getExecutionTraceList({ userId: currentUserId.value, page: 1, size: 30 })
+    // 进度由 Lab 提供，单独的统计或历史请求失败时仍可继续演练。
+    const taskIds = tasks.value.map(task => task.id)
+    const [stats, history, byTask, progress] = await Promise.allSettled([
+      executionTraceApi.getDashboardStats({ userId }),
+      executionTraceApi.getExecutionTraceList({ userId, page: 1, size: 30 }),
+      taskIds.length ? executionTraceApi.getDashboardStatsBatch({ userId, taskIds }) : {},
+      taskIds.length ? labApi.getViewBatch(userId, taskIds) : {}
     ])
-    dashboardStats.value = stats
-    const traceList = traceRes?.items ?? []
-    recentTracesFull.value = traceList
-
-    const byTask = new Map<string, ExecutionTrace>()
-    for (const t of traceList) {
-      if (!byTask.has(t.taskId)) byTask.set(t.taskId, t)
-    }
-    lastRunByTaskId.value = byTask
-
-    const statsMap = new Map<string, { total: number; succeeded: number; failed: number; stopped: number; recommend: boolean }>()
-    const taskIds = tasks.value.map(t => t.id)
-    if (taskIds.length > 0) {
-      // 学生首页只展示本人的统计；任务全员聚合接口仅供教师使用。
-      const statsBatch = await executionTraceApi.getDashboardStatsBatch({ userId: currentUserId.value, taskIds })
-      for (const task of tasks.value) {
-        const studentStats = statsBatch[task.id]
-        const s = {
-          total: studentStats?.totalCount ?? 0,
-          succeeded: studentStats?.succeededCount ?? 0,
-          failed: studentStats?.failedCount ?? 0,
-          stopped: studentStats?.stoppedCount ?? 0
-        }
-        statsMap.set(task.id, {
-          ...s,
-          recommend: s.failed >= 2 && s.succeeded > 0
-        })
-      }
-    }
-    taskStatsMap.value = statsMap
-
-    // 拉取各任务的标准演练步骤进展与任务状态（实验进展），用于完成度与三态展示
-    const stepMap = new Map<string, { currentStepIndex: number; totalSteps: number; status?: string; protocolOutdated?: boolean }>()
-    if (taskIds.length > 0) {
-      const viewBatch = await labApi.getViewBatch(currentUserId.value, taskIds)
-      for (const task of tasks.value) {
-        const v = viewBatch[task.id]
-        if (v) {
-          stepMap.set(task.id, { currentStepIndex: v.currentStepIndex, totalSteps: v.totalSteps, status: v.status, protocolOutdated: v.protocolOutdated })
-        } else {
-          stepMap.set(task.id, { currentStepIndex: 0, totalSteps: 0 })
-        }
-      }
-    }
-    stepProgressByTaskId.value = stepMap
+    dashboardStats.value = stats.status === 'fulfilled' ? stats.value : null
+    recentTracesFull.value = history.status === 'fulfilled' ? history.value?.items ?? [] : []
+    statsByTaskId.value = byTask.status === 'fulfilled' ? byTask.value : null
+    stepProgressByTaskId.value = progress.status === 'fulfilled' ? progress.value : null
+    loadFailed.value = [stats, history, byTask, progress].some(result => result.status === 'rejected')
   } catch (error) {
-    console.error('获取看板数据失败', error)
-    ElMessage.error('无法加载看板数据')
+    loadFailed.value = true
+    console.error('获取任务目录失败', error)
   } finally {
     loading.value = false
   }
@@ -547,92 +455,244 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.dashboard-page {
-  width: 100%;
-  max-width: 1280px;
-  margin-inline: auto;
-  padding-bottom: 28px;
-  color: var(--student-text);
+.dashboard-page { max-width: 1300px; margin-inline: auto; padding-bottom: 24px; color: var(--student-text); }
+.dashboard-header, .quick-entries, .quick-entries a, .card-title-row, .catalog-title,
+.focus-context, .focus-progress, .text-btn, .learning-metrics dt { display: flex; align-items: center; }
+.dashboard-header, .card-title-row { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dashboard-header { margin-bottom: 18px; }
+.dashboard-header h2, .learning-focus h2, .catalog-title h2 { margin: 0; overflow-wrap: anywhere; }
+.dashboard-header h2 { font-size: var(--portal-title-size); line-height: 1.4; font-weight: 680; }
+.quick-entries { gap: 10px; }
+.quick-entries a, .quick-more, .text-btn {
+  gap: 7px;
+  padding: 8px 12px;
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
+  border-radius: 9px;
+  color: var(--portal-secondary);
+  font: 500 13px/1.4 var(--font-body);
+  text-decoration: none;
+  cursor: pointer;
 }
-.dashboard-header, .quick-entries, .card-title-row, .catalog-title, .card-actions, .focus-context, .focus-bottom, .focus-link {
+.quick-entries .el-icon { font-size: 16px; }
+.quick-more { display: grid; place-items: center; }
+.learning-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(315px, 1fr);
+  gap: var(--portal-gap);
+  margin-bottom: var(--portal-gap);
+}
+.learning-summary:only-child { grid-column: 1 / -1; }
+.catalog-retry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  margin: 0 16px 12px;
+  background: var(--student-shell-bg);
+  color: var(--student-muted);
+  border-radius: 9px;
+  font-size: 13px;
+}
+.learning-focus {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   align-items: center;
+  min-width: 0;
+  padding: 23px clamp(22px, 2vw, 32px);
+  background: var(--brand-gradient);
+  color: var(--brand-on-solid);
+  border-radius: var(--portal-radius);
 }
-.dashboard-header { justify-content: space-between; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
-.dashboard-header h1, .learning-focus h2, .catalog-title h2 { margin: 0; overflow-wrap: anywhere; }
-.dashboard-header h1 { font-size: clamp(22px, 2.3vw, 32px); line-height: 1.35; font-weight: 680; }
-.quick-entries { gap: 15px; }
-.quick-entries a, .quick-more, .text-btn {
-  background: transparent; border: 0; color: var(--student-muted); cursor: pointer; font: inherit;
+.learning-focus::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  opacity: .23;
+  background: radial-gradient(currentColor 1px, transparent 1.2px) center / 18px 18px;
+  mask-image: linear-gradient(90deg, transparent 25%, currentColor);
 }
-.quick-entries a, .focus-link { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 13px; }
-.quick-entries a:hover, .text-btn:hover { color: var(--student-accent); }
-.learning-overview { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 18px; margin-bottom: 26px; }
-.learning-focus { display: grid; align-content: space-between; gap: 13px; min-width: 0; padding: 20px 24px; background: var(--student-accent); color: var(--workbench-on-accent); border-radius: 14px; }
-.focus-context { gap: 6px; font-size: 12px; font-weight: 600; }
-.learning-focus h2 { font-size: clamp(20px, 1.7vw, 27px); line-height: 1.35; }
-.focus-bottom { justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 13px; }
-.focus-link { flex-shrink: 0; padding: 7px 11px; font-weight: 650; border-radius: 6px; color: var(--student-accent); background: var(--workbench-on-accent); }
-.focus-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.learning-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-content: center; gap: 14px; margin: 0; padding: 20px clamp(16px, 2vw, 28px); background: var(--student-surface); border: 1px solid var(--student-border); border-radius: 14px; }
-.learning-metrics:only-child { grid-column: 1 / -1; }
-.learning-metrics div + div { border-left: 1px solid var(--student-border); padding-left: clamp(12px,1.8vw,26px); }
-.learning-metrics dt, .catalog-title span { font-size: 13px; color: var(--student-muted); }
-.learning-metrics dd { margin: 8px 0 0; font-size: clamp(22px,2.1vw,34px); font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.study-plan-card { border: 1px solid var(--student-border); border-radius: 14px; background: var(--student-surface); }
-.card-title-row { padding: 19px 22px 12px; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.catalog-title { gap: 10px; flex-wrap: wrap; }
-.catalog-title h2 { font-size: 20px; letter-spacing: -.02em; }
-.card-actions { gap: 10px; }
-.text-btn { font-size: 12px; padding: 4px; }
-.study-plan-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 22px 17px; }
-.filter-search { flex: 1 1 180px; max-width: 340px; }
-.filter-difficulty, .filter-tags { width: 90px; }
-.filter-sort { width: 122px; }
-.filter-group-toggle { margin-left: auto; }
+.learning-focus .focus-art {
+  position: absolute;
+  z-index: -1;
+  right: 1.5%;
+  width: 46%;
+  color: var(--art-edge);
+}
+.focus-copy { min-width: 0; max-width: 56%; }
+.focus-context { gap: 7px; font-size: 13px; font-weight: 550; }
+.focus-context .el-icon { font-size: 17px; }
+.learning-focus h2 { font-size: clamp(21px, 1.7vw, 27px); line-height: 1.4; margin: 9px 0 8px; }
+.focus-progress { gap: 10px; font-size: 13px; flex-wrap: wrap; }
+.focus-track, .summary-track { display: block; height: 6px; border-radius: 6px; overflow: hidden; }
+.focus-track { width: min(9vw, 124px); background: color-mix(in srgb, currentColor 26%, transparent); }
+.focus-track span, .summary-track span { display: block; height: 100%; background: var(--brand-mint); border-radius: inherit; }
+.focus-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 19px;
+  padding: 9px 14px 9px 16px;
+  font-size: 14px;
+  font-weight: 650;
+  border-radius: 9px;
+  color: var(--brand-solid);
+  background: var(--brand-on-solid);
+  text-decoration: none;
+}
+.learning-summary, .study-plan-card {
+  border-radius: var(--portal-radius);
+  border: 1px solid var(--student-border);
+  box-shadow: var(--portal-shadow);
+  background: var(--student-surface);
+}
+.learning-summary { display: grid; align-content: center; padding: 22px clamp(18px, 2vw, 30px); gap: 20px; }
+.learning-summary:only-child { grid-column: 1 / -1; }
+.learning-metrics { display: grid; grid-template-columns: 1fr 1.1fr; margin: 0; }
+.learning-metrics div + div { border-left: 1px solid var(--student-border); padding-left: clamp(15px, 2vw, 28px); }
+.learning-metrics dt, .summary-progress, .catalog-title span { font-size: 13px; color: var(--student-muted); }
+.learning-metrics dt { gap: 7px; white-space: nowrap; }
+.learning-metrics dt .el-icon { font-size: 19px; color: var(--student-accent); }
+.learning-metrics div + div .el-icon { color: var(--portal-mint); }
+.learning-metrics dd { margin: 6px 0 0; font: 660 clamp(26px, 2.4vw, 36px)/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.summary-progress { padding-top: 16px; border-top: 1px solid var(--portal-line); }
+.summary-progress > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.summary-progress b { color: var(--student-text); font-size: 16px; }
+.summary-track { margin-top: 9px; background: var(--student-hover); }
+.summary-track span { background: var(--portal-mint); }
+.card-title-row { padding: 18px 23px 12px; }
+.catalog-title { gap: 12px; flex-wrap: wrap; }
+.catalog-title h2 { font-size: 20px; }
+.text-btn { border: 0; background: transparent; padding-inline: 4px; }
+.text-btn .el-icon { transform: rotate(90deg); }
+.study-plan-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 23px 18px; }
+.study-plan-filters :deep(:is(.el-input__wrapper, .el-select__wrapper)) { min-height: 36px; }
+.filter-search { flex: 1 1 160px; max-width: 360px; }
+.filter-difficulty { width: 100px; }
+.filter-tags { width: 112px; }
+.filter-sort { width: 144px; }
+.filter-group-toggle { margin-left: auto; display: flex; padding: 3px; background: var(--student-hover); border-radius: 10px; }
+.filter-group-toggle button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  min-height: 30px;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  color: var(--student-muted);
+  font: 500 13px var(--font-body);
+  cursor: pointer;
+}
+.filter-group-toggle [aria-pressed="true"] { background: var(--student-surface); color: var(--student-accent); box-shadow: var(--workbench-control-shadow); font-weight: 600; }
 .study-plan-empty { padding: 26px; }
-.study-plan-section-header { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 22px; border-top: 1px solid var(--student-border); background: color-mix(in srgb, var(--student-shell-bg) 57%, var(--student-surface)); cursor: pointer; }
-.study-plan-section:last-child .study-plan-section-header { border-radius: 0 0 14px 14px; }
-.study-plan-section:last-child.is-expanded .study-plan-section-header { border-radius: 0; }
-.section-chevron, .row-arrow { color: var(--student-muted); font-size: 12px; flex: none; }
+.study-plan-section-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  width: 100%;
+  padding: 8px 23px;
+  border: 0;
+  border-top: 1px solid var(--portal-line);
+  border-bottom: 1px solid var(--portal-line);
+  background: color-mix(in srgb, var(--student-shell-bg) 70%, var(--student-surface));
+  color: var(--student-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.study-plan-section:last-child:not(.is-expanded) .study-plan-section-header { border-radius: 0 0 var(--portal-radius) var(--portal-radius); }
+.section-chevron, .row-arrow { color: var(--student-muted); font-size: 14px; flex: none; }
+.section-chevron { transition: transform 150ms ease; }
 .is-expanded .section-chevron { transform: rotate(90deg); }
-.section-title { font-size: 14px; font-weight: 650; }
-.section-progress { margin-left: auto; font-size: 12px; color: var(--student-muted); font-variant-numeric: tabular-nums; }
-.study-plan-section-body { padding: 0 20px; }
-.task-row { display: grid; grid-template-columns: 34px minmax(110px,1fr) 94px 60px minmax(80px,100px) 14px; grid-template-areas: "symbol task status difficulty rate arrow"; align-items: center; gap: 12px; padding: 14px 2px; font-size: 13px; cursor: pointer; }
-.task-row + .task-row { border-top: 1px solid var(--student-border); }
-.task-row:hover { background: color-mix(in srgb, var(--student-accent) 4%, var(--student-surface)); }
-.task-row-symbol { grid-area: symbol; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--student-accent-soft); color: var(--student-accent); font-size: 17px; }
-.task-row-main { grid-area: task; display: grid; gap: 3px; min-width: 0; }
-.task-row-name { font-weight: 620; color: var(--student-text); overflow-wrap: anywhere; }
-.task-row-tags { display: flex; flex-wrap: wrap; gap: 7px; font-size: 12px; color: var(--student-muted); }
-.task-row-status { grid-area: status; display: inline-flex; align-items: center; gap: 5px; color: var(--student-muted); font-size: 12px; }
-.task-row-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.status-solved, .status-submitted { color: var(--student-accent); }
-.status-attempted { color: var(--student-warning); }
-.task-row-difficulty { grid-area: difficulty; justify-self: start; font-size: 12px; color: var(--student-muted); }
-.task-row-rate { grid-area: rate; text-align: end; font-size: 12px; color: var(--student-muted); }
+.section-title { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.section-progress { margin-left: auto; flex: none; font-size: 12px; color: var(--student-muted); font-variant-numeric: tabular-nums; }
+.study-plan-section-body { padding-inline: 14px; }
+.task-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) minmax(92px, .28fr) 64px minmax(108px, .26fr) 16px;
+  grid-template-areas: "symbol task status difficulty rate arrow";
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px;
+  font-size: 14px;
+  text-decoration: none;
+  color: var(--student-text);
+}
+.task-row + .task-row { border-top: 1px solid var(--portal-line); }
+.task-row-symbol {
+  grid-area: symbol;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--student-accent);
+  font-size: 20px;
+}
+.task-row-symbol.knowledge { color: var(--portal-mint); }
+.task-row-symbol.tools { color: var(--student-warning); }
+.task-row-symbol.chat { color: var(--portal-violet); }
+.task-row-symbol.flow { color: var(--portal-cyan); }
+.task-row-main { grid-area: task; display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.task-row-name { font-size: 15px; font-weight: 600; }
+.task-row-tags { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--student-muted); }
+.task-row-status { grid-area: status; display: inline-flex; align-items: center; gap: 6px; color: var(--student-muted); font-size: 13px; }
+.task-row-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.status-solved, .status-submitted { color: var(--status-success-color); }
+.status-attempted { color: var(--student-accent); }
+.task-row-difficulty { grid-area: difficulty; justify-self: start; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: color-mix(in srgb, currentColor 9%, transparent); }
+.is-easy { color: var(--status-success-color); }
+.is-medium { color: var(--student-warning); }
+.is-hard { color: var(--status-fail-color); }
+.task-row-rate { grid-area: rate; text-align: end; font-size: 13px; color: var(--student-muted); font-variant-numeric: tabular-nums; }
 .row-arrow { grid-area: arrow; }
-.dashboard-page :is(button, a, [role=button]):focus-visible { outline: 2px solid var(--student-accent); outline-offset: 2px; }
-.focus-link:focus-visible { outline-color: var(--workbench-on-accent); }
-@media (max-width: 1050px) {
-  .filter-group-toggle { margin-left: 0; }
-  .learning-overview { grid-template-columns: minmax(0,1.3fr) minmax(210px,1fr); }
-  .task-row { grid-template-columns: 30px minmax(100px,1fr) 78px 44px minmax(68px,90px) 12px; gap: 8px; }
+.dashboard-page .focus-link:focus-visible { outline-color: var(--brand-on-solid); }
+@media (hover: hover) {
+  .quick-entries a:hover, .quick-more:hover, .text-btn:hover, .task-row:hover, .study-plan-section-header:hover { color: var(--student-accent); background: var(--student-hover); }
+  .focus-link:hover { background: var(--art-tile); }
+}
+@media (max-width: 1140px) {
+  .learning-overview { grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); }
+  .focus-track { width: 68px; }
+  .filter-search { flex-basis: 100%; max-width: none; }
+  .task-row { grid-template-columns: 34px minmax(0,1fr) 92px 50px 106px 14px; gap: 10px; }
+  .task-row-symbol { width: 34px; height: 34px; }
 }
 @media (max-width: 760px) {
-  .learning-overview { grid-template-columns: 1fr; gap: 10px; margin-bottom: 18px; }
-  .learning-focus { padding: 16px 18px; }
-  .learning-metrics { padding: 12px 16px; }
-  .learning-metrics dd { font-size: 21px; margin-top: 3px; }
+  .learning-overview { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .learning-focus { padding: 18px; }
+  .focus-copy { max-width: 62%; }
+  .learning-focus .focus-art { width: 44%; right: -2%; }
+  .learning-metrics dd { font-size: 23px; }
+  .learning-summary { padding: 15px 18px; gap: 12px; }
+  .summary-progress { padding-top: 10px; }
   .card-title-row, .study-plan-filters { padding-inline: 14px; }
-  .study-plan-section-body { padding-inline: 14px; }
-  .study-plan-section-header { padding: 6px 14px; }
-  .filter-search { max-width: none; flex-basis: 100%; }
-  .filter-sort { flex: 1 1 112px; }
+  .study-plan-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(108px, 1.3fr); gap: 8px; }
+  .study-plan-filters > * { width: 100%; min-width: 0; box-sizing: border-box; }
+  .filter-search, .filter-group-toggle { grid-column: 1 / -1; }
+  .filter-group-toggle button { flex: 1; }
+  .study-plan-section-body { padding-inline: 8px; }
+  .study-plan-section-header { padding: 8px 14px; }
+  .task-row { grid-template-columns: 30px minmax(0, 1fr) auto 12px; grid-template-areas: "symbol task status arrow" ". rate difficulty ."; gap: 6px 10px; padding: 13px 6px; }
+  .task-row-name { font-size: 14px; }
+  .task-row-symbol { width: 30px; height: 34px; font-size: 18px; }
+  .task-row-rate { text-align: start; font-size: 12px; }
+  .task-row-status { font-size: 12px; max-width: 84px; }
+}
+@media (max-width: 560px) {
+  .quick-entries a { padding: 7px; font-size: 0; gap: 0; }
+  .quick-entries a .el-icon { font-size: 18px; }
+  .focus-track { width: 46px; }
   .section-progress { font-size: 11px; }
-  .task-row { grid-template-columns: 26px minmax(0,1fr) auto 10px; grid-template-areas: "symbol task status arrow" ". rate difficulty ."; gap: 5px 8px; }
-  .task-row-symbol { width: 26px; height: 30px; }
-  .task-row-rate { text-align: start; }
 }
 </style>

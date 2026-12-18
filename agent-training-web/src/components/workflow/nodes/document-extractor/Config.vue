@@ -1,73 +1,55 @@
 <template>
-  <div class="document-extractor-config">
-    <p class="form-tip">从文档中提取内容，支持按文本或表格等模式。与 Dify 文档提取节点一致。</p>
-
-    <div class="section">
-      <h4>文档来源</h4>
-      <div class="form-tip section-tip">选择上游节点的文件变量（通常为「用户输入」的 file）</div>
-      <VariableSelector
-        :model-value="variableSelector"
-        :source-nodes="sourceNodes"
-        @update:model-value="onVariableSelectorChange"
-      />
-    </div>
-
-    <div class="section">
-      <h4>多文件</h4>
-      <el-checkbox
-        :model-value="!!formData.is_array_file"
-        :disabled="!canEdit('data.is_array_file')"
-        @update:model-value="(v: boolean) => updateField('data.is_array_file', v)"
-      >
-        输入为文件列表（file-list）
-      </el-checkbox>
-    </div>
+  <div class="native-document-config">
+    <DatasetPanel :key="nodeId" config-section="dataset" document-source
+      :task-id="taskId" :form-data="formData" :can-edit="canChooseSource" :update-field="chooseSource">
+      <template #document="{ dataset, records, busy }">
+        <el-form-item class="document-choice" label="读取文档">
+          <el-select :model-value="formData.document_id || undefined" filterable
+            placeholder="选择已就绪的文档" no-data-text="请先上传文档并等待解析完成" :loading="busy"
+            :disabled="!canEdit('data.document_id') || !dataset || dataset.rebuilding"
+            @change="updateField('data.document_id', $event)">
+            <el-option v-for="item in records" :key="item.documentId"
+              :disabled="item.syncStatus !== 'READY'" :value="item.documentId"
+              :label="item.fileName + (item.syncStatus === 'READY' ? '' : '（未就绪）')" />
+          </el-select>
+          <p v-if="formData.document_id && !busy && !usable(records)" role="alert" class="warning">
+            当前文档未就绪或已不可用，请核对资料和解析状态。
+          </p>
+        </el-form-item>
+        <p>按原顺序读取启用的段落，上限 64000 字符。自动判题不开放全文读取。</p>
+      </template>
+    </DatasetPanel>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import VariableSelector from '../../VariableSelector.vue'
+import type { StudentDatasetDocumentRecord } from '@/api/knowledgeApi'
+import DatasetPanel from '../knowledge-retrieval/Config.vue'
 
+defineOptions({ inheritAttrs: false })
 const props = defineProps<{
+  nodeId?: string
+  taskId?: string
   formData: Record<string, any>
-  updateField: (path: string, value: any) => void
   canEdit: (path: string) => boolean
-  sourceNodes: any[]
+  updateField: (path: string, value: any) => void
 }>()
 
-const variableSelector = computed(() => {
-  const sel = props.formData?.variable_selector
-  if (Array.isArray(sel) && sel.length >= 2) return [String(sel[0]), String(sel[1])] as [string, string]
-  return ['', ''] as [string, string]
-})
-
-function onVariableSelectorChange(value: [string, string]) {
-  const arr = value && value.length >= 2 ? [String(value[0]), String(value[1])] : ['', '']
-  props.updateField('data.variable_selector', arr)
+// 复用资料管理和状态轮询，文档节点只保存一对标识，不能写入检索参数或自动换掉文档。
+const canChooseSource = () => props.canEdit('data.dataset_id') && props.canEdit('data.document_id')
+function chooseSource(path: string, value: unknown) {
+  if (path !== 'data.dataset_id' || typeof value !== 'string' || !canChooseSource()) return
+  const next = value
+  if (next === props.formData.dataset_id) return
+  props.updateField('data.document_id', '')
+  props.updateField('data.dataset_id', next)
+}
+function usable(records: StudentDatasetDocumentRecord[]) {
+  return records.some(item => item.documentId === props.formData.document_id && item.syncStatus === 'READY')
 }
 </script>
 
 <style scoped>
-.document-extractor-config {
-  margin-top: var(--config-gap-sm);
-}
-.form-tip {
-  font-size: var(--config-tip-size);
-  color: var(--config-tip-color);
-  margin: 0 0 var(--config-gap-sm) 0;
-  line-height: 1.5;
-}
-.section {
-  margin-bottom: var(--config-gap-lg);
-}
-.section h4 {
-  margin: 0 0 var(--config-gap-sm) 0;
-  font-size: var(--config-title-size);
-  font-weight: var(--config-title-weight);
-  color: var(--config-title-color);
-}
-.section-tip {
-  margin-bottom: var(--config-gap-sm);
-}
+p { margin: 6px 0; font-size: var(--config-tip-size, 12px); color: var(--config-tip-color); line-height: 1.6; }
+.warning { color: var(--el-color-warning); }
 </style>

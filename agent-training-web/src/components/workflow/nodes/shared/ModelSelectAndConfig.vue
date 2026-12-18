@@ -22,6 +22,7 @@
     <ModelParamsDialog
       v-model="paramsDialogVisible"
       :completion-params="completionParams"
+      :ecnu="isEcnuChat(selection?.provider, selection?.model)"
       @confirm="onParamsConfirm"
     />
   </div>
@@ -33,6 +34,7 @@ import { Setting } from '@element-plus/icons-vue'
 import ModelParamsDialog from './ModelParamsDialog.vue'
 import WorkflowModelSelect from './WorkflowModelSelect.vue'
 import type { ModelSelection, WorkflowModel } from '@/api/modelCatalogApi'
+import { isEcnuChat } from '@/config/modelParameters'
 import type { CompletionParamsDSL } from '@/config/defaultModel'
 
 const props = withDefaults(

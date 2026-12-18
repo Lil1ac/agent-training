@@ -4,6 +4,7 @@
     placement="bottom-start"
     :width="280"
     trigger="click"
+    :disabled="disabled"
     popper-class="variable-selector-popper"
   >
     <template #reference>
@@ -13,7 +14,7 @@
           <span class="var-tag">{{ selectedVarName }}</span>
         </div>
         <div v-else class="placeholder">选择变量</div>
-        <el-icon v-if="displayValue" class="clear-icon" @click.stop="clearSelection" title="清空"><Close /></el-icon>
+        <el-icon v-if="displayValue && !disabled" class="clear-icon" @click.stop="clearSelection" title="清空"><Close /></el-icon>
         <el-icon class="arrow-icon"><ArrowDown /></el-icon>
       </div>
     </template>
@@ -58,20 +59,17 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, inject, type Ref } from 'vue'
-import { ArrowDown, Search, Operation, Document, User, Close } from '@element-plus/icons-vue'
-import { getOutputVariables } from './nodes'
+import { ArrowDown, Search, Operation, Document, Close } from '@element-plus/icons-vue'
+import { usePromptVariableGroups } from './composables/usePromptVariableGroups'
+
 
 const props = defineProps<{
   modelValue: [string, string] // [nodeId, variableKey]
   sourceNodes: any[]
+  disabled?: boolean
 }>()
 
-/** 由 PropertyPanel provide，用于 Start 节点仅在聊天工作流时在变量选择中展示 query、files */
-const difyAppModeRef = inject<Ref<string | undefined>>('difyAppMode')
-/** 由 PropertyPanel provide，聊天工作流时的全局变量列表，在变量选择中展示为「全局变量」分组 */
-const conversationVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>> | undefined>('conversationVariables', undefined)
-/** 由 PropertyPanel provide，Dify 顶层环境变量，在变量选择中展示为「环境变量」分组 */
-const environmentVariablesRef = inject<Ref<Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>> | undefined>('environmentVariables', undefined)
+const workflowModeRef = inject<Ref<string | undefined>>('workflowMode')
 /** 当前正在编辑的节点，用于迭代内时让迭代节点暴露「当前迭代」item / index */
 const editingNodeRef = inject<Ref<any> | null>('editingNode', null)
 
@@ -80,127 +78,15 @@ const emit = defineEmits(['update:modelValue', 'change'])
 const visible = ref(false)
 const searchText = ref('')
 
-// 系统变量定义
-const SYSTEM_VARIABLES = [
-  { label: 'sys.query', value: 'sys.query', type: 'String' },
-  { label: 'sys.files', value: 'sys.files', type: 'Array[File]' },
-  { label: 'sys.conversation_id', value: 'sys.conversation_id', type: 'String' },
-  { label: 'sys.user_id', value: 'sys.user_id', type: 'String' },
-]
-
-function normalizedType(t: string) {
-  return (t || '').toLowerCase().replace(/_/g, '-')
-}
-
-// 构建分组数据：优先用节点显式 outputs，否则用注册表 getOutputVariables
-const variableGroups = computed(() => {
-  const groups: any[] = []
-
-  props.sourceNodes.forEach(node => {
-    const nodeType = node.data?.type || node.data?.originalType
-    const typeNorm = normalizedType(nodeType)
-    let options: any[] = []
-
-    if (node.data?.outputs && Array.isArray(node.data.outputs) && node.data.outputs.length > 0) {
-      options = node.data.outputs.map((v: any) => {
-        const val = v.variable ?? v.name ?? 'unknown'
-        const displayLabel = (v.label ?? v.variable ?? v.name ?? 'unknown').trim() || val
-        return {
-          label: displayLabel,
-          value: val,
-          type: v.type || 'String'
-        }
-      })
-    } else if (typeNorm === 'code' && node.data?.outputs && typeof node.data.outputs === 'object' && !Array.isArray(node.data.outputs)) {
-      options = Object.entries(node.data.outputs).map(([key, val]: [string, any]) => ({
-        label: key,
-        value: key,
-        type: val?.type || 'Any'
-      }))
-      if (options.length === 0) options = [{ label: 'result', value: 'result', type: 'Any' }]
-    } else {
-      const outOpts = {
-        difyAppMode: difyAppModeRef?.value,
-        iterationContextNodeId: editingNodeRef?.value?.data?.iteration_id,
-        currentSourceNodeId: node.id
-      }
-      const outVars = getOutputVariables(typeNorm, node.data || {}, outOpts)
-      options = outVars.map(v => ({ label: v.name, value: v.name, type: v.type }))
-    }
-
-    if (options.length > 0) {
-      const isIterationContext = typeNorm === 'iteration' && options.some((o: any) => o.value === 'item')
-      groups.push({
-        id: node.id,
-        label: isIterationContext ? '当前迭代' : (node.data?.title || node.data?.label || 'Unknown Node'),
-        type: nodeType,
-        options
-      })
-    }
-  })
-
-  // 2. 普通 workflow 与聊天工作流均可引用「环境变量」
-  const envVars = environmentVariablesRef?.value
-  if (Array.isArray(envVars) && envVars.length > 0) {
-    groups.push({
-      id: 'env',
-      label: '环境变量',
-      type: 'environment',
-      options: envVars
-        .filter((v) => (v.name || '').trim())
-        .map((v) => ({
-          label: v.name,
-          value: v.name,
-          type: v.value_type || 'String'
-        }))
-    })
-  }
-
-  // 3. 聊天工作流时添加「会话变量」分组
-  const convVars = conversationVariablesRef?.value
-  const isChatFlow = (difyAppModeRef?.value ?? '').toString() === 'advanced-chat'
-  if (isChatFlow && Array.isArray(convVars) && convVars.length > 0) {
-    groups.push({
-      id: 'conversation',
-      label: '会话变量',
-      type: 'conversation',
-      options: convVars
-        .filter((v) => (v.name || '').trim())
-        .map((v) => ({
-          label: v.name,
-          value: v.name,
-          type: v.value_type || 'String'
-        }))
-    })
-  }
-
-  // 4. 聊天工作流展示系统变量；普通 workflow 不暴露 sys.query/sys.files
-  if (isChatFlow) {
-    groups.push({
-      id: 'sys',
-      label: 'SYSTEM',
-      type: 'system',
-      options: SYSTEM_VARIABLES
-    })
-  }
-
-  return groups
-})
-
-// 过滤逻辑
+const { promptVariableGroups: variableGroups } = usePromptVariableGroups(
+  computed(() => props.sourceNodes), workflowModeRef, editingNodeRef
+)
 const filteredGroups = computed(() => {
-  if (!searchText.value) return variableGroups.value
-
-  const lowerSearch = searchText.value.toLowerCase()
-  return variableGroups.value.map(group => {
-    const filteredOptions = group.options.filter((opt: any) => 
-      opt.label.toLowerCase().includes(lowerSearch)
-    )
-    if (filteredOptions.length > 0) {
-      return { ...group, options: filteredOptions }
-    }
-    return null
-  }).filter(Boolean)
+  const keyword = searchText.value.toLowerCase()
+  if (!keyword) return variableGroups.value
+  return variableGroups.value
+    .map(group => ({ ...group, options: group.options.filter(option => option.label.toLowerCase().includes(keyword)) }))
+    .filter(group => group.options.length > 0)
 })
 
 // 显示值处理
@@ -212,9 +98,6 @@ const displayValue = computed(() => {
 const selectedNodeName = computed(() => {
   const [nodeId] = props.modelValue || ['', '']
   if (!nodeId) return ''
-  if (nodeId === 'sys') return 'SYSTEM'
-  if (nodeId === 'env') return '环境变量'
-  if (nodeId === 'conversation') return '会话变量'
 
   const node = props.sourceNodes.find(n => n.id === nodeId)
   return node ? (node.data.title || node.data.label) : nodeId
@@ -232,7 +115,6 @@ const selectedVarName = computed(() => {
 // 图标处理
 const getIcon = (type: string) => {
   const t = String(type || '').toLowerCase()
-  if (t.includes('sys.')) return User
   if (t.includes('array')) return Operation
   if (t.includes('object')) return Document
   return Document
@@ -245,9 +127,7 @@ const getIconClass = (type: string) => {
   return 'icon-default'
 }
 
-// 选择处理：modelValue 格式为 [nodeId, variableKey]；sys 的 variableKey 存为 query/files 等（不带 sys. 前缀）。
-const selectVariable = (nodeId: string, varKey: string, variableType?: string) => {
-  const key = nodeId === 'sys' && varKey.startsWith('sys.') ? varKey.slice(4) : varKey
+const selectVariable = (nodeId: string, key: string, variableType?: string) => {
   emit('update:modelValue', [nodeId, key])
   emit('change', [nodeId, key], variableType)
   visible.value = false

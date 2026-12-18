@@ -8,8 +8,3 @@ export const defaultData = () => ({
   type: 'iteration-start',
   title: '迭代开始'
 })
-
-/** 迭代开始节点无独立输出 */
-export function outputVariables(): { name: string; type: string }[] {
-  return []
-}

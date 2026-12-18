@@ -1,0 +1,11 @@
+FROM python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# 使用发行版维护的 XML、图像及 OCR 依赖。镜像在部署时构建，解析任务内禁止联网。
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
+    && apt-get install -y --no-install-recommends python3-defusedxml python3-pil poppler-utils \
+       tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim fonts-dejavu-core \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+ENV OMP_THREAD_LIMIT=1 HOME=/tmp
+COPY document.py /app/document.py
+USER 65534:65534
+WORKDIR /tmp

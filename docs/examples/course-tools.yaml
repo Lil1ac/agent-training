@@ -1,0 +1,13 @@
+# 仅本机示例，配置到 Lab。其他服务不需要这份文件。
+workflow:
+  mcp:
+    tools:
+      catalog:
+        url: http://127.0.0.1:18091/mcp
+        remote-name: resolve_chapter
+        description: 按关键词查询课程目录
+        inputs:
+          keyword: string
+        read-only: true
+        revision: "1"
+        timeout-seconds: 6

@@ -102,6 +102,11 @@ const routes: Array<RouteRecordRaw> = [
         }
       },
       {
+        path: 'knowledge',
+        name: 'learning-knowledge',
+        component: () => import('@/views/student/MyKnowledge.vue')
+      },
+      {
         path: 'execution-trace',
         name: 'learning-execution-trace',
         component: ExecutionTrace

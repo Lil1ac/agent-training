@@ -2,7 +2,8 @@ package com.agent.training.lab.common.runtime;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.lab.common.progress.entity.StudentTaskProgress;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
+import com.agent.training.lab.common.runtime.student.StudentRunStore;
+import com.agent.training.lab.common.runtime.student.StudentWorkflowEngine;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -55,6 +56,8 @@ class WorkflowRunQueuePostgresTest {
         context.registerBean(PlatformTransactionManager.class, () -> new JdbcTransactionManager(source));
         context.registerBean(WorkflowRunStore.class, () -> new WorkflowRunStore(jdbc, new ObjectMapper(), 10));
         context.registerBean(WorkflowRunQueueStore.class, () -> new WorkflowRunQueueStore(jdbc,
+                context.getBean(WorkflowRunStore.class), settings));
+        context.registerBean(StudentRunStore.class, () -> new StudentRunStore(jdbc,
                 new ObjectMapper(), context.getBean(WorkflowRunStore.class), settings));
         context.refresh();
         runs = context.getBean(WorkflowRunStore.class);
@@ -76,8 +79,9 @@ class WorkflowRunQueuePostgresTest {
         jdbc.update("UPDATE student_workflow SET task_version_id=?,graph_revision=graph_revision+1 WHERE id=?",
                 UUID.randomUUID(),student.getId());
         var claim = queue.claim();
-        assertThat(claim.run().id()).isEqualTo(run.id());
-        assertThat(claim.run().taskVersionId()).isEqualTo(accepted);
+        assertThat(claim.runId()).isEqualTo(run.id());
+        assertThat(queue.beginDispatch(claim)).isTrue();
+        assertThat(students().claim().run().taskVersionId()).isEqualTo(accepted);
     }
 
     @Test
@@ -116,7 +120,7 @@ class WorkflowRunQueuePostgresTest {
             var firstEight = jdbc.queryForList("SELECT id FROM lab_workflow_run ORDER BY run_sequence LIMIT 8", UUID.class);
             for (UUID id : firstEight) {
                 var claim = queue.claim();
-                assertThat(claim.run().id()).isEqualTo(id);
+                assertThat(claim.runId()).isEqualTo(id);
                 assertThat(queue.beginDispatch(claim)).isTrue();
             }
             assertThat(queue.claim()).isNull();
@@ -142,9 +146,9 @@ class WorkflowRunQueuePostgresTest {
             }
 
             var firstClaim = worker.submit(queue::claim).get(5, TimeUnit.SECONDS);
-            assertThat(firstClaim.run().id()).isEqualTo(reserved.id());
+            assertThat(firstClaim.runId()).isEqualTo(reserved.id());
             assertThat(queue.beginDispatch(firstClaim)).isTrue();
-            runs.recordTerminal(reserved.id(), WorkflowRun.Status.SUCCEEDED, null, null);
+            succeed(students().claim());
 
             // 新占位仍受预算锁保护。派发器本次轮询跳过，下次轮询再领取。
             assertThat(worker.submit(queue::claim).get(5, TimeUnit.SECONDS)).isNull();
@@ -152,30 +156,36 @@ class WorkflowRunQueuePostgresTest {
             assertThat(countStatus("QUEUED")).isEqualTo(1);
 
             holder.commit();
-            assertThat(worker.submit(queue::claim).get(5, TimeUnit.SECONDS).run().id()).isEqualTo(waiting.id());
+            assertThat(worker.submit(queue::claim).get(5, TimeUnit.SECONDS).runId()).isEqualTo(waiting.id());
         } finally {
             worker.shutdownNow();
         }
     }
 
     @Test
-    void expiredClaimCanRecoverButFencedWorkerCannotDispatchAgain() throws Exception {
-        settings.setClaimSeconds(1);
+    void expiredClaimCanRecoverButFencedWorkerCannotDispatchAgain() {
+        // 只推进本隔离库里这一行的租约，避免两次入队或建连耗时超过一秒导致误判。
+        settings.setClaimSeconds(60);
+        settings.setMaxWaitSeconds(300);
         var run = enqueue(progress());
         var abandoned = queue.claim();
         enqueue(progress());
         enqueue(progress());
-        assertThat(abandoned.run().id()).isEqualTo(run.id());
+        assertThat(abandoned.runId()).isEqualTo(run.id());
         assertThat(queue.claim()).isNull();
-        Thread.sleep(1100);
+        assertThat(jdbc.update("""
+                UPDATE lab_workflow_run SET queue_claim_until=statement_timestamp()-interval '1 second'
+                WHERE id=? AND status='CLAIMED' AND queue_claim_token=? AND queue_claim_until>statement_timestamp()
+                """, run.id(), abandoned.token())).isOne();
         var recovered = queue.claim();
-        assertThat(recovered.run().id()).isEqualTo(run.id());
+        assertThat(recovered.runId()).isEqualTo(run.id());
         assertThat(recovered.token()).isNotEqualTo(abandoned.token());
         assertThat(countStatus("QUEUED")).isEqualTo(2);
         assertThat(queue.beginDispatch(abandoned)).isFalse();
         assertThat(queue.beginDispatch(recovered)).isTrue();
         assertThat(queue.beginDispatch(recovered)).isFalse();
-        Thread.sleep(1100);
+        assertThat(jdbc.queryForObject("SELECT queue_claim_until IS NULL FROM lab_workflow_run WHERE id=?",
+                Boolean.class, run.id())).isTrue();
         assertThat(queue.claim()).isNull(); // 已跨过发起屏障的任务不能靠租约自动重跑。
         assertThat(runs.find(run.id(),run.userId(),run.mode()).status()).isEqualTo(WorkflowRun.Status.RUNNING);
     }
@@ -189,7 +199,7 @@ class WorkflowRunQueuePostgresTest {
         var cancelled = runs.find(run.id(),run.userId(),run.mode());
         assertThat(cancelled.status()).isEqualTo(WorkflowRun.Status.STOPPED);
         assertThat(cancelled.terminalEvent()).contains("queue_cancelled");
-        assertThat(runs.claimStop(run.id())).isNull();
+        assertThat(students().claim()).isNull();
         assertThat(queue.claim()).isNull();
     }
 
@@ -213,10 +223,9 @@ class WorkflowRunQueuePostgresTest {
         var run = enqueue(progress());
         var claim = queue.claim();
         assertThat(queue.beginDispatch(claim)).isTrue();
-        queue.appendEvent(claim, org.springframework.http.codec.ServerSentEvent.builder(
-                "{\"event\":\"node_started\",\"data\":{\"id\":\"start\"}}").build());
-        runs.recordTerminal(run.id(), WorkflowRun.Status.SUCCEEDED,
-                "{\"event\":\"workflow_finished\",\"data\":{\"status\":\"succeeded\"}}", null);
+        var execution = students().claim();
+        students().append(execution, started());
+        succeed(execution);
         var observer = new WorkflowRunQueueStream(queue,runs,
                 org.mockito.Mockito.mock(WorkflowRunStopService.class),new ObjectMapper());
         var events = observer.observe(run).collectList().block(java.time.Duration.ofSeconds(5));
@@ -227,19 +236,17 @@ class WorkflowRunQueuePostgresTest {
     }
 
     @Test
-    void onlyExplicitCapacityRefusalCanReturnToTheQueue() throws Exception {
-        var run=enqueue(progress());
-        var claim=queue.claim();
+    void dispatchCannotBeRepeatedAfterAnUncertainExecution() {
+        var run = enqueue(progress());
+        var claim = queue.claim();
         assertThat(queue.beginDispatch(claim)).isTrue();
-        queue.capacityRejected(claim);
-        assertThat(runs.find(run.id(),run.userId(),run.mode()).status()).isEqualTo(WorkflowRun.Status.QUEUED);
+        var active = students().claim();
+        students().unknown(active);
+        assertThatThrownBy(() -> succeed(active)).isInstanceOf(StudentRunStore.LeaseLost.class);
+        assertThat(queue.beginDispatch(claim)).isFalse();
         assertThat(queue.claim()).isNull();
-        Thread.sleep(600);
-        var retry=queue.claim();
-        assertThat(queue.beginDispatch(retry)).isTrue();
-        assertThat(queue.markUncertain(retry)).isTrue();
-        assertThat(queue.claim()).isNull();
-        assertThat(runs.find(run.id(),run.userId(),run.mode()).status()).isEqualTo(WorkflowRun.Status.UNKNOWN);
+        assertThat(students().claim()).isNull();
+        assertThat(runs.find(run.id(), run.userId(), run.mode()).status()).isEqualTo(WorkflowRun.Status.UNKNOWN);
     }
 
     @Test
@@ -248,14 +255,14 @@ class WorkflowRunQueuePostgresTest {
         assertThat(queue.beginDispatch(queue.claim())).isTrue();
         var oldest = enqueue(progress());
         var next = enqueue(progress());
-        runs.recordTerminal(first.id(), WorkflowRun.Status.SUCCEEDED, null, null);
+        succeed(students().claim());
 
         var newcomer = enqueue(progress());
 
         assertThat(newcomer.status()).isEqualTo(WorkflowRun.Status.QUEUED);
         assertThat(runs.find(oldest.id(), oldest.userId(), oldest.mode()).status()).isEqualTo(WorkflowRun.Status.CLAIMED);
         assertThat(runs.find(next.id(), next.userId(), next.mode()).status()).isEqualTo(WorkflowRun.Status.QUEUED);
-        assertThat(queue.claim().run().id()).isEqualTo(oldest.id());
+        assertThat(queue.claim().runId()).isEqualTo(oldest.id());
         assertThat(countStatus("CLAIMED")).isEqualTo(1);
         assertThat(countStatus("QUEUED")).isEqualTo(2);
     }
@@ -265,8 +272,26 @@ class WorkflowRunQueuePostgresTest {
     }
 
     private WorkflowRun enqueue(StudentTaskProgress progress) {
-        return queue.enqueue(progress, new WorkflowRunKey(UUID.randomUUID(), "fingerprint"),
-                new WorkflowRunQueueStore.Payload("workflow", new DifyWorkflowRunRequest(), Map.of()));
+        var run = queue.enqueue(progress, new WorkflowRunKey(UUID.randomUUID(), "fingerprint"));
+        return runs.freeze(run, new WorkflowRunQueueStore.Payload("workflow",
+                WorkflowRunRequest.builder().inputs(Map.of("text", "frozen")).build(),
+                new StudentWorkflowEngine.Bindings(Map.of(), Map.of())));
+    }
+
+    private StudentRunStore students() {
+        return context.getBean(StudentRunStore.class);
+    }
+
+    private static StudentRunStore.Event started() {
+        var event = new ObjectMapper().createObjectNode().put("event", "node_started");
+        event.putObject("data").put("node_id", "start");
+        return new StudentRunStore.Event("node_started", "start", "key", event);
+    }
+
+    private void succeed(StudentRunStore.Claim claim) {
+        var event = new ObjectMapper().createObjectNode().put("event", "workflow_finished");
+        event.putObject("data").put("status", "succeeded");
+        students().finish(claim, WorkflowRun.Status.SUCCEEDED, event, null);
     }
 
     @Test
@@ -295,9 +320,12 @@ class WorkflowRunQueuePostgresTest {
                 .extracting(error -> ((BusinessException) error).getErrorCode()).isEqualTo("workflow_running");
         jdbc.update("UPDATE student_workflow SET graph_data='{}'::jsonb,graph_revision=2 WHERE id=?", student.getId());
         var claim = queue.claim();
-        assertThat(claim.run().id()).isEqualTo(run.id());
-        assertThat(claim.run().graphRevision()).isEqualTo(1);
-        assertThat(claim.graph()).containsKey("nodes");
+        assertThat(claim.runId()).isEqualTo(run.id());
+        assertThat(queue.beginDispatch(claim)).isTrue();
+        var frozen = students().claim();
+        assertThat(frozen.run().graphRevision()).isEqualTo(1);
+        assertThat(frozen.graph()).containsKey("nodes");
+        assertThat(frozen.inputs()).containsEntry("text", "frozen");
     }
 
     @Test
@@ -306,13 +334,13 @@ class WorkflowRunQueuePostgresTest {
         var run = enqueue(progress());
         var claim = queue.claim();
         assertThat(queue.beginDispatch(claim)).isTrue();
-        var event = org.springframework.http.codec.ServerSentEvent.builder("{\"event\":\"ping\"}").build();
-        queue.appendEvent(claim, event);
-        assertThatThrownBy(() -> queue.appendEvent(claim,
-                org.springframework.http.codec.ServerSentEvent.builder("x".repeat(1025)).build()))
-                .isInstanceOf(BusinessException.class);
+        var worker = students().claim();
+        students().append(worker, started());
+        var excessive = new StudentRunStore.Event("node_finished", "start", "key",
+                new ObjectMapper().createObjectNode().put("body", "x".repeat(1025)));
+        assertThatThrownBy(() -> students().append(worker, excessive)).isInstanceOf(StudentRunStore.EventLimit.class);
         assertThat(queue.eventsAfter(run.id(), 0)).hasSize(1);
-        runs.recordTerminal(run.id(), WorkflowRun.Status.SUCCEEDED, "{\"event\":\"workflow_finished\"}", null);
+        succeed(worker);
         jdbc.update("UPDATE lab_workflow_run SET finished_at=CURRENT_TIMESTAMP-INTERVAL '2 hours' WHERE id=?", run.id());
         queue.pruneRelay();
         assertThat(queue.eventsAfter(run.id(), 0)).isEmpty();
@@ -321,8 +349,9 @@ class WorkflowRunQueuePostgresTest {
         var uncertain = enqueue(progress());
         var uncertainClaim = queue.claim();
         assertThat(queue.beginDispatch(uncertainClaim)).isTrue();
-        queue.appendEvent(uncertainClaim, event);
-        queue.markUncertain(uncertainClaim);
+        var next = students().claim();
+        students().append(next, started());
+        students().unknown(next);
         jdbc.update("UPDATE lab_workflow_run SET finished_at=CURRENT_TIMESTAMP-INTERVAL '2 hours' WHERE id=?", uncertain.id());
         queue.pruneRelay();
         assertThat(queue.eventsAfter(uncertain.id(), 0)).isEmpty();
@@ -332,9 +361,9 @@ class WorkflowRunQueuePostgresTest {
     @Test
     void incrementalMigrationCanRepeatWithoutChangingHistoricalResults() throws Exception {
         var student = progress();
-        var old = runs.insert(student, new WorkflowRunKey(UUID.randomUUID(), "legacy"));
-        runs.recordTerminal(old.id(), WorkflowRun.Status.SUCCEEDED,
-                "{\"event\":\"workflow_finished\",\"data\":{\"status\":\"succeeded\"}}", null);
+        var old = enqueue(student);
+        assertThat(queue.beginDispatch(queue.claim())).isTrue();
+        succeed(students().claim());
         String migration = new ClassPathResource("db/migration/V20261114_add_run_queue.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         jdbc.execute(migration);
@@ -343,7 +372,7 @@ class WorkflowRunQueuePostgresTest {
         assertThat(preserved.status()).isEqualTo(WorkflowRun.Status.SUCCEEDED);
         assertThat(preserved.graphRevision()).isEqualTo(1);
         assertThat(preserved.terminalEvent()).contains("succeeded");
-        assertThat(queue.manages(old.id())).isFalse();
+        assertThat(queue.claim()).isNull();
     }
 
     private StudentTaskProgress progress() {
@@ -355,6 +384,7 @@ class WorkflowRunQueuePostgresTest {
         progress.setId(UUID.randomUUID());
         progress.setUserId(UUID.randomUUID());
         progress.setTaskId(taskId);
+        progress.setTaskVersionId(UUID.randomUUID());
         progress.setMode("experiment");
         progress.setGraphRevision(1L);
         progress.setGraphData("{\"nodes\":[{\"id\":\"start\"}]}");

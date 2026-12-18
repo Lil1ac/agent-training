@@ -1,7 +1,7 @@
 package com.agent.training.task.service;
 
 import com.agent.training.common.exception.BusinessException;
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.KnowledgeQaGradingConfig;
@@ -91,7 +91,7 @@ public class KnowledgeQaGradingService {
         require(judge != null && judge.revision() != null && draft.judgeModelId().equals(judge.id())
                         && judge.provider() != null && !judge.provider().isBlank() && judge.model() != null
                         && !judge.model().isBlank(),
-                "请选择运行端已同步的聊天模型作为判题模型");
+                "请选择资源目录中可用的聊天模型作为判题模型");
         return new Prepared(draft, new KnowledgeQaGradingConfig(true, draft.datasetId(), draft.judgeModelId(),
                 draft.cases(), revision, judge.provider(), judge.model(), judge.revision()));
     }
@@ -102,7 +102,7 @@ public class KnowledgeQaGradingService {
             throw new BusinessException(409, "判题草稿已变更，请重新发布以确认资料和模型版本");
         }
         JsonNode reference = validateTask(task, draft);
-        task.setDifyGraph(mapper.convertValue(reference, new TypeReference<>() {}));
+        task.setReferenceGraph(mapper.convertValue(reference, new TypeReference<>() {}));
         return prepared.pinned();
     }
 
@@ -176,115 +176,51 @@ public class KnowledgeQaGradingService {
     }
 
     private JsonNode validateTask(TaskDTO draft, Draft grading) {
-        require("workflow".equals(draft.getDifyAppMode()), "知识问答判题仅用于普通工作流");
+        require("workflow".equals(draft.getWorkflowMode()), "知识问答判题仅用于普通工作流");
         JsonNode protocol = mapper.valueToTree(draft.getStandardStepProtocol());
         require("STANDARD".equals(protocol.path("mode").asText()) && protocol.path("steps").isArray()
                 && !protocol.path("steps").isEmpty(), "知识问答判题需要配置标准演练步骤");
         String dataset = grading.datasetId().toString();
-        JsonNode reference = mapper.valueToTree(draft.getDifyGraph());
+        JsonNode reference = mapper.valueToTree(draft.getReferenceGraph());
         TaskConfigGraph answer = readGraph(reference, true, dataset);
         TaskConfigGraph template = readGraph(mapper.valueToTree(draft.getTemplateGraph()), false, dataset);
         template.requireSubgraphOf(answer);
-        answer.validateReferences(answer);
-        template.validateReferences(answer);
-        var ordered = answer.order().keySet().stream().map(answer.nodes()::get).toList();
-        require(ordered.stream().map(TaskConfigGraph::type).toList().equals(NODE_TYPES),
-                "参考工作流须按开始、知识检索、大模型和结束的顺序连接");
-        JsonNode input = answer.inputs().get("question");
-        require(input != null && Set.of("text-input", "paragraph").contains(input.path("type").asText())
-                && input.path("required").asBoolean() && answer.inputs().size() == 1,
-                "开始节点须声明一个名为 question 的必填文本输入");
-        int max = input.path("max_length").asInt(MAX_QUESTION_LENGTH);
-        require(grading.cases().stream().allMatch(test -> test.question().length() <= max),
-                "有隐藏用例问题超过 question 允许的长度");
-
-        JsonNode retrieval = ordered.get(1).path("data");
-        String retrievalId = ordered.get(1).path("id").asText();
-        JsonNode llm = ordered.get(2).path("data");
-        String llmId = ordered.get(2).path("id").asText();
-        require(selector(retrieval.path("query_variable_selector"), answer.start(), "question")
-                        && matchesDataset(retrieval.path("dataset_ids"), dataset),
-                "知识检索须使用 question 并且只选择判题配置中的判题共享知识库");
-        JsonNode options = retrieval.path("multiple_retrieval_config");
-        JsonNode top = options.path("top_k");
-        require("multiple".equals(retrieval.path("retrieval_mode").asText())
-                        && "disabled".equals(retrieval.path("metadata_filtering_mode").asText("disabled"))
-                        && top.isIntegralNumber() && top.canConvertToInt() && top.intValue() >= 1 && top.intValue() <= 10,
-                "参考检索须使用多路检索，Top K 须为 1 至 10，并关闭元数据过滤");
-        JsonNode threshold = options.path("score_threshold");
-        require(!threshold.isNumber() || threshold.asDouble() >= 0 && threshold.asDouble() <= 1,
-                "参考检索的分数阈值须在 0 至 1 范围内");
-        if (options.path("reranking_enable").asBoolean(false)) {
-            JsonNode model = options.path("reranking_model");
-            require("reranking_model".equals(options.path("reranking_mode").asText("reranking_model"))
-                            && bounded(model.path("provider")) && bounded(model.path("model")),
-                    "开启重排序时须选择重排模型");
+        answer.validateReferences();
+        template.validateReferences();
+        // 导入包可不含资源 ID，只在校验副本和发布快照中绑定教师选择的共享知识库。
+        for (var node : answer.nodes().values()) {
+            if ("knowledge-retrieval".equals(TaskConfigGraph.type(node))) {
+                ((ObjectNode) node.path("data")).put("dataset_id", dataset);
+            }
         }
         for (JsonNode node : template.nodes().values()) {
             if (!"knowledge-retrieval".equals(TaskConfigGraph.type(node))) continue;
-            require(matchesDataset(node.path("data").path("dataset_ids"), dataset),
+            require(matchesDataset(node.path("data").path("dataset_id"), dataset),
                     "学生模板中的检索节点只能预设同一判题共享知识库");
         }
-        JsonNode context = llm.path("context");
-        JsonNode prompts = llm.path("prompt_template");
-        String questionVariable = "{{#" + answer.start() + ".question#}}";
-        String contextVariable = "{{#context#}}";
-        require(context.path("enabled").asBoolean() && selector(context.path("variable_selector"), retrievalId, "result")
-                        && prompts.isArray() && !prompts.isEmpty() && prompts.size() <= 8,
-                "大模型须使用检索结果作为上下文，并提供提示词");
-        StringBuilder promptText = new StringBuilder();
-        for (JsonNode prompt : prompts) {
-            String text = requiredText(prompt.path("text"), "大模型提示词", 8000);
-            require(Set.of("system", "user", "assistant").contains(prompt.path("role").asText())
-                            && !text.replace(questionVariable, "").replace(contextVariable, "").contains("{{#"),
-                    "大模型提示词只能引用 question 和检索上下文");
-            promptText.append(text);
+        try {
+            var plan = com.agent.training.common.workflow.plan.GradingPlan.compile(reference, grading.datasetId());
+            plan.knowledgeQuestion();
+            for (var test : grading.cases()) {
+                plan.plan().bind(mapper.createObjectNode().put("question", test.question()));
+            }
+        } catch (IllegalArgumentException invalid) {
+            throw new BusinessException("bad_request", invalid.getMessage());
         }
-        require(promptText.length() <= 16000 && promptText.indexOf(contextVariable) >= 0
-                        && promptText.indexOf(questionVariable) >= 0,
-                "大模型提示词须引用上下文及 question，且总长度不能超过 16000 字符");
-        JsonNode model = llm.path("model");
-        require(bounded(model.path("provider")) && bounded(model.path("name"))
-                        && "chat".equals(model.path("mode").asText()),
-                "参考工作流的大模型节点须选择聊天模型");
-        JsonNode tokens = model.path("completion_params").path("max_tokens");
-        require(!tokens.isNumber() || tokens.asInt() >= 1 && tokens.asInt() <= 4096,
-                "参考工作流中大模型最大输出 Token 数须在 1 至 4096 范围内");
-        JsonNode outputs = ordered.get(3).path("data").path("outputs");
-        require(outputs.isArray() && outputs.size() == 1 && "answer".equals(outputs.path(0).path("variable").asText())
-                        && selector(outputs.path(0).path("value_selector"), llmId, "text"),
-                "结束节点须将大模型文本输出为 answer");
-        // 便携配置不携带资源 ID。教师选择判题共享知识库后，只在发布快照中补全参考图。
-        ((ObjectNode) retrieval).putArray("dataset_ids").add(dataset);
         return reference;
     }
 
     private static boolean matchesDataset(JsonNode value, String dataset) {
-        return value.isMissingNode() || value.isArray() && (value.isEmpty()
-                || value.size() == 1 && dataset.equals(value.path(0).textValue()));
-    }
-
-    private static boolean bounded(JsonNode value) {
-        return value.isTextual() && !value.textValue().isBlank() && value.textValue().length() <= 255;
+        return value.isMissingNode() || value.isTextual()
+                && (value.textValue().isBlank() || dataset.equals(value.textValue()));
     }
 
     private TaskConfigGraph readGraph(JsonNode source, boolean answer, String dataset) {
-        JsonNode container = source.has("workflow") ? source.path("workflow") : source;
         TaskConfigGraph.rejectSensitiveData(source, dataset);
-        require(container.path("environment_variables").isMissingNode() || container.path("environment_variables").isEmpty(),
-                "知识问答判题图不使用环境变量");
-        require(container.path("conversation_variables").isMissingNode() || container.path("conversation_variables").isEmpty(),
-                "知识问答判题图不使用会话变量");
-        TaskConfigGraph graph = TaskConfigGraph.read(mapper.createObjectNode().set("graph", TaskPublicationService.graph(source)),
-                answer, new HashSet<>());
+        TaskConfigGraph graph = TaskConfigGraph.read(source, answer, new HashSet<>());
         require(graph.nodes().size() <= NODE_TYPES.size()
                         && graph.nodes().values().stream().allMatch(node -> NODE_TYPES.contains(TaskConfigGraph.type(node))),
                 "知识问答判题图只支持开始、知识检索、大模型和结束节点");
         return graph;
-    }
-
-    private static boolean selector(JsonNode value, String nodeId, String variable) {
-        return value.isArray() && value.size() == 2
-                && nodeId.equals(value.path(0).textValue()) && variable.equals(value.path(1).textValue());
     }
 }

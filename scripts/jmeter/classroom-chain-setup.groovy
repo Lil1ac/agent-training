@@ -60,7 +60,7 @@ try {
     }
     post("/lab/${mode}/workflow", [userId: login.userId, taskId: taskId, graphData: graphData], login.token as String)
     props.get('classroom.students').put(threadNum, [token: login.token, userId: login.userId,
-            taskId: taskId, mode: mode, inputs: inputs, query: vars.get('query')])
+            taskId: taskId, mode: mode, inputs: inputs])
     SampleResult.setSuccessful(true)
     SampleResult.setResponseCodeOK()
 } catch (Exception ex) {

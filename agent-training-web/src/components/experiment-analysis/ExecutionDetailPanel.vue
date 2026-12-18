@@ -54,12 +54,11 @@
                 :step-index="idx"
                 :all-steps="flatStepsForRag"
                 :trace="trace"
-                :dify-app-mode="difyAppMode"
+                :workflow-mode="workflowMode"
               />
             </template>
             <template v-else>
-              <LoopStepCard v-if="item.type === 'loop'" :step="item.loopStep" />
-              <IterationStepCard v-else :step="item.iterationStep" />
+              <ExecutionDetailCard :step="item.step" :step-index="idx" :trace="trace" />
               <div v-if="item.rounds.length > 0" class="edp-loop-inner">
                 <div class="edp-loop-inner-title">{{ item.type === 'loop' ? '循环内步骤' : '迭代内步骤' }}</div>
                 <div class="edp-loop-tabs">
@@ -83,7 +82,7 @@
                         :step-index="si"
                         :all-steps="item.rounds[getSelectedRound(idx)]?.steps ?? []"
                         :trace="trace"
-                        :dify-app-mode="difyAppMode"
+                        :workflow-mode="workflowMode"
                       />
                     </div>
                   </template>
@@ -110,8 +109,6 @@ import { buildTimelineFromSteps, getSummaryFromParsedLogs, parseNodeStepsHierarc
 import type { ExecutionTrace, ParsedStep } from '@/api/types'
 import type { TimelineItem } from '@/utils/executionTraceParse'
 import executionTraceApi from '@/api/executionTraceApi'
-import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
-import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
 import NodeProfiler from './NodeProfiler.vue'
 
@@ -120,8 +117,8 @@ const props = withDefaults(
     trace: ExecutionTrace
     /** 任务名称，用于展示替代执行 ID */
     taskName?: string
-    /** Dify 应用模式（如 advanced-chat），用于判定聊天工作流及 LLM 节点卡片展示分区/平铺 */
-    difyAppMode?: string
+    /** 工作流模式（如 chat），用于判定聊天工作流及 LLM 节点卡片展示分区/平铺 */
+    workflowMode?: string
     /** 待投递的交卷轨迹尚无可供 Execution 查询的节点快照。 */
     fetchMissingSnapshots?: boolean
   }>(),
@@ -189,10 +186,10 @@ watch([() => props.trace.id, () => props.fetchMissingSnapshots, orderedTimeline]
 
 const timelineItems = computed((): TimelineItem[] => {
   if (orderedTimeline.value.length > 0) return orderedTimeline.value
-  // 兼容仅有快照、缺少原始节点事件的历史记录。
+  // 只返回摘要的查询需要单独获取节点快照。
   if (snapshots.value.length > 0) {
     const steps: ParsedStep[] = snapshots.value.map((s) => s.snapshotData as ParsedStep)
-    return buildTimelineFromSteps(steps)
+    return buildTimelineFromSteps(steps, true)
   }
   return []
 })
@@ -201,23 +198,15 @@ const timelineItems = computed((): TimelineItem[] => {
 const flatStepsForRag = computed(() => {
   const out: ParsedStep[] = []
   for (const item of timelineItems.value) {
-    if (item.type === 'step') out.push(item.step)
-    else if (item.type === 'loop') {
-      out.push(item.loopStep)
-      for (const r of item.rounds) out.push(...r.steps)
-    } else {
-      out.push(item.iterationStep)
-      for (const r of item.rounds) out.push(...r.steps)
-    }
+    out.push(item.step)
+    for (const r of item.rounds) out.push(...r.steps)
   }
   return out
 })
 
 function timelineItemTitle(item: TimelineItem): string {
   if (item.type === 'step') return stepTitle(item.step)
-  const n = item.rounds.length
-  if (item.type === 'loop') return `${item.loopStep.title || '循环'} (${n} 轮)`
-  return `${item.iterationStep.title || '迭代'} (${n} 轮)`
+  return `${stepTitle(item.step)} (${item.rounds.length} 轮)`
 }
 
 function stepTitle(step: ParsedStep): string {
@@ -225,7 +214,7 @@ function stepTitle(step: ParsedStep): string {
 }
 
 function timelineItemStatusClass(item: TimelineItem): string {
-  const step = item.type === 'step' ? item.step : item.type === 'loop' ? item.loopStep : item.iterationStep
+  const step = item.step
   const s = (step.status || '').toLowerCase()
   if (s === 'succeeded' || s === 'success') return 'edp-dot--success'
   if (s === 'failed' || s === 'error') return 'edp-dot--failed'

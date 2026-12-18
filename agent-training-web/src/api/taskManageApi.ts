@@ -1,10 +1,6 @@
 import request from '@/utils/request'
 import type { StandardStepProtocol, Task, TaskTestCase } from '@/api/types'
 
-export interface FromAppTaskRequest {
-  difyAppId: string
-}
-
 export interface TaskListPageResult {
   items: Task[]
   total: number
@@ -16,7 +12,7 @@ export interface TaskConfigPreview {
   draft: {
     schemaVersion: 1
     name: string
-    mode: 'workflow'
+    mode: 'workflow' | 'chat'
     description?: string
     difficulty?: string
     tags?: string[]
@@ -101,9 +97,6 @@ const taskManageApi = {
   delete: async (id: string) => {
     return request.delete<void>(`/task/manage/${id}`)
   },
-  fromApp: async (payload: FromAppTaskRequest) => {
-    return request.post<any, Task>('/task/manage/from-app', payload)
-  },
   fromGraph: async (payload: { name: string; mode: string; graph: Record<string, unknown> }) => {
     return request.post<any, Task>('/task/manage/from-graph', payload)
   },
@@ -144,9 +137,6 @@ const taskManageApi = {
     request.put<unknown, GenericGradingConfig>(`/task/manage/${taskId}/generic-grading`, config, {
       sensitive: true, silentError: true
     }),
-  pullAnswer: async (id: string) => {
-    return request.post<any, Task>(`/task/manage/${id}/pull-answer`, {})
-  },
   publish: async (id: string) => {
     return request.post<any, Task>(`/task/manage/${id}/publish`, {})
   },
@@ -160,4 +150,3 @@ const taskManageApi = {
 }
 
 export default taskManageApi
-

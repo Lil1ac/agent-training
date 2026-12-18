@@ -2,11 +2,12 @@ package com.agent.training.lab.common.runtime;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.task.dto.TaskAuthoringRequest;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.agent.training.lab.common.runtime.dag.WorkflowDag;
+import com.agent.training.model.client.PlatformModelClient;
+import com.agent.training.model.dto.PlatformModelBinding;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.codec.ServerSentEvent;
-import reactor.core.publisher.Flux;
+
+import java.util.List;
 
 import java.util.UUID;
 
@@ -16,41 +17,35 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class TaskAuthoringModelServiceTest {
-    private final GraphSnapshotRunClient engine = mock(GraphSnapshotRunClient.class);
-    private final ObjectMapper json = new ObjectMapper();
-    private final TaskAuthoringModelService service = new TaskAuthoringModelService(engine, json);
+    private final NodeCapabilities nodes = mock(NodeCapabilities.class);
+    private final PlatformModelClient models = mock(PlatformModelClient.class);
+    private final TaskAuthoringModelService service = new TaskAuthoringModelService(nodes, models);
+    private final PlatformModelBinding binding = new PlatformModelBinding(UUID.randomUUID(), "llm", "unit/provider", "unit-chat", 1L);
     private final TaskAuthoringRequest request = new TaskAuthoringRequest(UUID.randomUUID(), "unit/provider", "unit-chat",
             "测试用系统提示正文", "教师需求");
 
-    @Test void returnsOnlyTheSuccessfulTerminalOutputFromTheFixedModelGraph() {
-        when(engine.stream(anyMap(), eq("workflow"), any(), any(), any(), any())).thenAnswer(call -> {
-            var graph = json.valueToTree(call.getArgument(0));
-            assertThat(graph.at("/graph/nodes/1/data/model/provider").asText()).isEqualTo("unit/provider");
-            assertThat(graph.at("/graph/nodes/1/data/model/name").asText()).isEqualTo("unit-chat");
-            assertThat(graph.toString()).doesNotContain(request.requirement(), request.instructions());
-            DifyWorkflowRunRequest input = call.getArgument(2);
-            assertThat(json.valueToTree(input.getInputs()).path("requirement").asText()).isEqualTo("教师需求");
-            assertThat(json.valueToTree(input.getInputs()).path("instructions").asText()).isEqualTo(request.instructions());
-            assertThat((UUID) call.getArgument(3)).isNotEqualTo(request.teacherId());
-            return Flux.just(event("{\"event\":\"text_chunk\",\"data\":{\"text\":\"partial\"}}"),
-                    event("{\"event\":\"workflow_finished\",\"data\":{\"status\":\"succeeded\",\"outputs\":{\"plan\":\"{}\"}}}"));
-        });
-
+    @Test void sendsTeacherInputAsDataToTheSelectedModel() {
+        when(models.resolveChat(request.provider(), request.model())).thenReturn(binding);
+        when(nodes.complete(eq(request.teacherId()), eq(binding), eq(List.of(
+                new NodeCapabilities.Message("system", request.instructions()),
+                new NodeCapabilities.Message("user", request.requirement()))), any()))
+                .thenReturn(new NodeCapabilities.Completion("{}", 1L, 1L));
         assertThat(service.generate(request)).isEqualTo("{}");
     }
 
-    @Test void failsWithoutASuccessfulTerminalEventAndReportsEngineCapacity() {
-        when(engine.stream(anyMap(), anyString(), any(), any(), any(), any())).thenReturn(
-                Flux.just(event("{\"event\":\"text_chunk\",\"data\":{\"text\":\"{}\"}}")),
-                Flux.just(event("{\"event\":\"error\",\"code\":\"runtime_busy\"}")));
-
+    @Test void distinguishesCapacityFromFailedInference() {
+        when(models.resolveChat(request.provider(), request.model())).thenReturn(binding);
+        when(nodes.complete(any(), any(), any(), any()))
+                .thenThrow(new WorkflowDag.NodeFailure(WorkflowDag.Status.FAILED))
+                .thenThrow(new WorkflowDag.NodeFailure(WorkflowDag.Status.BUSY));
         assertThatThrownBy(() -> service.generate(request)).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getCode()).isEqualTo(502));
         assertThatThrownBy(() -> service.generate(request)).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getCode()).isEqualTo(429));
     }
 
-    private static ServerSentEvent<String> event(String data) {
-        return ServerSentEvent.builder(data).build();
+    @Test void missingModelNeverRuns() {
+        assertThatThrownBy(() -> service.generate(request)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(nodes);
     }
 }

@@ -3,7 +3,8 @@
     :model-value="visible"
     @update:model-value="onVisibleChange"
     :show-close="false"
-    custom-class="command-palette-dialog"
+    class="command-palette-dialog"
+    title="搜索页面和任务"
     :append-to-body="true"
     :close-on-click-modal="true"
     :close-on-press-escape="true"
@@ -19,6 +20,7 @@
           v-model="query"
           class="cp-input"
           type="text"
+          aria-label="搜索页面和任务"
           :placeholder="placeholder"
           autocomplete="off"
           spellcheck="false"
@@ -200,6 +202,7 @@ const defaultCommon = computed<CommandResult[]>(() => {
   if (audience.value === 'student') {
     return [
       { id: 'com_student_dash', title: '实训首页', description: '查看学习计划', category: 'page', icon: 'HomeFilled', route: { name: 'learning-dashboard' } },
+      { id: 'com_student_knowledge', title: '我的知识库', description: '管理个人文档', category: 'page', icon: 'Collection', route: { name: 'learning-knowledge' } },
       { id: 'com_student_trace', title: '我的执行记录', description: '查看历史运行', category: 'page', icon: 'VideoPlay', route: { name: 'learning-execution-trace' } },
       { id: 'com_student_stats', title: '我的统计', description: '练习数据分析', category: 'page', icon: 'TrendCharts', route: { name: 'learning-my-statistics' } }
     ]
@@ -260,8 +263,8 @@ watch(visible, async (v) => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  margin-bottom: 8px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
   border: 1px solid var(--topbar-border);
   border-radius: 10px;
   background: var(--topbar-control-bg);
@@ -270,6 +273,7 @@ watch(visible, async (v) => {
 .cp-input-wrap:focus-within {
   border-color: var(--topbar-accent);
   background: var(--topbar-control-active-bg);
+  box-shadow: 0 0 0 3px var(--portal-focus);
 }
 
 .cp-input-icon {
@@ -346,9 +350,9 @@ watch(visible, async (v) => {
 
 .cp-item {
   display: grid;
-  grid-template-columns: 24px 1fr auto;
+  grid-template-columns: 34px minmax(0, 1fr) 18px;
   grid-template-rows: auto auto;
-  gap: 2px 8px;
+  gap: 3px 10px;
   align-items: center;
   width: 100%;
   border: 0;
@@ -363,19 +367,29 @@ watch(visible, async (v) => {
 
 .cp-item:hover,
 .cp-item--active {
-  background: var(--panel-hover);
+  background: var(--student-accent-soft);
 }
 
 .cp-item-icon {
-  grid-row: 1 / 3;
+  grid-area: 1 / 1 / 3 / 2;
+  width: 34px;
+  height: 34px;
   color: var(--topbar-muted);
-  font-size: 16px;
+  background: var(--student-shell-bg);
+  border-radius: 9px;
+  font-size: 17px;
 }
 
 .cp-item--active .cp-item-icon {
   color: var(--topbar-accent);
+  background: var(--student-surface);
 }
 
+.cp-item-title, .cp-item-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cp-item-title {
   font-size: 14px;
   font-weight: 600;
@@ -389,8 +403,8 @@ watch(visible, async (v) => {
 }
 
 .cp-item-enter {
-  grid-row: 1 / 3;
-  font-size: 12px;
+  grid-area: 1 / 3 / 3 / 4;
+  font-size: 16px;
   color: var(--placeholder-color);
 }
 
@@ -415,19 +429,17 @@ watch(visible, async (v) => {
   font-size: 10px;
   font-family: inherit;
 }
+@media (max-width: 600px) {
+  .cp-footer, .cp-kbd, .cp-item-enter { display: none; }
+  .cp-item { grid-template-columns: 34px minmax(0, 1fr); }
+  .cp-results { max-height: 52dvh; }
+}
 </style>
 
 <style>
-.command-palette-dialog {
-  border-radius: 12px;
+.el-dialog.command-palette-dialog {
   overflow: hidden;
+  --el-dialog-padding-primary: 18px;
 }
-
-.command-palette-dialog .el-dialog__header {
-  display: none;
-}
-
-.command-palette-dialog .el-dialog__body {
-  padding: 12px;
-}
+.command-palette-dialog .el-dialog__header { display: none; }
 </style>

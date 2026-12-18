@@ -108,7 +108,7 @@
         <el-alert v-if="scriptsFailed" title="答卷列表暂时无法更新" type="warning" :closable="false" show-icon>
           <el-button link @click="refresh()">重新加载</el-button>
         </el-alert>
-        <el-table :data="scripts" empty-text="暂无交卷">
+        <ResponsiveTable :data="scripts" empty-text="暂无交卷">
           <el-table-column prop="seat" label="参与编号" width="88" />
           <el-table-column prop="title" label="试题" min-width="140" />
           <el-table-column label="判题状态" width="110">
@@ -128,7 +128,7 @@
               </div>
             </template>
           </el-table-column>
-        </el-table>
+        </ResponsiveTable>
         <div v-if="totalScripts > 25" class="exam-pagination">
           <el-pagination v-model:current-page="scriptPage" :page-size="25" :total="totalScripts"
             layout="prev, pager, next" @current-change="refresh()" />
@@ -154,6 +154,7 @@ import { examApi, examTime, points, type ExamPaper, type ExamQuestion, type Boar
 import labApi, { type EvaluationStatus } from '@/api/labApi'
 import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
 import { evaluationStatusLabels, evaluationTagType, useEvaluationResult } from '@/components/workflow/composables/useEvaluationResult'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
 import SubmissionDetailDrawer from '@/views/teacher/SubmissionDetailDrawer.vue'
 
 const route = useRoute()

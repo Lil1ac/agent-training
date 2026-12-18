@@ -1,5 +1,5 @@
 <template>
-  <div class="portal-layout" :class="['portal-layout--' + audience, { 'is-immersive': immersive }]">
+  <div class="portal-layout" :class="['portal-layout--' + audience, { 'is-immersive': immersive, 'is-rail-hidden': railHidden }]">
     <div class="portal-rail">
       <!-- 移动端复用同一份侧栏实例，切换窗口宽度不会重复加载任务树。 -->
       <Teleport :to="dialog || 'body'" :disabled="!navOpen || !dialog">
@@ -14,6 +14,10 @@
     <dialog ref="dialog" class="nav-dialog" :aria-label="immersive ? '任务导航' : '工作区导航'" @close="navOpen = false" @click="onDialogClick" />
     <main class="portal-main">
       <header class="portal-header" :class="{ 'portal-header--immersive': immersive }">
+        <button type="button" class="rail-toggle" :aria-expanded="!railHidden" :aria-controls="navId"
+          :title="railHidden ? '展开侧栏' : '收起侧栏'" :aria-label="railHidden ? '展开侧栏' : '收起侧栏'" @click="railHidden = !railHidden">
+          <el-icon><component :is="railHidden ? Expand : Fold" /></el-icon>
+        </button>
         <button type="button" class="nav-trigger" :aria-label="navLabel" :aria-controls="navId" :aria-expanded="navOpen" @click="openNavigation">
           <el-icon><Fold /></el-icon><span v-if="immersive">任务导航</span>
         </button>
@@ -30,7 +34,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Close, Fold } from '@element-plus/icons-vue'
+import { Close, Expand, Fold } from '@element-plus/icons-vue'
 import HeaderActions from '@/components/layout/HeaderActions.vue'
 
 const props = defineProps<{
@@ -43,6 +47,8 @@ const props = defineProps<{
 const route = useRoute()
 const dialog = ref<HTMLDialogElement>()
 const navOpen = ref(false)
+// 只折叠桌面端的外框，移动端仍使用原有的对话框和任务树。
+const railHidden = ref(false)
 const navId = computed(() => props.audience + '-navigation')
 const navLabel = computed(() => props.immersive ? '任务导航' : '打开导航')
 let narrowScreen: MediaQueryList | undefined
@@ -82,7 +88,7 @@ onUnmounted(() => narrowScreen?.removeEventListener('change', syncScreen))
 }
 .portal-rail { width: var(--portal-nav-width); flex: none; }
 .portal-navigation { position: relative; height: 100%; }
-.portal-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.portal-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .portal-header {
   box-sizing: border-box;
   display: flex;
@@ -94,7 +100,7 @@ onUnmounted(() => narrowScreen?.removeEventListener('change', syncScreen))
   border-bottom: 1px solid var(--student-border);
   flex: none;
 }
-.portal-title { flex: 1; min-width: 0; margin: 0; font-size: clamp(17px, 1.5vw, 22px); font-weight: 650; line-height: 1.35; }
+.portal-title { flex: 1; min-width: 0; margin: 0; font-size: clamp(17px, 1.45vw, 20px); font-weight: 650; line-height: 1.35; }
 .portal-content {
   flex: 1;
   min-height: 0;
@@ -105,12 +111,13 @@ onUnmounted(() => narrowScreen?.removeEventListener('change', syncScreen))
 }
 .portal-content.own-padding { padding: 0; }
 .portal-content.edge-to-edge { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
-.portal-header--immersive, .nav-trigger, .nav-dialog:not([open]) { display: none; }
-.nav-trigger, .nav-close { border: 0; border-radius: 8px; background: transparent; color: var(--student-accent); cursor: pointer; }
+.nav-trigger, .nav-dialog:not([open]) { display: none; }
+.rail-toggle, .nav-trigger, .nav-close { border: 0; border-radius: 8px; background: transparent; color: var(--student-accent); cursor: pointer; }
 .nav-dialog {
   position: fixed;
   inset: 0 auto 0 0;
-  width: min(280px, 85vw);
+  width: min(292px, 92vw);
+  overscroll-behavior: contain;
   height: 100dvh;
   max-height: none;
   max-width: none;
@@ -125,19 +132,49 @@ onUnmounted(() => narrowScreen?.removeEventListener('change', syncScreen))
 .nav-close {
   position: absolute;
   right: 8px;
-  top: 23px;
+  top: 20px;
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
   font-size: 18px;
 }
+.rail-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  margin-left: -7px;
+  font-size: 20px;
+  color: var(--student-muted);
+}
+@media (hover: hover) {
+  .rail-toggle:hover, .nav-trigger:hover, .nav-close:hover { background: var(--student-accent-soft); color: var(--student-accent); }
+}
+
+@media (min-width: 901px) {
+  .is-rail-hidden .portal-rail { display: none; }
+  /* 沉浸工作台自带标题栏，复用它的行高，避免再占一行。 */
+  .portal-header--immersive {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    left: 0;
+    height: var(--portal-header-height);
+    padding: 0 0 0 16px;
+    background: transparent;
+    border: 0;
+  }
+  .portal-header--immersive .rail-toggle { margin: 0; }
+  .is-immersive :deep(.workbench-header-bar) { padding-left: 62px; min-height: var(--portal-header-height); box-sizing: border-box; }
+}
 @media (max-width: 900px) {
+  .rail-toggle { display: none; }
   .portal-rail { display: none; }
   .portal-header { gap: 9px; padding: 6px 12px; }
   .nav-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 38px; min-height: 38px; font: 600 13px var(--font-body); }
   .nav-trigger .el-icon { font-size: 20px; }
-  .nav-trigger:hover, .nav-close:hover { background: var(--student-accent-soft); }
   .portal-header--immersive { display: flex; min-height: 40px; padding: 0 8px; }
   .portal-content { padding: 16px; scrollbar-gutter: auto; }
 }

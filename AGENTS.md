@@ -19,7 +19,7 @@ Agent 学习平台是面向学员自主使用的在线实训系统。学员可�
 
 - 前端：Vue 3、Vite 7、TypeScript、Pinia、Vue Router、Element Plus、Vue Flow、ECharts。
 - 后端：Java 17、Spring Boot 3.2、Spring Cloud、Nacos、MyBatis-Plus、MapStruct-Plus。
-- 数据与执行：PostgreSQL、Redis，以及 dify-snapshot-runtime/ 中的 Dify API 扩展。
+- 数据与执行：PostgreSQL、Redis、RabbitMQ。Lab 内置 Java 工作流引擎，按需启用 workflow-runner/ 隔离执行服务。
 - 依赖及版本以各模块 package.json、锁文件和 pom.xml 为准；架构事实以当前代码、配置和相关文档交叉核对。
 
 | 位置 | 职责 |
@@ -30,9 +30,8 @@ Agent 学习平台是面向学员自主使用的在线实训系统。学员可�
 | agent-training-web/src/style.css | 主题与组件样式变量 |
 | agent-training-backend/agent-training-common/ | 公共类型、认证、异常和基础工具 |
 | agent-training-backend/agent-training-api/ | 服务间 Feign 契约和平台 DTO |
-| agent-training-backend/agent-training-infrastructure/ | Dify Console 与 Published SDK |
+| agent-training-backend/agent-training-infrastructure/ | 隔离执行服务客户端 |
 | agent-training-backend/agent-training-service/ | 各业务服务，见下表 |
-| dify-snapshot-runtime/ | Dify 引擎私有接口及模型、知识库桥接 |
 | scripts/、docs/ | 运行、迁移、验证脚本与专项文档 |
 
 以下为本地默认端口，实际值以启动配置为准：
@@ -44,7 +43,7 @@ Agent 学习平台是面向学员自主使用的在线实训系统。学员可�
 | service-execution | 8083 | 执行轨迹、节点快照与统计 |
 | service-lab | 8084 | 学生进度、步骤校验与运行编排 |
 | service-user | 8086 | 用户、认证与操作审计 |
-| service-dify-admin | 8088 | Dify 应用、平台模型配置及知识库管理 |
+| service-resource | 8088 | 平台模型目录、模型调用、文件、知识库索引与检索 |
 
 ## 3. 分支与发布
 
@@ -62,11 +61,11 @@ Agent 学习平台是面向学员自主使用的在线实训系统。学员可�
 
 ## 4. 必须保持的架构边界
 
-### 服务、SDK 与认证
+### 服务、执行与认证
 
-- 业务代码通过 Dify SDK 的 Client 调用能力，不直接使用 SDK 内部 Feign、Manager。Console 包为 com.dify.infra.console，Published 包为 com.dify.infra.app；引擎私有入口由 Lab 的 GraphSnapshotRunClient 负责。
+- Task 与 Lab 复用平台图协议和 WorkflowCompiler。Lab 由 StudentWorkflowEngine 执行计划，模型、文件与检索通过资源服务提供，学生图不携带上游凭据或服务地址。
 - 跨服务调用在 agent-training-api 中定义契约与平台 DTO，不将 SDK 实现类型带入契约。各服务显式声明依赖，保持单向依赖，避免 common 或父 POM 扩散基础设施依赖。
-- 内部 Feign 使用 FeignInnerConfig；Dify 的认证、重试和错误处理限定在 SDK 客户端中，不能污染内部客户端或形成登录刷新递归。
+- 内部 Feign 使用 FeignInnerConfig。外部模型、工具和隔离执行服务的认证与超时配置限定在各自客户端，不能污染内部调用。
 - 平台公开 API 由网关和业务服务校验访问令牌；用户和角色从验证后的 RequestIdentity 获取，不信任请求参数或未验证的 X-User-Id / X-User-Role。
 - 服务间 /internal/** 使用服务令牌，不对外开放；普通用户令牌及 X-Inner-Action 不能替代内部认证。
 - 查询、保存、运行、删除及知识库访问都要校验角色和资源归属。不能只靠前端隐藏按钮，也不能为兼容旧图放宽资源权限。
@@ -77,19 +76,19 @@ Agent 学习平台是面向学员自主使用的在线实训系统。学员可�
 1. 教师保存草稿不改变学生可见教学内容；显式发布生成或复用不可变任务发布快照。
 2. Lab 按学生、任务、模式维护进度，完整图存入 student_workflow.graph_data（JSONB）。任务发布版本和标准演练协议共同约束进度，版本不兼容时需明确重置，历史执行轨迹保留。
 3. LabWorkflowServiceImpl.prepareAndAdmit 统一准备有效图和输入；先校验引用资源，再由 WorkflowRunAdmissionService 在事务中保存有效图、校验进度并创建运行单。
-4. 事务提交后分发。GraphSnapshotRunClient 深拷贝图并转换为 Dify DSL，通过私有接口交给 Dify Engine；LabWorkflowExecutionService 处理上游事件与结果。
+4. 事务提交后分发。Lab 使用冻结的图、输入与资源绑定执行节点，持久化节点证据和运行事件。排队期间修改草稿不应改变已受理的请求。
 5. Lab 持久化确定的终态与审计载荷，WorkflowRunAuditPublisher 向 service-execution 投递；Execution 保存轨迹和节点快照。
 
 修改上述链路时遵守：
 
-- 学生运行采用 Dify 引擎直调，不重新引入“分配应用池 → 同步草稿 → 执行”的旧路径。
-- 普通工作流、聊天工作流及两种训练模式复用准备、执行和事件解析逻辑。前端共用 WorkflowEditor.vue 的 executeWorkflowRun 和 utils/difySSE.ts，避免各入口重复维护。
-- 区分教学任务 ID、平台运行 ID、Dify 执行任务 ID 和平台轨迹 ID，不互相代用。
+- 平台仅接受 training.flow/1 的节点和字段。保留草稿与可运行图的校验差异，不添加格式猜测、自动降级或多引擎回退。
+- 普通工作流、聊天工作流及两种训练模式复用准备、执行和事件解析逻辑。前端共用 WorkflowEditor.vue 的 executeWorkflowRun 和 utils/workflowEvents.ts，避免各入口重复维护。
+- 区分教学任务、平台运行、节点执行实例和评测用例。运行审计沿用平台 runId 去重，补评只读取已冻结的证据。
 - 引擎终态无法确认时保留 UNKNOWN，不伪装成成功、失败或已停止，也不盲目重跑可能产生外部副作用的图。
 - 运行中的停止请求被接受不代表执行已经停止；前端继续等待终态或查询运行单。排队取消按队列状态处理，不伪造引擎执行记录。
 - PostgreSQL 有界排队按配置启用；代码默认值不代表当前环境已开启。变更时核对请求幂等、冻结输入、领取租约、等待/执行容量及审计补偿。
 - 不将网络调用放进长数据库事务，不将 HTTP 连接额度当作引擎执行槽位。
-- 模型配置和知识库以平台数据为主，Dify 负责运行副本及执行能力；“平台保存成功”“副本同步成功”“可运行/可检索”是不同状态。
+- 资源服务管理模型目录、知识库原件、正文与索引。文件落库、解析成功和索引可检索是不同状态。
 
 ## 5. 编码与界面约定
 
@@ -118,7 +117,7 @@ pnpm --dir agent-training-web install
 pnpm --dir agent-training-web dev
 ~~~
 
-新环境数据库初始化、Nacos 配置及 Dify 扩展启动按[本地运行说明](docs/ops/本地运行说明.md)执行。Lab 需注入 DIFY_SNAPSHOT_RUNTIME_URL 和 DIFY_SNAPSHOT_RUNTIME_TOKEN；根目录 .env 不会被单独启动的 Maven 自动加载，需使用 scripts/run-with-env.ps1 或显式注入环境变量。
+新环境数据库初始化、Nacos 配置与可选扩展按[本地运行说明](docs/ops/本地运行说明.md)执行。单独启动 Maven 时用 scripts/run-with-env.ps1 或显式注入服务所需变量。
 
 ~~~powershell
 # 安装仓库依赖，供单模块启动解析；此命令跳过测试
@@ -147,21 +146,21 @@ mvn -f agent-training-backend/pom.xml clean install
 ~~~
 
 - 文档修改检查路径、链接、命令和内容一致性，无须因此启动全部服务。
-- 逻辑修改运行相关回归测试；需要真实 PostgreSQL、Dify、模型或插件的测试，按专项文档在隔离环境准备依赖，明确报告跳过项。
+- 逻辑修改运行相关回归测试；需要真实 PostgreSQL、模型或工具的测试，按专项文档在隔离环境准备依赖，明确报告跳过项。
 - 界面修改在可用的本地环境检查真实页面和关键交互；构建不能代替视觉及交互验收。
-- 运行链路改动按影响覆盖普通/聊天、实验/标准及停止、断连、审计等相关场景；使用[运行时验证脚本](scripts/runtime/README.md)和[Dify 冒烟测试说明](dify-snapshot-runtime/README.md)。
+- 运行链路改动按影响覆盖普通/聊天、实验/标准及停止、断连、审计场景。使用[运行时验证脚本](scripts/runtime/README.md)和[隔离执行服务说明](workflow-runner/README.md)。
 
 ## 7. 路由与排查
 
-浏览器使用 /agent/api/**，网关移除 /agent 后转发，下游 Controller 使用 /api/**。主要业务前缀包括 task、lab、models、app、knowledge、executions、execution-trace、auth、users；教师和管理员管理入口按显式路由配置。新增路由时核对网关 application.yml、环境覆盖配置与权限规则。
+浏览器使用 /agent/api/**，网关移除 /agent 后转发，下游 Controller 使用 /api/**。主要业务前缀包括 task、lab、models、knowledge、executions、execution-trace、auth、users；教师和管理员管理入口按显式路由配置。新增路由时核对网关 application.yml、环境覆盖配置与权限规则。
 
 | 现象 | 优先检查 |
 | --- | --- |
 | 404 / 503 | 请求路径、网关路由、Nacos 服务名与实例注册 |
-| 401 / 403 | 访问/服务令牌类型、JWT 配置、角色与资源归属；再按 Console、Published 或引擎私有接口检查对应凭据 |
+| 401 / 403 | 访问 / 服务令牌、JWT 配置、角色与资源归属、上游服务凭据 |
 | SSE 无事件或提前结束 | 代理缓冲、网关/Lab 时限、上游日志、运行单状态 |
 | workflow_running / runtime_busy | 学生互斥、引擎容量和排队配置；预检只供提示，实际运行入口决定准入 |
-| 平台保存后仍不可用 | 模型/知识库同步与索引状态，以及实际运行端配置 |
+| 平台保存后仍不可用 | 检查模型目录、解析任务、索引版本和服务配置 |
 
 ## 8. 按需阅读
 
@@ -173,7 +172,7 @@ mvn -f agent-training-backend/pom.xml clean install
 | 任务发布与进度版本 | [任务发布快照](agent-training-backend/docs/architecture/task-publication.md) |
 | 幂等、审计与停止 | [运行可靠性](agent-training-backend/docs/architecture/workflow-run-reliability.md)、[停止与容量](agent-training-backend/docs/architecture/workflow-stop-capacity.md) |
 | 排队与运行指标 | [有界排队](agent-training-backend/docs/architecture/workflow-run-queue.md)、[可观测性](agent-training-backend/docs/architecture/workflow-run-observability.md) |
-| Dify、模型与知识库 | [运行时说明](dify-snapshot-runtime/README.md)、[知识库设计](docs/student-dataset-knowledge-design.md) |
+| 工作流、模型与知识库 | [工作流协议](docs/adr/ADR-003-independent-workflow.md)、[知识库设计](docs/student-dataset-knowledge-design.md) |
 | 数据库权限与迁移 | [服务账号隔离](scripts/database/README.md) |
 | 本地联调与部署 | [本地运行](docs/ops/本地运行说明.md)、[实训自测](docs/guides/实训功能前端入口与测试说明.md)、[生产部署](docs/ops/生产环境部署说明.md) |
 

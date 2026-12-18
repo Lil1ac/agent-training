@@ -34,7 +34,7 @@ public class OpenApiAggregatorController {
             new ServiceDocConfig("agent-service-task", "任务服务", "Task API - 任务管理（教师端）", "/v3/api-docs"),
             new ServiceDocConfig("agent-service-lab", "实训服务", "Lab API - 学生实训Workflow执行", "/v3/api-docs"),
             new ServiceDocConfig("agent-service-execution", "执行服务", "Execution API - 执行追踪与快照", "/v3/api-docs"),
-            new ServiceDocConfig("agent-service-dify-admin", "Dify管理服务", "Dify Admin API - Dify应用与知识库管理", "/v3/api-docs")
+            new ServiceDocConfig("agent-service-resource", "资源服务", "模型、知识库和附件", "/v3/api-docs")
     );
 
     @Operation(summary = "聚合OpenAPI JSON文档")
@@ -205,7 +205,7 @@ public class OpenApiAggregatorController {
             - **任务服务 (agent-service-task)**: 教师端任务管理
             - **实训服务 (agent-service-lab)**: 学生实验Workflow执行
             - **执行服务 (agent-service-execution)**: 执行追踪与快照
-            - **Dify管理服务 (agent-service-dify-admin)**: Dify应用与知识库管理
+            - **资源服务 (agent-service-resource)**: 模型、知识库和附件
 
             ## 认证方式
             所有需认证接口请在请求头携带:
@@ -246,7 +246,7 @@ public class OpenApiAggregatorController {
                 Map.of("url", "http://localhost:8081", "description", "任务服务"),
                 Map.of("url", "http://localhost:8084", "description", "实训服务"),
                 Map.of("url", "http://localhost:8083", "description", "执行服务"),
-                Map.of("url", "http://localhost:8088", "description", "Dify管理服务")
+                Map.of("url", "http://localhost:8088", "description", "资源服务")
         );
     }
 

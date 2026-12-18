@@ -22,9 +22,8 @@ export interface Task {
   id: string
   name: string
   description?: string
-  // steps 字段已废弃：教学步骤统一使用 standardStepProtocol
   standardStepProtocol?: StandardStepProtocol | null
-  difyGraph?: any
+  referenceGraph?: any
   /** 难度：简单、中等、困难 */
   difficulty?: string
   /** 任务标签，如：循环、对话、工具调用。多选，首页按 tag 分组 */
@@ -36,17 +35,13 @@ export interface Task {
   avgTime?: number
   createdAt?: string
   updatedAt?: string
-  // 新增字段
   templateGraph?: any
-  difyAppId?: string
   /** 预期输出或参考答案说明 */
   expectedOutput?: string
   publishedVersionId?: string | null
   publishStatus?: string
   publishedAt?: string
-  difyAppName?: string
-  difyAppMode?: string
-  difyGraphUpdatedAt?: string
+  workflowMode: 'workflow' | 'chat'
   /** 建议测试用例（编排后测试用） */
   testCases?: TaskTestCase[]
   /** 多组建议测试：每组为「一组输入 + 一个预期输出」（优先于 testCases + expectedOutput） */

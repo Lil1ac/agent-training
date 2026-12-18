@@ -1,0 +1,513 @@
+{
+  "name": "练习时长复核（循环与 Agent）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "title": "学习计划",
+          "type": "start",
+          "variables": [
+            {
+              "variable": "q",
+              "type": "paragraph",
+              "label": "用英文逗号分隔的学习主题",
+              "required": true
+            },
+            {
+              "variable": "minutes",
+              "type": "number",
+              "label": "每轮分钟数",
+              "required": true
+            },
+            {
+              "variable": "rounds",
+              "type": "number",
+              "label": "练习轮数（1 至 10 的整数）",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 42,
+          "y": 105
+        }
+      },
+      {
+        "id": "split",
+        "data": {
+          "type": "tool",
+          "title": "拆分主题",
+          "tool": "text.split",
+          "arguments": {
+            "text": {
+              "ref": [
+                "s",
+                "q"
+              ]
+            },
+            "separator": ","
+          }
+        },
+        "position": {
+          "x": 334,
+          "y": 105
+        }
+      },
+      {
+        "id": "each",
+        "data": {
+          "type": "iteration",
+          "title": "清理主题",
+          "iterator_selector": [
+            "split",
+            "items"
+          ],
+          "start_node_id": "enter",
+          "output_selector": [
+            "label",
+            "text"
+          ],
+          "is_parallel": true,
+          "parallel_nums": 2,
+          "limit": 4
+        },
+        "position": {
+          "x": 626,
+          "y": 28
+        },
+        "width": 540,
+        "height": 260
+      },
+      {
+        "id": "enter",
+        "data": {
+          "type": "iteration-start",
+          "title": "迭代入口"
+        },
+        "parentId": "each",
+        "position": {
+          "x": 35,
+          "y": 110
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "label",
+        "data": {
+          "title": "去掉两端空格",
+          "type": "tool",
+          "tool": "text.trim",
+          "arguments": {
+            "text": {
+              "ref": [
+                "each",
+                "item"
+              ]
+            }
+          }
+        },
+        "parentId": "each",
+        "position": {
+          "x": 195,
+          "y": 83
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "join",
+        "data": {
+          "type": "tool",
+          "title": "主题清单",
+          "tool": "text.join",
+          "arguments": {
+            "items": {
+              "ref": [
+                "each",
+                "output"
+              ]
+            },
+            "separator": "、"
+          }
+        },
+        "position": {
+          "x": 1246,
+          "y": 105
+        }
+      },
+      {
+        "id": "count",
+        "data": {
+          "type": "loop",
+          "title": "逐轮累计时长",
+          "loop_count": 10,
+          "start_node_id": "open",
+          "loop_variables": [
+            {
+              "label": "remaining",
+              "var_type": "number",
+              "value_type": "variable",
+              "value": [
+                "s",
+                "rounds"
+              ]
+            },
+            {
+              "label": "total",
+              "var_type": "number",
+              "value_type": "constant",
+              "value": "0"
+            }
+          ],
+          "break_conditions": [
+            {
+              "variable_selector": [
+                "count",
+                "remaining"
+              ],
+              "comparison_operator": "<=",
+              "value": "0"
+            }
+          ]
+        },
+        "position": {
+          "x": 42,
+          "y": 414
+        },
+        "width": 540,
+        "height": 260
+      },
+      {
+        "id": "open",
+        "data": {
+          "type": "loop-start",
+          "title": "循环入口"
+        },
+        "parentId": "count",
+        "position": {
+          "x": 35,
+          "y": 110
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "inc",
+        "data": {
+          "type": "assigner",
+          "title": "累计时长并扣减轮数",
+          "items": [
+            {
+              "variable_selector": [
+                "count",
+                "remaining"
+              ],
+              "input_type": "constant",
+              "operation": "-=",
+              "value": "1"
+            },
+            {
+              "variable_selector": [
+                "count",
+                "total"
+              ],
+              "input_type": "variable",
+              "operation": "+=",
+              "value": [
+                "s",
+                "minutes"
+              ]
+            }
+          ]
+        },
+        "parentId": "count",
+        "position": {
+          "x": 195,
+          "y": 83
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "check",
+        "data": {
+          "type": "if-else",
+          "title": "轮数和时长有效",
+          "cases": [
+            {
+              "case_id": "true",
+              "logical_operator": "and",
+              "conditions": [
+                {
+                  "variable_selector": [
+                    "count",
+                    "remaining"
+                  ],
+                  "comparison_operator": "=",
+                  "value": "0"
+                },
+                {
+                  "variable_selector": [
+                    "s",
+                    "minutes"
+                  ],
+                  "comparison_operator": ">",
+                  "value": "0"
+                }
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 626,
+          "y": 488
+        }
+      },
+      {
+        "id": "expr",
+        "data": {
+          "type": "template-transform",
+          "title": "生成复核算式",
+          "template": "{{minutes}} × {{rounds}}",
+          "variables": [
+            {
+              "variable": "minutes",
+              "value_selector": [
+                "s",
+                "minutes"
+              ]
+            },
+            {
+              "variable": "rounds",
+              "value_selector": [
+                "s",
+                "rounds"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 922,
+          "y": 376
+        }
+      },
+      {
+        "id": "fetch",
+        "data": {
+          "type": "http-request",
+          "title": "请求教学端点",
+          "endpoint": "demo",
+          "arguments": {
+            "keyword": {
+              "ref": [
+                "expr",
+                "output"
+              ]
+            }
+          }
+        },
+        "position": {
+          "x": 1218,
+          "y": 376
+        }
+      },
+      {
+        "id": "agent",
+        "data": {
+          "type": "agent",
+          "title": "调用计算器复核",
+          "model": {
+            "provider": "platform",
+            "name": "ecnu-plus",
+            "mode": "chat",
+            "completion_params": {
+              "temperature": 0,
+              "max_tokens": 128
+            }
+          },
+          "instruction": "分两步复核学习时长，每步只回答一个 JSON 对象。\n第 1 步只调用计算器，提取题目中的数。例题 3 × 4 对应 {\"type\":\"tool\",\"name\":\"math.calculate\",\"arguments\":{\"left\":3,\"op\":\"*\",\"right\":4}}。\n第 2 步收到工具观察，计算已完成。请直接返回最终答案，禁止再次使用工具。例如工具返回 {\"result\":{\"value\":12}}，请回答 {\"type\":\"final\",\"text\":\"12\"}。",
+          "query": "题目 {{#fetch.body#}}",
+          "max_steps": 2,
+          "tools": [
+            "math.calculate"
+          ]
+        },
+        "position": {
+          "x": 1514,
+          "y": 376
+        }
+      },
+      {
+        "id": "report",
+        "data": {
+          "type": "template-transform",
+          "title": "并列显示复核结果",
+          "template": "逐轮累计 {{total}} 分钟，计算器复核 {{value}} 分钟",
+          "variables": [
+            {
+              "variable": "total",
+              "value_selector": [
+                "count",
+                "total"
+              ]
+            },
+            {
+              "variable": "value",
+              "value_selector": [
+                "agent",
+                "text"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 1810,
+          "y": 376
+        }
+      },
+      {
+        "id": "fallback",
+        "data": {
+          "type": "template-transform",
+          "title": "练习输入提示",
+          "template": "请填写正数分钟数和 1 至 10 的整数轮数",
+          "variables": []
+        },
+        "position": {
+          "x": 1500,
+          "y": 730
+        }
+      },
+      {
+        "id": "merge",
+        "data": {
+          "type": "variable-aggregator",
+          "title": "汇合结果",
+          "output_type": "string",
+          "variables": [
+            [
+              "report",
+              "output"
+            ],
+            [
+              "fallback",
+              "output"
+            ]
+          ]
+        },
+        "position": {
+          "x": 2106,
+          "y": 555
+        }
+      },
+      {
+        "id": "end",
+        "data": {
+          "type": "end",
+          "title": "输出答案",
+          "outputs": [
+            {
+              "variable": "topics",
+              "value_selector": [
+                "join",
+                "text"
+              ]
+            },
+            {
+              "variable": "answer",
+              "value_selector": [
+                "merge",
+                "output"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 2402,
+          "y": 555
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "s",
+        "target": "split",
+        "id": "link0"
+      },
+      {
+        "source": "split",
+        "target": "each",
+        "id": "link1"
+      },
+      {
+        "source": "enter",
+        "target": "label",
+        "id": "link2",
+        "zIndex": 1002
+      },
+      {
+        "source": "each",
+        "target": "join",
+        "id": "link3"
+      },
+      {
+        "source": "join",
+        "target": "count",
+        "id": "link4"
+      },
+      {
+        "source": "open",
+        "target": "inc",
+        "id": "link5",
+        "zIndex": 1002
+      },
+      {
+        "source": "count",
+        "target": "check",
+        "id": "link6"
+      },
+      {
+        "source": "check",
+        "target": "expr",
+        "port": "true",
+        "id": "link7"
+      },
+      {
+        "source": "fetch",
+        "target": "agent",
+        "id": "link8"
+      },
+      {
+        "source": "agent",
+        "target": "report",
+        "id": "link9"
+      },
+      {
+        "source": "check",
+        "target": "fallback",
+        "port": "false",
+        "id": "link10"
+      },
+      {
+        "source": "fallback",
+        "target": "merge",
+        "id": "link11"
+      },
+      {
+        "source": "merge",
+        "target": "end",
+        "id": "link12"
+      },
+      {
+        "id": "link13",
+        "source": "expr",
+        "target": "fetch"
+      },
+      {
+        "id": "link14",
+        "source": "report",
+        "target": "merge"
+      }
+    ]
+  }
+}

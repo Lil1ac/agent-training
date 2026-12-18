@@ -85,6 +85,14 @@
               maxlength="34" placeholder="例如 L-01" @update:model-value="updateCase(index, 'citation', $event)" />
           </el-form-item>
         </el-form>
+        <KnowledgeTrialPanel
+          v-if="trialsEnabled"
+          :key="`${taskId}-${index}-${model.cases.length}`"
+          :dataset-id="model.datasetId"
+          :model-id="model.judgeModelId"
+          :question="item.question"
+          :disabled="disabled || !resourcesLoaded || unknownDataset || unknownJudge"
+        />
         <el-button type="danger" text size="small" :disabled="disabled" @click="removeCase(index)">删除此用例</el-button>
       </fieldset>
 
@@ -103,6 +111,8 @@ import knowledgeApi, { type DatasetItem } from '@/api/knowledgeApi'
 import { modelCatalogApi, type WorkflowModel } from '@/api/modelCatalogApi'
 import type { KnowledgeQaGradingCase, KnowledgeQaGradingConfig } from '@/api/taskManageApi'
 import useAuth from '@/composables/useAuth'
+import labApi from '@/api/labApi'
+import KnowledgeTrialPanel from '@/components/workflow/trial/KnowledgeTrialPanel.vue'
 
 const model = defineModel<KnowledgeQaGradingConfig | null>({ required: true })
 const props = defineProps<{ disabled: boolean; unavailable: boolean; loadFailed: boolean; taskId?: string }>()
@@ -114,6 +124,7 @@ const judges = ref<Array<WorkflowModel & { id: string }>>([])
 const resourcesLoading = ref(false)
 const resourcesFailed = ref(false)
 const resourcesLoaded = ref(false)
+const trialsEnabled = ref(false)
 let resourceRequest = 0
 const unknownDataset = computed(() => Boolean(resourcesLoaded.value && model.value?.datasetId
   && !datasets.value.some(item => item.id === model.value?.datasetId)))
@@ -126,17 +137,20 @@ async function loadResources() {
   resourcesLoading.value = true
   resourcesFailed.value = false
   resourcesLoaded.value = false
+  trialsEnabled.value = false
   try {
     if (!userId) throw new Error('Missing user')
-    const [sources, catalogue] = await Promise.all([
+    const [sources, catalogue, trials] = await Promise.all([
       knowledgeApi.listStudentDatasets({ userId, taskId: props.taskId }),
-      modelCatalogApi.get('llm')
+      modelCatalogApi.get('llm'),
+      labApi.knowledgeTrialsEnabled()
     ])
     if (request !== resourceRequest) return
     datasets.value = (sources ?? []).filter(item => item.visibility === 'TEACHER_SHARED'
       && item.syncStatus === 'READY' && !item.rebuilding
       && (item.readyDocuments ?? 0) > 0 && item.readyDocuments === item.totalDocuments)
     judges.value = (catalogue.models ?? []).filter((item): item is WorkflowModel & { id: string } => Boolean(item.id))
+    trialsEnabled.value = trials
     resourcesLoaded.value = true
   } catch {
     if (request === resourceRequest) resourcesFailed.value = true
@@ -145,7 +159,9 @@ async function loadResources() {
   }
 }
 
-watch([() => model.value?.enabled, () => props.taskId], ([enabled]) => {
+watch([() => model.value?.enabled, () => props.taskId, () => user.value?.id], ([enabled], _, onCleanup) => {
+  // 切换任务或关闭判题时使前一组结果失效，试验开关与本次资源目录一起刷新。
+  onCleanup(() => { resourceRequest++ })
   if (enabled) void loadResources()
 }, { immediate: true })
 

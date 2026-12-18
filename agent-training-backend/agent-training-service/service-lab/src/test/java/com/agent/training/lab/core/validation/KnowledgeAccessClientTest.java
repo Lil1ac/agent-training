@@ -1,7 +1,7 @@
 package com.agent.training.lab.core.validation;
 
 import com.agent.training.common.config.FeignInnerConfig;
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import feign.Feign;

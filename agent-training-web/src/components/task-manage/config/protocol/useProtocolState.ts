@@ -8,7 +8,7 @@ import { randomUUID } from '@/utils/uuid'
 
 export function defaultPolicy() {
   return {
-    allowConnect: [] as Array<{ sourceNodeId: string; targetNodeId: string }>,
+    allowConnect: [] as Array<{ sourceNodeId: string; targetNodeId: string; sourceHandle?: string }>,
     allowMoveNode: true,
     editableFields: {} as Record<string, string[]>,
     allowDeleteNode: true,

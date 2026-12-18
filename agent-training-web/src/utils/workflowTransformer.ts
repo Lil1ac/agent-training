@@ -1,8 +1,8 @@
-import type { DifyGraph } from '@/types'
+import type { WorkflowGraph } from '@/types'
 import type { Node, Edge } from '@vue-flow/core'
 
 /**
- * 将 Dify DSL 图结构转换为 Vue Flow 的 nodes/edges。
+ * 将工作流图转换为 Vue Flow 的 nodes/edges。
  *
  * 核心逻辑：
  * - loop 节点 → Vue Flow type='custom-loop'，显式 style width/height 使其成为容器
@@ -12,7 +12,7 @@ import type { Node, Edge } from '@vue-flow/core'
  * - 有 parentId 的节点 → 设置 parentNode，保持相对定位（Vue Flow 原生父子关系）
  * - 其他节点 → type='custom'，绝对定位
  */
-export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] } => {
+export const graphToVueFlow = (graph: WorkflowGraph): { nodes: Node[]; edges: Edge[] } => {
   if (!graph) return { nodes: [], edges: [] }
 
   const rawNodes = graph.nodes || []
@@ -33,13 +33,13 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
   })
 
   const nodes: Node[] = sorted.map((node) => {
-    const nodeType = node.data?.type || node.type || 'default'
+    const nodeType = node.data.type
 
     let vfType = 'custom'
     if (nodeType === 'loop') vfType = 'custom-loop'
-    if (nodeType === 'loop-start' || node.type === 'custom-loop-start') vfType = 'custom-loop-start'
+    if (nodeType === 'loop-start') vfType = 'custom-loop-start'
     if (nodeType === 'iteration') vfType = 'custom-iteration'
-    if (nodeType === 'iteration-start' || node.type === 'custom-iteration-start') vfType = 'custom-iteration-start'
+    if (nodeType === 'iteration-start') vfType = 'custom-iteration-start'
 
     const data: Record<string, unknown> = {
       ...node.data,
@@ -55,8 +55,8 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
     }
 
     if (vfType === 'custom-loop' || vfType === 'custom-iteration') {
-      const w = node.width || node.data?.width || (vfType === 'custom-iteration' ? 386 : 800)
-      const h = node.height || node.data?.height || (vfType === 'custom-iteration' ? 175 : 300)
+      const w = node.width || (vfType === 'custom-iteration' ? 386 : 800)
+      const h = node.height || (vfType === 'custom-iteration' ? 175 : 300)
       result.style = { width: `${Math.round(Number(w))}px`, height: `${Math.round(Number(h))}px` }
       result.zIndex = node.zIndex ?? 1
     } else {
@@ -68,16 +68,6 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
       result.parentNode = node.parentId
       result.expandParent = false
       result.zIndex = node.zIndex ?? 1002
-      const parentId = node.parentId
-      const parent = rawNodes.find((n: any) => n.id === parentId)
-      const parentType = parent?.data?.type
-      if (parentType === 'iteration') {
-        data.isInIteration = true
-        data.iteration_id = parentId
-      } else {
-        data.isInLoop = true
-        data.loop_id = parentId
-      }
     }
 
     if (vfType === 'custom-loop-start' || vfType === 'custom-iteration-start') {
@@ -89,15 +79,14 @@ export const difyToVueFlow = (graph: DifyGraph): { nodes: Node[]; edges: Edge[] 
   })
 
   const edges: Edge[] = (graph.edges || []).map((edge) => ({
-    id: edge.id,
+    id: edge.id || [edge.source, edge.port || 'source', edge.target, 'target'].join('-'),
     source: edge.source,
     target: edge.target,
-    sourceHandle: edge.sourceHandle,
-    targetHandle: edge.targetHandle,
+    sourceHandle: edge.port ?? 'source',
+    targetHandle: 'target',
     type: 'smoothstep',
     class: 'edge-data-packet',
     animated: false,
-    data: edge.data,
     zIndex: edge.zIndex ?? 0,
     selectable: true
   }))

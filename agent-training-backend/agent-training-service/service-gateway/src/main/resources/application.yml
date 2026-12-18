@@ -42,15 +42,16 @@ spring:
           uri: lb://agent-service-execution
           predicates:
             - Path=/agent/api/admin/execution-traces/**, /agent/api/admin/execution-snapshots/**
-        - id: lab-speech
+        - id: model-management
+          uri: lb://agent-service-resource
+          predicates:
+            - Path=/agent/api/models/**
+        - id: lab-knowledge-trials
           uri: lb://agent-service-lab
           predicates:
-            - Path=/agent/api/lab/speech/**
-        # 旧 Lab 模型路径保留兼容，必须排在通用 Lab 路由前面。
-        - id: model-management
-          uri: lb://agent-service-dify-admin
-          predicates:
-            - Path=/agent/api/models/**,/agent/api/lab/model-catalog/**,/agent/api/lab/model-providers/**
+            - Path=/agent/api/lab/knowledge-qa/trials,/agent/api/lab/knowledge-qa/trials/resume,/agent/api/lab/experiment/knowledge-qa/trials/*/*,/agent/api/lab/experiment/knowledge-qa/trials/*/*/resume
+          metadata:
+            response-timeout: 110000
         - id: generic-grading-preview
           uri: lb://agent-service-lab
           predicates:
@@ -65,12 +66,8 @@ spring:
           filters:
             - AddResponseHeader=X-Accel-Buffering, no
             - AddResponseHeader=Cache-Control, no-cache, no-store, no-transform
-        - id: app-management
-          uri: lb://agent-service-dify-admin
-          predicates:
-            - Path=/agent/api/app/**
         - id: knowledge-service
-          uri: lb://agent-service-dify-admin
+          uri: lb://agent-service-resource
           predicates:
             - Path=/agent/api/knowledge/**
         - id: execution-service

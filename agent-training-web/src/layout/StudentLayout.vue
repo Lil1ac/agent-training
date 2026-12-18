@@ -19,6 +19,7 @@ const titles: Record<string, string> = {
   'learning-training-mode': '选择演练模式',
   'learning-training-standard': '标准演练工作台',
   'learning-training-experiment': '自由实验工作台',
+  'learning-knowledge': '我的知识库',
   'learning-execution-trace': '我的执行记录',
   'learning-my-statistics': '我的统计',
   'learning-training-exam': '测试工作台',

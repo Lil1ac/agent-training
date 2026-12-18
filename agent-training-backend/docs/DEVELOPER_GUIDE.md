@@ -4,16 +4,18 @@
 
 ## 选对接入点
 
+Task 在发布时核验[平台工作流](../../docs/adr/ADR-003-independent-workflow.md)模板，Lab 在受理前再次编译学生的有效图并确认资源权限。
+
 | 需求 | 入口 |
 | --- | --- |
+| 修改会话、脚本与第三方工具 | Lab 的 `runtime.student` 包，重点看 `Conversation`、`CodeSandbox`、`AgentTurns`、`McpToolRegistry` 和 `StudentNodeJournal` |
+| 修改原生文档解析和归档 | 资源服务的 `nativeflow` 包、共用 `agent-training-runner-client` 和[隔离执行服务](../../workflow-runner/README.md) |
 | 修改学生工作流、步骤或运行流程 | `service-lab` 的 `LabController`、`LabServiceImpl`、`LabWorkflowServiceImpl` |
-| 修改 Dify 直调请求、超时或 SSE | `GraphSnapshotRunClient`、`LabWorkflowExecutionService` 和 [Dify API 扩展](../../dify-snapshot-runtime/README.md) |
-| 调用 Dify Console 接口 | `com.dify.infra.console` 中的 SDK Client，SDK 负责 Cookie/CSRF |
-| 调用 Dify 发布态或知识库接口 | `com.dify.infra.app` 中的 SDK Client，SDK 负责 API Key |
+| 修改节点字段、变量作用域或出口 | common 中的 `WorkflowCompiler`、`NodeBindings`、`RouteCoverage` 和[节点契约](../../docs/adr/ADR-004-native-node-coverage.md) |
+| 修改原生调度、恢复或工具 | Lab 中的 `StudentWorkflowEngine`、`StudentProgram`、`WorkflowDag` 和 `StudentNodeJournal` |
+| 修改平台模型或资料 | API 的 `NodeRuntimeClient` 和资源服务的 `DirectModelClient`、`NativeKnowledgeIndexer`、`NativeSearch` |
 | 修改执行轨迹、节点快照或统计 | `service-execution` |
 | 新增跨服务调用 | 在 `agent-training-api` 定义 Feign 接口和 DTO，参考已有的内部调用配置 |
-
-Console SDK 的 Feign 和 Manager 由 Client 封装。扩展 Console 能力时在 SDK 内添加请求映射，并通过 Client 暴露业务所需方法。收到 401 时，`DifyFeignErrorDecoder` 可刷新凭据并产生 `AuthRefreshedException`，已接入该机制的 SDK 调用用新凭据重建请求。引擎私有入口的服务密钥由 `GraphSnapshotRunClient` 配置。
 
 ## 工程约定
 
@@ -32,7 +34,7 @@ mvn clean install
 mvn -pl agent-training-service/service-lab,agent-training-service/service-execution -am test
 ```
 
-单测使用 JUnit 5。跨服务和运行时行为在隔离环境验证。Dify 工作流、聊天流、文件、沙箱和模型的验证入口见 [Dify 运行时](../../dify-snapshot-runtime/README.md)。生产变量和发布检查见[生产环境配置](../../docs/ops/生产环境部署说明.md)。
+单测使用 JUnit 5。用[集成验收脚本](../../scripts/runtime/README.md)检查六个服务、教师发布、图运行、自动评分和重放。生产变量和发布检查见[生产环境配置](../../docs/ops/生产环境部署说明.md)。
 
 ## 排查
 
@@ -40,9 +42,7 @@ mvn -pl agent-training-service/service-lab,agent-training-service/service-execut
 | --- | --- |
 | 网关 404 | 路径是否为 `/agent/api/**`，目标路由是否存在 |
 | 网关 503 | Nacos 中目标实例是否注册，配置组和命名空间是否一致 |
-| Dify 私有接口 401 | Lab 的运行时令牌与扩展 API 的服务密钥是否一致 |
-| Dify 私有接口 404 | Lab 的运行时 URL 是否指向已加载扩展的 Dify API |
-| Dify 返回 `runtime_workspace_unavailable` | 扩展 API 的工作区 ID 是否存在 |
-| SSE 断开或长时间无事件 | 核对代理缓冲、网关和 Lab 时限，以及 Dify 上游日志 |
+| 模型不可用或修订不匹配 | 核对资源服务 `WORKFLOW_MODEL_*` 配置、模型目录和图中绑定的模型名。原生索引需与资料、向量模型的修订匹配 |
+| SSE 断开或长时间无事件 | 检查运行单、节点日志、代理缓冲和网关时限 |
 
 调用链详见[工作流保存与执行](architecture/workflow-architecture.md)。

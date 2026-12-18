@@ -6,8 +6,12 @@ on:
     branches: [dev, main]
   workflow_dispatch:
     inputs:
+      native_extensions:
+        description: '用短生命周期容器和官方 MCP SDK 验证脚本、工具与文档扩展'
+        type: boolean
+        default: false
       classroom_release:
-        description: '用本次构建的六个 JAR 和独立 Dify 验证会议纪要练习的发布、提交和评分'
+        description: '使用六个 JAR 验证会议纪要练习的发布、提交和评分'
         type: boolean
         default: false
 
@@ -17,7 +21,7 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.classroom_release && 40 || 15 }}
+    timeout-minutes: ${{ (inputs.native_extensions || inputs.classroom_release) && 45 || 20 }}
     services:
       postgres:
         image: postgres:15
@@ -54,7 +58,7 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 --quiet --file "$schema"
           done
           python3 scripts/database/service_roles.py apply --host "$PGHOST" --database "$PGDATABASE" --admin-user "$PGUSER"
-          for role in agent_user agent_task agent_execution agent_lab agent_dify_admin; do
+          for role in agent_user agent_task agent_execution agent_lab agent_resource; do
             password=$(openssl rand -hex 24)
             echo "::add-mask::$password"
             printf "ALTER ROLE %s LOGIN PASSWORD '%s';\n" "$role" "$password" | psql -X -v ON_ERROR_STOP=1 --quiet
@@ -66,8 +70,6 @@ jobs:
           # 仅使用本次 CI 创建的数据库，启用默认跳过的 PostgreSQL 回归。
           LAB_RUN_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
           LAB_RUN_TEST_DB_PASSWORD: agent_training_ci
-          MODEL_REGISTRY_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
-          MODEL_REGISTRY_TEST_DB_PASSWORD: agent_training_ci
           KNOWLEDGE_TEST_JDBC_URL: jdbc:postgresql://localhost:5432/agent_training_ci
           KNOWLEDGE_TEST_DB_USER: postgres
           KNOWLEDGE_TEST_DB_PASSWORD: agent_training_ci
@@ -78,16 +80,29 @@ jobs:
       - name: Build Gateway image from verified JAR
         run: docker build -t agent-training/gateway:ci agent-training-backend/agent-training-service/service-gateway
       - uses: actions/setup-python@v6
-        if: ${{ inputs.classroom_release }}
         with:
           python-version: '3.12'
-      - name: Verify published task and grading with isolated Dify
-        if: ${{ inputs.classroom_release }}
+      - name: Verify platform packages, workflow and grading
         run: |
-          python -m pip install httpx==0.28.1 PyYAML==6.0.3
-          for image in langgenius/dify-api:1.11.2 langgenius/dify-sandbox:0.2.12 redis:7 nginx:latest; do
+          python -m pip install httpx==0.28.1
+          docker pull redis:7
+          python -B -X utf8 scripts/runtime/verify_independent_workflow.py --offline
+          python -B -X utf8 scripts/runtime/verify_independent_workflow.py
+      - name: Verify platform code, MCP and document processing
+        if: ${{ inputs.native_extensions }}
+        run: |
+          python -m pip install 'mcp==1.30.0' Pillow
+          for key in PYTHON NODE; do
+            image="$(PYTHONPATH=workflow-runner python -c "import execution; print(execution.$key)")"
             docker pull "$image"
           done
+          docker build -t training-documents:local -f workflow-runner/Dockerfile.documents workflow-runner
+          export RUNNER_DOCUMENT_IMAGE="$(docker image inspect training-documents:local --format '{{.Id}}')"
+          RUNNER_INTEGRATION=1 python -B -m unittest discover -s workflow-runner -v
+          python -B -X utf8 scripts/runtime/verify_native_extensions.py --documents "$RUNNER_DOCUMENT_IMAGE" --sdk
+      - name: Verify published task and grading with a disposable database
+        if: ${{ inputs.classroom_release }}
+        run: |
           python -B -X utf8 scripts/runtime/verify_classroom_release.py
 
   frontend:
@@ -122,7 +137,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m pip install Werkzeug==3.1.7 httpx==0.28.1 PyYAML==6.0.3
-      - run: python -B -m unittest discover -s dify-snapshot-runtime -p test_engine_run_stream.py -v
+      - run: python -m pip install httpx==0.28.1
+      - run: python -B -m unittest discover -s workflow-runner -p 'test_*.py' -v
       - run: python -B -m unittest discover -s scripts/runtime -p 'test_*.py' -v
       - run: python -B -m unittest discover -s scripts/eval -p test_summarize_knowledge_qa.py -v

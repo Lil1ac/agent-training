@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="map tools">
-  <rect width="64" height="64" rx="12" fill="#1f7a5c"/>
-  <path d="M17 14l13 5 17-5v36l-13 5-17-5V14z" fill="#ffffff" opacity=".95"/>
-  <path d="M30 19v36M34 19v36" stroke="#1f7a5c" stroke-width="2"/>
-  <circle cx="40" cy="29" r="6" fill="#f4c542"/>
-  <path d="M40 35c-3-4-6-7-6-11a6 6 0 1112 0c0 4-3 7-6 11z" fill="#f45b5b"/>
-  <circle cx="40" cy="24" r="2" fill="#ffffff"/>
-</svg>

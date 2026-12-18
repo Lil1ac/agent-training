@@ -74,7 +74,7 @@ def verify():
                         continue
                     event = json.loads(line[5:])
                     events.append(event)
-                    if stop and event.get("event") == "node_started" and event.get("data", {}).get("node_id") == "code":
+                    if stop and event.get("event") == "node_started" and event.get("data", {}).get("node_id") == "hold":
                         run_id = events[0]["data"]["runId"]
                         stop_receipt = api(client, "POST", f"/lab/experiment/runs/{run_id}/stop")
             return events, stop_receipt, round((time.perf_counter() - start) * 1000, 2)

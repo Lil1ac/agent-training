@@ -28,7 +28,7 @@ public class JwtUtils {
     private static final String TYPE_REFRESH = "refresh";
     private static final String TYPE_SERVICE = "service";
     private static final Set<String> SERVICES = Set.of("agent-service-user", "agent-service-task",
-            "agent-service-lab", "agent-service-execution", "agent-service-dify-admin");
+            "agent-service-lab", "agent-service-execution", "agent-service-resource");
 
     private final SecretKey secretKey;
     private final long accessTokenValidityMs;

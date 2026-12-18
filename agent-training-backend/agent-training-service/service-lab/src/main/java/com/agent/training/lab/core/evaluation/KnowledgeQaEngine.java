@@ -1,8 +1,9 @@
 package com.agent.training.lab.core.evaluation;
 
-import com.agent.training.lab.common.runtime.GraphSnapshotRunClient;
-import com.dify.infra.console.request.DifyWorkflowRunRequest;
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.agent.training.lab.common.runtime.NodeCapabilities;
+import com.agent.training.model.dto.PlatformModelBinding;
+import com.agent.training.lab.common.runtime.dag.NodeJournal;
+import com.agent.training.lab.common.runtime.student.StudentWorkflowEngine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +19,30 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 class KnowledgeQaEngine {
-    private static final Set<String> CAPACITY_CODES = Set.of("runtime_busy", "workflow_running");
-    private final GraphSnapshotRunClient engine;
     private final ObjectMapper mapper;
+    private final StudentWorkflowEngine student;
+    private final NodeCapabilities direct;
 
-    record CaseAttempt(UUID submissionId, int index, UUID token) {
+    String judge(UUID actor, UUID id, String provider, String name, Long revision, String instruction, String data) {
+        // 原卷可能超过学生图的单字段上限。固定裁判只接收两条消息，不能执行工具或学生代码。
+        var model = new PlatformModelBinding(id, "llm", provider, name, revision);
+        try {
+            return direct.complete(actor, model, java.util.List.of(
+                    new NodeCapabilities.Message("system", instruction), new NodeCapabilities.Message("user", data)),
+                    Map.of("temperature", 0.1, "max_tokens", 1200)).text();
+        } catch (com.agent.training.lab.common.runtime.dag.WorkflowDag.NodeFailure failure) {
+            if (failure.status() == com.agent.training.lab.common.runtime.dag.WorkflowDag.Status.BUSY) {
+                throw new MeetingNotesEvaluationRunner.CapacityUnavailable();
+            }
+            throw failure;
+        }
+    }
+
+    record CaseAttempt(UUID submissionId, int index, UUID token, StudentWorkflowEngine.Bindings bindings) {
+        static CaseAttempt preview() { return new CaseAttempt(null, 0, UUID.randomUUID(), null); }
+
         UUID runId(UUID user, UUID task) {
-            // 同一领取中的学员回放、评分模型是不同的引擎运行；数据库写回令牌不外传。
+            // 使用派生 ID 区分每次回放，数据库写回令牌不外传。
             return UUID.nameUUIDFromBytes((token + "/" + user + "/" + task).getBytes(StandardCharsets.UTF_8));
         }
     }
@@ -54,39 +72,21 @@ class KnowledgeQaEngine {
 
     EvidenceResult executeWithEvidence(Map<String, Object> graph, Map<String, String> inputs, UUID user, UUID task,
                                        Set<String> retrievalNodes, Duration timeout, CaseAttempt attempt) {
-        var request = DifyWorkflowRunRequest.builder().inputs(inputs).build();
-        var events = attempt == null
-                ? engine.stream(graph, GraphSnapshotRunClient.APP_MODE_WORKFLOW, request, user, task, UUID.randomUUID())
-                : engine.streamEvaluationCase(graph, request, user, task, attempt.runId(user, task),
-                        attempt.submissionId(), attempt.index());
-        // 搜索节点先完成，终态确认后才使用已收集的证据。中途断开不等于学生答错。
+        // 隐藏问题、检索证据和模型输出绝不进入学员可订阅的运行事件。
+        var prepared = student.prepare(user, graph, inputs);
+        if (attempt.submissionId() != null && !prepared.bindings().equals(attempt.bindings())) {
+            throw new IllegalStateException("交卷后资源版本已变化");
+        }
+        var result = student.execute(user, prepared, attempt.runId(user, task).toString(), timeout, NodeJournal.NONE);
+        var outputs = result.output(prepared.plan().endId());
+        if (outputs == null) return new EvidenceResult(null, Map.of());
+        student.verify(user, prepared);
         var evidence = new LinkedHashMap<String, JsonNode>();
-        JsonNode terminal = events
-                .filter(event -> event.data() != null && !event.data().isBlank() && !"ping".equals(event.event()))
-                .map(event -> parse(event.data()))
-                .doOnNext(event -> {
-                    JsonNode node = event.path("data");
-                    String nodeId = node.path("node_id").asText();
-                    if ("node_finished".equals(event.path("event").asText()) && retrievalNodes.contains(nodeId)
-                            && "knowledge-retrieval".equals(node.path("node_type").asText())
-                            && "succeeded".equalsIgnoreCase(node.path("status").asText())) {
-                        evidence.put(nodeId, node.path("outputs"));
-                    }
-                })
-                .filter(event -> Set.of("workflow_finished", "error").contains(event.path("event").asText()))
-                .next().timeout(timeout).block();
-        if (terminal != null && CAPACITY_CODES.contains(terminal.path("code").asText())) {
-            throw new MeetingNotesEvaluationRunner.CapacityUnavailable();
+        for (String id : retrievalNodes) {
+            var output = result.output(id);
+            if (output != null) evidence.put(id, output);
         }
-        return new EvidenceResult(terminal == null ? null : terminal.path("data"), Map.copyOf(evidence));
-    }
-
-    private JsonNode parse(String data) {
-        try {
-            JsonNode event = mapper.readTree(data);
-            return event == null ? mapper.createObjectNode() : event;
-        } catch (JsonProcessingException invalid) {
-            return mapper.createObjectNode();
-        }
+        return new EvidenceResult(mapper.createObjectNode().put("status", "succeeded").set("outputs", outputs),
+                Map.copyOf(evidence));
     }
 }

@@ -17,17 +17,13 @@ x-task: &task
     SPRING_DATA_REDIS_HOST: redis
     SPRING_DATA_REDIS_CONNECT_TIMEOUT: 250ms
     SPRING_DATA_REDIS_TIMEOUT: 300ms
-    DIFY_AUTH_EMAIL: fixture@example.invalid
-    DIFY_AUTH_PASSWORD: fixture
-    DIFY_CONSOLE_URL: http://127.0.0.1:9
-    DIFY_API_URL: http://127.0.0.1:9
     SHUI_SHAN_BASE_URL: http://127.0.0.1:9
     SHUI_SHAN_FRONTEND_URL: http://127.0.0.1:9
     JWT_SECRET: ${PROBE_SECRET}
     TASK_STUDENT_SNAPSHOT_MODE: ${PROBE_MODE}
     LOGGING_LEVEL_ROOT: WARN
     LOGGING_LEVEL_COM_AGENT_TRAINING_TASK_TASKAPPLICATION: INFO
-    SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"platformModelClient":{"url":"http://127.0.0.1:9"},"taskAuthoringClient":{"url":"http://127.0.0.1:9"},"auditClient":{"url":"http://127.0.0.1:9"},"knowledgeAccessClient":{"url":"http://127.0.0.1:9"},"difyAdminClient":{"url":"http://127.0.0.1:9"}}}'
+    SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"platformModelClient":{"url":"http://127.0.0.1:9"},"taskAuthoringClient":{"url":"http://127.0.0.1:9"},"auditClient":{"url":"http://127.0.0.1:9"},"knowledgeAccessClient":{"url":"http://127.0.0.1:9"},"nodeRuntimeClient":{"url":"http://127.0.0.1:9"}}}'
 services:
   pg:
     image: postgres:15
@@ -37,12 +33,11 @@ services:
       POSTGRES_PASSWORD: ${PROBE_SECRET}
     volumes:
       - ../../../agent-training-backend/agent-training-service/service-task/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
-      - ../../../agent-training-backend/agent-training-service/service-task/src/main/resources/db/migration/V20261121_task_runtime_monitor_teacher.sql:/docker-entrypoint-initdb.d/11-monitor.sql:ro
   redis:
     image: redis:7
   load:
-    # 复用项目原有 Python 运行时中的 h11，只运行 HTTP 发压器。
-    image: ${PROBE_PYTHON_IMAGE:-agent-training/dify-local-knowledge:console-scope-20261115}
+    build: .
+    image: agent-training/snapshot-load:local
     entrypoint: ["/bin/sh", "-c", "exec sleep infinity"]
     volumes:
       - ./load.py:/load.py:ro

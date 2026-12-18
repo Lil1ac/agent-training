@@ -1,7 +1,0 @@
-model: Qwen3-Reranker-4B
-label:
-  en_US: Qwen3-Reranker-4B
-  zh_Hans: Qwen3-Reranker-4B
-model_type: rerank
-model_properties:
-  context_size: 4096

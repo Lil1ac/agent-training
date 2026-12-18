@@ -1,16 +1,14 @@
-"""双 Lab、真实 Dify 的队列对照；只允许 local_environment 创建的一次性数据库。"""
+"""双 Lab 和本地延迟回显的队列对照；只允许 local_environment 创建的一次性数据库。"""
 import argparse
 import json
 import math
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from threading import Barrier
 from copy import deepcopy
 
 import httpx
-from verify_run_chain import Verification, user_headers
+from verify_run_chain import Verification, service_url, user_headers
 
 
 def percentile(values, p=0.95):
@@ -20,30 +18,30 @@ def percentile(values, p=0.95):
 def stream_outcome(body, reply):
     request_id = body['requestId']
     events = reply['events']
+    if len(events) == 1 and events[0].get('event') == 'error' and events[0].get('code') == 'runtime_busy':
+        # 直接准入超额时事务没有提交，不应出现回执、运行单或审计。
+        return {'request_id': request_id, 'id': None, 'status': 'REJECTED', 'terminal_code': 'runtime_busy'}
     assert events and events[0].get('event') == 'run_receipt', (request_id, reply)
     run_id = events[0]['data']['runId']
     final = events[-1]
+    assert final.get('event') == 'workflow_finished' and final['data']['status'] == 'succeeded', (request_id, reply)
     starts = sum(event.get('event') == 'workflow_started' for event in events)
-    if final.get('event') == 'workflow_finished' and final['data']['status'] == 'succeeded':
-        assert starts == 1 and final['data']['outputs'] == {'result': body['inputs']['text']}, (request_id, reply)
-        return {'request_id': request_id, 'id': run_id, 'status': 'SUCCEEDED', 'terminal_code': None}
-    # 压测只把引擎启动前明确返回的容量拒绝计入拒绝率。
-    assert starts == 0 and final.get('event') == 'error' and final.get('code') == 'runtime_busy', (request_id, reply)
-    return {'request_id': request_id, 'id': run_id, 'status': 'FAILED', 'terminal_code': 'runtime_busy'}
+    assert starts == 1 and final['data']['outputs'] == {'result': body['inputs']['text']}, (request_id, reply)
+    return {'request_id': request_id, 'id': run_id, 'status': 'SUCCEEDED', 'terminal_code': None}
 
 
 def verify_batch_runs(outcomes, runs):
     by_request = {run['request_id']: run for run in runs}
-    assert len(by_request) == len(runs) == len(outcomes), runs
-    assert len({outcome['id'] for outcome in outcomes}) == len(outcomes), outcomes
-    # 对每个请求核对 SSE 回执、运行单、终态和审计。仅核对汇总会漏掉错配。
+    accepted = [row for row in outcomes if row['id'] is not None]
+    assert len(by_request) == len(runs) == len(accepted), runs
+    assert len({row['id'] for row in accepted}) == len(accepted), accepted
     for outcome in outcomes:
         run = by_request.get(outcome['request_id'])
+        if outcome['status'] == 'REJECTED':
+            assert run is None, (outcome, run)
+            continue
         assert run and all(run[key] == value for key, value in outcome.items()), (outcome, run)
-        succeeded = outcome['status'] == 'SUCCEEDED'
-        assert bool(run['audit_delivered_at']) == succeeded, (outcome, run)
-        assert run['audit_rows'] == int(succeeded), (outcome, run)
-        assert run['audit_status'] == ('SUCCEEDED' if succeeded else None), (outcome, run)
+        assert run['audit_delivered_at'] and run['audit_rows'] == 1 and run['audit_status'] == 'SUCCEEDED', run
 
 
 class QueueVerification(Verification):
@@ -99,7 +97,7 @@ class QueueVerification(Verification):
                            CASE WHEN t.id IS NULL THEN 0 ELSE 1 END AS audit_rows, t.status AS audit_status
                     FROM lab_workflow_run r LEFT JOIN execution_trace t ON t.id = r.id
                     WHERE r.request_id IN ({ids})
-                    """, lambda rows: len(rows) == count and all(r['terminal_code'] or r['audit_delivered_at'] for r in rows))
+                    """, lambda rows: len(rows) == success and all(r['audit_delivered_at'] for r in rows))
                 verify_batch_runs(outcomes, runs)
                 time.sleep(1.1)  # pg_stat_database 统计按后端周期刷新，口径包含相同采样等待。
                 after = self.stats()
@@ -115,7 +113,7 @@ class QueueVerification(Verification):
                 if self.options.mode == 'queued':
                     assert success == count and all(r['dispatch_attempts'] == 1 for r in runs), sample
                 else:
-                    assert all(r['dispatch_attempts'] == 0 for r in runs), sample
+                    assert 0 < success < count and all(r['dispatch_attempts'] == 0 for r in runs), sample
 
     def functional(self):
         # 两个入口重复提交同一请求；均能观察完整流，但只执行、审计一次。
@@ -188,10 +186,7 @@ class QueueVerification(Verification):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--state', required=True)
     parser.add_argument('--mode', choices=['direct', 'queued'], required=True)
-    parser.add_argument('--lab', default='http://127.0.0.1:20084')
-    parser.add_argument('--peer', default='http://127.0.0.1:20085')
     parser.add_argument('--output', required=True)
     parser.add_argument('--functional-only', action='store_true')
     options = parser.parse_args()
@@ -199,9 +194,7 @@ def main():
         parser.error('Queue verification requires Python assertions enabled')
     if options.functional_only and options.mode == 'direct':
         parser.error('--functional-only requires --mode queued')
-    state = json.loads(Path(options.state).read_text(encoding='utf-8-sig'))
-    options.postgres = state['postgres']
-    os.environ['JWT_SECRET'] = state['jwt_secret']
+    options.peer = service_url('lab-peer')
     verification = QueueVerification(options)
     try:
         if options.mode == 'queued':

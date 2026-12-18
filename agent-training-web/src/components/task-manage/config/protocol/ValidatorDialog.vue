@@ -38,7 +38,7 @@
               clearable
               @update:model-value="$emit('update:editingValidator', { ...editingValidator, nodeId: $event })"
             >
-              <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
             </el-select>
           </el-form-item>
           <el-form-item label="节点类型（可选）" class="vd-flex-1">
@@ -67,9 +67,15 @@
               style="width: 100%"
               size="small"
               clearable
-              @update:model-value="$emit('update:editingValidator', { ...editingValidator, sourceNodeId: $event })"
+              @update:model-value="$emit('update:editingValidator', { ...editingValidator, sourceNodeId: $event, sourceHandle: undefined })"
             >
-              <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="exits.length" label="条件出口" class="vd-flex-1">
+            <el-select :model-value="editingValidator.sourceHandle" size="small" placeholder="选择出口"
+              @update:model-value="$emit('update:editingValidator', { ...editingValidator, sourceHandle: $event })">
+              <el-option v-for="exit in exits" :key="exit.id" :value="exit.id" :label="exit.label" />
             </el-select>
           </el-form-item>
           <el-form-item label="目标节点 ID" class="vd-flex-1">
@@ -82,7 +88,7 @@
               clearable
               @update:model-value="$emit('update:editingValidator', { ...editingValidator, targetNodeId: $event })"
             >
-              <el-option v-for="n in templateNodes" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+              <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
             </el-select>
           </el-form-item>
         </div>
@@ -179,7 +185,10 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+import { workflowExits } from '@/utils/workflowGraphSpec'
+
+const props = defineProps<{
   visible: boolean
   validatorDialogTitle: string
   editingValidator: Record<string, any>
@@ -193,6 +202,11 @@ defineProps<{
   nodesForSelect: Array<{ id: string; type: string; title: string; data: any }>
   editingValidatorFieldPathOptions: string[]
 }>()
+
+const exits = computed(() => {
+  const source = props.nodesForSelect.find(n => n.id === props.editingValidator.sourceNodeId)
+  return workflowExits(source)
+})
 
 defineEmits<{
   (e: 'update:visible', v: boolean): void

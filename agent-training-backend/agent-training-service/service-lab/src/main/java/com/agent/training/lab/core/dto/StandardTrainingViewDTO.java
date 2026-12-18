@@ -19,10 +19,9 @@ public class StandardTrainingViewDTO {
 
     private Map<String, Object> taskGraphData;
 
-    /** Dify 应用模式：workflow / advanced-chat，用于前端区分聊天工作流与普通工作流 */
-    private String difyAppMode;
+    /** 发布任务指定的运行方式，普通工作流或多轮聊天。 */
+    private String workflowMode;
 
     /** 建议测试用例（编排后测试用） */
     private List<TestCaseDTO> testCases;
 }
-

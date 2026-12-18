@@ -1,6 +1,6 @@
 package com.agent.training.task.service;
 
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.GenericGradingConfig.CheckType;
@@ -33,7 +33,7 @@ class GenericGradingPreviewTest {
         var taskId = UUID.randomUUID();
         var repository = new TaskRepository();
         var task = new TaskDTO();
-        task.setDifyAppMode("workflow");
+        task.setWorkflowMode("workflow");
         task.setStandardStepProtocol(mapper.readValue("""
                 {"mode":"STANDARD","steps":[{}]}
                 """, new TypeReference<>() {}));
@@ -43,7 +43,7 @@ class GenericGradingPreviewTest {
                   {"id":"end","data":{"type":"end","outputs":[{"variable":"reply","value_selector":["start","input"]}]}}
                 ],"edges":[{"id":"edge","source":"start","target":"end"}]}}
                 """, new TypeReference<>() {});
-        task.setDifyGraph(graph);
+        task.setReferenceGraph(graph);
         task.setTemplateGraph(graph);
         when(tasks.selectById(taskId)).thenReturn(repository);
         when(converter.toDTO(repository)).thenReturn(task);
@@ -70,5 +70,31 @@ class GenericGradingPreviewTest {
         assertThatThrownBy(() -> service.preparePreview(taskId, new GenericGradingPreview.Request(null, null, invalidCase)))
                 .hasMessageContaining("不存在的输出");
         verifyNoInteractions(jdbc);
+
+        var parallel = mapper.readValue("""
+                {"graph":{"nodes":[
+                  {"id":"start","data":{"type":"start","variables":[{"variable":"input","type":"paragraph","required":true}]}},
+                  {"id":"a","data":{"type":"template-transform","variables":[],"template":"固定"}},
+                  {"id":"b","data":{"type":"template-transform","variables":[],"template":"文本"}},
+                  {"id":"end","data":{"type":"end","outputs":[{"variable":"reply","value_selector":["b","output"]}]}}
+                ],"edges":[{"id":"1","source":"start","target":"a"},{"id":"2","source":"start","target":"b"},
+                {"id":"3","source":"a","target":"end"},{"id":"4","source":"b","target":"end"}]}}
+                """, new TypeReference<Map<String, Object>>() {});
+        task.setReferenceGraph(parallel);
+        task.setTemplateGraph(parallel);
+        var request = new GenericGradingPreview.Request(null, null, testCase);
+        assertThat(service.preparePreview(taskId, request).graph()).isEqualTo(parallel);
+        var nativeGraph = mapper.valueToTree(parallel);
+        var node = (com.fasterxml.jackson.databind.node.ObjectNode) nativeGraph.at("/graph/nodes/2/data");
+        node.removeAll().put("type", "tool").put("tool", "text.trim").putObject("arguments")
+                .putObject("text").putArray("ref").add("start").add("input");
+        ((com.fasterxml.jackson.databind.node.ArrayNode) nativeGraph.at("/graph/nodes/3/data/outputs/0/value_selector"))
+                .set(1, mapper.getNodeFactory().textNode("text"));
+        task.setTemplateGraph(mapper.convertValue(nativeGraph, new TypeReference<>() {}));
+        task.setReferenceGraph(task.getTemplateGraph());
+        assertThat(service.preparePreview(taskId, request).graph()).isEqualTo(task.getTemplateGraph());
+        node.removeAll().put("type", "http-request").put("endpoint", "course-info").putObject("arguments");
+        task.setReferenceGraph(mapper.convertValue(nativeGraph, new TypeReference<>() {}));
+        assertThatThrownBy(() -> service.preparePreview(taskId, request)).hasMessageContaining("HTTP");
     }
 }

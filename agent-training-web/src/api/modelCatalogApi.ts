@@ -23,7 +23,5 @@ export interface ModelCatalog {
 
 export const modelCatalogApi = {
   get: (type: PlatformModelType) =>
-    request.get<unknown, ModelCatalog>(`/models/catalog/${type}`),
-  setDefault: (type: WorkflowModelType, model: ModelSelection) =>
-    request.put<unknown, void>(`/models/catalog/${type}/default`, model)
+    request.get<unknown, ModelCatalog>(`/models/catalog/${type}`)
 }

@@ -4,6 +4,8 @@ import type { ExecutionTrace, StandardTrainingView, StepValidationResult, Studen
 import type { GenericGradingCase, MeetingNotesGradingCase } from './taskManageApi'
 
 // Lab 状态 DTO（与后端 LabStateDTO 对应）
+import type { WorkflowCapabilities } from '@/utils/workflowGraphSpec'
+
 export interface LabState {
   id: string
   userId: string
@@ -25,6 +27,14 @@ export interface LabState {
   updatedAt?: string
 }
 
+// 续聊视图只用于恢复显示，下一轮请求仍只传会话 ID 与父消息 ID。
+export interface ConversationSnapshot {
+  conversationId: string
+  parentMessageId: string
+  turn: number
+  messages: Array<{ question: string; answer: string }>
+}
+
 // 统一的运行请求
 export interface LabRunRequest {
   requestId?: string
@@ -33,11 +43,8 @@ export interface LabRunRequest {
   inputs?: Record<string, any>
   graph?: Record<string, any>
   query?: string
-  files?: any[]
   conversation_id?: string
   parent_message_id?: string
-  environment_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
-  conversation_variables?: Array<{ id?: string; name: string; value_type?: string; value?: unknown; description?: string }>
 }
 
 /** 同一个请求对象用于重发，新建对象表示一次新的运行。 */
@@ -89,7 +96,7 @@ export interface TeacherSubmissionDetail extends TeacherSubmission {
   taskVersionId: string | null
   finishedAt: string | null
   status: string
-  difyAppMode: string | null
+  workflowMode: string | null
   auditDelivered: boolean
   trace: ExecutionTrace | null
   terminalOutputs: unknown
@@ -118,6 +125,8 @@ export interface EvaluationResult {
 export interface EvaluationCaseResult {
   name: string
   status: 'PASSED' | 'FAILED' | 'ERROR'
+  /** 由服务端核验评分材料后决定。只在教师查看异常答卷时使用。 */
+  retryMode?: 'GRADE' | 'RUN' | 'UNAVAILABLE'
   inputs: Record<string, string>
   output?: string | null
   checks?: EvaluationCheck[]
@@ -146,6 +155,45 @@ export interface TeacherEvaluationResult extends EvaluationResult {
   reviewReason?: string
 }
 
+export interface ExperimentTrial {
+  taskId: string
+  versionId: string
+}
+
+const authorTrial = '/lab/knowledge-qa/trials'
+const experimentTrial = '/lab/experiment/knowledge-qa/trials'
+function trialPath(experiment?: ExperimentTrial) {
+  return experiment ? `${experimentTrial}/${encodeURIComponent(experiment.taskId)}/${encodeURIComponent(experiment.versionId)}` : authorTrial
+}
+
+export interface KnowledgeTrialRequest {
+  requestId: string
+  baseRunId?: string
+  datasetId: string
+  modelId: string
+  question: string
+  textTopK: number
+  vectorTopK: number
+  vectorWeight: number
+  keep: number
+  instruction: string
+}
+
+export type TrialStep = 'fullText' | 'semantic' | 'fusion' | 'answer'
+export type TrialStepStatus = 'EXECUTED' | 'REUSED' | 'FAILED' | 'UNSUPPORTED' | 'BUSY' | 'UNKNOWN' | 'BLOCKED'
+
+export interface KnowledgeTrialResult {
+  runId: string
+  baseRunId?: string | null
+  steps: Partial<Record<TrialStep, { status: TrialStepStatus; elapsedMillis: number }>>
+  evidence: Array<{
+    passage: { datasetId: string; documentId: string; segmentId: string; text: string }
+    textRank?: number | null
+    vectorRank?: number | null
+  }>
+  answer?: string | null
+}
+
 /**
  * 统一的 Lab API（替代 standardTrainingApi + studentWorkflowApi）
  * 通过 mode 参数区分 standard / experiment
@@ -154,6 +202,13 @@ export function createLabApi(exam?: { id: string; taskId: string }) {
   // 在编辑器创建时绑定考试范围，切换页面后晚到的保存仍指向原答卷。
   const work = exam ? `/lab/tests/${exam.id}/work/${exam.taskId}` : '/lab'
   return {
+  resumeConversation: (mode: 'standard' | 'experiment', taskId: string, id: string) =>
+    request.get<unknown, ConversationSnapshot>(`/lab/${mode}/conversations/${encodeURIComponent(id)}`,
+      { params: { taskId }, silentError: true }),
+
+  getWorkflowCapabilities: () =>
+    request.get<unknown, WorkflowCapabilities>('/lab/workflow/capabilities', { silentError: true }),
+
   getTaskRuntimeMetrics: (taskId: string, signal: AbortSignal) =>
     request.get<unknown, TaskRuntimeMetrics>(`/lab/tasks/${taskId}/runtime-metrics`, { signal, silentError: true }),
 
@@ -370,6 +425,24 @@ export function createLabApi(exam?: { id: string; taskId: string }) {
 
   retryEvaluationCase: (submittedRunId: string, caseIndex: number, signal?: AbortSignal) =>
     request.post<unknown, TeacherEvaluationResult>(`/lab/submissions/${submittedRunId}/evaluation/cases/${caseIndex}/retry`, undefined, {
+      signal, sensitive: true, silentError: true
+    }),
+
+  knowledgeTrialsEnabled: (signal?: AbortSignal, experiment = false) =>
+    request.get<unknown, boolean>(`${experiment ? experimentTrial : authorTrial}/enabled`, { signal, silentError: true }),
+
+  runKnowledgeTrial: (input: KnowledgeTrialRequest, signal: AbortSignal, experiment?: ExperimentTrial) =>
+    request.post<unknown, KnowledgeTrialResult>(trialPath(experiment), input, {
+      signal, sensitive: true, silentError: true, timeout: 120_000
+    }),
+
+  resumeKnowledgeTrial: (input: KnowledgeTrialRequest, signal: AbortSignal, experiment?: ExperimentTrial) =>
+    request.post<unknown, KnowledgeTrialResult>(`${trialPath(experiment)}/resume`, input, {
+      signal, sensitive: true, silentError: true, timeout: 120_000
+    }),
+
+  lookupKnowledgeTrial: (input: KnowledgeTrialRequest, signal: AbortSignal, experiment?: ExperimentTrial) =>
+    request.post<unknown, KnowledgeTrialResult>(`${trialPath(experiment)}/result`, input, {
       signal, sensitive: true, silentError: true
     }),
 

@@ -22,7 +22,7 @@ public class DatabaseRoleIsolationConfig {
             "agent-service-task", "agent_task",
             "agent-service-lab", "agent_lab",
             "agent-service-execution", "agent_execution",
-            "agent-service-dify-admin", "agent_dify_admin");
+            "agent-service-resource", "agent_resource");
 
     @Bean
     InitializingBean verifyDatabaseRole(DataSource dataSource, Environment environment) {

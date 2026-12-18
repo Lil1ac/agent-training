@@ -7,6 +7,7 @@
       <kbd class="search-kbd">Ctrl+K</kbd>
     </button>
 
+    <ThemeMenu v-if="!showActions" />
     <!-- Notifications -->
     <el-popover
       v-model:visible="noticeOpen"
@@ -85,6 +86,7 @@ import NotificationCenter from './NotificationCenter.vue'
 import { useEvaluationResult } from '@/components/workflow/composables/useEvaluationResult'
 import labApi from '@/api/labApi'
 import EvaluationSummary from '@/components/workflow/EvaluationSummary.vue'
+import ThemeMenu from './ThemeMenu.vue'
 import SettingsMenu from './SettingsMenu.vue'
 import CommandPalette from './CommandPalette.vue'
 
@@ -248,7 +250,7 @@ watch(noticeOpen, open => {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* ---- search bar ---- */
@@ -258,9 +260,10 @@ watch(noticeOpen, open => {
   width: min(260px, 28vw);
   min-width: 180px;
   padding: 8px 12px;
+  height: 38px;
   border: 1px solid var(--topbar-border);
   border-radius: 8px;
-  background: var(--topbar-control-bg);
+  background: var(--student-shell-bg);
   color: var(--topbar-muted);
   transition: border-color 0.2s ease, background-color 0.2s ease;
   cursor: pointer;
@@ -294,19 +297,34 @@ watch(noticeOpen, open => {
 /* ---- icon buttons ---- */
 .icon-action {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
+  font-size: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--student-border);
+  border-radius: 11px;
+  background: var(--student-surface);
   color: var(--topbar-muted);
   cursor: pointer;
   transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 
+.icon-action :deep(.el-badge) { display: inline-flex; }
+.icon-action :deep(.el-badge__content) {
+  top: -1px;
+  right: 6px;
+  box-sizing: border-box;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-color: var(--student-surface);
+  background: var(--portal-notice);
+  color: var(--brand-on-solid);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .icon-action:hover {
   color: var(--topbar-accent);
   background: var(--topbar-control-bg);
@@ -333,7 +351,7 @@ watch(noticeOpen, open => {
     gap: 6px;
   }
 
-  .search-bar {
+  .search-bar, [data-density="compact"] .search-bar {
     justify-content: center;
     width: 36px;
     min-width: 36px;
@@ -348,13 +366,14 @@ watch(noticeOpen, open => {
 </style>
 
 <style>
-.header-action-popper {
+.el-popover.el-popper.header-action-popper {
+  overscroll-behavior: contain;
   max-width: calc(100vw - 16px);
   max-height: min(72dvh, 680px);
   overflow-y: auto;
   border-radius: 14px;
   padding: 12px 14px;
   border: 1px solid var(--panel-border) !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.06) !important;
+  box-shadow: var(--portal-float-shadow);
 }
 </style>

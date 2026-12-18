@@ -1,5 +1,4 @@
-"""用随机 Compose 项目验证站内信。依赖已打包的 Lab、Execution、User 和本地 Dify 评测镜像。"""
-import os
+"""用临时 RabbitMQ 和真实 Lab、Execution、User 服务验证站内信。"""
 import subprocess
 import shutil
 import sys
@@ -10,8 +9,6 @@ import run
 def main():
     run.OUT.mkdir(parents=True)
     run.ENV["EVAL_BENCH_ANSWERS"] = "2"
-    # 并行 worker 使用按 submissionId/caseIndex 定位的引擎入口。
-    run.ENV["AUDIT_DIFY_IMAGE"] = os.environ.get("AUDIT_DIFY_IMAGE", "agent-training/dify-eval-cases:local")
     def compose(*args, sql=None, timeout=360):
         command = ["docker", "compose", "-p", run.PROJECT, "-f", str(run.HERE / "compose.yml"),
                    "-f", str(run.HERE / "notice.compose.yml"), *args]
@@ -32,18 +29,14 @@ def main():
         compose("up", "-d", "--pull", "never", "postgres", "redis", "broker", "fixture")
         run.ready(lambda: compose("exec", "-T", "postgres", "pg_isready", "-h", "127.0.0.1")
                   and sql("SELECT to_regclass('lab_submission_notice_outbox')") == "lab_submission_notice_outbox")
-        for db in ("dify", "execution", "users", "tasks"):
+        for db in ("execution", "users", "tasks"):
             sql("CREATE DATABASE " + db)
         for db, service in (("users", "user"), ("execution", "execution"), ("tasks", "task")):
             schema = run.ROOT / f"agent-training-backend/agent-training-service/service-{service}/src/main/resources/schema.sql"
             sql(schema.read_text(encoding="utf-8"), db)
-        compose("run", "--rm", "--no-deps", "migration")
-        sql(f"INSERT INTO tenants(id,name) VALUES('{run.ENV['PROBE_WORKSPACE']}','notice test')", "dify")
-        compose("up", "-d", "--pull", "never", "engine-a", "users", "execution", "tasks", "lab-a")
+        compose("up", "-d", "--pull", "never", "users", "execution", "tasks", "lab-a")
         for service, app in [("users", "User"), ("execution", "Execution"), ("tasks", "Task"), ("lab-a", "Lab")]:
             run.ready(lambda: "Started " + app + "Application" in compose("logs", "--tail=200", service))
-        run.ready(lambda: compose("exec", "-T", "fixture", run.PY, "-c",
-                  "from urllib.request import urlopen; print(urlopen('http://engine-a:5001/health',timeout=2).status)") == "200")
         probe("auto")
         run.ready(lambda: sql("SELECT count(*) FROM execution_trace", "execution") == "2")
         assert sql("SELECT count(*) FROM user_run_notice", "users") == "0"

@@ -1,0 +1,44 @@
+# 通用配置（不随环境变化）！
+server:
+  port: 8088
+
+spring:
+  # 资源服务直接接收知识库原件。另留表单字段和 multipart 分隔符所需空间。
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
+mybatis-plus:
+  type-handlers-package: com.agent.training.common.handler
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+workflow:
+  storage:
+    endpoint: ${WORKFLOW_STORAGE_ENDPOINT:}
+    bucket: ${WORKFLOW_STORAGE_BUCKET:training-private}
+    access-key: ${WORKFLOW_STORAGE_ACCESS_KEY:}
+    secret-key: ${WORKFLOW_STORAGE_SECRET_KEY:}
+    region: ${WORKFLOW_STORAGE_REGION:us-east-1}
+    create-bucket: ${WORKFLOW_STORAGE_CREATE_BUCKET:false}
+    restore: ${WORKFLOW_STORAGE_RESTORE:false}
+  documents:
+    url: ${WORKFLOW_DOCUMENTS_URL:}
+    token: ${WORKFLOW_DOCUMENTS_TOKEN:}
+  model:
+    url: ${WORKFLOW_MODEL_URL:}
+    name: ${WORKFLOW_MODEL_NAME:}
+    token: ${WORKFLOW_MODEL_TOKEN:}
+    embedding: ${WORKFLOW_EMBEDDING_MODEL:}
+    rerank: ${WORKFLOW_RERANK_MODEL:}
+    revision: ${WORKFLOW_MODEL_REVISION:1}
+    ecnu-api-key: ${ECNU_API_KEY:}
+    ecnu-chat-model: ${ECNU_CHAT_MODEL:}

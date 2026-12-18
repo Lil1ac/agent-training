@@ -1,4 +1,4 @@
-/** 运行前查询 Dify 工作区中的学生运行状态。 */
+/** 运行前查询 学生运行状态。 */
 import { ElMessage } from 'element-plus'
 import labApi from '@/api/labApi'
 

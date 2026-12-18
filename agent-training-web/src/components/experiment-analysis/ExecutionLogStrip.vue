@@ -22,10 +22,10 @@
       </div>
     </div>
     <div ref="trackEl" class="exec-strip__track">
-      <template v-for="(item, idx) in displayItems" :key="getStripItemKey(item)">
+      <template v-for="(item, idx) in displayItems" :key="item.type + ':' + (nativeInstance(item.step.execution_metadata) ?? item.step.node_id)">
         <div v-if="idx > 0" class="exec-connector" :class="connectorClassForItem(displayItems[idx - 1])">
           <span class="exec-connector__line" />
-          <span v-if="props.pausedAtNodeId && getStripItemNodeId(displayItems[idx - 1]) === props.pausedAtNodeId" class="exec-connector__waiting-label">等待确认</span>
+          <span v-if="props.pausedAtNodeId && displayItems[idx - 1].step.node_id === props.pausedAtNodeId" class="exec-connector__waiting-label">等待确认</span>
           <svg class="exec-connector__arrow" viewBox="0 0 8 10" fill="currentColor">
             <path d="M0 0L8 5L0 10z" />
           </svg>
@@ -36,92 +36,48 @@
             <button
               type="button"
               class="exec-node"
-              :class="{ 'exec-node--active': activeNodeId === getStripItemNodeId(item) }"
-              :style="{ '--step-ink': getNodeColor(stripItemType(item)) }"
-              @click="onStripItemClick(item)"
+              :class="{ 'exec-node--active': activeNodeId === item.step.node_id }"
+              :style="{ '--step-ink': getNodeColor(item.step.node_type ?? '') }"
+              @click="emit('node-click', item.step.node_id!)"
             >
-              <el-icon class="exec-node__icon"><component :is="getIcon(stripItemType(item))" /></el-icon>
+              <el-icon class="exec-node__icon"><component :is="getIcon(item.step.node_type ?? '')" /></el-icon>
               <span class="exec-node__name">{{ stripItemName(item) }}</span>
               <span class="exec-node__meta">
-                <span class="exec-node__outcome" :class="'outcome--' + getStatusTagType(stripItemStatus(item))">{{ traceStatusLabel(stripItemStatus(item)) }}</span>
-                <span v-if="stripItemElapsed(item) != null">{{ formatDurationSeconds(stripItemElapsed(item)) }}</span>
+                <span class="exec-node__outcome" :class="'outcome--' + getStatusTagType(stepStatus(item.step))">{{ traceStatusLabel(stepStatus(item.step)) }}</span>
+                <span v-if="item.step.elapsed_time != null">{{ formatDurationSeconds(item.step.elapsed_time) }}</span>
               </span>
             </button>
           </template>
-          <div v-if="item.type === 'node'" class="exec-detail exec-detail--card-popover">
-            <ExecutionDetailCard
-              :step="nodeToStep(item.node)"
-              :step-index="idx"
-              :trace="nodeTrace(item.node) as import('@/api/types').ExecutionTrace"
-              :node-config-by-node-id="nodeConfigByNodeId"
-              :dify-app-mode="difyAppMode"
-            />
-          </div>
-          <div v-else-if="item.type === 'loop'" class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
-            <div class="exec-detail__card-wrap">
-              <LoopStepCard :step="stripItemLoopStepForCard(item)" />
-            </div>
-            <div v-if="item.rounds.length > 0" class="exec-detail__loop-inner">
-              <div class="exec-detail__loop-inner-title">循环内步骤</div>
+          <div class="exec-detail" :class="{ 'exec-detail--loop-popover': item.type !== 'step' }">
+            <ExecutionDetailCard :step="item.step" :step-index="idx" :trace="trace" :workflow-mode="workflowMode" />
+            <div v-if="item.rounds.length" class="exec-detail__loop-inner">
+              <div class="exec-detail__loop-inner-title">{{ item.type === 'loop' ? '循环内步骤' : '迭代内步骤' }}</div>
               <div class="exec-detail__loop-tabs">
                 <button
-                  v-for="(_, ri) in item.rounds"
-                  :key="ri"
+                  v-for="round in item.rounds"
+                  :key="round.roundIndex"
                   type="button"
                   class="exec-detail__loop-tab"
-                  :class="{ 'exec-detail__loop-tab--active': getLoopSelectedRound(item.loopId) === ri }"
-                  @click="setLoopSelectedRound(item.loopId, ri)"
+                  :class="{ 'exec-detail__loop-tab--active': selectedRound(item) === round }"
+                  @click="roundSelection[item.step.node_id!] = round.roundIndex"
                 >
-                  第 {{ ri + 1 }} 轮
+                  第 {{ round.roundIndex + 1 }} 轮
                 </button>
               </div>
               <div class="exec-detail__loop-round-content">
-                <template v-for="(innerNode, si) in (item.rounds[getLoopSelectedRound(item.loopId)] ?? [])" :key="si">
-                  <div class="exec-detail__round-card-wrap exec-detail__round-card-wrap--inner-step">
-                    <ExecutionDetailCard
-                      :step="nodeToStep(innerNode)"
-                      :step-index="si"
-                      :all-steps="(item.rounds[getLoopSelectedRound(item.loopId)] ?? []).map(nodeToStep)"
-                      :trace="nodeTrace(innerNode) as import('@/api/types').ExecutionTrace"
-                      :node-config-by-node-id="nodeConfigByNodeId"
-                      :dify-app-mode="props.difyAppMode"
-                    />
-                  </div>
-                </template>
-              </div>
-            </div>
-          </div>
-          <div v-else class="exec-detail exec-detail--card-popover exec-detail--loop-popover">
-            <div class="exec-detail__card-wrap">
-              <IterationStepCard :step="stripItemIterationStepForCard(item)" />
-            </div>
-            <div v-if="item.rounds.length > 0" class="exec-detail__loop-inner">
-              <div class="exec-detail__loop-inner-title">迭代内步骤</div>
-              <div class="exec-detail__loop-tabs">
-                <button
-                  v-for="(_, ri) in item.rounds"
-                  :key="ri"
-                  type="button"
-                  class="exec-detail__loop-tab"
-                  :class="{ 'exec-detail__loop-tab--active': getIterationSelectedRound(item.iterationId) === ri }"
-                  @click="setIterationSelectedRound(item.iterationId, ri)"
+                <div
+                  v-for="(step, si) in selectedRound(item)?.steps"
+                  :key="nativeInstance(step.execution_metadata)"
+                  class="exec-detail__round-card-wrap"
                 >
-                  第 {{ ri + 1 }} 轮
-                </button>
-              </div>
-              <div class="exec-detail__loop-round-content">
-                <template v-for="(innerNode, si) in (item.rounds[getIterationSelectedRound(item.iterationId)] ?? [])" :key="si">
-                  <div class="exec-detail__round-card-wrap exec-detail__round-card-wrap--inner-step">
-                    <ExecutionDetailCard
-                      :step="nodeToStep(innerNode)"
-                      :step-index="si"
-                      :all-steps="(item.rounds[getIterationSelectedRound(item.iterationId)] ?? []).map(nodeToStep)"
-                      :trace="nodeTrace(innerNode) as import('@/api/types').ExecutionTrace"
-                      :node-config-by-node-id="nodeConfigByNodeId"
-                      :dify-app-mode="props.difyAppMode"
-                    />
-                  </div>
-                </template>
+                  <ExecutionDetailCard
+                    :step="step"
+                    :step-index="si"
+                    :all-steps="selectedRound(item)?.steps"
+                    :trace="trace"
+                    :workflow-mode="workflowMode"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -133,7 +89,7 @@
       </div>
     </div>
 
-    <!-- 实验报告弹窗：运行诊断、效率与成本 -->
+    <!-- 实验报告只展示运行端实际记录的结果和用量。 -->
     <el-dialog
       v-model="reportModalVisible"
       title="实验分析报告"
@@ -163,12 +119,9 @@
           <p v-else class="exec-report__muted">无节点耗时数据</p>
         </section>
         <section class="exec-report__section">
-          <h4 class="exec-report__title">成本核算</h4>
+          <h4 class="exec-report__title">模型用量</h4>
           <p class="exec-report__row">
             Token 总量：<strong>{{ report.totalTokens ?? '—' }}</strong>
-          </p>
-          <p class="exec-report__row">
-            总成本：<strong>{{ report.costDisplay }}</strong>
           </p>
         </section>
       </div>
@@ -178,13 +131,11 @@
 
 <script setup lang="ts">
 import { ref, watch, nextTick, computed } from 'vue'
-import { getNodeColor, getIcon } from '@/components/workflow/nodes'
+import { getNodeColor, getIcon, getNodeTypeLabel } from '@/components/workflow/nodes'
+import { buildTimelineFromSteps, nativeInstance, getWorkflowErrorFromTrace, type TimelineItem } from '@/utils/executionTraceParse'
 import { formatDurationSeconds, getStatusTagType, traceStatusLabel } from '@/utils/executionTraceFormat'
 import { workflowErrorToChinese } from '@/utils/workflowErrorI18n'
-import type { MergedNode, ParsedStep } from '@/api/types'
-import { executionNodeName, isExecutionNodeDone, isExecutionNodeFailed } from './executionNodeDisplay'
-import LoopStepCard from './execution-detail-cards/LoopStepCard.vue'
-import IterationStepCard from './execution-detail-cards/IterationStepCard.vue'
+import type { ParsedStep } from '@/api/types'
 import ExecutionDetailCard from './ExecutionDetailCard.vue'
 
 type LogEntry =
@@ -197,14 +148,11 @@ const props = withDefaults(
     activeNodeId?: string | null
     /** 调试暂停时，数据流停在此节点之后，连接线闪烁「等待确认」 */
     pausedAtNodeId?: string | null
-    /** 执行记录（含 inputs）：代码节点需从 trace.inputs 取代码，SSE 不返回 */
     trace?: import('@/api/types').ExecutionTrace | null
-    /** 按 nodeId 的代码节点配置（画布节点 data），用于展示代码，SSE 不返回代码时从此取 */
-    nodeConfigByNodeId?: Record<string, { code?: string; code_language?: string }>
-    /** Dify 应用模式（由工作台传入，如 advanced-chat） */
-    difyAppMode?: string
+    /** 工作流模式（由工作台传入，如 chat） */
+    workflowMode?: string
   }>(),
-  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, trace: null, nodeConfigByNodeId: undefined, difyAppMode: undefined }
+  { logEntries: () => [], activeNodeId: null, pausedAtNodeId: null, trace: null, workflowMode: undefined }
 )
 
 const emit = defineEmits<{
@@ -213,366 +161,33 @@ const emit = defineEmits<{
 
 const trackEl = ref<HTMLElement | null>(null)
 const reportModalVisible = ref(false)
-/** 每个循环在 popover 中选中的轮次（loopId -> roundIndex） */
-const loopSelectedRoundMap = ref<Record<string, number>>({})
-/** 每个迭代在 popover 中选中的轮次（iterationId -> roundIndex） */
-const iterationSelectedRoundMap = ref<Record<string, number>>({})
+const displayItems = computed(() => buildTimelineFromSteps(
+  props.logEntries.flatMap(entry => entry.type === 'step' ? [entry.step as ParsedStep] : []),
+  Boolean(props.trace || workflowFinishedStep.value)
+))
 
-function getLoopSelectedRound(loopId: string): number {
-  return loopSelectedRoundMap.value[loopId] ?? 0
+// 并行分支可能先返回后面的轮次。选中的轮次用真实序号保存，前面插入新轮次时保持不变。
+const roundSelection = ref<Record<string, number>>({})
+function selectedRound(item: TimelineItem) {
+  const index = roundSelection.value[item.step.node_id!]
+  return item.rounds.find(r => r.roundIndex === index) ?? item.rounds[0]
 }
 
-function setLoopSelectedRound(loopId: string, roundIndex: number) {
-  loopSelectedRoundMap.value = { ...loopSelectedRoundMap.value, [loopId]: roundIndex }
+function stepName(step: ParsedStep): string {
+  return step.title?.trim() || getNodeTypeLabel(step.node_type ?? '') || '节点'
 }
 
-function getIterationSelectedRound(iterationId: string): number {
-  return iterationSelectedRoundMap.value[iterationId] ?? 0
-}
-
-function setIterationSelectedRound(iterationId: string, roundIndex: number) {
-  iterationSelectedRoundMap.value = { ...iterationSelectedRoundMap.value, [iterationId]: roundIndex }
-}
-
-/** 生成执行流条目的唯一 key：同节点在循环/迭代不同轮次为不同条目；循环内 node_started 用 r，node_finished 用具体轮次；迭代同理。可传入 overrideIterIndex 以支持缺失时自动分配轮次。 */
-function stepKey(step: Record<string, unknown>, overrideIterIndex?: number): string {
-  const nodeId = String(step.node_id ?? '')
-  const loopId = step.loop_id != null ? String(step.loop_id) : ''
-  const loopIndex = step.loop_index !== undefined ? step.loop_index : (step.execution_metadata as Record<string, unknown>)?.loop_index
-  if (loopId) {
-    const idx = loopIndex !== undefined ? String(loopIndex) : (step.event === 'node_started' || step.event === 'loop_started' ? 'r' : 'r')
-    return `${nodeId}_L_${loopId}_${idx}`
-  }
-  const iterId = step.iteration_id != null ? String(step.iteration_id) : (step.execution_metadata as Record<string, unknown>)?.iteration_id != null ? String((step.execution_metadata as Record<string, unknown>).iteration_id) : ''
-  const iterIndex = overrideIterIndex !== undefined ? overrideIterIndex : (step.iteration_index !== undefined ? step.iteration_index : (step.execution_metadata as Record<string, unknown>)?.iteration_index)
-  if (iterId) {
-    const idx = iterIndex !== undefined ? String(iterIndex) : (step.event === 'node_started' ? 'r' : 'r')
-    return `${nodeId}_I_${iterId}_${idx}`
-  }
-  return nodeId
-}
-
-const mergedNodes = computed<MergedNode[]>(() => {
-  const map = new Map<string, MergedNode>()
-  const order: string[] = []
-  /** 迭代步骤缺少 iteration_index 时，按 (nodeId, iterId) 出现顺序自动分配轮次，避免多轮被合并成一轮 */
-  const iterIndexAuto = new Map<string, number>()
-  /** 每个迭代已见的最大 iteration_index，用于为 node_started 推断当前轮，使执行流标题能实时显示「第 X 轮」 */
-  const lastSeenIterIndexByIterId = new Map<string, number>()
-  /** 按事件顺序推断迭代 body：在 iteration_started 与迭代容器 node_finished 之间的步骤视为该迭代内部（与循环一致，避免运行完成后多出独立节点） */
-  let currentIterationId: string | null = null
-
-  for (const entry of props.logEntries) {
-    if (entry.type !== 'step') continue
-    const step = entry.step
-    const nodeId = String(step.node_id ?? '')
-    if (!nodeId) continue
-
-    const loopId = step.loop_id != null ? String(step.loop_id) : undefined
-    const loopIndex = step.loop_index !== undefined ? Number(step.loop_index) : (step.execution_metadata as Record<string, unknown>)?.loop_index != null ? Number((step.execution_metadata as Record<string, unknown>).loop_index) : undefined
-    const loopRound = step.loop_round != null ? Number(step.loop_round) : (step.outputs as Record<string, unknown>)?.loop_round != null ? Number((step.outputs as Record<string, unknown>).loop_round) : undefined
-    const execMeta = step.execution_metadata as Record<string, unknown> | undefined
-    let iterId = step.iteration_id != null ? String(step.iteration_id) : (execMeta?.iteration_id != null ? String(execMeta.iteration_id) : undefined)
-    // 无 iteration_id 时：若当前处于某次迭代区间内且本步不是迭代容器本身，则推断为该迭代的 body
-    const stepNodeType = String(step.node_type ?? '').toLowerCase()
-    const isIterationStart = step.event === 'iteration_started' || (step.event === 'node_started' && stepNodeType === 'iteration' && !iterId)
-    const isIterationContainerFinish = step.event === 'node_finished' && stepNodeType === 'iteration' && nodeId === currentIterationId
-    if (isIterationStart) {
-      currentIterationId = nodeId
-      lastSeenIterIndexByIterId.set(nodeId, 0)
-    }
-    if (iterId == null && currentIterationId != null && (nodeId !== currentIterationId || stepNodeType !== 'iteration')) iterId = currentIterationId
-
-    let iterIndex = step.iteration_index !== undefined ? Number(step.iteration_index) : (execMeta?.iteration_index != null ? Number(execMeta.iteration_index) : undefined)
-    if (iterId != null && iterIndex === undefined && step.event === 'node_finished') {
-      const autoKey = `${nodeId}_${iterId}`
-      const next = iterIndexAuto.get(autoKey) ?? 0
-      iterIndex = next
-      iterIndexAuto.set(autoKey, next + 1)
-    }
-    if (iterId != null && iterIndex === undefined && step.event === 'node_started') {
-      iterIndex = lastSeenIterIndexByIterId.get(iterId) ?? 0
-    }
-    if (iterId != null && iterIndex !== undefined) {
-      lastSeenIterIndexByIterId.set(iterId, iterIndex)
-    }
-
-    let key = stepKey(step, iterIndex)
-    const isFinishedInLoop = step.event === 'node_finished' && loopId && loopIndex !== undefined
-    const runningKey = loopId ? `${nodeId}_L_${loopId}_r` : ''
-    const isFinishedInIteration = step.event === 'node_finished' && iterId != null && iterIndex !== undefined
-    const runningKeyIteration = iterId != null ? `${nodeId}_I_${iterId}_r` : ''
-
-    if (isFinishedInLoop && runningKey && map.has(runningKey)) {
-      const idxInOrder = order.indexOf(runningKey)
-      if (idxInOrder !== -1) {
-        order[idxInOrder] = key
-        map.delete(runningKey)
-      }
-    }
-    if (isFinishedInIteration && runningKeyIteration && map.has(runningKeyIteration)) {
-      const idxInOrder = order.indexOf(runningKeyIteration)
-      if (idxInOrder !== -1) {
-        order[idxInOrder] = key
-        map.delete(runningKeyIteration)
-      }
-    }
-
-    if (!map.has(key)) order.push(key)
-
-    const existing = map.get(key)
-    const node: MergedNode = {
-      nodeId,
-      title: String(step.title ?? step.node_type ?? ''),
-      nodeType: String(step.node_type ?? ''),
-      event: (step.event === 'loop_started' ? 'loop_started' : step.event === 'iteration_started' ? 'node_started' : step.event) as MergedNode['event'],
-      id: step.id != null ? String(step.id) : existing?.id,
-      index: step.index != null ? Number(step.index) : existing?.index,
-      predecessor_node_id: step.predecessor_node_id != null ? String(step.predecessor_node_id) : existing?.predecessor_node_id,
-      status: step.status ? String(step.status) : existing?.status,
-      elapsed_time: (step.elapsed_time != null ? Number(step.elapsed_time) : existing?.elapsed_time),
-      error: step.error != null ? String(step.error) : existing?.error,
-      created_at: step.created_at != null ? Number(step.created_at) : existing?.created_at,
-      inputs: (step.inputs as Record<string, unknown>) ?? existing?.inputs,
-      process_data: (step.process_data as Record<string, unknown>) ?? existing?.process_data,
-      outputs: (step.outputs as Record<string, unknown>) ?? existing?.outputs,
-      execution_metadata: (step.execution_metadata as Record<string, unknown>) ?? existing?.execution_metadata,
-      loop_id: loopId ?? existing?.loop_id,
-      loop_index: loopIndex ?? existing?.loop_index,
-      loop_round: loopRound ?? existing?.loop_round,
-      iteration_id: iterId ?? existing?.iteration_id,
-      iteration_index: iterIndex ?? existing?.iteration_index
-    }
-    map.set(key, node)
-    if (isIterationContainerFinish) currentIterationId = null
-  }
-
-  return order.map(id => map.get(id)!)
-})
-
-/** 执行流条目的稳定 key（用于 v-for 与循环/迭代多轮去重） */
-function getNodeKey(node: MergedNode): string {
-  if (node.loop_id) {
-    const idx = node.loop_index !== undefined ? String(node.loop_index) : 'r'
-    return `${node.nodeId}_L_${node.loop_id}_${idx}`
-  }
-  if (node.iteration_id) {
-    const idx = node.iteration_index !== undefined ? String(node.iteration_index) : 'r'
-    return `${node.nodeId}_I_${node.iteration_id}_${idx}`
-  }
-  return node.nodeId
-}
-
-/** 同一轮内按 nodeKey 去重，避免循环/迭代内节点重复显示 */
-function dedupeRoundNodes(roundNodes: MergedNode[]): MergedNode[] {
-  const seen = new Set<string>()
-  return roundNodes.filter((n) => {
-    const key = getNodeKey(n)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-}
-
-/** 底部 strip 展示项：普通节点、合并后的循环、或合并后的迭代 */
-type StripItem =
-  | { type: 'node'; node: MergedNode }
-  | { type: 'loop'; loopId: string; loopStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
-  | { type: 'iteration'; iterationId: string; iterationStep: MergedNode | null; rounds: MergedNode[][]; isRunning: boolean }
-
-/** 将 mergedNodes 中同一 loop_id / iteration 的连续节点合并为一项，用于 strip 展示 */
-const displayItems = computed<StripItem[]>(() => {
-  const nodes = mergedNodes.value
-  if (nodes.length === 0) return []
-  const items: StripItem[] = []
-  let i = 0
-  while (i < nodes.length) {
-    const node = nodes[i]
-    const loopId = node.loop_id != null ? String(node.loop_id) : undefined
-    // 循环容器节点先出现时也合并为一项，避免 strip 出现两个循环节点（概括 + 内部）
-    const isLoopContainerFirst = (node.nodeType || '').toLowerCase() === 'loop' && (node.loop_id == null || node.loop_id === '') && (node.iteration_id == null || node.iteration_id === '')
-    if (isLoopContainerFirst && i + 1 < nodes.length && String(nodes[i + 1].loop_id ?? '') === node.nodeId) {
-      const firstLoopId = node.nodeId
-      const group: MergedNode[] = [node]
-      i++
-      while (i < nodes.length && (nodes[i].loop_id != null && String(nodes[i].loop_id) === firstLoopId || ((nodes[i].nodeType || '').toLowerCase() === 'loop' && nodes[i].nodeId === firstLoopId))) {
-        group.push(nodes[i])
-        i++
-      }
-      const loopStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === firstLoopId) ?? null
-      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === firstLoopId))
-      const roundsMap = new Map<number, MergedNode[]>()
-      for (const n of bodyNodes) {
-        const idx = n.loop_index ?? 0
-        const list = roundsMap.get(idx) ?? []
-        list.push(n)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
-      const isRunning = group.some((n) => n.event === 'node_started' || n.event === 'loop_started')
-      items.push({ type: 'loop', loopId: firstLoopId, loopStep, rounds, isRunning })
-      continue
-    }
-    if (loopId) {
-      const group: MergedNode[] = []
-      while (i < nodes.length && (nodes[i].loop_id != null && String(nodes[i].loop_id) === loopId || ((nodes[i].nodeType || '').toLowerCase() === 'loop' && nodes[i].nodeId === loopId))) {
-        group.push(nodes[i])
-        i++
-      }
-      const loopStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === loopId) ?? null
-      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'loop' && n.nodeId === loopId))
-      const roundsMap = new Map<number, MergedNode[]>()
-      for (const n of bodyNodes) {
-        const idx = n.loop_index ?? 0
-        const list = roundsMap.get(idx) ?? []
-        list.push(n)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
-      const isRunning = group.some((n) => n.event === 'node_started' || n.event === 'loop_started')
-      items.push({ type: 'loop', loopId, loopStep, rounds, isRunning })
-      continue
-    }
-    const isIterationContainer = (node.nodeType || '').toLowerCase() === 'iteration' && (node.iteration_id == null || node.iteration_id === '')
-    const isIterationBody = node.iteration_id != null && String(node.iteration_id) !== ''
-    if (isIterationContainer) {
-      const iterationId = node.nodeId
-      const group: MergedNode[] = [node]
-      i++
-      while (i < nodes.length && String(nodes[i].iteration_id ?? '') === String(iterationId)) {
-        group.push(nodes[i])
-        i++
-      }
-      const iterationStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId) ?? null
-      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId))
-      const roundsMap = new Map<number, MergedNode[]>()
-      for (const n of bodyNodes) {
-        const idx = n.iteration_index ?? 0
-        const list = roundsMap.get(idx) ?? []
-        list.push(n)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
-      const isRunning = group.some((n) => n.event === 'node_started')
-      items.push({ type: 'iteration', iterationId, iterationStep, rounds, isRunning })
-      continue
-    }
-    // 仅有迭代内节点（无先出现的容器节点）时也合并为迭代项，避免运行完成后迭代卡片消失
-    if (isIterationBody) {
-      const iterationId = String(node.iteration_id)
-      const group: MergedNode[] = []
-      while (i < nodes.length) {
-        const n = nodes[i]
-        const inBody = String(n.iteration_id ?? '') === iterationId
-        const isContainer = (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId
-        if (inBody || isContainer) {
-          group.push(n)
-          i++
-        } else break
-      }
-      const iterationStep = group.find((n) => (n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId) ?? null
-      const bodyNodes = group.filter((n) => !((n.nodeType || '').toLowerCase() === 'iteration' && n.nodeId === iterationId))
-      const roundsMap = new Map<number, MergedNode[]>()
-      for (const n of bodyNodes) {
-        const idx = n.iteration_index ?? 0
-        const list = roundsMap.get(idx) ?? []
-        list.push(n)
-        roundsMap.set(idx, list)
-      }
-      const rounds = Array.from(roundsMap.keys()).sort((a, b) => a - b).map((k) => dedupeRoundNodes(roundsMap.get(k)!))
-      const isRunning = group.some((n) => n.event === 'node_started')
-      items.push({ type: 'iteration', iterationId, iterationStep, rounds, isRunning })
-      continue
-    }
-    items.push({ type: 'node', node })
-    i++
-  }
-  return items
-})
-
-// 运行中时自动选中当前执行轮，保证迭代卡片内容实时显示且不始终停在第一轮
-watch(
-  displayItems,
-  (items) => {
-    for (const item of items) {
-      if (item.type !== 'iteration' || !item.isRunning || item.rounds.length === 0) continue
-      const runningRound = item.rounds.findIndex((r) => r.some((node) => node.event === 'node_started'))
-      const roundIndex = runningRound >= 0 ? runningRound : Math.max(0, item.rounds.length - 1)
-      if (getIterationSelectedRound(item.iterationId) !== roundIndex) {
-        setIterationSelectedRound(item.iterationId, roundIndex)
-      }
-    }
-  },
-  { deep: true }
-)
-
-function getStripItemKey(item: StripItem): string {
-  if (item.type === 'node') return getNodeKey(item.node)
-  if (item.type === 'loop') return `loop_${item.loopId}`
-  return `iteration_${item.iterationId}`
-}
-
-function isStripItemDone(item: StripItem): boolean {
-  if (item.type === 'node') return isNodeDone(item.node)
-  if (item.type === 'loop') return item.loopStep != null && isNodeDone(item.loopStep)
-  if (item.iterationStep != null && isNodeDone(item.iterationStep)) return true
-  // 仅有迭代内节点无容器 step 时：所有轮次都完成则视为完成
-  if (item.iterationStep == null && item.rounds.length > 0) {
-    return item.rounds.every((r) => r.every(isNodeDone))
-  }
-  return false
-}
-
-function isStripItemFailed(item: StripItem): boolean {
-  if (item.type === 'node') return isNodeFailed(item.node)
-  if (item.type === 'loop') {
-    if (item.loopStep != null && isNodeFailed(item.loopStep)) return true
-    return item.rounds.some((r) => r.some(isNodeFailed))
-  }
-  if (item.iterationStep != null && isNodeFailed(item.iterationStep)) return true
-  return item.rounds.some((r) => r.some(isNodeFailed))
-}
-
-function isStripItemRunning(item: StripItem): boolean {
-  if (item.type === 'node') return item.node.event === 'node_started' || item.node.event === 'loop_started'
-  return item.isRunning
-}
-
-function stripItemLoopStepForCard(item: StripItem & { type: 'loop' }): ParsedStep {
-  if (item.loopStep) return nodeToStep(item.loopStep)
-  const first = item.rounds[0]?.[0]
-  return nodeToStep(first ?? { nodeId: item.loopId, nodeType: 'loop', title: '循环', event: 'node_finished' })
-}
-
-function stripItemIterationStepForCard(item: StripItem & { type: 'iteration' }): ParsedStep {
-  if (item.iterationStep) return nodeToStep(item.iterationStep)
-  const first = item.rounds[0]?.[0]
-  // 无容器 step 时用「迭代」作为类型与标题，避免显示成内部节点类型（如 LLM 2）
-  const base = { nodeId: item.iterationId, nodeType: 'iteration', title: '迭代', event: 'node_finished' as const }
-  if (first) {
-    return nodeToStep({
-      ...first,
-      nodeId: item.iterationId,
-      nodeType: 'iteration',
-      title: '迭代'
-    })
-  }
-  return nodeToStep(base)
-}
-
-function groupTitle(item: Exclude<StripItem, { type: 'node' }>): string {
-  const title = item.type === 'loop' ? item.loopStep?.title || '循环' : item.iterationStep?.title || '迭代'
-  const currentRound = item.isRunning ? item.rounds.findIndex(round =>
-    round.some(node => node.event === 'node_started' || node.event === 'loop_started')
-  ) : -1
-  return currentRound >= 0 ? `${title} · 第 ${currentRound + 1} 轮` : `${title} · ${item.rounds.length} 轮`
+function stripItemName(item: TimelineItem) {
+  const title = stepName(item.step)
+  if (item.type === 'step') return title
+  const current = item.rounds.find(round => round.steps.some(step => step.event === 'node_started'))
+  return stepStatus(item.step) === 'RUNNING' && current
+    ? `${title} · 第 ${current.roundIndex + 1} 轮`
+    : `${title} · ${item.rounds.length} 轮`
 }
 
 const hasWorkflowStarted = computed(() =>
-  props.logEntries.some(e => {
-    if (e.type !== 'log') return false
-    return /开始执行|工作流启动/.test(e.message)
-  })
+  props.logEntries.some(e => e.type === 'step' && e.step.event === 'workflow_started')
 )
 
 const workflowFinishedStep = computed(() => [...props.logEntries].reverse().find(e =>
@@ -589,7 +204,7 @@ const flowStateLabel = computed(() => {
   if (finished?.type === 'step') {
     const status = String(finished.step.status ?? '').toUpperCase()
     if (status === 'STOPPED') return '已停止'
-    if (status === 'FAILED' || status === 'PARTIAL-SUCCEEDED') return '失败'
+    if (status === 'FAILED') return '失败'
     if (status === 'SUCCEEDED') return '完成'
     return '待核对'
   }
@@ -597,20 +212,13 @@ const flowStateLabel = computed(() => {
   // 等待超时没有 workflow_finished；此时以运行单终态结束“排队中”的展示。
   if (lastReceipt?.type === 'step') {
     const status = String(lastReceipt.step.status).toUpperCase()
-    if (status === 'QUEUED' || status === 'CLAIMED') return '排队中'
+    if (!hasWorkflowStarted.value && (status === 'QUEUED' || status === 'CLAIMED')) return '排队中'
     if (status === 'FAILED') return '失败'
     if (status === 'STOPPED') return '已停止'
     if (status === 'SUCCEEDED') return '完成'
     if (status === 'UNKNOWN') return '待核对'
   }
   if (displayItems.value.length === 0) return hasWorkflowStarted.value ? '等待' : '待运行'
-  // 兼容缺少结构化终态的历史日志。
-  const hasEnd = props.logEntries.some(e => {
-    if (e.type !== 'log') return false
-    return /工作流结束|执行完成/.test(e.message)
-  })
-  if (hasEnd) return '完成'
-  if (displayItems.value.some(isStripItemRunning)) return '执行中'
   return '执行中'
 })
 
@@ -622,86 +230,19 @@ const stateClass = computed(() => {
   return 'exec-strip__state--idle'
 })
 
-function stripItemType(item: StripItem) {
-  return item.type === 'node' ? item.node.nodeType || '' : item.type
+function stepStatus(step: ParsedStep) {
+  return step.status?.toUpperCase() ?? (step.event === 'node_started' ? 'RUNNING' : 'UNKNOWN')
 }
 
-function stripItemName(item: StripItem) {
-  return item.type === 'node' ? executionNodeName(item.node) : groupTitle(item)
-}
-
-function stripItemElapsed(item: StripItem) {
-  if (item.type === 'loop') return item.loopStep?.elapsed_time
-  if (item.type === 'iteration') return item.iterationStep?.elapsed_time
-  return item.node.elapsed_time
-}
-
-function stripItemStatus(item: StripItem): string {
-  if (isStripItemRunning(item)) return 'RUNNING'
-  const step = item.type === 'node' ? item.node : item.type === 'loop' ? item.loopStep : item.iterationStep
-  if (step?.status) return step.status
-  if (isStripItemFailed(item)) return 'FAILED'
-  return isStripItemDone(item) ? 'SUCCEEDED' : 'UNKNOWN'
-}
-
-function onStripItemClick(item: StripItem) {
-  if (item.type === 'node') emitNodeClick(item.node)
-  else emit('node-click', getStripItemNodeId(item))
-}
-
-/** 将 MergedNode 转为卡片所需的 ParsedStep 形态 */
-function nodeToStep(node: MergedNode): ParsedStep {
+function connectorClassForItem(prev: TimelineItem) {
+  const status = stepStatus(prev.step)
   return {
-    event: node.event === 'loop_started' ? 'loop_started' : 'node_finished',
-    node_id: node.nodeId,
-    node_type: node.nodeType,
-    title: node.title,
-    inputs: node.inputs,
-    process_data: node.process_data,
-    outputs: node.outputs,
-    execution_metadata: node.execution_metadata,
-    elapsed_time: node.elapsed_time,
-    status: node.status,
-    error: node.error,
-    loop_id: node.loop_id,
-    loop_index: node.loop_index,
-    loop_round: node.loop_round
+    'exec-connector--done': status === 'SUCCEEDED',
+    'exec-connector--fail': status === 'FAILED',
+    'exec-connector--flow': status === 'RUNNING',
+    'exec-connector--waiting': props.pausedAtNodeId && prev.step.node_id === props.pausedAtNodeId,
   }
 }
-
-/** 单节点弹层下供 LlmStepCard 使用的 trace（仅 outputs） */
-function nodeTrace(node: MergedNode): { outputs?: Record<string, unknown> } {
-  return { outputs: node.outputs }
-}
-
-function isNodeDone(node: MergedNode): boolean {
-  return isExecutionNodeDone(node)
-}
-
-function isNodeFailed(node: MergedNode): boolean {
-  return isExecutionNodeFailed(node)
-}
-
-function getStripItemNodeId(item: StripItem): string {
-  if (item.type === 'node') return item.node.nodeId
-  if (item.type === 'loop') return item.loopId
-  return item.iterationId
-}
-
-function connectorClassForItem(prev: StripItem) {
-  return {
-    'exec-connector--done': isStripItemDone(prev) && !isStripItemFailed(prev),
-    'exec-connector--fail': isStripItemFailed(prev),
-    'exec-connector--flow': isStripItemRunning(prev),
-    'exec-connector--waiting': props.pausedAtNodeId && getStripItemNodeId(prev) === props.pausedAtNodeId,
-  }
-}
-
-
-function emitNodeClick(node: MergedNode) {
-  emit('node-click', node.nodeId)
-}
-
 const reportStatuses: Partial<Record<string, { label: string; type: 'success' | 'danger' | 'info' | 'warning' }>> = {
   完成: { label: '执行完成', type: 'success' },
   失败: { label: '执行失败', type: 'danger' },
@@ -713,50 +254,39 @@ const reportStatus = computed(() => reportStatuses[flowStateLabel.value])
 
 /** 运行诊断只使用运行终态和节点事件，输出内容由使用者检查。 */
 const report = computed(() => {
-  const nodes = mergedNodes.value.filter(n => n.event === 'node_finished')
+  const nodes = displayItems.value.flatMap(item => [
+    item.step, ...item.rounds.flatMap(round => round.steps)
+  ]).filter(step => step.event === 'node_finished')
   let slowestNode: { name: string; elapsed_time?: number } | null = null
   let maxElapsed = 0
-  let totalTokens: number | null = null
-  let totalPrice: number | null = null
-  const failedNodes = nodes.filter(n => isNodeFailed(n) && n.status?.toUpperCase() !== 'STOPPED')
+  const failedNodes = nodes.filter(n => stepStatus(n) === 'FAILED')
   const finished = workflowFinishedStep.value
   const error = finished?.type === 'step' && typeof finished.step.error === 'string'
     ? finished.step.error.trim()
-    : ''
+    : getWorkflowErrorFromTrace(props.trace)
 
   for (const n of nodes) {
     if (n.elapsed_time != null && n.elapsed_time > maxElapsed) {
       maxElapsed = n.elapsed_time
-      slowestNode = { name: executionNodeName(n), elapsed_time: n.elapsed_time }
+      slowestNode = { name: stepName(n), elapsed_time: n.elapsed_time }
     }
-    const meta = n.execution_metadata as Record<string, unknown> | undefined
-    if (meta?.total_tokens != null) {
-      const t = Number(meta.total_tokens)
-      totalTokens = (totalTokens ?? 0) + t
-    }
-    if (meta?.total_price != null) totalPrice = (totalPrice ?? 0) + Number(meta.total_price)
   }
 
-  const costDisplay =
-    totalPrice != null && totalPrice > 0
-      ? `¥ ${(totalPrice * 7.2).toFixed(4)}（按接口/估算）`
-      : totalTokens != null
-        ? `仅 Token：${totalTokens}（未返回价格）`
-        : '—'
+  const usage = finished?.type === 'step' ? finished.step.total_tokens : null
+  const totalTokens = props.trace?.totalTokens ?? (typeof usage === 'number' ? usage : null)
 
   return {
     slowestNode,
     totalTokens,
-    costDisplay,
     error: flowStateLabel.value === '失败' && error ? workflowErrorToChinese(error) : '',
     finishedNodeCount: nodes.length,
     failedNodeCount: failedNodes.length,
-    firstFailedNodeName: failedNodes[0] ? executionNodeName(failedNodes[0]) : ''
+    firstFailedNodeName: failedNodes[0] ? stepName(failedNodes[0]) : ''
   }
 })
 
 watch(
-  () => mergedNodes.value.length,
+  () => displayItems.value.length,
   () => {
     nextTick(() => {
       if (trackEl.value) trackEl.value.scrollLeft = trackEl.value.scrollWidth
@@ -992,40 +522,6 @@ watch(
   font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
 }
 
-.exec-detail__header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--panel-bg);
-  margin-bottom: 10px;
-}
-
-.exec-detail__icon {
-  font-size: 17px;
-}
-
-.exec-detail__title {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-color);
-}
-
-.exec-detail__dur {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  font-variant-numeric: tabular-nums;
-  background: var(--panel-bg);
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.exec-detail__card-wrap {
-  max-height: 420px;
-  overflow-y: auto;
-}
-
 .exec-detail--loop-popover {
   max-height: 70vh;
   overflow-y: auto;
@@ -1087,25 +583,6 @@ watch(
   box-shadow: none;
 }
 
-/* 循环/迭代内步骤卡片不重复展示「结果」，结果仅保留在顶部总览 card */
-.exec-detail__round-card-wrap--inner-step :deep(.edp-output-content),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-loop-result),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-iter-result),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-pre),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-code-block),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-pe-outputs),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-pe-block),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-doc-block),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-tt-output),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-assigner-results),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-varagg-group),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-varagg-block),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-qc-result),
-.exec-detail__round-card-wrap--inner-step :deep(.edp-ifelse-block),
-.exec-detail__round-card-wrap--inner-step :deep(.rag-funnel__layer:last-of-type) {
-  display: none;
-}
-
 .exec-detail__round-card-wrap :deep(.edp-card-head) {
   padding: 8px 12px;
   font-size: 12px;
@@ -1116,75 +593,4 @@ watch(
   font-size: 12px;
 }
 
-.exec-detail--card-popover .exec-detail__card-wrap :deep(.edp-card) {
-  border-radius: 8px;
-  box-shadow: none;
-}
-
-.exec-detail--card-popover .exec-detail__card-wrap :deep(.edp-card-head) {
-  padding: 8px 12px;
-  font-size: 12px;
-}
-
-.exec-detail--card-popover .exec-detail__card-wrap :deep(.edp-card-body) {
-  padding: 10px 12px;
-  font-size: 12px;
-}
-
-.exec-detail__block {
-  margin-bottom: 10px;
-}
-
-.exec-detail__label {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-color-secondary);
-  letter-spacing: 0.02em;
-  margin-bottom: 6px;
-}
-
-.exec-detail__content {
-  margin: 0;
-  padding: 10px 12px;
-  background: var(--panel-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-color);
-  max-height: 140px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  white-space: pre-wrap;
-  word-break: break-word;
-  overflow-wrap: break-word;
-  box-sizing: border-box;
-}
-
-.exec-detail__block--error .exec-detail__content {
-  background: var(--status-fail-bg);
-  border-color: var(--status-fail-border);
-  color: var(--status-fail-color);
-}
-
-/* LLM 节点弹层：输入 / 推理链 / 输出（与执行记录一致） */
-.exec-detail--llm .exec-detail__llm-prompt { display: flex; flex-direction: column; gap: 8px; }
-.exec-detail__prompt-row { display: flex; flex-direction: column; gap: 4px; }
-.exec-detail__prompt-tag {
-  font-size: 10px; font-weight: 600; color: var(--text-color-secondary); text-transform: uppercase; letter-spacing: 0.04em;
-}
-.exec-detail__prompt--system .exec-detail__content { background: var(--context-system-bg); border-color: var(--context-system-border); }
-.exec-detail__prompt--context .exec-detail__content { background: var(--status-running-bg); border-color: var(--context-knowledge-border); }
-.exec-detail__prompt--user .exec-detail__content { background: var(--context-user-bg); border-color: var(--context-user-border); }
-.exec-detail__content--think { background: var(--status-running-bg); border-left: 4px solid var(--panel-accent); }
-.exec-detail__content--output { min-height: 40px; }
-.exec-detail__meta { margin-top: 6px; font-size: 11px; color: var(--text-color-secondary); }
-.exec-detail__muted { color: var(--text-color-secondary); font-size: 12px; margin: 0; }
-.exec-detail-popover .var-placeholder {
-  background: rgba(14, 165, 233, 0.2); padding: 0 4px; border-radius: 4px; border: 1px solid var(--panel-accent); font-weight: 500;
-}
-.exec-detail-popover .markdown-body { font-size: 12px; line-height: 1.5; }
-.exec-detail-popover .markdown-body pre,
-.exec-detail-popover .markdown-body code { background: var(--markdown-code-bg); border-radius: var(--markdown-code-radius); }
 </style>

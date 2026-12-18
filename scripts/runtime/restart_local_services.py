@@ -13,10 +13,11 @@ import time
 
 import psutil
 from local_deployment import ROOT, CACHE, sql
+from service_environment import scoped_environment
 
 STATE = CACHE / "services.json"
 PORTS = {"gateway": 8080, "task": 8081, "execution": 8083,
-         "lab": 8084, "user": 8086, "dify-admin": 8088, "frontend": 5173}
+         "lab": 8084, "user": 8086, "resource": 8088, "frontend": 5173}
 
 
 def prepare():
@@ -48,8 +49,15 @@ def prepare():
 
 
 def env_file():
-    return dict(line.split("=", 1) for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines()
-                if line and not line.lstrip().startswith("#") and "=" in line)
+    values = {}
+    for line in (ROOT / ".env").read_text(encoding="utf-8-sig").splitlines():
+        if not line or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key.strip().upper().startswith("ECNU_"):
+            key, value = key.strip(), value.partition("#")[0].strip().strip("'\"")
+        values[key] = value
+    return values
 
 
 def stop(item):
@@ -69,6 +77,7 @@ def launch(name, item, rollback=False):
     env = json.loads(path.read_text(encoding="utf-8"))
     if not rollback and not configured:
         env.update(env_file())
+    env = scoped_environment(name, env)
     command = list(item["command"])
     command[0] = item["java"]
     if name != "frontend":
@@ -117,7 +126,7 @@ def restart():
     with (CACHE / "backend-package.log").open("w", encoding="utf-8") as log:
         result = subprocess.run([shutil.which("mvn.cmd"), "-o", "package", "-DskipTests"],
                                 cwd=ROOT / "agent-training-backend", stdout=log, stderr=subprocess.STDOUT)
-    for name in ["user", "task", "execution", "dify-admin", "lab", "gateway", "frontend"]:
+    for name in ["user", "task", "execution", "resource", "lab", "gateway", "frontend"]:
         launch(name, state[name], rollback=result.returncode != 0)
         wait_started(name, state[name])
     wait_ports()
@@ -137,9 +146,9 @@ def restart_current():
         if item.get("environment_file"):
             path = Path(item["environment_file"]).resolve()
             assert path.is_relative_to(ROOT) and path.is_file()
-    for name in ["frontend", "gateway", "lab", "dify-admin", "task", "execution", "user"]:
+    for name in ["frontend", "gateway", "lab", "resource", "task", "execution", "user"]:
         stop(state[name])
-    for name in ["user", "task", "execution", "dify-admin", "lab", "gateway", "frontend"]:
+    for name in ["user", "task", "execution", "resource", "lab", "gateway", "frontend"]:
         launch(name, state[name])
         wait_started(name, state[name])
     wait_ports()
@@ -162,7 +171,7 @@ if __name__ == "__main__":
         wait_ports()
     elif command == "recover":
         # 只重启此次部署已记录、且已经退出的实例；不干扰仍然运行的服务。
-        for name in ["user", "task", "execution", "dify-admin", "lab", "gateway", "frontend"]:
+        for name in ["user", "task", "execution", "resource", "lab", "gateway", "frontend"]:
             item = state[name]
             if not psutil.pid_exists(item["new_pid"]):
                 launch(name, item)

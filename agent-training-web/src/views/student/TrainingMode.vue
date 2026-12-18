@@ -6,12 +6,15 @@
   <div class="mode-page">
     <router-link class="mode-back" :to="{ name: 'learning-dashboard' }"><el-icon><ArrowLeft /></el-icon>任务目录</router-link>
     <header v-if="task" class="task-heading">
-      <div class="task-meta">
-        <span v-if="task.taskType">{{ task.taskType }}</span>
-        <span v-if="task.difficulty">{{ getDifficultyLabel(task.difficulty) }}</span>
-        <span v-for="tag in taskTags" :key="tag">{{ tag }}</span>
+      <div class="task-mark" aria-hidden="true"><el-icon><Connection /></el-icon></div>
+      <div>
+        <h1>{{ task.name }}</h1>
+        <div class="task-meta">
+          <span v-if="task.taskType">{{ task.taskType }}</span>
+          <span v-if="task.difficulty">{{ getDifficultyLabel(task.difficulty) }}</span>
+          <span v-for="tag in taskTags" :key="tag">{{ tag }}</span>
+        </div>
       </div>
-      <h1>{{ task.name }}</h1>
     </header>
     <el-skeleton v-else-if="loadingTask" animated :rows="2" class="task-loading" />
     <el-alert v-else title="任务信息暂时无法读取" type="warning" :closable="false" show-icon>
@@ -31,7 +34,7 @@
         </nav>
       </aside>
       <section v-if="task" class="task-detail" aria-label="任务详情">
-        <h2>任务说明</h2>
+        <h2><el-icon aria-hidden="true"><Document /></el-icon>任务说明</h2>
         <el-collapse v-if="taskDetailSections.length" v-model="taskDetailActiveNames">
           <el-collapse-item v-for="(sec, idx) in taskDetailSections" :key="idx" :name="String(idx)">
             <template #title><span class="task-detail__section-title">{{ sec.title }}</span></template>
@@ -47,7 +50,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Compass, MagicStick, Right } from '@element-plus/icons-vue'
+import { ArrowLeft, Compass, Connection, MagicStick, Right, Document } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
 import type { Task } from '@/api/types'
 import { getDifficultyLabel } from '@/constants/studyPlan'
@@ -115,31 +118,53 @@ watch(
 .mode-back { display: inline-flex; align-items: center; gap: 5px; color: var(--student-muted); font-size: 13px; text-decoration: none; }
 .mode-back:hover { color: var(--student-accent); }
 .task-loading { padding-block: 24px; }
-.task-heading { margin: 22px 0 24px; }
-.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--student-muted); font-size: 13px; }
-.task-meta span:first-child { font-weight: 650; color: var(--student-accent); }
-.task-heading h1 { margin: 6px 0 0; font-size: clamp(24px,2.4vw,34px); letter-spacing: -.025em; line-height: 1.35; overflow-wrap: anywhere; }
-.mode-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,32%); grid-template-areas: "detail choice"; align-items: start; gap: 20px; }
+.task-heading { display: flex; align-items: center; gap: 18px; margin: 22px 0 26px; }
+.task-mark { display: grid; place-items: center; flex: none; width: 60px; height: 60px; border-radius: 18px; color: var(--brand-on-solid); background: var(--brand-gradient); font-size: 30px; }
+.task-heading > div { min-width: 0; }
+.task-heading h1 { margin: 0; font-size: var(--portal-title-size); line-height: 1.35; overflow-wrap: anywhere; }
+.task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: var(--student-muted); font-size: 13px; overflow-wrap: anywhere; }
+.task-meta span:first-child { font-weight: 600; color: var(--student-accent); }
+.task-meta span + span { padding-left: 14px; border-left: 1px solid var(--portal-control-border); }
+.mode-main { display: grid; grid-template-columns: minmax(0,1fr) minmax(288px,32%); grid-template-areas: "detail choice"; align-items: start; gap: var(--portal-gap); }
 .mode-main h2 { margin: 0; font-size: 18px; font-weight: 660; }
 .mode-main__aside { grid-area: choice; position: sticky; top: 12px; }
-.mode-main__aside > h2 { margin: 0 0 12px; }
-.mode-cards { display: grid; gap: 9px; }
-.mode-card { display: grid; grid-template-columns: 36px minmax(0,1fr) 16px; align-items: center; gap: 10px; padding: 16px; border-radius: 12px; background: var(--student-surface); color: var(--student-text); border: 1px solid var(--student-border); text-decoration: none; }
-.mode-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; font-size: 20px; color: var(--student-accent); background: var(--student-accent-soft); }
-.mode-choice { display: grid; gap: 4px; }
-.mode-choice strong { font-size: 16px; }
-.mode-choice > span { line-height: 1.5; color: var(--student-muted); font-size: 13px; }
-.mode-arrow { color: var(--student-muted); }
-.mode-card--primary { background: var(--student-accent); color: var(--workbench-on-accent); border-color: var(--student-accent); }
-.mode-card--primary :is(.mode-choice > span, .mode-arrow, .mode-icon) { color: var(--workbench-on-accent); }
-.mode-card--primary .mode-icon { background: color-mix(in srgb, var(--workbench-on-accent) 15%, transparent); }
-.mode-card:hover { border-color: var(--student-accent); box-shadow: var(--workbench-control-shadow); }
+.mode-main__aside > h2 { margin: 0 0 14px; }
+.mode-cards { display: grid; gap: 14px; }
+.mode-card {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) 20px;
+  align-items: center;
+  gap: 14px;
+  padding: 23px 19px;
+  border-radius: var(--portal-radius);
+  background: var(--student-surface);
+  color: var(--student-text);
+  border: 1px solid var(--student-border);
+  box-shadow: var(--portal-shadow);
+  text-decoration: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.mode-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; font-size: 23px; color: var(--portal-mint); background: var(--status-success-bg); }
+.mode-choice { display: grid; gap: 6px; }
+.mode-choice strong { font-size: 17px; }
+.mode-choice > span { line-height: 1.6; color: var(--student-muted); font-size: 13px; }
+.mode-arrow { color: var(--student-muted); font-size: 18px; }
+.mode-card--primary { background: var(--brand-gradient); color: var(--brand-on-solid); border-color: transparent; }
+.mode-card--primary :is(.mode-choice > span, .mode-arrow, .mode-icon) { color: var(--brand-on-solid); }
+.mode-card--primary .mode-icon { background: color-mix(in srgb, var(--brand-on-solid) 16%, transparent); }
+@media (hover: hover) {
+  .mode-card:hover { border-color: var(--student-accent); box-shadow: var(--workbench-control-shadow); }
+}
 .mode-page a:focus-visible { outline: 2px solid var(--student-accent); outline-offset: 3px; }
-.task-detail { grid-area: detail; min-width: 0; border-radius: 14px; border: 1px solid var(--student-border); padding: 20px clamp(16px,2.1vw,28px); background: var(--student-surface); }
-.task-detail > h2 { margin-bottom: 14px; }
+.task-detail { grid-area: detail; min-width: 0; box-shadow: var(--portal-shadow); border-radius: var(--portal-radius); border: 1px solid var(--student-border); padding: 24px clamp(16px,2.1vw,28px); background: var(--student-surface); }
+.task-detail > h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+.task-detail > h2 .el-icon { color: var(--student-accent); font-size: 20px; }
+.task-detail :deep(.el-collapse-item__header) { min-height: 56px; height: auto; text-align: left; overflow-wrap: anywhere; }
+.task-detail :deep(.el-collapse-item__wrap) { border-bottom-color: var(--portal-line); }
+.task-detail :deep(.el-collapse-item:last-child .el-collapse-item__wrap) { border-bottom: 0; }
 .task-detail :deep(.el-collapse) { --el-collapse-header-bg-color: transparent; --el-collapse-content-bg-color: transparent; --el-collapse-border-color: var(--student-border); }
 .task-detail__section-title { font-size: 15px; color: var(--student-text); font-weight: 600; }
-.task-detail__section-body { max-width: 100%; color: var(--student-text); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.task-detail__section-body { max-width: 100%; color: var(--portal-secondary); font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
 .task-empty { font-size: 14px; color: var(--student-muted); }
 .task-detail__section-body :deep(p) {
   margin: 0 0 0.5em;
@@ -189,7 +214,7 @@ watch(
 .task-detail__section-body :deep(code) {
   background: var(--markdown-code-bg);
   border-radius: 4px;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 .task-detail__section-body :deep(pre) {
   padding: 10px;
@@ -210,7 +235,15 @@ watch(
   color: var(--panel-muted);
 }
 
-/* 右栏：标题 + 卡片 */
+@media (max-width: 560px) {
+  .task-heading { gap: 12px; margin: 16px 0; }
+  .task-mark { width: 44px; height: 44px; font-size: 24px; border-radius: 13px; }
+  .task-meta { gap: 5px 8px; }
+  .task-meta span + span { padding-left: 8px; }
+  .mode-card { padding: 16px; gap: 10px; }
+  .mode-cards { gap: 10px; }
+  .task-detail { padding-block: 18px; }
+}
 
 @media (max-width: 900px) {
   .mode-main { grid-template-columns: minmax(0,1fr); grid-template-areas: "choice" "detail"; }

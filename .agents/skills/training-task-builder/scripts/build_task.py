@@ -1,4 +1,4 @@
-"""把普通线性 Dify 工作流和教学配方转换成平台任务配置。"""
+"""用在线实训系统的线性工作流和教学配方生成任务配置。"""
 
 import argparse
 from copy import deepcopy
@@ -10,7 +10,7 @@ import sys
 
 NODE_TYPES = {"start", "template-transform", "llm", "end"}
 NODE_LABELS = {"template-transform": "模板转换", "llm": "LLM", "end": "结束"}
-WORKFLOW_METADATA = ("features", "environment_variables", "conversation_variables")
+FLOW_VERSION = "training.flow/1"
 # 用学生属性面板实际写入的字段。结构化映射可核对，开放式模板和提示词按已配置校验。
 EDITABLE_FIELDS = {
     "template-transform": {
@@ -23,22 +23,11 @@ EDITABLE_FIELDS = {
     },
     "end": {"data.outputs": ("输出变量", [], True)},
 }
-DIFY_REFERENCE = re.compile(r"\{\{#([^.#]+)\.([^#]+)#\}\}")
+PROMPT_REFERENCE = re.compile(r"\{\{#([^.#]+)\.([^#]+)#\}\}")
 
 
 def read_object(path):
-    text = path.read_text(encoding="utf-8-sig")
-    if path.suffix.lower() in {".yaml", ".yml"}:
-        try:
-            import yaml
-        except ImportError as exc:
-            raise ValueError("读取 YAML 需要 PyYAML，也可使用同结构的 JSON DSL") from exc
-        try:
-            data = yaml.safe_load(text)
-        except yaml.YAMLError as exc:
-            raise ValueError(f"{path.name} 不是有效的 YAML") from exc
-    else:
-        data = json.loads(text)
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError(f"{path.name} 的根节点应为对象")
     return data
@@ -47,7 +36,7 @@ def read_object(path):
 def ordered_nodes(graph):
     """沿实际连线读取顺序，避免使用 DSL 节点数组的布局顺序。"""
     if not isinstance(graph, dict):
-        raise ValueError("DSL 缺少 workflow.graph")
+        raise ValueError("工作流缺少 graph")
     nodes, edges = graph.get("nodes"), graph.get("edges")
     if not isinstance(nodes, list) or len(nodes) < 2 or not isinstance(edges, list):
         raise ValueError("答案图至少需要开始、结束节点和连线")
@@ -58,7 +47,10 @@ def ordered_nodes(graph):
         node_id, node_type = node.get("id"), node["data"].get("type")
         if not isinstance(node_id, str) or not node_id.strip() or node_id in by_id:
             raise ValueError("节点 ID 必须为唯一的非空字符串")
-        if not isinstance(node_type, str) or node_type not in NODE_TYPES or node.get("parentId") or node.get("parentNode"):
+        # 任务生成器只接受一层顺序图，布局字段与平台编译器共用同一命名。
+        if set(node) - {"id", "data", "position", "width", "height", "zIndex"}:
+            raise ValueError(f"节点 {node_id} 含不支持的布局或容器字段")
+        if not isinstance(node_type, str) or node_type not in NODE_TYPES:
             raise ValueError(f"节点 {node_id} 的类型或所在容器超出当前支持范围")
         by_id[node_id] = node
 
@@ -71,7 +63,7 @@ def ordered_nodes(graph):
             raise ValueError("连线必须指定 ID、源节点和目标节点")
         if source not in by_id or target not in by_id or edge_id in edge_ids:
             raise ValueError(f"连线 {edge_id} 有不存在的端点或重复 ID")
-        if source in outgoing or target in incoming or edge.get("sourceHandle", "source") != "source":
+        if source in outgoing or target in incoming or edge.get("port", "source") != "source":
             raise ValueError("答案工作流必须是一条不含分支的单链")
         outgoing[source] = edge
         incoming.add(target)
@@ -105,7 +97,7 @@ def referenced_ids(value):
         for child in value:
             yield from referenced_ids(child)
     elif isinstance(value, str):
-        yield from (match[0] for match in DIFY_REFERENCE.findall(value))
+        yield from (match[0] for match in PROMPT_REFERENCE.findall(value))
 
 
 def field_parent(node, field_path):
@@ -181,22 +173,14 @@ def recipe_details(recipe, start):
 
 
 def compile_task(dsl, recipe):
-    app, workflow = dsl.get("app"), dsl.get("workflow")
-    if not isinstance(app, dict) or app.get("mode") != "workflow" or not isinstance(workflow, dict):
-        raise ValueError("请输入 app.mode 为 workflow 的 Dify DSL")
-    graph = workflow.get("graph")
+    if set(dsl) != {"flowVersion", "graph"} or dsl.get("flowVersion") != FLOW_VERSION:
+        raise ValueError("请输入 training.flow/1 格式的工作流 JSON")
+    graph = dsl["graph"]
     nodes, edges = ordered_nodes(graph)
     details = recipe_details(recipe, nodes[0])
     by_id = {node["id"]: node for node in nodes}
     template = deepcopy(graph)
     template_by_id = {node["id"]: node for node in template["nodes"]}
-    metadata = {field: workflow[field] for field in WORKFLOW_METADATA if field in workflow}
-    env = metadata.get("environment_variables", [])
-    if not isinstance(env, list) or any(
-        not isinstance(var, dict) or "secret" in (var.get("value_type"), var.get("type")) for var in env
-    ):
-        raise ValueError("请使用不含 secret 环境变量的 DSL")
-
     omitted_ids = recipe.get("omitNodes", [])
     if not isinstance(omitted_ids, list) or any(
         not isinstance(node_id, str) or node_id not in by_id or by_id[node_id]["data"]["type"] == "start"
@@ -306,8 +290,8 @@ def compile_task(dsl, recipe):
         "schemaVersion": 1,
         "mode": "workflow",
         **details,
-        "templateGraph": {"graph": template, **metadata},
-        "answerGraph": {"graph": graph, **metadata},
+        "templateGraph": {"flowVersion": FLOW_VERSION, "graph": template},
+        "answerGraph": {"flowVersion": FLOW_VERSION, "graph": graph},
         "standardStepProtocol": {"mode": "STANDARD", "version": "v1", "steps": steps},
     }
 
@@ -335,7 +319,7 @@ def compile_stdin():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stdin", action="store_true", help="从标准输入读取 DSL 和配方 JSON，并输出任务配置")
-    parser.add_argument("dsl", nargs="?", type=Path, help="Dify DSL，支持 YAML 和 JSON")
+    parser.add_argument("dsl", nargs="?", type=Path, help="training.flow/1 工作流 JSON")
     parser.add_argument("recipe", nargs="?", type=Path, help="教学配方 JSON")
     parser.add_argument("output", nargs="?", type=Path, help="生成的任务配置 JSON")
     args = parser.parse_args()

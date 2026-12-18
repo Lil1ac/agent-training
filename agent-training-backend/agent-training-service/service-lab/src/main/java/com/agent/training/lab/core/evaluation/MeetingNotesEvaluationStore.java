@@ -8,6 +8,8 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.*;
@@ -18,11 +20,13 @@ public class MeetingNotesEvaluationStore {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ParallelEvaluationCases parallel;
+    private final GradingCheckpoints checkpoints;
 
     public MeetingNotesEvaluationStore(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.parallel = new ParallelEvaluationCases(jdbc);
+        this.checkpoints = new GradingCheckpoints(jdbc, mapper);
     }
 
     public void enqueue(UUID submission) {
@@ -55,8 +59,15 @@ public class MeetingNotesEvaluationStore {
                    SET status='PENDING', retry_case_index=?, capacity_retries=0, available_at=CURRENT_TIMESTAMP
                  WHERE submitted_run_id=? AND evaluation_type=? AND status='ERROR'
                    AND retry_case_index IS NULL AND ? >= 0 AND ? < total_cases
+                   AND case_results->CAST(? AS integer)->>'status' IN ('ERROR','REVIEW_REQUIRED')
                    AND jsonb_array_length(case_results)=total_cases AND case_results=CAST(? AS jsonb)
-                """, index, submission, kind.name(), index, index, expectedCases) == 1;
+                """, index, submission, kind.name(), index, index, index, expectedCases) == 1;
+    }
+
+    Set<Integer> gradingCases(UUID submission) {
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT case_index FROM lab_evaluation_answer WHERE submitted_run_id=?
+                """, Integer.class, submission));
     }
 
     @Transactional
@@ -86,7 +97,12 @@ public class MeetingNotesEvaluationStore {
 
         // 先让在途用例少的答卷获得机会。同占位时让出给最久未派发的答卷。
         var selection = jdbc.query("""
-                SELECT submitted_run_id, evaluation_type, retry_case_index, jsonb_array_length(case_results), capacity_retries
+                SELECT submitted_run_id, evaluation_type, retry_case_index, jsonb_array_length(case_results), capacity_retries,
+                       retry_case_index IS NOT NULL AND (
+                           (case_results->retry_case_index->>'retryMode')='GRADE'
+                           OR jsonb_typeof(case_results->retry_case_index->'judgments')='array'
+                           OR EXISTS (SELECT 1 FROM lab_evaluation_answer a
+                                       WHERE a.submitted_run_id=e.submitted_run_id AND a.case_index=e.retry_case_index))
                   FROM lab_workflow_evaluation e
                  WHERE status IN ('PENDING','RUNNING') AND claim_token IS NULL AND available_at<=statement_timestamp()
                    AND (NOT EXISTS (SELECT 1 FROM lab_workflow_evaluation_case c WHERE c.submitted_run_id=e.submitted_run_id)
@@ -99,7 +115,7 @@ public class MeetingNotesEvaluationStore {
                           available_at, submitted_run_id
                  LIMIT 1 FOR UPDATE OF e SKIP LOCKED
                 """, (row, i) -> new Candidate(row.getObject(1, UUID.class), Kind.valueOf(row.getString(2)),
-                row.getObject(3, Integer.class), row.getInt(4), row.getInt(5))).stream().findFirst().orElse(null);
+                row.getObject(3, Integer.class), row.getInt(4), row.getInt(5), row.getBoolean(6))).stream().findFirst().orElse(null);
         if (selection == null) return null;
         UUID token = UUID.randomUUID();
         if (selection.retryIndex() == null && selection.kind() != Kind.MEETING_NOTES) {
@@ -107,11 +123,11 @@ public class MeetingNotesEvaluationStore {
         }
         jdbc.update("""
                 UPDATE lab_workflow_evaluation SET status='RUNNING', claim_token=?, prepared_token=?,
-                    claim_until=CURRENT_TIMESTAMP + INTERVAL '3 minutes' WHERE submitted_run_id=?
+                    claim_until=clock_timestamp() + INTERVAL '3 minutes' WHERE submitted_run_id=?
                 """, token, token, selection.id());
         boolean retry = selection.retryIndex() != null;
         return new Claim(selection.id(), token, retry ? selection.retryIndex() : selection.completed(),
-                selection.retries(), selection.kind(), retry, false);
+                selection.retries(), selection.kind(), retry, false, selection.gradeOnly());
     }
 
     /** 先持久化执行边界。此后进程退出，即使尚未收到终态也不能自动重放。 */
@@ -126,10 +142,38 @@ public class MeetingNotesEvaluationStore {
         return jdbc.update("""
                 UPDATE lab_workflow_evaluation SET prepared_token=NULL,
                     first_started_at=COALESCE(first_started_at,clock_timestamp()),
-                    claim_until=CURRENT_TIMESTAMP + INTERVAL '3 minutes'
+                    claim_until=clock_timestamp() + INTERVAL '3 minutes'
                  WHERE submitted_run_id=? AND status='RUNNING' AND claim_token=? AND prepared_token=?
-                   AND claim_until>CURRENT_TIMESTAMP
+                   AND claim_until>clock_timestamp()
                 """, claim.id(), claim.token(), claim.token()) == 1;
+    }
+
+    String gradingPolicy(Claim claim, Object config, String instructions) {
+        return checkpoints.policy(claim, config, instructions);
+    }
+
+    Optional<GradingWork> readAnswer(Claim claim, UUID version, String policy) {
+        if (!claim.gradeOnly()) throw new IllegalArgumentException("只有评分阶段可以读取原作答");
+        return checkpoints.read(claim, version, policy);
+    }
+
+    /** 只在同一短事务中落下作答并归还执行位。新领取令牌只负责评分。 */
+    @Transactional
+    public boolean queueGrade(Claim claim, UUID version, String policy, GradingWork work) {
+        if (claim.gradeOnly()) return false;
+        String fallback = serialize(work.unavailable("语义评分未完成，已保留原作答"));
+        boolean released = claim.parallelCase() ? parallel.releaseForGrading(claim, fallback) : claim.retry() && jdbc.update("""
+                UPDATE lab_workflow_evaluation
+                   SET status='PENDING', claim_token=NULL, claim_until=NULL, capacity_retries=0,
+                       case_results=jsonb_set(case_results, ARRAY[retry_case_index::text], CAST(? AS jsonb), false),
+                       available_at=clock_timestamp()
+                 WHERE submitted_run_id=? AND status='RUNNING' AND retry_case_index=? AND claim_token=?
+                   AND prepared_token IS NULL AND claim_until>clock_timestamp()
+                """, fallback, claim.id(), claim.caseIndex(), claim.token()) == 1;
+        if (!released) return false;
+        checkpoints.insert(claim, version, policy, work);
+        if (claim.parallelCase()) parallel.publish(claim.id());
+        return true;
     }
 
     @Transactional
@@ -147,7 +191,7 @@ public class MeetingNotesEvaluationStore {
                          WHEN ?='FAILED' OR case_results @> '[{"status":"FAILED"}]'::jsonb THEN 'FAILED'
                          ELSE 'PASSED' END,
                        reason=COALESCE(?, reason), claim_token=NULL, claim_until=NULL, available_at=CURRENT_TIMESTAMP
-                 WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>CURRENT_TIMESTAMP
+                 WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>clock_timestamp()
                 """, serialize(List.of(result)), total, result.status().name(), last, result.status().name(),
                 result.status().name(), result.reason(), claim.id(), claim.token()) == 1;
     }
@@ -159,7 +203,7 @@ public class MeetingNotesEvaluationStore {
                     SELECT submitted_run_id,
                            jsonb_set(case_results, ARRAY[retry_case_index::text], CAST(? AS jsonb), false) AS cases
                       FROM lab_workflow_evaluation
-                     WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>CURRENT_TIMESTAMP
+                     WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>clock_timestamp()
                        AND retry_case_index=? AND total_cases=? AND jsonb_array_length(case_results)=total_cases
                      FOR UPDATE
                 )
@@ -192,7 +236,7 @@ public class MeetingNotesEvaluationStore {
                     capacity_retries=capacity_retries+1,
                     capacity_refusals=capacity_refusals+1, available_at=CURRENT_TIMESTAMP + INTERVAL '5 seconds',
                     claim_token=NULL, claim_until=NULL
-                WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>CURRENT_TIMESTAMP
+                WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>clock_timestamp()
                 """, exhausted, exhausted, exhausted, claim.id(), claim.token());
     }
 
@@ -204,7 +248,7 @@ public class MeetingNotesEvaluationStore {
         }
         jdbc.update("""
                 UPDATE lab_workflow_evaluation SET status=?, claim_token=NULL, claim_until=NULL, retry_case_index=NULL, reason=?
-                WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>CURRENT_TIMESTAMP
+                WHERE submitted_run_id=? AND claim_token=? AND status='RUNNING' AND claim_until>clock_timestamp()
                 """, status.name(), reason, claim.id(), claim.token());
     }
 
@@ -226,10 +270,11 @@ public class MeetingNotesEvaluationStore {
 
     record State(Status status, List<Case> cases, Integer totalCases, String reason, String reviewReason,
                  UUID reviewerId, Kind kind, String rawCases, String studentFeedback) {}
-    record Candidate(UUID id, Kind kind, Integer retryIndex, int completed, int retries) {}
-    public record Claim(UUID id, UUID token, int caseIndex, int capacityRetries, Kind kind, boolean retry, boolean parallelCase) {
+    record Candidate(UUID id, Kind kind, Integer retryIndex, int completed, int retries, boolean gradeOnly) {}
+    public record Claim(UUID id, UUID token, int caseIndex, int capacityRetries, Kind kind, boolean retry,
+                        boolean parallelCase, boolean gradeOnly) {
         public Claim(UUID id, UUID token, int caseIndex, int capacityRetries, Kind kind, boolean retry) {
-            this(id, token, caseIndex, capacityRetries, kind, retry, false);
+            this(id, token, caseIndex, capacityRetries, kind, retry, false, false);
         }
     }
 }

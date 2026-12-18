@@ -9,36 +9,9 @@
         @update:temperature="onTemperatureChange"
         @update:completion-params="onCompletionParamsChange"
       />
-      <div v-if="modelPersonalityText" class="model-personality-card">
-        <span class="model-personality-label">模型特点</span>
-        <p class="model-personality-text">{{ modelPersonalityText }}</p>
-      </div>
     </div>
-    <!-- 聊天工作流：记忆（仅开启/关闭 + 窗口大小） -->
-    <div v-if="isChatWorkflow" class="memory-section">
-      <div class="section-header">
-        <h4>记忆</h4>
-        <el-switch
-          v-model="memoryWindowEnabled"
-          :disabled="!canEdit('data.memory.window.enabled')"
-          active-text="启用"
-          @change="onMemoryWindowEnabledChange"
-        />
-      </div>
-      <p class="form-tip">启用后保留最近 N 轮对话，供多轮上下文使用。</p>
-      <template v-if="memoryWindowEnabled">
-        <el-form-item label="对话轮数" class="memory-window-size-item">
-          <el-input-number
-            v-model="memoryWindowSize"
-            :min="1"
-            :max="100"
-            :disabled="!canEdit('data.memory.window.size')"
-            controls-position="right"
-            @change="onMemoryWindowSizeChange"
-          />
-        </el-form-item>
-      </template>
-    </div>
+    <NativeChatWindow v-if="isChatWorkflow" :value="formData.history_turns"
+      :disabled="!canEdit('data.history_turns')" @change="updateField('data.history_turns', $event)" />
     <div class="context-section">
       <div class="section-header">
         <span class="section-title-wrap">
@@ -146,9 +119,10 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { Plus, Delete, CopyDocument, Operation, QuestionFilled } from '@element-plus/icons-vue'
 import ModelSelectAndConfig from '../shared/ModelSelectAndConfig.vue'
+import NativeChatWindow from '../shared/NativeChatWindow.vue'
 import InsertVariablePopover from '../shared/InsertVariablePopover.vue'
 import VariableChipInput from '../shared/VariableChipInput.vue'
-import { getModelPersonality } from '@/config/defaultModel'
+import { completionForModel, isEcnuChat } from '@/config/modelParameters'
 import type { WorkflowModel } from '@/api/modelCatalogApi'
 import type { VariableGroup, VariableOption } from '../../composables/usePromptVariableGroups'
 import { randomUUID } from '@/utils/uuid'
@@ -159,7 +133,7 @@ const props = withDefaults(
     updateField: (path: string, value: any) => void
     canEdit: (path: string) => boolean
     variableGroups: VariableGroup[]
-    /** 是否为聊天工作流（advanced-chat），为 true 时显示记忆配置 */
+    /** 是否为聊天工作流（chat），为 true 时显示记忆配置 */
     isChatWorkflow?: boolean
     /** 当前编辑的节点 id，用于上下文来源中排除自身，避免自引用 */
     nodeId?: string
@@ -169,64 +143,11 @@ const props = withDefaults(
 
 const formData = computed(() => props.formData ?? {})
 
-/** 模型性格卡片文案（引导非专业学生选型） */
-const modelPersonalityText = computed(() => {
-  const model = props.formData?.model
-  return getModelPersonality(model?.provider, model?.name)
-})
-
 const contextEnabled = computed({
   get: () => Boolean(props.formData?.context?.enabled),
   set: () => {}
 })
 
-// 记忆（仅聊天工作流）
-function ensureMemory() {
-  const d = props.formData
-  if (!d.memory) d.memory = { window: { size: 50, enabled: false }, role_prefix: { user: '', assistant: '' }, query_prompt_template: '{{#sys.query#}}\n\n{{#sys.files#}}' }
-  if (!d.memory.window) d.memory.window = { size: 50, enabled: false }
-  if (!d.memory.role_prefix) d.memory.role_prefix = { user: '', assistant: '' }
-  if (d.memory.query_prompt_template === undefined) d.memory.query_prompt_template = '{{#sys.query#}}\n\n{{#sys.files#}}'
-}
-
-/** 将完整 memory 对象同步到 store，确保保存/同步到 Dify 时包含完整配置 */
-function syncFullMemoryToStore() {
-  ensureMemory()
-  const m = props.formData.memory
-  const full = {
-    window: { size: Number(m?.window?.size) || 50, enabled: Boolean(m?.window?.enabled) },
-    role_prefix: m?.role_prefix ?? { user: '', assistant: '' },
-    query_prompt_template: m?.query_prompt_template ?? '{{#sys.query#}}\n\n{{#sys.files#}}'
-  }
-  props.updateField('data.memory', full)
-}
-
-const memoryWindowEnabled = computed({
-  get: () => Boolean(props.formData?.memory?.window?.enabled),
-  set: (v: boolean) => {
-    ensureMemory()
-    props.formData.memory.window.enabled = v
-    syncFullMemoryToStore()
-  }
-})
-const memoryWindowSize = computed({
-  get: () => Number(props.formData?.memory?.window?.size) || 50,
-  set: (v: number) => {
-    ensureMemory()
-    props.formData.memory.window.size = v
-    syncFullMemoryToStore()
-  }
-})
-function onMemoryWindowEnabledChange(val: boolean) {
-  ensureMemory()
-  props.formData.memory.window.enabled = val
-  syncFullMemoryToStore()
-}
-function onMemoryWindowSizeChange(val: number) {
-  ensureMemory()
-  props.formData.memory.window.size = val
-  syncFullMemoryToStore()
-}
 const contextSourceOptions = computed(() => {
   const currentId = props.nodeId || ''
   const groups = (props.variableGroups || []).filter(
@@ -364,7 +285,8 @@ function onModelChange(selection: WorkflowModel) {
     ...props.formData.model,
     provider: selection.provider,
     name: selection.model,
-    mode: selection.mode
+    mode: selection.mode,
+    completion_params: completionForModel(selection.provider, selection.model, props.formData.model?.completion_params)
   })
 }
 
@@ -377,8 +299,10 @@ function onTemperatureChange(val: number) {
 function onCompletionParamsChange(params: Record<string, number | boolean | undefined>) {
   const data = props.formData
   if (!data?.model) return
-  if (!data.model.completion_params) data.model.completion_params = {}
-  Object.assign(data.model.completion_params, params)
+  // 切换校方配置后不再合并旧的 Top K、种子等字段。
+  data.model.completion_params = isEcnuChat(data.model.provider, data.model.name)
+    ? completionForModel(data.model.provider, data.model.name, params)
+    : { ...data.model.completion_params, ...params }
   props.updateField('data.model.completion_params', data.model.completion_params)
 }
 
@@ -415,22 +339,12 @@ function onContextSourceChange(key: string | null) {
 .llm-node-config .model-select-and-config {
   margin-bottom: var(--config-gap-md);
 }
-.memory-section,
 .context-section {
   margin-bottom: var(--config-gap-lg);
   padding: var(--config-gap-md);
   background: var(--config-section-bg);
   border-radius: var(--config-section-radius);
   border: 1px solid var(--config-section-border);
-}
-.memory-section .section-header {
-  margin-bottom: var(--config-gap-sm);
-}
-.memory-window-size-item {
-  margin-bottom: var(--config-gap-sm);
-}
-.memory-section .form-tip {
-  margin-top: var(--config-gap-xs);
 }
 .context-section .section-header {
   margin-bottom: var(--config-gap-sm);
@@ -468,26 +382,6 @@ function onContextSourceChange(key: string | null) {
   font-size: 14px;
   color: var(--config-tip-color);
   cursor: help;
-}
-.model-personality-card {
-  margin-top: var(--config-gap-sm);
-  padding: var(--config-gap-sm) var(--config-gap-md);
-  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
-  border-radius: var(--config-section-radius);
-  border-left: 3px solid var(--el-color-primary);
-}
-.model-personality-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--config-tip-color);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-.model-personality-text {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--config-title-color);
-  line-height: 1.45;
 }
 .llm-node-config .form-tip {
   font-size: var(--config-tip-size);

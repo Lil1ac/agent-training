@@ -27,7 +27,7 @@
 
 ## 复现
 
-准备本地 PostgreSQL 15、Redis 7、Java 17 及仓库的 Dify Python 镜像。Python 镜像只提供 HTTP 发压器的 h11 库，不会启动 Dify 或调用模型。脚本为每次实验生成唯一的 Compose 项目、测试身份和签名密钥，结束后清理本次容器和卷。
+准备本地 PostgreSQL 15、Redis 7 和 Java 17。发压器使用 [Python 镜像](../../../../scripts/runtime/snapshot_cold/Dockerfile)，只依赖 h11。脚本为每次实验生成唯一的 Compose 项目、测试身份和签名密钥，结束后清理本次容器和卷。
 
 ```powershell
 mvn -f agent-training-backend/pom.xml -pl agent-training-service/service-task -am package

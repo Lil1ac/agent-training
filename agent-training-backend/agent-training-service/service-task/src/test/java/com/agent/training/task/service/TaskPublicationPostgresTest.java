@@ -2,7 +2,7 @@ package com.agent.training.task.service;
 
 import com.agent.training.common.handler.MyUUIDTypeHandler;
 import com.agent.training.task.converter.TaskConverter;
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.model.client.PlatformModelClient;
 import com.agent.training.model.dto.PlatformModelBinding;
 import com.agent.training.task.dto.KnowledgeQaGradingConfig;
@@ -110,6 +110,40 @@ class TaskPublicationPostgresTest {
     }
 
     @Test
+    void publicationValidatesTemplatesAndFreezesModeWithoutInjectingChatInput() {
+        var draft = create();
+        draft.setTemplateGraph("""
+                {"graph":{"nodes":[{"id":"s","data":{"type":"start","variables":[]}}],"edges":[]}}
+                """);
+        var id = draft.getId();
+        drafts.updateTask(id, draft);
+        var original = publish(id);
+        var edit = converter.toDTO(original);
+        assertThat(publish(id).getPublishedVersionId()).isEqualTo(original.getPublishedVersionId());
+        var template = edit.getTemplateGraph();
+        var withVariables = new java.util.LinkedHashMap<>(template);
+        withVariables.put("unsupported", java.util.List.of(java.util.Map.of("name", "example")));
+        edit.setTemplateGraph(withVariables);
+        drafts.updateTask(id, converter.toEntity(edit));
+        assertThatThrownBy(() -> publish(id)).hasMessageContaining("不支持的配置项");
+        edit.setTemplateGraph(template);
+        edit.setWorkflowMode("unsupported");
+        assertThatThrownBy(() -> drafts.updateTask(id, converter.toEntity(edit))).hasMessageContaining("模式不受支持");
+        assertThat(count()).isOne();
+
+        // 教学底图可只有开始节点。切到聊天模式生成新快照，不能给旧图补写隐式 query。
+        edit.setWorkflowMode("chat");
+        drafts.updateTask(id, converter.toEntity(edit));
+        var chat = publish(id);
+        assertThat(chat.getPublishedVersionId()).isNotEqualTo(original.getPublishedVersionId());
+        assertThat(chat.getWorkflowMode()).isEqualTo("chat");
+        assertThat(publications.getVersion(id, chat.getPublishedVersionId()).getTemplateGraph()).isEqualTo(template);
+        assertThat(publish(id).getPublishedVersionId()).isEqualTo(chat.getPublishedVersionId());
+        assertThat(publications.getVersion(id, original.getPublishedVersionId()).getWorkflowMode()).isEqualTo("workflow");
+        assertThat(count()).isEqualTo(2);
+    }
+
+    @Test
     void rollbackDoesNotPrewarmAndCommittedVersionIsCached() {
         var task = create();
         var tx = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
@@ -201,22 +235,12 @@ class TaskPublicationPostgresTest {
     }
 
     @Test
-    void legacyPublishedTasksAreBackfilledOnceWithoutPublishingDrafts() throws Exception {
+    void missingPublicationCannotExposeDraft() {
         var published = create();
-        var draft = create();
-        jdbc.update("UPDATE task_repository SET publish_status='PUBLISHED',tags='循环, 对话' WHERE id=?", published.getId());
+        jdbc.update("UPDATE task_repository SET publish_status='PUBLISHED' WHERE id=?", published.getId());
         assertThatThrownBy(() -> publications.effective(drafts.getTaskById(published.getId())))
-                .hasMessageContaining("迁移");
-        apply("db/migration/V20261115_task_publication.sql");
-        UUID version = drafts.getTaskById(published.getId()).getPublishedVersionId();
-        apply("db/migration/V20261115_task_publication.sql");
-        var current = publications.effective(drafts.getTaskById(published.getId()));
-        assertThat(current.getPublishedVersionId()).isEqualTo(version);
-        assertThat(current.getTags()).containsExactly("循环", "对话");
-        assertThat(current.getTemplateGraph()).containsKey("graph");
-        assertThat(drafts.getTaskById(draft.getId()).getPublishedVersionId()).isNull();
-        assertThat(publish(published.getId()).getPublishedVersionId()).isEqualTo(version);
-        assertThat(count()).isEqualTo(1);
+                .hasMessageContaining("发布版本缺失");
+        assertThat(count()).isZero();
     }
 
     @Test
@@ -300,9 +324,8 @@ class TaskPublicationPostgresTest {
         var graph = """
                 {"graph":{"nodes":[
                   {"id":"start","data":{"type":"start","variables":[{"variable":"question","type":"paragraph","required":true}]}},
-                  {"id":"retrieval","data":{"type":"knowledge-retrieval","dataset_ids":[],
-                    "query_variable_selector":["start","question"],"retrieval_mode":"multiple",
-                    "multiple_retrieval_config":{"top_k":4,"reranking_enable":false}}},
+                  {"id":"retrieval","data":{"type":"knowledge-retrieval","dataset_id":"",
+                    "query_variable_selector":["start","question"],"retrieval":{"top_k":4,"reranking_enable":false}}},
                   {"id":"llm","data":{"type":"llm","model":{"provider":"unit/provider","name":"answer","mode":"chat"},
                     "context":{"enabled":true,"variable_selector":["retrieval","result"]},
                     "prompt_template":[{"role":"system","text":"资料 {{#context#}}"},
@@ -315,9 +338,9 @@ class TaskPublicationPostgresTest {
         task.setId(UUID.randomUUID());
         task.setDeleted(0);
         task.setName("设备借用问答");
-        task.setDifyAppMode("workflow");
+        task.setWorkflowMode("workflow");
         task.setTemplateGraph(graph);
-        task.setDifyGraph(graph);
+        task.setReferenceGraph(graph);
         task.setStandardStepProtocol("""
                 {"mode":"STANDARD","version":"v1","steps":[{"stepId":"answer","index":1,"title":"配置回答","validators":[]}]}
                 """);
@@ -333,11 +356,11 @@ class TaskPublicationPostgresTest {
 
         var first = publish(id).getPublishedVersionId();
         var snapshot = publications.getVersion(id, first);
-        String datasetPath = "/graph/nodes/1/data/dataset_ids";
+        String datasetPath = "/graph/nodes/1/data/dataset_id";
         assertThat(snapshot.getKnowledgeQaGradingEnabled()).isTrue();
-        assertThat(mapper.valueToTree(snapshot.getDifyGraph()).at(datasetPath + "/0").asText()).isEqualTo(dataset.toString());
-        assertThat(mapper.valueToTree(snapshot.getTemplateGraph()).at(datasetPath).isEmpty()).isTrue();
-        assertThat(mapper.readTree(drafts.getTaskById(id).getDifyGraph()).at(datasetPath).isEmpty()).isTrue();
+        assertThat(mapper.valueToTree(snapshot.getReferenceGraph()).at(datasetPath).asText()).isEqualTo(dataset.toString());
+        assertThat(mapper.valueToTree(snapshot.getTemplateGraph()).at(datasetPath).textValue()).isEmpty();
+        assertThat(mapper.readTree(drafts.getTaskById(id).getReferenceGraph()).at(datasetPath).textValue()).isEmpty();
         assertThat(publish(id).getPublishedVersionId()).isEqualTo(first);
         var second = publish(id).getPublishedVersionId();
         assertThat(second).isNotEqualTo(first);
@@ -351,8 +374,10 @@ class TaskPublicationPostgresTest {
         task.setId(UUID.randomUUID());
         task.setDeleted(0);
         task.setName("初始教学要求");
-        task.setDifyAppMode("workflow");
-        task.setTemplateGraph("{\"graph\":{\"nodes\":[{\"id\":\"start\"}],\"edges\":[]}}");
+        task.setWorkflowMode("workflow");
+        task.setTemplateGraph("""
+                {"graph":{"nodes":[{"id":"start","data":{"type":"start","variables":[]}}],"edges":[]}}
+                """);
         task.setPublishStatus("PUBLISHED");
         var created = drafts.createTask(task);
         assertThat(created.getPublishStatus()).isEqualTo("DRAFT");

@@ -1,19 +1,11 @@
 import * as meta from './meta'
 import Config from './Config.vue'
 import { defineNode, ensureArrayField } from '../shared/defineNode'
-import { normalizeStartVariableType } from './startVariables'
-import { normalizeDifyData } from './dsl'
-
-function isStartSystemVariableName(raw: unknown): boolean {
-  const name = String(raw ?? '').trim().toLowerCase()
-  return name === 'query' || name === 'files' || name === 'input' || name === 'sys.query' || name === 'sys.files'
-}
 
 function startVariableTypeTags(vars: any[]): string[] {
-  const types = new Set(vars.map((v: any) => normalizeStartVariableType(v?.type)))
+  const types = new Set(vars.map((v: any) => v.type))
   const tags: string[] = []
-  if (types.has('file') || types.has('file-list')) tags.push('文件')
-  if (types.has('json_object')) tags.push('JSON')
+  if (types.has('file')) tags.push('文件')
   if (types.has('select')) tags.push('选择')
   if (types.has('number') || types.has('checkbox')) tags.push('数字/布尔')
   return tags
@@ -22,10 +14,7 @@ function startVariableTypeTags(vars: any[]): string[] {
 export const definition = defineNode(meta, {
   configComponent: Config,
   canvasSummary(data, context) {
-    const vars = Array.isArray(data.variables) ? data.variables : []
-    const displayVars = context.nodeId === 'sys'
-      ? vars.filter((v: any) => !isStartSystemVariableName(v?.variable ?? v?.label))
-      : vars
+    const displayVars = data.variables
     if (context.nodeId === 'sys') {
       const lines = ['对话输入']
       if (displayVars.length > 0) lines.push(`+ ${displayVars.length} 个自定义输入`)
@@ -41,7 +30,5 @@ export const definition = defineNode(meta, {
     ensureArrayField(data, 'variables')
     return data
   },
-  normalizeDifyData,
   sidebar: { category: 'start-end', draggable: true }
 })
-

@@ -4,13 +4,13 @@ import com.agent.training.common.exception.BusinessException;
 import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.entity.TaskRepository;
+import com.agent.training.common.workflow.plan.WorkflowCompiler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -34,7 +34,8 @@ public class TaskConfigImportService {
         require(packageData.path("schemaVersion").isIntegralNumber()
                 && packageData.path("schemaVersion").asInt(-1) == 1
                 && packageData.path("schemaVersion").canConvertToInt(), "任务配置版本须为 1");
-        require("workflow".equals(packageData.path("mode").textValue()), "任务配置目前支持普通工作流");
+        boolean chat = "chat".equals(packageData.path("mode").textValue());
+        require(chat || "workflow".equals(packageData.path("mode").textValue()), "任务配置的工作流模式无效");
         TaskConfigGraph.rejectSensitiveData(packageData);
 
         ObjectNode draft = packageData.deepCopy();
@@ -45,17 +46,46 @@ public class TaskConfigImportService {
         normalizeTags(draft);
 
         Set<String> warnings = new LinkedHashSet<>();
-        TaskConfigGraph answer = TaskConfigGraph.read(draft.path("answerGraph"), true, warnings);
-        TaskConfigGraph template = TaskConfigGraph.read(draft.path("templateGraph"), false, warnings);
+        var answerCopy = draft.path("answerGraph");
+        var templateCopy = draft.path("templateGraph");
+        if (chat) {
+            try {
+                answerCopy = WorkflowCompiler.chatGraph(answerCopy);
+                templateCopy = WorkflowCompiler.chatGraph(templateCopy);
+            } catch (IllegalArgumentException invalid) {
+                throw new com.agent.training.common.exception.BusinessException("bad_request", invalid.getMessage());
+            }
+        }
+        TaskConfigGraph answer = TaskConfigGraph.read(answerCopy, true, warnings);
+        TaskConfigGraph template = TaskConfigGraph.read(templateCopy, false, warnings);
         template.requireSubgraphOf(answer);
-        answer.validateReferences(answer);
-        template.validateReferences(answer);
+        answer.validateReferences();
+        template.validateReferences();
         if (draft.path("standardStepProtocol").isMissingNode()) {
             draft.putObject("standardStepProtocol").put("mode", "STANDARD").put("version", "v1").putArray("steps");
         }
         TaskConfigProtocol.validate(draft.path("standardStepProtocol"), template, answer, warnings);
         if (draft.path("testCases").isMissingNode()) draft.putArray("testCases");
         normalizeTestCases(draft.path("testCases"), answer);
+        // 任务包不能携带环境绑定。占位只存在于编译副本，发布和运行仍要求选择授权的真实知识库。
+        JsonNode copy = draft.path("answerGraph").deepCopy();
+        for (var node : copy.path("graph").path("nodes")) {
+            if ("knowledge-retrieval".equals(TaskConfigGraph.type(node))) {
+                ((ObjectNode) node.path("data")).put("dataset_id", new UUID(0L, 0L).toString());
+                warnings.add("请在发布前为知识检索节点选择可用的共享知识库。");
+            } else if ("document-extractor".equals(TaskConfigGraph.type(node))) {
+                // 便携包不携带来源环境的资料 ID。真实执行仍要按运行人和当前索引版本检查。
+                String placeholder = new UUID(0L, 0L).toString();
+                ((ObjectNode) node.path("data")).put("dataset_id", placeholder).put("document_id", placeholder);
+                warnings.add("运行前请选择当前环境中有权限的知识库和文档。");
+            }
+        }
+        try {
+            var plan = chat ? WorkflowCompiler.compileChat(copy) : WorkflowCompiler.compile(copy);
+            for (var test : draft.path("testCases")) plan.bind(test.path("question"));
+        } catch (IllegalArgumentException invalid) {
+            throw new com.agent.training.common.exception.BusinessException("bad_request", invalid.getMessage());
+        }
         return new Preview(draft, List.copyOf(warnings));
     }
 
@@ -63,10 +93,9 @@ public class TaskConfigImportService {
         // 创建与预览共用校验，整份配置仅在通过后执行一次写入。
         ObjectNode draft = preview(packageData).draft().deepCopy();
         draft.remove("schemaVersion");
-        draft.set("difyAppMode", draft.remove("mode"));
-        draft.set("difyGraph", draft.remove("answerGraph"));
+        draft.set("workflowMode", draft.remove("mode"));
+        draft.set("referenceGraph", draft.remove("answerGraph"));
         TaskDTO dto = mapper.convertValue(draft, TaskDTO.class);
-        dto.setDifyGraphUpdatedAt(OffsetDateTime.now());
         TaskRepository task = converter.toEntity(dto);
         task.setRuntimeMonitorTeacherId(teacherId);
         return tasks.createTask(task);

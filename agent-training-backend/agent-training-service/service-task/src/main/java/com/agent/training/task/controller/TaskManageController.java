@@ -8,7 +8,6 @@ import com.agent.training.task.converter.TaskConverter;
 import com.agent.training.task.dto.TaskDTO;
 import com.agent.training.task.dto.TaskVO;
 import com.agent.training.task.entity.TaskRepository;
-import com.agent.training.task.model.FromAppTaskRequest;
 import com.agent.training.task.model.FromGraphTaskRequest;
 import com.agent.training.task.service.TaskConfigExamples;
 import com.agent.training.task.service.TaskConfigImportService;
@@ -73,18 +72,6 @@ public class TaskManageController {
         return taskConverter.toVO(task);
     }
 
-    @Audited(action = "task_from_app", summary = "从应用创建/获取草稿任务")
-    @Operation(summary = "从应用创建/获取草稿任务")
-    @PostMapping("/from-app")
-    public TaskVO createOrGetDraftTaskByApp(@RequestBody FromAppTaskRequest request) {
-        if (request == null || request.getDifyAppId() == null || request.getDifyAppId().trim().isEmpty()) {
-            throw new BusinessException("bad_request", "difyAppId 不能为空");
-        }
-        log.info("基于 Dify App 创建/获取草稿任务: difyAppId={}", request.getDifyAppId().trim());
-        TaskRepository task = taskManageService.createOrGetDraftByApp(request, RequestIdentity.current().self(null));
-        return taskConverter.toVO(task);
-    }
-
     @Audited(action = "task_from_graph", summary = "从工作流图创建教学任务")
     @Operation(summary = "从工作流图创建教学任务")
     @PostMapping("/from-graph")
@@ -92,7 +79,7 @@ public class TaskManageController {
         if (request.name() == null || request.name().isBlank() || request.name().trim().length() > 255) {
             throw new BusinessException("bad_request", "任务名称长度应为 1 到 255 个字符");
         }
-        if (!"workflow".equals(request.mode()) && !"advanced-chat".equals(request.mode())) {
+        if (!"workflow".equals(request.mode()) && !"chat".equals(request.mode())) {
             throw new BusinessException("bad_request", "请选择普通工作流或聊天工作流");
         }
         Map<String, Object> graph = request.graph();
@@ -102,7 +89,7 @@ public class TaskManageController {
         }
         TaskDTO draft = new TaskDTO();
         draft.setName(request.name().trim());
-        draft.setDifyAppMode(request.mode());
+        draft.setWorkflowMode(request.mode());
         draft.setTaskType("流程编排");
         draft.setPublishStatus("DRAFT");
         draft.setTemplateGraph(Map.of("graph", graph));
@@ -137,15 +124,6 @@ public class TaskManageController {
         log.info("任务管理更新任务: id={}", id);
         TaskRepository updated = taskManageService.updateTask(id, taskDTO);
         return taskConverter.toVO(updated);
-    }
-
-    @Audited(action = "pull_task_answer", targetIdParam = "id", summary = "拉取任务答案")
-    @Operation(summary = "拉取任务答案")
-    @PostMapping("/{id}/pull-answer")
-    public TaskVO pullAnswer(@PathVariable("id") UUID id) {
-        log.info("拉取任务答案（Dify 实际 graph）: taskId={}", id);
-        TaskRepository task = taskManageService.pullAnswer(id);
-        return taskConverter.toVO(task);
     }
 
     @Audited(action = "publish_task", targetIdParam = "id", summary = "发布任务")

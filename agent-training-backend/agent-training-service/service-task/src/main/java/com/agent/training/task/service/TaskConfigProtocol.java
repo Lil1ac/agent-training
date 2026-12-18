@@ -16,25 +16,40 @@ import static com.agent.training.task.service.TaskConfigImportService.requiredTe
 
 /** 按实际画布操作检查步骤顺序，防止把学生卡在无法完成的步骤。 */
 final class TaskConfigProtocol {
-    private static final String DATASET_IDS = "data.dataset_ids";
+    private static final String DATASET_ID = "data.dataset_id";
     private static final Set<String> STEP_FIELDS = Set.of("stepId", "index", "title", "guide", "policy", "validators");
     private static final Set<String> POLICY_FIELDS = Set.of("allowMoveNode", "allowDeleteNode", "allowEditNodeIds",
             "targetNodeId", "allowConnect", "editableFields");
     private static final Set<String> NODE_VALIDATOR = Set.of("type", "nodeId", "nodeType", "message");
     private static final Set<String> EDGE_VALIDATOR = Set.of("type", "sourceNodeId", "targetNodeId",
-            "sourceNodeType", "targetNodeType", "message");
+            "sourceNodeType", "targetNodeType", "sourceHandle", "message");
     private static final Set<String> FIELD_VALIDATOR = Set.of("type", "nodeId", "nodeType", "fieldPath", "equalsTo", "message");
-    // 与首版支持节点在教师协议编辑器的可配置项对齐。
-    private static final Map<String, Set<String>> EDITABLE_FIELDS = Map.of(
-            "start", Set.of("data.variables"),
-            "end", Set.of("data.outputs"),
-            "template-transform", Set.of("data.template", "data.variables"),
-            "knowledge-retrieval", Set.of(DATASET_IDS, "data.query_variable_selector", "data.retrieval_mode",
-                    "data.multiple_retrieval_config.top_k", "data.multiple_retrieval_config.reranking_enable",
-                    "data.multiple_retrieval_config.reranking_model", "data.multiple_retrieval_config.reranking_model.provider",
-                    "data.multiple_retrieval_config.reranking_model.model"),
-            "llm", Set.of("data.model", "data.model.name", "data.model.completion_params.temperature",
-                    "data.context.enabled", "data.context.variable_selector", "data.prompt_template"));
+    // 与学生画布允许修改的字段保持一致。
+    private static final Map<String, Set<String>> EDITABLE_FIELDS = Map.ofEntries(
+            Map.entry("start", Set.of("data.variables")),
+            Map.entry("end", Set.of("data.outputs")),
+            Map.entry("template-transform", Set.of("data.template", "data.variables")),
+            Map.entry("knowledge-retrieval", Set.of(DATASET_ID, "data.query_variable_selector",
+                    "data.retrieval.top_k", "data.retrieval.reranking_enable",
+                    "data.retrieval.reranking_model", "data.retrieval.reranking_model.id",
+                    "data.retrieval.search_method")),
+            Map.entry("llm", Set.of("data.model", "data.model.name", "data.model.completion_params.temperature",
+                    "data.context.enabled", "data.context.variable_selector", "data.prompt_template")),
+            Map.entry("if-else", Set.of("data.cases")),
+            Map.entry("variable-aggregator", Set.of("data.output_type", "data.variables")),
+            Map.entry("iteration", Set.of("data.iterator_selector", "data.output_selector", "data.limit",
+                    "data.is_parallel", "data.parallel_nums")),
+            Map.entry("loop", Set.of("data.loop_count", "data.loop_variables", "data.break_conditions", "data.logical_operator")),
+            Map.entry("assigner", Set.of("data.items")),
+            Map.entry("tool", Set.of("data.tool", "data.arguments")),
+            Map.entry("http-request", Set.of("data.endpoint", "data.arguments")),
+            Map.entry("agent", Set.of("data.model", "data.instruction", "data.query", "data.tools", "data.max_steps")),
+            Map.entry("question-classifier", Set.of("data.model", "data.instruction", "data.query", "data.classes")),
+            Map.entry("parameter-extractor", Set.of("data.model", "data.instruction", "data.query", "data.parameters")),
+            Map.entry("list-operator", Set.of("data.selector", "data.order", "data.unique", "data.offset", "data.limit")),
+            Map.entry("code", Set.of("data.code", "data.variables", "data.language", "data.outputs")),
+            Map.entry("answer", Set.of("data.answer")),
+            Map.entry("document-extractor", Set.of("data.dataset_id", "data.document_id")));
 
     private TaskConfigProtocol() {}
 
@@ -109,14 +124,15 @@ final class TaskConfigProtocol {
                 JsonNode expected = validator.path("equalsTo");
                 String nodeType = type(answer.nodes().get(node));
                 // 知识库 ID 与环境绑定，便携参考图可留空。缺少 equalsTo 时，运行时仍要求学生选库。
-                boolean datasetPlaceholder = "knowledge-retrieval".equals(nodeType) && DATASET_IDS.equals(path)
-                        && (expected.isMissingNode() || expected.isNull())
-                        && (target.isMissingNode() || target.isArray() && target.isEmpty());
-                require(matches(target, expected) || datasetPlaceholder,
+                boolean resourceField = ("knowledge-retrieval".equals(nodeType) && DATASET_ID.equals(path))
+                        || ("document-extractor".equals(nodeType) && Set.of(DATASET_ID, "data.document_id").contains(path));
+                boolean unbound = resourceField && (expected.isMissingNode() || expected.isNull())
+                        && (target.isMissingNode() || target.isTextual() && target.textValue().isBlank());
+                require(matches(target, expected) || unbound,
                         label + "的校验与参考答案不一致：" + node + "." + path);
                 EditedField key = new EditedField(node, path);
                 if (!edited.contains(key) && !matches(readField(template.nodes().get(node), path), expected)) {
-                    require("data.title".equals(path) || EDITABLE_FIELDS.get(nodeType).contains(path),
+                    require("data.title".equals(path) || EDITABLE_FIELDS.getOrDefault(nodeType, Set.of()).contains(path),
                             label + "的字段在学生画布中不可编辑：" + node + "." + path);
                     requireEditable(policy, node, path, label);
                     answer.validateStepReferences(node, path, target, availableLinks);
@@ -154,7 +170,7 @@ final class TaskConfigProtocol {
             JsonNode links = policy.path("allowConnect");
             require(links.isArray(), label + "的可编辑连线须为数组");
             links.forEach(link -> {
-                fields(link, Set.of("sourceNodeId", "targetNodeId"), label + "可编辑连线");
+                fields(link, Set.of("sourceNodeId", "targetNodeId", "sourceHandle"), label + "可编辑连线");
                 answerLink(link, answer, label);
             });
         }
@@ -167,9 +183,16 @@ final class TaskConfigProtocol {
     }
 
     private static TaskConfigGraph.Link answerLink(JsonNode validator, TaskConfigGraph answer, String label) {
-        var link = new TaskConfigGraph.Link(answerNode(validator.path("sourceNodeId"), answer, label),
-                answerNode(validator.path("targetNodeId"), answer, label));
-        require(answer.links().contains(link), label + "引用了参考答案中不存在的连线：" + link.source() + " → " + link.target());
+        String source = answerNode(validator.path("sourceNodeId"), answer, label);
+        String target = answerNode(validator.path("targetNodeId"), answer, label);
+        var candidates = answer.links().stream().filter(link -> link.source().equals(source) && link.target().equals(target)
+                && (!validator.has("sourceHandle") || link.port().equals(validator.path("sourceHandle").textValue()))).toList();
+        require(!candidates.isEmpty(), label + "引用了参考答案中不存在的连线：" + source + " → " + target);
+        require(candidates.size() == 1, label + "的连线有多个分支，请指定 sourceHandle");
+        var link = candidates.get(0);
+        if (!"source".equals(link.port())) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) validator).put("sourceHandle", link.port());
+        }
         return link;
     }
 

@@ -6,8 +6,8 @@ import {
   getLoopStartNodeId,
   isLoopStartNodeId,
   LOOP_START_NODE_ID_SUFFIX,
-  type DifyLoopVariable,
-  type DifyLoopBreakCondition
+  type LoopVariable,
+  type LoopBreakCondition
 } from '@/components/workflow/nodes/loop/loopTypes'
 import { getStartNodeIdForNewLoop } from '@/components/workflow/nodes/loop/meta'
 import { getIterationStartNodeId } from '@/components/workflow/nodes/iteration/iterationTypes'
@@ -18,30 +18,15 @@ export {
   getStartNodeIdForNewLoop,
   isLoopStartNodeId,
   LOOP_START_NODE_ID_SUFFIX,
-  type DifyLoopVariable,
-  type DifyLoopBreakCondition
+  type LoopVariable,
+  type LoopBreakCondition
 }
 
 export { getStartNodeIdForNewIteration, getIterationStartNodeId }
 
-/** 获取属于某循环的所有子节点 id（含 loop-start、循环内节点） */
-export function getChildNodeIdsForLoop(
-  loopId: string,
-  nodes: Array<{ id: string; parentNode?: string; data?: { loop_id?: string } }>
-): string[] {
-  return nodes
-    .filter((n) => n.parentNode === loopId || n.data?.loop_id === loopId)
-    .map((n) => n.id)
-}
-
-/** 获取属于某迭代容器的所有子节点 id（含 iteration-start、迭代内节点） */
-export function getChildNodeIdsForIteration(
-  iterationId: string,
-  nodes: Array<{ id: string; parentNode?: string; parentId?: string; data?: { iteration_id?: string } }>
-): string[] {
-  return nodes
-    .filter((n) => n.parentNode === iterationId || n.parentId === iterationId || n.data?.iteration_id === iterationId)
-    .map((n) => n.id)
+/** 容器内的入口与普通子节点具有相同的父节点关系。 */
+export function getChildNodeIds(parent: string, nodes: Array<{ id: string; parentNode?: string }>): string[] {
+  return nodes.filter(node => node.parentNode === parent).map(node => node.id)
 }
 
 /** 获取与给定节点 id 集合相连的边 id 列表 */

@@ -1,4 +1,4 @@
-"""通过真实 Task、Lab、Dify 执行一次考试交卷，再核对异常后自动计分、封榜与最终成绩。"""
+"""通过真实 Task、Lab 执行一次考试交卷，再核对异常后自动计分、封榜与最终成绩。"""
 import json
 import os
 import time
@@ -102,7 +102,7 @@ def run():
                 "INSERT INTO users(id,username,role) VALUES(%s,%s,%s)", (i, "考试" + i.hex[:7], role)
             )
         db.execute(
-            """INSERT INTO task_repository(id,name,dify_app_mode,template_graph,dify_graph,standard_step_protocol,generic_grading,publish_status)
+            """INSERT INTO task_repository(id,name,workflow_mode,template_graph,reference_graph,standard_step_protocol,generic_grading,publish_status)
             VALUES(%s,%s,'workflow',%s,%s,%s,%s,'DRAFT')""",
             (task, safe_name, Jsonb({"graph": g}), Jsonb({"graph": g}), Jsonb(protocol), Jsonb(grading)),
         )
@@ -362,7 +362,7 @@ def run():
         (workdir() / "verified-fixture.json").write_text(
             json.dumps(ids, ensure_ascii=False), encoding="utf8"
         )
-        print("通过公开目录、各角色自主参加、唯一编号、固定版本、Dify 运行与核分、异常后结算和历史名单隔离。")
+        print("通过公开目录、各角色自主参加、唯一编号、固定版本、工作流运行与核分、异常后结算和历史名单隔离。")
 
 
 if __name__ == "__main__":

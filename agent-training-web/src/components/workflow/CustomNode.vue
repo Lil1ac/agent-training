@@ -13,7 +13,7 @@
     :style="{ '--node-ink': getNodeColor(normalizedType), '--branch-height': (72 + sourceHandles.length * 24) + 'px' }"
     @mouseleave="onMouseLeave"
   >
-    <Handle id="target" type="target" :position="Position.Left" class="custom-target-handle" />
+    <Handle v-if="normalizedType !== 'start'" id="target" type="target" :position="Position.Left" class="custom-target-handle" />
     <div class="node-header">
       <el-icon class="node-icon"><component :is="getIcon(normalizedType)" /></el-icon>
       <div class="node-heading">
@@ -110,7 +110,7 @@
       />
     </template>
     <Handle
-      v-else
+      v-else-if="!['end', 'answer', 'loop-end'].includes(normalizedType)"
       id="source"
       type="source"
       :position="Position.Right"
@@ -125,6 +125,7 @@
 import { computed, ref } from 'vue'
 import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Lock, MoreFilled, Plus, Delete, CircleCheck, CircleClose, ChatDotRound, Document } from '@element-plus/icons-vue'
+import { nodeLabel } from '@/utils/workflowGraphSpec'
 import { getCanvasSummary, getNodeColor, getIcon, getNodeTypeLabel, getSourceHandles } from './nodes'
 import { ElMessage } from 'element-plus'
 import { useWorkflowPermission } from '@/components/workflow/composables/useWorkflowPermission'
@@ -216,7 +217,8 @@ const showMultiSourceHandles = computed(() => {
   return sourceHandles.value.length > 0
 })
 
-const nodeTypeLabel = computed(() => (getNodeTypeLabel(normalizedType.value) || props.data?.originalType) ?? '')
+const nodeTypeLabel = computed(() => nodeLabel(normalizedType.value,
+  (getNodeTypeLabel(normalizedType.value) || props.data?.originalType) ?? ''))
 
 /** LLM 节点：模型名（用于徽章展示），支持 data.model 为字符串或对象 { name } */
 const llmModelLabel = computed(() => {
@@ -322,14 +324,18 @@ const executionPopoverMeta = computed(() => {
   width: 204px;
   box-sizing: border-box;
   border: 1px solid var(--workbench-node-border);
-  border-radius: 12px;
-  background: var(--student-surface);
+  border-radius: var(--node-card-radius);
+  background: var(--node-card-bg);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
   box-shadow: var(--workbench-control-shadow);
 }
-.custom-node:hover { border-color: var(--workbench-connector); }
+.custom-node:hover {
+  border-color: var(--workbench-connector);
+  box-shadow: var(--portal-float-shadow);
+}
 .custom-node.is-selected {
   border-color: var(--student-accent);
-  outline: 2px solid var(--student-accent-soft);
+  outline: 3px solid var(--portal-focus);
   outline-offset: 1px;
 }
 .node-header { display: flex; align-items: center; gap: 9px; padding: 12px; }
@@ -350,8 +356,11 @@ const executionPopoverMeta = computed(() => {
   gap: 4px;
   padding: 2px 8px;
   margin-bottom: 6px;
-  background: color-mix(in srgb, var(--node-type-llm) 18%, transparent);
-  color: var(--node-type-llm);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--portal-violet) 12%, var(--node-card-bg));
+  color: color-mix(in srgb, var(--portal-violet) 88%, var(--student-text));
   border-radius: 6px;
   font-size: 11px;
   font-weight: 600;

@@ -17,7 +17,6 @@ import static com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.*;
 final class KnowledgeQaRules {
     private static final String CITATION_CODE = "[A-Z][A-Z0-9_]*-[A-Z0-9_-]{1,31}";
     private static final Pattern CITATION = Pattern.compile("\\[(" + CITATION_CODE + ")]");
-    private static final Pattern INDEXED_CITATION_PREFIX = Pattern.compile("\\A" + CITATION_CODE + "]");
     private static final Pattern SPACES = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final int MAX_EVIDENCE_LENGTH = 2400;
     private static final int MAX_ANSWER_LENGTH = 8000;
@@ -41,13 +40,10 @@ final class KnowledgeQaRules {
                 return new Result(List.of(check("RETRIEVAL", Status.ERROR, "检索来源未能核验")),
                         List.copyOf(evidence), Status.ERROR);
             }
-            String indexedText = Normalizer.normalize(text, Normalizer.Form.NFKC).stripLeading();
-            // Dify 段落索引会移除片段开头的“[”。仅修复已验证来源片段开头的引用，保留原文用于查看评测证据。
-            String verifiableText = INDEXED_CITATION_PREFIX.matcher(indexedText).lookingAt() ? "[" + indexedText : indexedText;
-            Set<String> codes = citations(verifiableText);
+            Set<String> codes = citations(text);
             retrievedCitations.addAll(codes);
             boolean matches = required != null && codes.contains(required)
-                    && normalized(verifiableText).contains(normalized(test.referenceText()));
+                    && normalized(text).contains(normalized(test.referenceText()));
             matchedReference |= matches;
             String label = matches ? required : codes.stream().findFirst().orElse(null);
             evidence.add(new Evidence(label, evidenceText(text, matches ? test.referenceText() : null)));

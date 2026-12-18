@@ -1,0 +1,399 @@
+{
+  "name": "三轮学习计划（离线示例）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "title": "学习计划",
+          "type": "start",
+          "variables": [
+            {
+              "variable": "q",
+              "type": "paragraph",
+              "label": "用英文逗号分隔的学习主题",
+              "required": true
+            },
+            {
+              "variable": "minutes",
+              "type": "number",
+              "label": "每轮分钟数",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 42,
+          "y": 105
+        }
+      },
+      {
+        "id": "split",
+        "data": {
+          "type": "tool",
+          "title": "拆分主题",
+          "tool": "text.split",
+          "arguments": {
+            "text": {
+              "ref": [
+                "s",
+                "q"
+              ]
+            },
+            "separator": ","
+          }
+        },
+        "position": {
+          "x": 334,
+          "y": 105
+        }
+      },
+      {
+        "id": "each",
+        "data": {
+          "type": "iteration",
+          "title": "清理主题",
+          "iterator_selector": [
+            "split",
+            "items"
+          ],
+          "start_node_id": "enter",
+          "output_selector": [
+            "label",
+            "text"
+          ],
+          "is_parallel": true,
+          "parallel_nums": 2,
+          "limit": 4
+        },
+        "position": {
+          "x": 626,
+          "y": 28
+        },
+        "width": 540,
+        "height": 260
+      },
+      {
+        "id": "enter",
+        "data": {
+          "type": "iteration-start",
+          "title": "迭代入口"
+        },
+        "parentId": "each",
+        "position": {
+          "x": 35,
+          "y": 110
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "label",
+        "data": {
+          "title": "去掉两端空格",
+          "type": "tool",
+          "tool": "text.trim",
+          "arguments": {
+            "text": {
+              "ref": [
+                "each",
+                "item"
+              ]
+            }
+          }
+        },
+        "parentId": "each",
+        "position": {
+          "x": 195,
+          "y": 83
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "join",
+        "data": {
+          "type": "tool",
+          "title": "主题清单",
+          "tool": "text.join",
+          "arguments": {
+            "items": {
+              "ref": [
+                "each",
+                "output"
+              ]
+            },
+            "separator": "、"
+          }
+        },
+        "position": {
+          "x": 1246,
+          "y": 105
+        }
+      },
+      {
+        "id": "count",
+        "data": {
+          "type": "loop",
+          "title": "三轮学习时长",
+          "loop_count": 6,
+          "start_node_id": "open",
+          "loop_variables": [
+            {
+              "label": "n",
+              "var_type": "number",
+              "value_type": "constant",
+              "value": "0"
+            },
+            {
+              "label": "total",
+              "var_type": "number",
+              "value_type": "constant",
+              "value": "0"
+            }
+          ],
+          "break_conditions": [
+            {
+              "variable_selector": [
+                "count",
+                "n"
+              ],
+              "comparison_operator": ">=",
+              "value": "3"
+            }
+          ]
+        },
+        "position": {
+          "x": 42,
+          "y": 414
+        },
+        "width": 540,
+        "height": 260
+      },
+      {
+        "id": "open",
+        "data": {
+          "type": "loop-start",
+          "title": "循环入口"
+        },
+        "parentId": "count",
+        "position": {
+          "x": 35,
+          "y": 110
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "inc",
+        "data": {
+          "type": "assigner",
+          "title": "累计时长和轮数",
+          "items": [
+            {
+              "variable_selector": [
+                "count",
+                "n"
+              ],
+              "input_type": "constant",
+              "operation": "+=",
+              "value": "1"
+            },
+            {
+              "variable_selector": [
+                "count",
+                "total"
+              ],
+              "input_type": "variable",
+              "operation": "+=",
+              "value": [
+                "s",
+                "minutes"
+              ]
+            }
+          ]
+        },
+        "parentId": "count",
+        "position": {
+          "x": 195,
+          "y": 83
+        },
+        "zIndex": 1002
+      },
+      {
+        "id": "check",
+        "data": {
+          "type": "if-else",
+          "title": "超过九十分钟",
+          "cases": [
+            {
+              "case_id": "true",
+              "logical_operator": "and",
+              "conditions": [
+                {
+                  "variable_selector": [
+                    "count",
+                    "total"
+                  ],
+                  "comparison_operator": ">",
+                  "value": "90"
+                }
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 626,
+          "y": 488
+        }
+      },
+      {
+        "id": "longPlan",
+        "data": {
+          "title": "建议分开练习",
+          "type": "template-transform",
+          "template": "总时长超过九十分钟，建议分两个时段练习。",
+          "variables": []
+        },
+        "position": {
+          "x": 943,
+          "y": 425
+        }
+      },
+      {
+        "id": "fallback",
+        "data": {
+          "title": "建议连续练习",
+          "type": "template-transform",
+          "template": "可在九十分钟内完成三轮练习。",
+          "variables": []
+        },
+        "position": {
+          "x": 943,
+          "y": 658
+        }
+      },
+      {
+        "id": "merge",
+        "data": {
+          "type": "variable-aggregator",
+          "title": "汇合结果",
+          "output_type": "string",
+          "variables": [
+            [
+              "longPlan",
+              "output"
+            ],
+            [
+              "fallback",
+              "output"
+            ]
+          ]
+        },
+        "position": {
+          "x": 1246,
+          "y": 534
+        }
+      },
+      {
+        "id": "end",
+        "data": {
+          "title": "计划摘要",
+          "type": "end",
+          "outputs": [
+            {
+              "variable": "topics",
+              "value_selector": [
+                "join",
+                "text"
+              ]
+            },
+            {
+              "variable": "minutes",
+              "value_selector": [
+                "count",
+                "total"
+              ]
+            },
+            {
+              "variable": "advice",
+              "value_selector": [
+                "merge",
+                "output"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 1536,
+          "y": 534
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "s",
+        "target": "split",
+        "id": "link0"
+      },
+      {
+        "source": "split",
+        "target": "each",
+        "id": "link1"
+      },
+      {
+        "source": "enter",
+        "target": "label",
+        "id": "link2",
+        "zIndex": 1002
+      },
+      {
+        "source": "each",
+        "target": "join",
+        "id": "link3"
+      },
+      {
+        "source": "join",
+        "target": "count",
+        "id": "link4"
+      },
+      {
+        "source": "open",
+        "target": "inc",
+        "id": "link5",
+        "zIndex": 1002
+      },
+      {
+        "source": "count",
+        "target": "check",
+        "id": "link6"
+      },
+      {
+        "source": "check",
+        "target": "longPlan",
+        "port": "true",
+        "id": "link7"
+      },
+      {
+        "source": "longPlan",
+        "target": "merge",
+        "id": "link9"
+      },
+      {
+        "source": "check",
+        "target": "fallback",
+        "port": "false",
+        "id": "link10"
+      },
+      {
+        "source": "fallback",
+        "target": "merge",
+        "id": "link11"
+      },
+      {
+        "source": "merge",
+        "target": "end",
+        "id": "link12"
+      }
+    ]
+  }
+}

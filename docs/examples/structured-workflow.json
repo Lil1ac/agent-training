@@ -1,0 +1,316 @@
+{
+  "name": "整理练习计划（结构化模型示例）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "输入计划",
+          "variables": [
+            {
+              "variable": "q",
+              "type": "paragraph",
+              "label": "计划描述，例如每轮 25 分钟，练习 3 轮",
+              "required": true
+            },
+            {
+              "variable": "topics",
+              "type": "text-input",
+              "label": "用英文逗号分隔的练习主题",
+              "required": true,
+              "max_length": 160
+            }
+          ]
+        },
+        "position": {
+          "x": 40,
+          "y": 260
+        }
+      },
+      {
+        "id": "split",
+        "data": {
+          "type": "tool",
+          "title": "拆分主题",
+          "tool": "text.split",
+          "arguments": {
+            "text": {
+              "ref": [
+                "s",
+                "topics"
+              ]
+            },
+            "separator": ","
+          }
+        },
+        "position": {
+          "x": 321,
+          "y": 50
+        }
+      },
+      {
+        "id": "unique",
+        "data": {
+          "type": "list-operator",
+          "title": "主题去重",
+          "selector": [
+            "split",
+            "items"
+          ],
+          "input_type": "array[string]",
+          "order": "keep",
+          "unique": true,
+          "offset": 0,
+          "limit": 8
+        },
+        "position": {
+          "x": 620,
+          "y": 50
+        }
+      },
+      {
+        "id": "join",
+        "data": {
+          "type": "tool",
+          "title": "合并主题",
+          "tool": "text.join",
+          "arguments": {
+            "items": {
+              "ref": [
+                "unique",
+                "result"
+              ]
+            },
+            "separator": "、"
+          }
+        },
+        "position": {
+          "x": 1160,
+          "y": 50
+        }
+      },
+      {
+        "id": "route",
+        "data": {
+          "type": "question-classifier",
+          "title": "判断计划是否完整",
+          "model": {
+            "provider": "platform",
+            "name": "ecnu-plus",
+            "mode": "chat"
+          },
+          "query": "{{#s.q#}}",
+          "instruction": "同时写明每轮时长和练习轮数才属于完整计划。",
+          "classes": [
+            {
+              "id": "plan",
+              "name": "计划完整"
+            },
+            {
+              "id": "other",
+              "name": "时间待定"
+            }
+          ]
+        },
+        "position": {
+          "x": 321,
+          "y": 336
+        }
+      },
+      {
+        "id": "extract",
+        "data": {
+          "type": "parameter-extractor",
+          "title": "提取时长与轮数",
+          "model": {
+            "provider": "platform",
+            "name": "ecnu-plus",
+            "mode": "chat"
+          },
+          "query": "{{#s.q#}}",
+          "instruction": "分别提取每轮分钟数和练习轮数。",
+          "parameters": [
+            {
+              "name": "minutes",
+              "type": "number",
+              "description": "每轮分钟数"
+            },
+            {
+              "name": "rounds",
+              "type": "number",
+              "description": "练习轮数"
+            }
+          ]
+        },
+        "position": {
+          "x": 620,
+          "y": 258
+        }
+      },
+      {
+        "id": "duration",
+        "data": {
+          "type": "code",
+          "title": "计算总时长",
+          "language": "training.expr/1",
+          "code": "minutes * rounds",
+          "variables": [
+            {
+              "variable": "minutes",
+              "value_selector": [
+                "extract",
+                "minutes"
+              ]
+            },
+            {
+              "variable": "rounds",
+              "value_selector": [
+                "extract",
+                "rounds"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 887,
+          "y": 258
+        }
+      },
+      {
+        "id": "report",
+        "data": {
+          "type": "template-transform",
+          "title": "时长说明",
+          "template": "共 {{total}} 分钟",
+          "variables": [
+            {
+              "variable": "total",
+              "value_selector": [
+                "duration",
+                "result"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 1160,
+          "y": 258
+        }
+      },
+      {
+        "id": "later",
+        "data": {
+          "type": "template-transform",
+          "title": "提示补充",
+          "template": "请补充每轮时长和练习轮数",
+          "variables": []
+        },
+        "position": {
+          "x": 887,
+          "y": 492
+        }
+      },
+      {
+        "id": "merge",
+        "data": {
+          "type": "variable-aggregator",
+          "title": "汇合说明",
+          "output_type": "string",
+          "variables": [
+            [
+              "report",
+              "output"
+            ],
+            [
+              "later",
+              "output"
+            ]
+          ]
+        },
+        "position": {
+          "x": 1434,
+          "y": 376
+        }
+      },
+      {
+        "id": "z",
+        "data": {
+          "type": "answer",
+          "title": "返回练习计划",
+          "answer": "{{#join.text#}} · {{#merge.output#}}"
+        },
+        "position": {
+          "x": 1700,
+          "y": 205
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "link0",
+        "source": "s",
+        "target": "split"
+      },
+      {
+        "id": "link1",
+        "source": "split",
+        "target": "unique"
+      },
+      {
+        "id": "link2",
+        "source": "unique",
+        "target": "join"
+      },
+      {
+        "id": "link3",
+        "source": "join",
+        "target": "z"
+      },
+      {
+        "id": "link4",
+        "source": "s",
+        "target": "route"
+      },
+      {
+        "id": "link5",
+        "source": "route",
+        "target": "extract",
+        "port": "plan"
+      },
+      {
+        "id": "link6",
+        "source": "route",
+        "target": "later",
+        "port": "other"
+      },
+      {
+        "id": "link7",
+        "source": "extract",
+        "target": "duration"
+      },
+      {
+        "id": "link8",
+        "source": "duration",
+        "target": "report"
+      },
+      {
+        "id": "link9",
+        "source": "report",
+        "target": "merge"
+      },
+      {
+        "id": "link10",
+        "source": "later",
+        "target": "merge"
+      },
+      {
+        "id": "link11",
+        "source": "merge",
+        "target": "z"
+      }
+    ]
+  }
+}

@@ -1,10 +1,10 @@
 # 公开测试、自助参加和查榜压测
 
-`verify.py` 验证公开发布、自主参加、真实 Dify 运行、自动判分和异常恢复，并检查历史试卷的访问权限。`participation.py` 经真实网关并发首次参加、重复参加并逐个校验编号，还会让同一账号同时访问三个 Lab 实例。`faults.py` 验证索引丢键、Redis 暂停和恢复。`browser.cjs` 用 Chrome 加载前端生产构建，并转发到真实的隔离后端。`bench.py` 启动 k6，用同一份考生成绩分布、同一个鉴权接口及同一组自动计分写入比较三种后端。
+`verify.py` 验证公开发布、自主参加、平台工作流运行、自动判分和异常恢复，并检查历史试卷的访问权限。`participation.py` 经真实网关并发首次参加、重复参加并逐个校验编号，还会让同一账号同时访问三个 Lab 实例。`faults.py` 验证索引丢键、Redis 暂停和恢复。`browser.cjs` 用 Chrome 加载前端生产构建，并转发到真实的隔离后端。`bench.py` 启动 k6，用同一份考生成绩分布、同一个鉴权接口及同一组自动计分写入比较三种后端。
 
 ## 独立环境
 
-PowerShell 命令使用 7.3 及以上版本运行。需要 JDK 17、已打包的 Task、Lab、Execution、User、Gateway 服务、Python 的 `httpx`、`psycopg[binary]`、`redis`、`psutil`、k6 和 Docker。浏览器验收还需要 `playwright` 与 Chrome。Dify 用例只有文本开始节点和结束节点。把本地快照运行环境的 `DIFY_SNAPSHOT_RUNTIME_URL` 与 `DIFY_SNAPSHOT_RUNTIME_TOKEN` 注入隔离 Lab。
+PowerShell 命令使用 7.3 及以上版本运行。需要 JDK 17、已打包的 Task、Lab、Execution、User、Gateway 服务、Python 的 `httpx`、`psycopg[binary]`、`redis`、`psutil`、k6 和 Docker。浏览器验收还需要 `playwright` 与 Chrome。工作流只连接文本输入和输出节点，不调用外部模型。
 
 以下 PowerShell 示例从仓库根目录执行。任选空闲回环端口，数据库名须为 `exam_bench`。容器前缀用于核验 CPU 采样和故障测试的目标。隔离网关监听 28480，业务服务使用 28481、28483、28486、28491 至 28493 端口。
 

@@ -11,7 +11,7 @@ export interface InputParam {
   fixedKey?: boolean
   label?: string
   required?: boolean
-  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox' | 'json_object'
+  controlType?: 'text-input' | 'paragraph' | 'select' | 'number' | 'checkbox'
   options?: string[]
 }
 

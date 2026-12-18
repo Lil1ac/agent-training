@@ -1,6 +1,8 @@
 """在本机以六个发布 JAR 启动一次性实训验收环境。"""
 
 import base64
+import hashlib
+import json
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 import os
@@ -15,14 +17,15 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 from zipfile import ZipFile
 
+from local_postgres import LocalPostgres, postgres_instance
 from verify_release_smoke import (
-    ROOT, SYSTEM_ENV_KEYS, database, database_sql, discovery_config, docker,
-    docker_loopback_address, locate_java, owned_container, production_env, request_json,
+    ROOT, SYSTEM_ENV_KEYS, database, database_sql as docker_sql, discovery_config, docker,
+    docker_loopback_address, jar_path, locate_java, owned_container, production_env, request_json,
     require, require_local_docker, response_data, start_jar,
 )
 
 
-BUSINESS_SERVICES = ("user", "task", "execution", "lab", "dify-admin")
+BUSINESS_SERVICES = ("user", "task", "execution", "lab", "resource")
 SERVICES = (*BUSINESS_SERVICES, "gateway")
 REDIS_IMAGE = "redis:7"
 STARTUP_BATCH_SIZE = 3
@@ -33,6 +36,7 @@ class ClassroomPlatform:
     gateway_url: str
     teacher_headers: dict[str, str] = field(repr=False)
     teacher_credentials: dict[str, str] = field(repr=False)
+    database: object = field(default=None, repr=False)
 
 
 @contextmanager
@@ -60,14 +64,23 @@ def redis():
         }
 
 
+def database_sql(container, sql):
+    if isinstance(container, LocalPostgres):
+        return container.sql(sql)
+    return docker_sql(container, sql)
+
+
 def prepare_database_roles(container, jdbc_url):
     # 与正式部署使用相同的表归属和授予规则，维护账号仅在准备阶段使用。
-    result = subprocess.run(
-        [sys.executable, "-B", str(ROOT / "scripts/database/service_roles.py"), "apply",
-         "--container", container, "--database", "verification", "--admin-user", "postgres"],
-        capture_output=True, timeout=45,
-    )
-    require(result.returncode == 0, "实训验收数据库权限初始化失败")
+    if isinstance(container, LocalPostgres):
+        container.prepare_roles()
+    else:
+        result = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/database/service_roles.py"), "apply",
+             "--container", container, "--database", "verification", "--admin-user", "postgres"],
+            capture_output=True, timeout=45,
+        )
+        require(result.returncode == 0, "实训验收数据库权限初始化失败")
     grants = []
     configs = {}
     for service in BUSINESS_SERVICES:
@@ -82,6 +95,21 @@ def prepare_database_roles(container, jdbc_url):
         }
     database_sql(container, "\n".join(grants).encode())
     return configs
+
+
+def snapshot_packages(backend, directory):
+    # 在独立目录启动读过并计算摘要的字节，避免并行打包替换相同版本号的 JAR。
+    jars, fingerprints = {}, {}
+    for service in SERVICES:
+        source = jar_path(backend, service)
+        jars[service] = directory / source.name
+        digest = hashlib.sha256()
+        with source.open("rb") as stream, jars[service].open("xb") as copy:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                copy.write(chunk)
+                digest.update(chunk)
+        fingerprints[service] = digest.hexdigest()
+    return jars, fingerprints
 
 
 def register_teacher(gateway_url, container):
@@ -104,65 +132,127 @@ def register_teacher(gateway_url, container):
     return {"Authorization": "Bearer " + login["token"]}, credentials
 
 
-def engine_environment(url, token):
-    url = url.rstrip("/")
-    endpoint = urlsplit(url)
-    require(endpoint.scheme == "http" and endpoint.hostname == "127.0.0.1"
-            and endpoint.port and not endpoint.username and not endpoint.password
-            and not endpoint.path and not endpoint.query and not endpoint.fragment and token,
-            "实训验收需要明确的独立本机 Dify 地址和访问令牌")
-    return {
-        "DIFY_SNAPSHOT_RUNTIME_URL": url,
-        "DIFY_SNAPSHOT_RUNTIME_TOKEN": token,
-        "DIFY_API_BASE_URL": url,
-        "DIFY_APP_BASE_URL": url + "/v1",
-        "DIFY_AUTH_EMAIL": "classroom-smoke@example.invalid",
-        "DIFY_AUTH_PASSWORD": secrets.token_hex(20),
-        "DIFY_KNOWLEDGE_API_KEY": secrets.token_hex(20),
-        "MODEL_CREDENTIAL_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
-        "SHUI_SHAN_BASE_URL": "http://127.0.0.1:9",
-        "SHUI_SHAN_FRONTEND_URL": "http://127.0.0.1:9/agent/",
-    }
+def deployment_environment(model_url=None, lesson_url=None):
+    settings = {"SHUI_SHAN_BASE_URL": "http://127.0.0.1:9", "SHUI_SHAN_FRONTEND_URL": "http://127.0.0.1:9/agent/"}
+    for url in (model_url, lesson_url):
+        if url is None:
+            continue
+        parsed = urlsplit(url)
+        require(parsed.scheme == 'http' and parsed.hostname == '127.0.0.1' and parsed.port
+                and not (parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password),
+                "独立验收只允许连接本机的教学服务")
+    return settings
 
 
 @contextmanager
-def classroom_platform(jars, engine_url, engine_token):
-    engine = engine_environment(engine_url, engine_token)
+def classroom_platform(jars, *, model_url=None, model_name="ecnu-plus", lesson_url=None, embedding_model=None,
+                       runner_url=None, code_token=None, document_token=None, mcp_url=None, mcp_token=None,
+                       campus=None, postgres_bin=None, storage=None, probe=None):
+    fixtures = deployment_environment(model_url, lesson_url)
+    if campus is not None:
+        require(not (model_url or embedding_model or lesson_url), "校方验收不能混用其他模型端点")
+    if storage:
+        require(not postgres_bin, "对象和向量验收需要隔离容器")
+        deployment_environment(storage.endpoint)
+    if mcp_url:
+        deployment_environment(mcp_url)
+    if runner_url:
+        deployment_environment(runner_url)
+        require(code_token or document_token, "执行服务验收需要独立凭据")
     schemas = []
     for service in BUSINESS_SERVICES:
         with ZipFile(jars[service]) as package:
             schemas.append(package.read("BOOT-INF/classes/schema.sql"))
-    require_local_docker()
+            if storage and service == "resource":
+                schemas.append(package.read("BOOT-INF/classes/db/migration/optional/V20261215_pgvector.sql"))
+    if not postgres_bin:
+        require_local_docker()
     common = production_env(secrets.token_hex(32))
     java = locate_java({key: value for key, value in common.items() if key.upper() in SYSTEM_ENV_KEYS})
     cache = ROOT / ".cache"
     cache.mkdir(exist_ok=True)
     with ExitStack() as stack:
         workdir = Path(stack.enter_context(TemporaryDirectory(prefix="release-classroom-", dir=cache)))
-        container, pg = stack.enter_context(database(b"\n".join(schemas)))
+        schema = b"\n".join(schemas)
+        database_fixture = postgres_instance(postgres_bin, schema) if postgres_bin else database(schema, vector=bool(storage))
+        container, pg = stack.enter_context(database_fixture)
         pg_configs = prepare_database_roles(container, pg["SPRING_DATASOURCE_URL"])
-        cache_config = stack.enter_context(redis())
+        # 平台默认支持数据库直读。禁止本机验收偶然连到日常 Redis，该模式不覆盖榜单和缓存。
+        cache_config = ({"TASK_STUDENT_SNAPSHOT_MODE": "DATABASE", "MANAGEMENT_HEALTH_REDIS_ENABLED": "false",
+                         "SPRING_DATA_REDIS_HOST": "127.0.0.1", "SPRING_DATA_REDIS_PORT": "0"}
+                        if postgres_bin else stack.enter_context(redis()))
 
         # 先保留本轮全部端口。分批并行启动降低 JVM 和 Spring 初始化的内存峰值。
-        sockets = {name: stack.enter_context(socket.socket()) for name in SERVICES}
+        # 故障验收的第二个 Lab 与主实例共用测试数据库，额外管理端口只监听本机。
+        services = (*SERVICES, "lab-peer") if probe else SERVICES
+        reservations = (*services, "management") if probe else services
+        sockets = {name: stack.enter_context(socket.socket()) for name in reservations}
         for reservation in sockets.values():
             reservation.bind(("127.0.0.1", 0))
         ports = {name: reservation.getsockname()[1] for name, reservation in sockets.items()}
         urls = {name: f"http://127.0.0.1:{port}" for name, port in ports.items()}
         discovery = discovery_config({name: urls[name] for name in BUSINESS_SERVICES})
-        for index in range(0, len(SERVICES), STARTUP_BATCH_SIZE):
+        if probe:
+            probe.bind(urls, common["JWT_SECRET"], container)
+        for index in range(0, len(services), STARTUP_BATCH_SIZE):
             waiters = {}
-            for name in SERVICES[index:index + STARTUP_BATCH_SIZE]:
+            for name in services[index:index + STARTUP_BATCH_SIZE]:
+                service = "lab" if name == "lab-peer" else name
                 config = {
-                    **common, **engine, **cache_config, **pg_configs.get(name, {}),
+                    **common, **fixtures, **cache_config, **pg_configs.get(service, {}),
                     "SERVER_PORT": str(ports[name]), "SPRING_APPLICATION_JSON": discovery,
                 }
+                # 校方配置仅由显式的真实验收入口提供，不合入共享环境、临时文件或命令行。
+                if campus is not None and name == "resource":
+                    config.update(ECNU_API_KEY=campus.key, ECNU_CHAT_MODEL=campus.chat, KNOWLEDGE_SYNC_INTERVAL_MS="200")
+                if storage and name == "resource":
+                    config.update(WORKFLOW_STORAGE_ENDPOINT=storage.endpoint, WORKFLOW_STORAGE_BUCKET=storage.bucket,
+                                  WORKFLOW_STORAGE_ACCESS_KEY=storage.access, WORKFLOW_STORAGE_SECRET_KEY=storage.secret,
+                                  WORKFLOW_STORAGE_INTERVAL_MS="300")
+                if model_url and name == "resource":
+                    config.update(WORKFLOW_RERANK_MODEL="ecnu-rerank", WORKFLOW_MODEL_URL=model_url + "/v1",
+                                  WORKFLOW_MODEL_NAME=model_name,
+                                  KNOWLEDGE_SYNC_INTERVAL_MS="200")
+                    if embedding_model:
+                        config["WORKFLOW_EMBEDDING_MODEL"] = embedding_model
+                if embedding_model and name == "lab":
+                    config.update(WORKFLOW_KNOWLEDGE_TRIAL_ENABLED="true",
+                                  WORKFLOW_KNOWLEDGE_TRIAL_EXPERIMENT_ENABLED="true")
+                # 教学 HTTP 服务与模型服务独立配置，禁止把练习参数传给模型的同名路径。
+                if lesson_url and name == "lab":
+                    properties = json.loads(discovery)
+                    properties["workflow"] = {"http": {"endpoints": {"demo": {
+                        "method": "POST", "url": lesson_url + "/lesson",
+                        "parameters": ["keyword"], "timeout-seconds": 3,
+                    }}}}
+                    config["SPRING_APPLICATION_JSON"] = json.dumps(properties)
+                if mcp_url and name == "lab":
+                    properties = json.loads(config["SPRING_APPLICATION_JSON"])
+                    properties.setdefault("workflow", {})["mcp"] = {"tools": {"catalog": {
+                        "url": mcp_url + "/mcp", "remote-name": "resolve_chapter", "description": "按关键词查询课程目录",
+                        "inputs": {"keyword": "string"}, "token": mcp_token or "", "read-only": True,
+                        "revision": "1", "timeout-seconds": 10,
+                    }}}
+                    config["SPRING_APPLICATION_JSON"] = json.dumps(properties)
+                # 两种令牌分属不同服务，不能放在所有 JVM 的共享环境里。
+                if runner_url and code_token and name == "lab":
+                    config.update(WORKFLOW_SANDBOX_URL=runner_url, WORKFLOW_SANDBOX_TOKEN=code_token)
+                if runner_url and document_token and name == "resource":
+                    config.update(WORKFLOW_DOCUMENTS_URL=runner_url, WORKFLOW_DOCUMENTS_TOKEN=document_token)
+                if probe and service == "lab":
+                    probe.configure(config)
+                    if name == "lab":
+                        sockets["management"].close()
+                        config.update(MANAGEMENT_SERVER_ADDRESS="127.0.0.1",
+                                      MANAGEMENT_SERVER_PORT=str(ports["management"]),
+                                      MANAGEMENT_ENDPOINT_WORKFLOWRUNS_ENABLED="true",
+                                      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE="health,workflowruns")
                 sockets[name].close()
-                waiters[name] = stack.enter_context(start_jar(java, name, jars[name], workdir, config))
+                waiters[name] = stack.enter_context(start_jar(java, name, jars[service], workdir, config))
             for service, wait_ready in waiters.items():
                 require(wait_ready() == urls[service], f"{service} JAR 未在本轮指定端口就绪")
         gateway_url = urls["gateway"]
         health = request_json(gateway_url, "测试网关健康检查", "/actuator/health")
         require(health == {"status": "UP"}, "测试网关健康检查未就绪")
         teacher_headers, teacher_credentials = register_teacher(gateway_url, container)
-        yield ClassroomPlatform(gateway_url, teacher_headers, teacher_credentials)
+        yield ClassroomPlatform(gateway_url, teacher_headers, teacher_credentials, container)

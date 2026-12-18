@@ -10,9 +10,10 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 import httpx
 import psycopg2
 
-from fixture import OUTPUT, TASK, graph, lab_probe
+from fixture import OUTPUT, TASK, graph
+from verify_run_chain import user_headers
 
-GRAPH = graph(None)
+GRAPH = graph()
 ANSWERS = int(os.environ.get("EVAL_BENCH_ANSWERS", "8"))
 STUDENTS = [str(uuid5(NAMESPACE_URL, TASK + str(i))) for i in range(ANSWERS)]
 CLIENT = httpx.Client(timeout=60, trust_env=False)
@@ -26,7 +27,7 @@ def db():
 
 
 def api(i, path, user, method="POST", **kwargs):
-    res = CLIENT.request(method, LABS[i % 2] + path, headers=lab_probe.user_headers(user), **kwargs)
+    res = CLIENT.request(method, LABS[i % 2] + path, headers=user_headers(user), **kwargs)
     data = res.json()
     assert res.is_success and data["code"] == 200, (path, res.status_code, data)
     return data.get("data")
@@ -56,10 +57,8 @@ def install_events():
             END $$;
             CREATE TRIGGER eval_event AFTER UPDATE ON lab_workflow_evaluation FOR EACH ROW EXECUTE FUNCTION eval_bench_event();
         """)
-        cur.execute("SELECT to_regclass('lab_workflow_evaluation_case') IS NOT NULL")
-        if cur.fetchone()[0]:
-            cur.execute("CREATE TRIGGER eval_case_event AFTER UPDATE ON lab_workflow_evaluation_case "
-                        "FOR EACH ROW EXECUTE FUNCTION eval_bench_event()")
+        cur.execute("CREATE TRIGGER eval_case_event AFTER UPDATE ON lab_workflow_evaluation_case "
+                    "FOR EACH ROW EXECUTE FUNCTION eval_bench_event()")
     conn.close()
 
 
@@ -79,7 +78,7 @@ def trial(i, student=None):
     student = student or str(uuid5(NAMESPACE_URL, TASK + "trial" + str(i)))
     started = time.time()
     engine = terminal = None
-    with CLIENT.stream("POST", LABS[i % 2] + "/experiment/execute/stream", headers=lab_probe.user_headers(student),
+    with CLIENT.stream("POST", LABS[i % 2] + "/experiment/execute/stream", headers=user_headers(student),
                        json=run_body(student, f"trial-{i}")) as res:
         for line in res.iter_lines():
             if not line.startswith("data:"):
@@ -116,13 +115,6 @@ def reset(cur, runs, slots):
 
 def p95(values):
     return round(sorted(values)[math.ceil(.95*len(values))-1], 1) if values else None
-
-
-def capacity():
-    response = CLIENT.get("http://engine-a:5001/internal/agent-training/v1/engine/capacity",
-                          headers={"Authorization": "Bearer " + os.environ["JWT_SECRET"]})
-    response.raise_for_status()
-    return response.json()
 
 
 def same_student_trial(cur, runs):
@@ -190,11 +182,9 @@ def simultaneous_answers(cur, runs):
 def measure(cur, runs, slots, profile, round_no):
     reset(cur, runs, slots)
     cur.execute("TRUNCATE eval_bench_events")
-    cur.execute("SELECT to_regclass('lab_workflow_evaluation_case') IS NOT NULL")
-    extra_active = "(SELECT count(*) FROM lab_workflow_evaluation_case WHERE status='RUNNING')" if cur.fetchone()[0] else "0"
+    extra_active = "(SELECT count(*) FROM lab_workflow_evaluation_case WHERE status='RUNNING')"
     calls = OUTPUT / "model.jsonl"
     offset = calls.stat().st_size
-    before = capacity()
     t0 = time.time()
     submits, trials = [], []
     peak = peak_wait = 0
@@ -246,8 +236,6 @@ def measure(cur, runs, slots, profile, round_no):
     overlap = [t for t in interactive if start <= t["at"] <= end]
     for t in interactive:
         t["during_grading"] = bool(slots and start <= t["at"] <= end)
-    after = capacity()
-    assert before["pid"] == after["pid"] and after["limit"] == 6
     cur.execute("""SELECT max(active) FROM (SELECT sum(CASE WHEN entering THEN 1 ELSE -1 END)
                    OVER(ORDER BY at) active FROM eval_bench_events WHERE NOT started) s""")
     actual_peak = cur.fetchone()[0] or 0
@@ -269,7 +257,7 @@ def measure(cur, runs, slots, profile, round_no):
                 drain_s=round(end-start, 3) if slots else None,
                 peak_per_answer=per_answer_peak, dispatch_events=events,
                 peak_active=actual_peak, participating_workers=workers, case_ms=durations,
-                engine_accepted=after["accepted"]-before["accepted"], engine_rejected=after["rejected"]-before["rejected"],
+                node_calls=len(labels),
                 wait_p95_ms=p95([(r[1]-r[0])*1000 for r in verdicts]),
                 verdict_p95_ms=p95([(r[2]-r[0])*1000 for r in verdicts]), submit_ms=responses,
                 answer_timings=[dict(answer=r[6], submitted=r[0], started=r[1], finished=r[2]) for r in verdicts],

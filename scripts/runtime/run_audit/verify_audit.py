@@ -28,16 +28,15 @@ def counts(run_id):
     audit = json.loads(query(f"""SELECT json_build_object('status',status,'sends',audit_attempts,
             'confirmed',audit_published_at IS NOT NULL,'delivered',audit_delivered_at IS NOT NULL,
             'has_payload',audit_payload IS NOT NULL,'dispatches',dispatch_attempts) FROM lab_workflow_run WHERE id='{run_id}'"""))
-    dify = query(f"SELECT count(*) FROM workflow_runs WHERE workflow_id='{run_id}'", "dify")
     return dict(id=run_id, traces=int(saved), snapshots=int(snapshots.split(':')[0]),
-                distinct_nodes=int(snapshots.split(':')[1]), dify_runs=int(dify), **audit)
+                distinct_nodes=int(snapshots.split(':')[1]), **audit)
 
 
 def complete(run_id):
     ready(lambda: query(f"SELECT audit_delivered_at IS NOT NULL FROM lab_workflow_run WHERE id='{UUID(run_id)}'") == "t",
           "Execution 落库回执")
     row = counts(run_id)
-    assert row["traces"] == row["dify_runs"] == row["dispatches"] == 1
+    assert row["traces"] == row["dispatches"] == 1
     assert row["snapshots"] == row["distinct_nodes"] == 3 and not row["has_payload"] and row["status"] == "SUCCEEDED", row
     return row
 
@@ -45,20 +44,15 @@ def complete(run_id):
 def setup():
     compose("up", "-d", "--pull", "never", "postgres", "redis", "fixture", "broker", "receipt-proxy")
     ready(lambda: query("SELECT to_regclass('lab_workflow_run')") == "lab_workflow_run", "Lab 数据库")
-    query("CREATE DATABASE dify")
     query("CREATE DATABASE execution")
     resources = env.ROOT / "agent-training-backend/agent-training-service"
     query((resources / "service-execution/src/main/resources/schema.sql").read_text(encoding="utf-8-sig"), "execution")
-    # 在同一已有库重复运行增量脚本，确认与新建库结构兼容。
+    # 同一库重复应用审计迁移，验证幂等性。
     migration = (resources / "service-lab/src/main/resources/db/migration/V20261124_run_audit_published.sql").read_text()
     query(migration + "\n" + migration)
-    compose("run", "--rm", "--no-deps", "migration")
-    query(f"INSERT INTO tenants(id,name) VALUES('{env.ENV['PROBE_WORKSPACE']}','audit fixture')", "dify")
-    compose("up", "-d", "--pull", "never", "engine-a", "lab-a", "execution")
+    compose("up", "-d", "--pull", "never", "lab-a", "execution")
     ready(lambda: "Started LabApplication" in compose("logs", "--tail=100", "lab-a"), "Lab")
     ready(lambda: "Started ExecutionApplication" in compose("logs", "--tail=100", "execution"), "Execution")
-    ready(lambda: compose("exec", "-T", "fixture", env.PY, "-c",
-          "from urllib.request import urlopen;print(urlopen('http://engine-a:5001/health',timeout=2).status)") == "200", "Dify")
 
 
 def verify():

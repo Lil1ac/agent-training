@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * 任务列表 DTO（轻量级，列表接口使用）
- * 不包含 description、difyGraph、templateGraph、testCases、standardStepProtocol 等列表页不需要的字段
+ * 不包含 description、referenceGraph、templateGraph、testCases、standardStepProtocol 等列表页不需要的字段
  */
 @Data
 public class TaskListDTO implements Serializable {

@@ -57,7 +57,9 @@ def start(names):
         "taskAuthoringClient": 28491,
         "auditClient": 28486,
         "knowledgeAccessClient": 28488,
-        "difyAdminClient": 28488,
+        "nodeRuntimeClient": 28488,
+        "labRunAuditClient": 28491,
+        "runNotificationClient": 28486,
         "platformModelClient": 28488,
     }
     with connect() as db:
@@ -83,10 +85,6 @@ def start(names):
             SPRING_SQL_INIT_MODE="never",
             SERVER_ADDRESS="127.0.0.1",
             JWT_SECRET=cfg["secret"],
-            DIFY_AUTH_EMAIL="unused@example.test",
-            DIFY_AUTH_PASSWORD="unused",
-            DIFY_CONSOLE_URL=url(9),
-            DIFY_API_URL=url(9),
             SPRING_JMX_ENABLED="false",
         )
     env["SPRING_APPLICATION_JSON"] = json.dumps(

@@ -4,6 +4,8 @@
 
 ## 数据归属
 
+`workflowMode` 决定普通工作流或多轮聊天。Task 校验教学图的节点、连线和变量范围，允许学员补全空白配置。通用判题和知识问答另行校验完整参考图。详见[编译与执行](../../../docs/adr/ADR-002-workflow-engine.md)。
+
 - Task：`task_repository` 保存可编辑草稿、可见状态和当前发布指针；`task_publication` 追加完整的 `TaskDTO` JSONB 快照。数据库拒绝更新已有快照。下架和软删除不会删除历史快照。
 - Lab：`student_workflow.task_version_id` 在首次创建或重置时绑定发布版本。`lab_workflow_run.task_version_id` 在受理事务内从进度复制，后台排队领取不再查询当前任务版本。
 - Execution：`execution_trace.task_version_id` 由 Lab 审计传入。重复投递时，任务版本也是运行身份的一部分，冲突版本不能覆盖既有轨迹。
@@ -63,4 +65,4 @@ Task 迁移为当前已发布且未删除的任务生成一次基线快照，不
 
 `TaskPublicationPostgresTest` 验证发布隔离、并发幂等、事务回滚、快照不可变、旧任务迁移和空列表清除。Lab/Execution PostgreSQL 用例验证两个模式、排队运行和审计重复投递的版本一致性。
 
-`scripts/runtime/verify_task_publication.py` 使用独立数据库、独立服务端口和真实 Dify 验证完整 HTTP 链路。运行结果见本轮验收 JSON。知识库异步同步和模型管理归属不在本改动范围内。
+`python scripts/runtime/local_environment.py publication` 使用临时数据库和六个服务发布包，验证发布隔离、进度重置和历史轨迹的版本关联。

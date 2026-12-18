@@ -69,25 +69,25 @@
         >
           <div class="step-connector" v-if="index < steps.length - 1" aria-hidden="true" />
 
-          <div class="step-header" @click="toggleStep(index)">
-            <div class="step-marker" :class="'step-marker--' + step.status">
+          <button type="button" class="step-header" :aria-expanded="expandedSteps.includes(index)" @click="toggleStep(index)">
+            <span class="step-marker" :class="'step-marker--' + step.status">
               <template v-if="step.status === 'done'">
                 <el-icon class="step-marker-icon"><CircleCheckFilled /></el-icon>
               </template>
               <template v-else>
                 <span class="step-num">{{ index + 1 }}</span>
               </template>
-            </div>
-            <div class="step-title-row">
+            </span>
+            <span class="step-title-row">
               <span class="step-title">{{ step.title }}</span>
               <span class="status-pill" :class="'status-pill--' + step.status">
                 {{ getStatusText(step.status) }}
               </span>
-            </div>
+            </span>
             <el-icon class="expand-icon" :class="{ 'is-expanded': expandedSteps.includes(index) }" aria-hidden="true">
               <ArrowRight />
             </el-icon>
-          </div>
+          </button>
 
           <transition name="step-body">
             <div v-show="expandedSteps.includes(index)" class="step-body">
@@ -307,7 +307,7 @@ const togglePanel = () => {
   --guide-border: var(--student-border);
   --guide-text: var(--student-text);
   --guide-text-muted: var(--student-muted);
-  --guide-done: var(--student-accent-hover);
+  --guide-done: var(--status-success-color);
   --guide-active-bg: var(--student-accent-soft);
   position: absolute;
   z-index: 25;
@@ -414,7 +414,7 @@ const togglePanel = () => {
 .guide-content {
   flex: 1;
   overflow-y: auto;
-  padding: 10px 20px 14px;
+  padding: 10px 12px 14px;
   background: var(--guide-bg);
 }
 
@@ -437,7 +437,7 @@ const togglePanel = () => {
 /* 步骤间连接线：待办虚线，已完成实线 */
 .step-connector {
   position: absolute;
-  left: 13px;
+  left: 21px;
   top: 28px;
   bottom: 2px;
   width: 1.5px;
@@ -469,11 +469,19 @@ const togglePanel = () => {
   position: relative;
   z-index: 1;
   padding: 6px 8px;
-  margin: 0 -8px;
-  border-radius: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: transparent;
   transition: background 0.15s ease;
 }
 
+.step-item.is-active .step-header { background: var(--guide-active-bg); }
+.step-header:focus-visible { outline: 2px solid var(--guide-accent); }
 .step-header:hover {
   background: var(--student-hover);
 }
@@ -495,9 +503,9 @@ const togglePanel = () => {
 }
 
 .step-marker--active {
-  background: var(--guide-active-bg);
+  background: var(--guide-accent);
   border-color: var(--guide-accent);
-  color: var(--guide-accent);
+  color: var(--workbench-on-accent);
 }
 
 .step-marker--done {
@@ -524,6 +532,7 @@ const togglePanel = () => {
 }
 
 .step-title {
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 500;
   color: var(--guide-text);
@@ -585,8 +594,9 @@ const togglePanel = () => {
 }
 
 .step-body {
-  margin-left: 36px;
-  padding: 8px 0 12px;
+  margin-left: 46px;
+  padding: 8px 8px 6px 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
 }
 
@@ -594,7 +604,7 @@ const togglePanel = () => {
   color: var(--guide-text-muted);
   line-height: 1.55;
   padding: 0;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
 }
 
 .step-actions-row {

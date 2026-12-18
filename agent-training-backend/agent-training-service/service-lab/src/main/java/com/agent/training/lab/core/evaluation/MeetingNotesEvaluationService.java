@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.*;
 
@@ -64,8 +65,14 @@ public class MeetingNotesEvaluationService {
         if (evaluation == null) return new Detail(Status.DISABLED, submission, List.of(), null, null,
                 List.of(), null, null, null);
         var summary = summary(submission, evaluation, false);
+        var cases = evaluation.cases();
+        if (evaluation.status() == Status.ERROR && evaluation.kind() != Kind.MEETING_NOTES) {
+            var saved = evaluations.gradingCases(submission);
+            cases = IntStream.range(0, cases.size())
+                    .mapToObj(i -> evaluation.cases().get(i).withRetryMode(saved.contains(i))).toList();
+        }
         return new Detail(summary.status(), submission, summary.checks(), summary.passedCases(),
-                summary.totalCases(), evaluation.cases(), evaluation.reason(), evaluation.reviewReason(), evaluation.reviewerId(),
+                summary.totalCases(), cases, evaluation.reason(), evaluation.reviewReason(), evaluation.reviewerId(),
                 summary.kind(), summary.studentFeedback());
     }
 
@@ -79,7 +86,10 @@ public class MeetingNotesEvaluationService {
         if (caseIndex < 0 || caseIndex >= evaluation.cases().size()) {
             throw new BusinessException(400, "用例编号无效");
         }
-        Case result = evaluation.cases().get(caseIndex);
+        Case result = evaluation.cases().get(caseIndex).withRetryMode(evaluations.gradingCases(submission).contains(caseIndex));
+        if (result.retryMode() == RetryMode.UNAVAILABLE) {
+            throw new BusinessException(409, "缺少原始评分材料，无法重评该用例");
+        }
         if (result.status() != Status.ERROR) {
             throw new BusinessException(409, "只有评测异常的用例可以重试");
         }

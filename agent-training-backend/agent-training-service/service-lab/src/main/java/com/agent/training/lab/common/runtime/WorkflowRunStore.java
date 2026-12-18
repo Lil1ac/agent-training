@@ -21,10 +21,13 @@ import java.util.UUID;
 @Repository
 public class WorkflowRunStore {
 
+    /** 超出执行预算后仅供写回或核对终态使用。Java 恢复不得把这段时间当成新执行预算。 */
+    public static final int RECONCILE_GRACE_SECONDS = 60;
+
     private static final String RUN_FIELDS = """
             id, run_sequence, progress_id, user_id, task_id, task_version_id, mode, request_hash, graph_revision,
             status, terminal_event, audit_delivered_at IS NOT NULL AS audit_delivered,
-            stop_requested_at IS NOT NULL AS stop_requested, stop_dispatched_at IS NOT NULL AS stop_dispatched
+            stop_requested_at IS NOT NULL AS stop_requested
             """;
 
     private static final RowMapper<WorkflowRun> RUN_MAPPER = (row, index) -> new WorkflowRun(
@@ -33,7 +36,7 @@ public class WorkflowRunStore {
             row.getObject("task_id", UUID.class), row.getString("mode"), row.getString("request_hash"),
             row.getLong("graph_revision"), WorkflowRun.Status.valueOf(row.getString("status")),
             row.getString("terminal_event"), row.getBoolean("audit_delivered"),
-            row.getBoolean("stop_requested"), row.getBoolean("stop_dispatched"), row.getObject("task_version_id", UUID.class));
+            row.getBoolean("stop_requested"), row.getObject("task_version_id", UUID.class));
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -43,7 +46,7 @@ public class WorkflowRunStore {
                             @Value("${workflow.runtime.timeout-seconds:180}") long timeoutSeconds) {
         this.jdbc = jdbc;
         this.mapper = mapper;
-        this.reconcileSeconds = timeoutSeconds + 60;
+        this.reconcileSeconds = timeoutSeconds + RECONCILE_GRACE_SECONDS;
     }
 
     public WorkflowRun findExisting(UUID userId, UUID taskId, String mode, WorkflowRunKey key) {
@@ -114,10 +117,28 @@ public class WorkflowRunStore {
                 current.mode(), current.submittedRunId(), current.submittedAt(), current.submittedRunId()));
     }
 
+    /** 判题不加载审计轨迹，评分阶段只需身份和版本，避免重新读取或解析大型学生图。 */
+    public EvaluationSubmission forEvaluation(UUID runId, boolean includeGraph) {
+        return first(jdbc.query("""
+                SELECT r.user_id, r.task_id, r.task_version_id,
+                         CASE WHEN ? THEN r.graph_data END AS graph_data,
+                         CASE WHEN ? THEN r.dag_bindings END AS dag_bindings
+                  FROM lab_workflow_submission s JOIN lab_workflow_run r ON r.id=s.submitted_run_id
+                 WHERE s.submitted_run_id=? AND r.status='SUCCEEDED' AND r.mode='standard'
+                """, (row, index) -> new EvaluationSubmission(row.getObject("user_id", UUID.class),
+                row.getObject("task_id", UUID.class), row.getObject("task_version_id", UUID.class),
+                row.getString("graph_data"),
+                  row.getString("dag_bindings")), includeGraph, includeGraph, runId));
+    }
+
+    public record EvaluationSubmission(UUID userId, UUID taskId, UUID taskVersionId, String graphData,
+                                       String bindings) {}
+
     public SubmissionEvidence findSubmission(UUID runId) {
         return first(jdbc.query("""
                 SELECT submission.submitted_run_id, run.user_id, run.task_id, run.mode, submission.submitted_at,
                     run.progress_id, run.task_version_id, run.graph_data, run.finished_at, run.terminal_event,
+                       run.chat_id IS NOT NULL AS chat,
                     run.audit_payload, run.audit_delivered_at IS NOT NULL AS audit_delivered,
                     evaluation.status AS evaluation_status
                 FROM lab_workflow_submission submission
@@ -127,7 +148,8 @@ public class WorkflowRunStore {
                 """, (row, index) -> new SubmissionEvidence(readSubmission(row),
                 row.getObject("progress_id", UUID.class), row.getObject("task_version_id", UUID.class),
                 row.getString("graph_data"), row.getObject("finished_at", OffsetDateTime.class),
-                row.getString("terminal_event"), row.getString("audit_payload"), row.getBoolean("audit_delivered")), runId));
+                row.getString("terminal_event"), row.getString("audit_payload"), row.getBoolean("audit_delivered"),
+                row.getBoolean("chat")), runId));
     }
 
     private static Submission readSubmission(ResultSet row) throws SQLException {
@@ -141,7 +163,7 @@ public class WorkflowRunStore {
 
     public record SubmissionEvidence(Submission submission, UUID progressId, UUID taskVersionId, String graphData,
                                      OffsetDateTime finishedAt, String terminalEvent,
-                                     String auditPayload, boolean auditDelivered) {}
+                                     String auditPayload, boolean auditDelivered, boolean chat) {}
 
     /** 在持有进度行锁的事务内调用，确保同一进度的序号与受理顺序一致。 */
     public WorkflowRun insert(StudentTaskProgress progress, WorkflowRunKey key) {
@@ -156,11 +178,33 @@ public class WorkflowRunStore {
                 progress.getGraphData(), progress.getTaskVersionId(), reconcileSeconds);
     }
 
-    /** 写前屏障：只有未过期的领取者能发起一次引擎调用，随后不再允许租约重领。 */
+    /** 只在受理事务中调用。运行图来自已保存的进度，输入与资源来自同一次预校验。 */
+    public WorkflowRun freeze(WorkflowRun run, WorkflowRunQueueStore.Payload payload) {
+        try {
+            String bindings = mapper.writeValueAsString(payload.bindings());
+            var chat = com.agent.training.lab.common.runtime.student.Conversation.reserve(jdbc, run, payload, bindings);
+            if (jdbc.update("""
+                    UPDATE lab_workflow_run SET dag_input=?::jsonb,
+                           dag_bindings=?::jsonb, dag_lease_until=CURRENT_TIMESTAMP,
+                           chat_id=?, chat_parent_id=?, chat_turn=?
+                    WHERE id=? AND task_version_id IS NOT NULL AND dag_input IS NULL
+                    """, mapper.writeValueAsString(payload.request().getInputs()),
+                    bindings, chat.id(), chat.parent(), chat.active() ? chat.turn() : null, run.id()) != 1) {
+                throw new BusinessException("bad_workflow_version", "缺少可用的工作流发布版本");
+            }
+            return find(run.id(), run.userId(), run.mode());
+        } catch (JsonProcessingException invalid) {
+            throw new BusinessException("bad_run_request", "无法保存工作流输入");
+        }
+    }
+
+    /** 仅有效领取者能开始派发。Java 交接后立即注销派发令牌，节点写回只接受独立的 dag_token。 */
     public boolean beginQueuedDispatch(UUID id, UUID token) {
         return jdbc.update("""
                 UPDATE lab_workflow_run SET status='RUNNING', dispatched_at=CURRENT_TIMESTAMP,
                     dispatch_attempts=dispatch_attempts+1,
+                    queue_claim_token=NULL,
+                    queue_claim_until=NULL,
                     reconcile_at=CURRENT_TIMESTAMP+make_interval(secs=>?)
                  WHERE id=? AND status='CLAIMED' AND queue_claim_token=?
                    AND queue_claim_until>CURRENT_TIMESTAMP AND queue_deadline>CURRENT_TIMESTAMP
@@ -168,30 +212,10 @@ public class WorkflowRunStore {
                 """, reconcileSeconds, id, token) == 1;
     }
 
-    /** 收到确定的引擎终态时一次写入状态、重试可读取的结果和审计载荷。 */
-    public void recordTerminal(UUID id, WorkflowRun.Status status, String event, ExecutionTraceDTO trace) {
-        jdbc.update("""
-                UPDATE lab_workflow_run
-                   SET status = ?, terminal_event = CAST(? AS jsonb), finished_at = CURRENT_TIMESTAMP,
-                       audit_payload = CAST(? AS jsonb),
-                       audit_next_at = CASE WHEN ? THEN CURRENT_TIMESTAMP END
-                 WHERE id = ? AND status IN ('RUNNING', 'UNKNOWN') AND terminal_event IS NULL
-                """, status.name(), event, trace == null ? null : serialize(trace), trace != null, id);
-    }
-
-    public void markUnknown(UUID id) {
-        jdbc.update("""
-                UPDATE lab_workflow_run SET status = 'UNKNOWN', finished_at = CURRENT_TIMESTAMP
-                 WHERE id = ? AND status = 'RUNNING'
-                """, id);
-    }
-
-    /** 只持久化停止意图；SUCCEEDED 与 STOPPED 的竞态仍由真实引擎终态决定。 */
     public void requestStop(UUID id) {
         jdbc.update("""
                 UPDATE lab_workflow_run
                    SET stop_requested_at = CURRENT_TIMESTAMP,
-                       stop_next_at = CASE WHEN status IN ('QUEUED','CLAIMED') THEN NULL ELSE CURRENT_TIMESTAMP END,
                        finished_at = CASE WHEN status IN ('QUEUED','CLAIMED') THEN CURRENT_TIMESTAMP ELSE finished_at END,
                        terminal_event = CASE WHEN status IN ('QUEUED','CLAIMED') THEN
                            jsonb_build_object('event','workflow_finished','data',jsonb_build_object(
@@ -202,29 +226,6 @@ public class WorkflowRunStore {
                 """, id);
     }
 
-    public WorkflowRun claimStop(UUID id) {
-        return first(jdbc.query("""
-                WITH ready AS (
-                    SELECT id AS selected_id FROM lab_workflow_run
-                     WHERE stop_next_at <= CURRENT_TIMESTAMP AND terminal_event IS NULL
-                       AND reconcile_at + INTERVAL '60 seconds' > CURRENT_TIMESTAMP
-                       AND (CAST(? AS uuid) IS NULL OR id = ?)
-                     ORDER BY stop_next_at LIMIT 1 FOR UPDATE SKIP LOCKED
-                )
-                UPDATE lab_workflow_run AS run
-                   SET stop_next_at = CURRENT_TIMESTAMP + INTERVAL '5 seconds'
-                  FROM ready WHERE run.id = ready.selected_id
-                RETURNING
-                """ + RUN_FIELDS, RUN_MAPPER, id, id));
-    }
-
-    public void acknowledgeStop(UUID id) {
-        jdbc.update("""
-                UPDATE lab_workflow_run SET stop_dispatched_at = CURRENT_TIMESTAMP, stop_next_at = NULL
-                 WHERE id = ? AND stop_requested_at IS NOT NULL
-                """, id);
-    }
-
     public int markExpiredRunsUnknown() {
         return jdbc.update("""
                 WITH expired AS (
@@ -232,7 +233,8 @@ public class WorkflowRunStore {
                      WHERE status = 'RUNNING' AND reconcile_at <= CURRENT_TIMESTAMP
                      ORDER BY reconcile_at LIMIT 100 FOR UPDATE SKIP LOCKED
                 )
-                UPDATE lab_workflow_run AS run SET status = 'UNKNOWN', finished_at = CURRENT_TIMESTAMP
+                UPDATE lab_workflow_run AS run SET status = 'UNKNOWN', finished_at = CURRENT_TIMESTAMP,
+                       dag_token=NULL, dag_lease_until=NULL
                   FROM expired WHERE run.id = expired.id
                 """);
     }

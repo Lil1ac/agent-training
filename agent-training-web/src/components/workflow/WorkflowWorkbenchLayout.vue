@@ -22,8 +22,11 @@
               <div class="workbench-canvas-row">
                 <!-- 画布与浮动层（节点库改为点击弹出） -->
                 <div class="canvas-main">
-                  <div class="canvas-toolbar" role="group" aria-label="工作流编辑工具">
+                  <div class="canvas-toolbar" :class="{ 'is-standard': workbench.isStandardMode }" role="group" aria-label="工作流编辑工具">
                     <el-popover
+                      ref="nodeLibrary"
+                      @show="listenForLibraryEscape"
+                      @hide="stopLibraryListener"
                       placement="bottom-start"
                       :width="280"
                       trigger="click"
@@ -40,21 +43,12 @@
                         <div class="node-library-popover-hint">拖拽到画布添加</div>
                         <NodeSidebar
                           :step-allowed-node-types="workbench.stepAllowedNodeTypes"
-                          :allow-answer-node="isChatFromMode(workbench.difyAppMode)"
                           :selected-node="workbench.selectedNode"
                           hide-header
                         />
                       </div>
                     </el-popover>
                     <slot name="toolbar" />
-                    <el-button
-                      v-if="workbench.appConfig"
-                      type="default"
-                      plain
-                      @click="workbench.appConfig.openDrawer()"
-                    >
-                      应用设置
-                    </el-button>
                   </div>
                   <div class="canvas-wrapper">
                     <WorkflowCanvas
@@ -68,7 +62,7 @@
                       :breakpoint-node-ids="[]"
                       :highlight-node-ids="workbench.highlightNodeIds ?? []"
                       :highlight-edge-ids="workbench.highlightEdgeIds ?? []"
-                      :dify-app-mode="workbench.difyAppMode"
+                      :workflow-mode="workbench.workflowMode"
                       :selected-node="workbench.selectedNode"
                       @node-select="workbench.onNodeSelect"
                       @inspector-anchor="workbench.setInspectorAnchor?.($event)"
@@ -120,7 +114,7 @@
                           </div>
                         </header>
                         <div class="drawer-content">
-                          <slot name="property-panel" :node="workbench.selectedNode" :dify-app-mode="workbench.difyAppMode" />
+                          <slot name="property-panel" :node="workbench.selectedNode" :workflow-mode="workbench.workflowMode" />
                         </div>
                       </div>
                     </transition>
@@ -135,8 +129,7 @@
                 :active-node-id="workbench.activeNodeId"
                 :paused-at-node-id="workbench.pausedAtNodeId"
                 :trace="workbench.trace"
-                :node-config-by-node-id="workbench.nodeConfigByNodeId"
-                :dify-app-mode="workbench.difyAppMode"
+                :workflow-mode="workbench.workflowMode"
                 @node-click="workbench.onStripNodeClick"
               />
             </div>
@@ -269,22 +262,6 @@
       >
         <slot name="run-history-drawer" />
       </el-drawer>
-      <!-- 共用：应用级 Dify 配置抽屉（features / environment_variables / conversation_variables） -->
-      <ConversationVariablesDrawer
-        v-if="workbench.appConfig"
-        v-model:visible="appConfigDrawerVisible"
-        :is-chat-workflow="isChatFromMode(workbench.difyAppMode)"
-        :environment-variables="environmentVariablesList"
-        :conversation-variables="conversationVariablesList"
-        :features="featuresConfig"
-        @add-environment="workbench.appConfig.addEnvironment()"
-        @remove-environment="(i: number) => workbench.appConfig!.removeEnvironment(i)"
-        @environment-change="workbench.appConfig.touchEnvironment()"
-        @add-conversation="workbench.appConfig.addConversation()"
-        @remove-conversation="(i: number) => workbench.appConfig!.removeConversation(i)"
-        @conversation-change="workbench.appConfig.touchConversation()"
-        @features-change="(next: any) => workbench.appConfig!.touchFeatures(next)"
-      />
     </div>
     <!-- 各模式自己的弹窗（Prompt 等） -->
     <slot name="dialogs" />
@@ -303,32 +280,8 @@ import { renderMarkdown, splitMarkdownByHeadings } from '@/utils/markdown'
 import type { MarkdownSection } from '@/utils/markdown'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import NodeSidebar from './NodeSidebar.vue'
-import TaskGuidePanel from './TaskGuidePanel.vue'
+import TaskGuidePanel, { type GuideStep } from './TaskGuidePanel.vue'
 import ExecutionLogStrip from '@/components/experiment-analysis/ExecutionLogStrip.vue'
-import ConversationVariablesDrawer from './ConversationVariablesDrawer.vue'
-import type { ConversationVariableItem, EnvironmentVariableItem, WorkflowFeatures } from '@/components/workflow/composables/useConversationVariables'
-import { isChatWorkflow } from '@/utils/workflowChatUtils'
-
-function isChatFromMode(mode: string | undefined): boolean {
-  return isChatWorkflow(mode)
-}
-
-export interface AppConfigContext {
-  environmentList: import('vue').Ref<EnvironmentVariableItem[]>
-  conversationList: import('vue').Ref<ConversationVariableItem[]>
-  features: import('vue').Ref<WorkflowFeatures>
-  drawerVisible: import('vue').Ref<boolean>
-  addEnvironment: () => void
-  removeEnvironment: (index: number) => void
-  touchEnvironment: () => void
-  addConversation: () => void
-  removeConversation: (index: number) => void
-  touchConversation: () => void
-  touchFeatures: (next?: WorkflowFeatures) => void
-  openDrawer: () => void
-  setDrawerVisible: (v: boolean) => void
-}
-
 export interface WorkbenchLayoutContext {
   hasContent: boolean
   isStandardMode: boolean
@@ -339,14 +292,12 @@ export interface WorkbenchLayoutContext {
   canvasStepPolicy?: any
   canvasCurrentStep?: any
   nodeExecutionByNodeId: Record<string, any>
-  /** 按 nodeId 的代码节点配置（画布 data），供执行流卡片展示代码，SSE 不返回代码 */
-  nodeConfigByNodeId?: Record<string, { code?: string; code_language?: string }>
   focusNodeId: string | null
   highlightNodeIds?: string[]
   /** 配置气泡打开时高亮的边 id 列表（与选中节点相连的边），画布上会加粗/发光 */
   highlightEdgeIds?: string[]
-  /** 当前任务/视图的 Dify 应用模式（如 advanced-chat），据此判断是否为聊天工作流 */
-  difyAppMode?: string
+  /** 当前任务/视图的 工作流模式（如 chat），据此判断是否为聊天工作流 */
+  workflowMode?: string
   stepAllowedNodeTypes?: string[]
   guideSteps: any[]
   /** 是否展示「标记为完成」/「重设」。标准模式 true，自由模式 false */
@@ -368,14 +319,12 @@ export interface WorkbenchLayoutContext {
   onGuideComplete: (step?: any, index?: number) => void
   onGuideReset?: () => void
   onRunHistoryDrawerOpen: () => void
-  /** 应用级配置：Dify features、环境变量、会话变量 */
-  appConfig?: AppConfigContext
   /** 悬浮检查器锚点（视口坐标 px），由 Canvas 在 node-click 及 zoom/move 后写入 */
   inspectorAnchor?: { left: number; top: number; width: number; height: number } | null
   /** 设置悬浮检查器锚点 */
   setInspectorAnchor?: (rect: { left: number; top: number; width: number; height: number } | null) => void
   /** 步骤被点击时（画布定位到该步骤关联节点并打开检查器） */
-  onStepClick?: (step: any, index: number) => void
+  onStepClick?: (step: GuideStep, index: number) => void
   /** 聚焦到指定节点（定位 + 选中 + 打开检查器） */
   focusNodeById?: (nodeId: string) => void
   /** 当前任务描述（Markdown），用于右侧面板「任务描述」Tab */
@@ -391,6 +340,20 @@ const workbench = computed(() => props.workbench)
 const runPanelRef = ref<HTMLElement | null>(null)
 const guideDock = ref<HTMLElement | null>(null)
 const guideFloating = ref(false)
+const nodeLibrary = ref<{ hide: () => void } | null>(null)
+
+// 节点库会覆盖左侧节点，拖拽时焦点可能仍在画布上。
+function onLibraryKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') nodeLibrary.value?.hide()
+}
+function listenForLibraryEscape() {
+  window.addEventListener('keydown', onLibraryKeydown)
+}
+function stopLibraryListener() {
+  window.removeEventListener('keydown', onLibraryKeydown)
+}
+onUnmounted(stopLibraryListener)
+
 const workflowCanvasRef = ref<InstanceType<typeof WorkflowCanvas> | null>(null)
 
 /** 右侧面板当前 Tab：实验进展未完成默认任务描述，完成后默认运行与结果；用户可自由切换 */
@@ -458,25 +421,20 @@ function focusNodeById(nodeId: string) {
   workflowCanvasRef.value?.focusNodeById?.(nodeId)
 }
 
-function onStepClick(step: any, index: number) {
-  const nodeId = step?.targetNodeId ?? step?.target_node_id
+function onStepClick(step: GuideStep, index: number) {
+  const nodeId = step.targetNodeId
   if (nodeId) focusNodeById(nodeId)
   props.workbench.onStepClick?.(step, index)
 }
 
-defineExpose({ runPanelRef, focusNodeById })
+function showRunPanel() {
+  rightPanelTab.value = 'run-result'
+}
+
+defineExpose({ runPanelRef, focusNodeById, showRunPanel })
 
 const showGuideValue = computed(() => unref(props.workbench.showGuide))
 const drawerVisibleValue = computed(() => unref(props.workbench.runHistoryDrawerVisible))
-const appConfigDrawerVisible = computed({
-  get: () => props.workbench.appConfig?.drawerVisible?.value ?? false,
-  set: (v: boolean) => props.workbench.appConfig?.setDrawerVisible?.(v)
-})
-const environmentVariablesList = computed(() => props.workbench.appConfig?.environmentList?.value ?? [])
-const conversationVariablesList = computed(() => props.workbench.appConfig?.conversationList?.value ?? [])
-const featuresConfig = computed(() => props.workbench.appConfig?.features?.value ?? {})
-
-
 function setDrawerVisible(v: boolean) {
   const r = (props.workbench as { runHistoryDrawerVisible?: { value?: boolean } }).runHistoryDrawerVisible
   if (r && typeof r === 'object' && 'value' in r) (r as { value: boolean }).value = v
@@ -645,8 +603,8 @@ const floatingInspectorStyle = computed(() => {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: var(--student-accent);
-  color: var(--workbench-on-accent);
+  background: var(--brand-gradient);
+  color: var(--brand-on-solid);
   font-size: 20px;
 }
 .task-heading { min-width: 0; }
@@ -806,7 +764,7 @@ const floatingInspectorStyle = computed(() => {
   flex-shrink: 0;
   margin-right: 8px;
   font-size: 14px;
-  color: var(--task-sheet-accent, #0c5c54);
+  color: var(--task-sheet-accent);
 }
 
 .task-desc-section-title {
@@ -823,7 +781,8 @@ const floatingInspectorStyle = computed(() => {
   padding: 0 16px 16px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .run-panel-slot-wrap :deep(.el-button--primary:not(.is-link):not(.is-disabled)) {
   color: var(--workbench-on-accent);
@@ -832,9 +791,8 @@ const floatingInspectorStyle = computed(() => {
 }
 .run-panel-slot-wrap :deep(.el-button--primary.is-link) { color: var(--student-accent); }
 
-.run-panel-slot-wrap > * {
-  min-height: 0;
-}
+/* 低高度窗口中优先滚动内容，不压扁输入区和发送操作。 */
+.run-panel-slot-wrap > :deep(.run-input-result-panel) { flex: 1 0 auto; }
 
 .execution-log-strip-wrap {
   flex-shrink: 0;
@@ -873,6 +831,7 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .canvas-main {
+  container: canvas / inline-size;
   flex: 1;
   position: relative;
   min-width: 0;
@@ -899,6 +858,13 @@ const floatingInspectorStyle = computed(() => {
   border-bottom: 1px solid var(--student-border);
   background: var(--student-surface);
 }
+.canvas-toolbar :deep(.el-tag) {
+  flex: 1 0 100%;
+  height: auto;
+  white-space: normal;
+  padding-block: 6px;
+  line-height: 1.55;
+}
 .canvas-toolbar :deep(.el-button-group) {
   display: inline-flex;
   align-items: center;
@@ -915,7 +881,10 @@ const floatingInspectorStyle = computed(() => {
   background: transparent;
   border-color: transparent;
 }
-.canvas-toolbar :deep(.el-button-group .el-button:not(.is-disabled):hover) { background: var(--student-hover); color: var(--student-text); }
+.canvas-toolbar :deep(.el-button-group .el-button:not(.is-disabled):not(.el-button--primary):not(.el-button--success):hover) {
+  background: var(--student-hover);
+  color: var(--student-text);
+}
 .canvas-toolbar :deep(.el-button--primary:not(.is-disabled)),
 .canvas-toolbar :deep(.el-button--success:not(.is-disabled)) {
   background: var(--student-accent);
@@ -924,18 +893,54 @@ const floatingInspectorStyle = computed(() => {
 }
 .canvas-toolbar .node-library-trigger {
   gap: 5px;
-  border-color: var(--student-border);
+  border-color: transparent;
   color: var(--student-accent);
   background: var(--student-accent-soft);
   font-weight: 650;
 }
 .canvas-toolbar :deep(.el-button-group .el-button.is-disabled) {
   background: var(--student-shell-bg);
-  color: var(--el-text-color-disabled);
+  color: var(--portal-subtle);
   border-color: transparent;
 }
 .canvas-toolbar :deep(.el-button--danger.is-plain:not(.is-disabled):not(:hover)) {
   color: var(--student-muted);
+}
+.canvas-toolbar .node-library-trigger:hover {
+  border-color: var(--student-accent);
+}
+.canvas-toolbar :deep(.el-button--primary:not(.is-disabled):hover),
+.canvas-toolbar :deep(.el-button--success:not(.is-disabled):hover) {
+  background: var(--student-accent-hover);
+  border-color: var(--student-accent-hover);
+}
+.canvas-toolbar :deep(.el-button-group .el-button--danger.is-plain:not(.is-disabled):hover) {
+  color: var(--status-fail-color);
+  background: var(--status-fail-bg);
+}
+
+/* 依据实际画布宽度排按钮，给侧栏、缩放和窄屏预留空间。 */
+@container canvas (max-width: 620px) {
+  .canvas-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px 12px;
+    gap: 5px;
+  }
+  .canvas-toolbar.is-standard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .canvas-toolbar :deep(.el-tag) { grid-column: 1 / -1; }
+  .canvas-toolbar :deep(.el-button-group) { display: contents; }
+  .canvas-toolbar :deep(.el-button-group::before),
+  .canvas-toolbar :deep(.el-button-group::after) { display: none; }
+  .canvas-toolbar :deep(.el-button) {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+}
+@container canvas (max-width: 305px) {
+  .canvas-toolbar.is-standard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .canvas-wrapper :deep(.workflow-canvas) { background: var(--workbench-canvas); }
 /* 端口中心贴在卡片边缘，额外命中面积由伪元素提供，不改变连线的锚点。 */
@@ -977,15 +982,15 @@ const floatingInspectorStyle = computed(() => {
   font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.75;
-  color: var(--task-sheet-text, #1c1b19);
+  color: var(--task-sheet-text);
 }
 
 .task-desc-body :deep(h1) {
   font-size: 1.25em;
   font-weight: 700;
   margin: 1.25em 0 0.5em;
-  color: var(--task-sheet-text, #1c1b19);
-  border-bottom: 1px solid var(--task-sheet-border, #e8e4de);
+  color: var(--task-sheet-text);
+  border-bottom: 1px solid var(--task-sheet-border);
   padding-bottom: 0.35em;
 }
 
@@ -994,7 +999,7 @@ const floatingInspectorStyle = computed(() => {
   font-size: 1.1em;
   font-weight: 600;
   margin: 1.1em 0 0.45em;
-  color: var(--task-sheet-text, #1c1b19);
+  color: var(--task-sheet-text);
 }
 
 .task-desc-body :deep(p) {
@@ -1048,7 +1053,7 @@ const floatingInspectorStyle = computed(() => {
 
 .task-desc-body :deep(hr) {
   border: none;
-  border-top: 1px solid var(--task-sheet-border, #e8e4de);
+  border-top: 1px solid var(--task-sheet-border);
   margin: 1.25em 0;
 }
 
@@ -1075,9 +1080,8 @@ const floatingInspectorStyle = computed(() => {
   position: relative;
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--config-panel-border, rgba(232, 236, 240, 0.9));
-  background: var(--card-bg);
-  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--config-panel-border);
+  background: var(--config-section-bg);
   cursor: grab;
   user-select: none;
 }
@@ -1112,7 +1116,7 @@ const floatingInspectorStyle = computed(() => {
 .drawer-header-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--config-title-color, #0f172a);
+  color: var(--config-title-color);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1120,13 +1124,13 @@ const floatingInspectorStyle = computed(() => {
 
 .drawer-header-subtitle {
   font-size: 11px;
-  color: var(--config-tip-color, #64748b);
+  color: var(--config-tip-color);
   letter-spacing: 0.02em;
 }
 
 .drawer-header-icon {
   font-size: 16px;
-  color: var(--config-label-color, #475569);
+  color: var(--student-accent);
 }
 
 .drawer-header .close-btn {
@@ -1137,7 +1141,7 @@ const floatingInspectorStyle = computed(() => {
   width: 32px;
   height: 32px;
   font-size: 18px;
-  color: var(--config-tip-color, #64748b);
+  color: var(--config-tip-color);
   cursor: pointer;
   padding: 4px;
   border-radius: 6px;
@@ -1145,8 +1149,8 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .drawer-header .close-btn:hover {
-  color: var(--config-title-color, #0f172a);
-  background: var(--config-section-bg, #fafbfc);
+  color: var(--config-title-color);
+  background: var(--config-section-bg);
 }
 
 .floating-inspector .drawer-content {
@@ -1216,29 +1220,29 @@ const floatingInspectorStyle = computed(() => {
 
 .orb-ring--outer {
   inset: 0;
-  border-top-color: #0d5c54;
-  border-right-color: #0d9488;
+  border-top-color: var(--student-accent);
+  border-right-color: var(--portal-cyan);
 }
 
 .orb-ring--middle {
   inset: 8px;
-  border-bottom-color: rgba(13, 92, 84, 0.5);
-  border-left-color: rgba(13, 148, 136, 0.3);
+  border-bottom-color: var(--portal-focus);
+  border-left-color: color-mix(in srgb, var(--portal-cyan) 30%, transparent);
   animation-duration: 1.5s;
   animation-direction: reverse;
 }
 
 .orb-ring--inner {
   inset: 18px;
-  border-top-color: rgba(13, 148, 136, 0.6);
-  border-right-color: rgba(13, 148, 136, 0.8);
+  border-top-color: color-mix(in srgb, var(--portal-cyan) 60%, transparent);
+  border-right-color: color-mix(in srgb, var(--portal-cyan) 80%, transparent);
   animation-duration: 1s;
 }
 
 .orb-core {
   position: absolute;
   inset: 24px;
-  background: radial-gradient(circle, #0d9488 0%, #0d5c54 100%);
+  background: radial-gradient(circle, var(--portal-cyan) 0%, var(--student-accent) 100%);
   border-radius: 50%;
   animation: core-pulse 1.2s ease-in-out infinite;
 }
@@ -1281,9 +1285,9 @@ const floatingInspectorStyle = computed(() => {
 .loading-title-word:nth-child(4) { animation-delay: 0.24s; }
 .loading-title-word:nth-child(5) { animation-delay: 0.32s; }
 .loading-title-word:nth-child(6) { animation-delay: 0.4s; }
-.loading-title-word:nth-child(7) { animation-delay: 0.6s; color: #0d9488; }
-.loading-title-word:nth-child(8) { animation-delay: 0.8s; color: #0d9488; }
-.loading-title-word:nth-child(9) { animation-delay: 1s; color: #0d9488; }
+.loading-title-word:nth-child(7) { animation-delay: 0.6s; color: var(--portal-cyan); }
+.loading-title-word:nth-child(8) { animation-delay: 0.8s; color: var(--portal-cyan); }
+.loading-title-word:nth-child(9) { animation-delay: 1s; color: var(--portal-cyan); }
 
 @keyframes title-wave {
   0%, 100% {
@@ -1293,7 +1297,7 @@ const floatingInspectorStyle = computed(() => {
   50% {
     opacity: 1;
     transform: translateY(-2px);
-    color: #0d5c54;
+    color: var(--student-accent);
   }
 }
 
@@ -1308,7 +1312,7 @@ const floatingInspectorStyle = computed(() => {
 
 /* 节点库 Popover：高度缩短，内容可滚动 */
 .node-library-popover-inner {
-  max-height: 320px;
+  max-height: min(52vh, 465px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1330,9 +1334,11 @@ const floatingInspectorStyle = computed(() => {
 }
 
 .node-library-popover-hint {
-  font-size: 11px;
-  color: var(--text-color-secondary, #64748b);
-  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--student-muted);
+  padding: 0 10px 10px;
+  border-bottom: 1px solid var(--student-border);
+  margin-bottom: 4px;
   flex-shrink: 0;
 }
 </style>
@@ -1340,8 +1346,9 @@ const floatingInspectorStyle = computed(() => {
 <style>
 /* 节点库 Popover 容器（popper 挂到 body，需全局样式） */
 .node-library-popover.el-popper {
-  max-height: 360px;
-  padding: 12px 10px;
+  max-height: calc(100dvh - 24px);
+  max-width: calc(100vw - 20px);
+  padding: 14px 10px 10px;
   display: flex;
   flex-direction: column;
   overflow: hidden;

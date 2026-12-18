@@ -87,8 +87,6 @@ public interface LabService {
 
     String uploadFile(UUID taskId, UUID userId, Resource fileResource);
 
-    AppInfoViewDTO getAppInfo(UUID taskId);
-
     StandardRunPreflightDTO runPreflight(UUID userId);
 
     // ========== 实验模式特有 ==========

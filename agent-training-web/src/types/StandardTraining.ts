@@ -1,8 +1,9 @@
-import type { TaskTestCase, TaskTestCaseGroup } from './Task'
+import type { Task, TaskTestCase, TaskTestCaseGroup } from './Task'
 
 /** 按 ID：边的 source/target 节点 ID */
 export interface StandardConnectRule {
   sourceNodeId?: string
+  sourceHandle?: string
   targetNodeId?: string
 }
 
@@ -28,6 +29,7 @@ export interface StandardStepValidator {
   /** 按 ID */
   nodeId?: string
   sourceNodeId?: string
+  sourceHandle?: string
   targetNodeId?: string
 }
 
@@ -87,8 +89,8 @@ export interface StandardTrainingView {
   protocol: StandardStepProtocol
   state: StudentStandardState
   taskGraphData?: any
-  /** Dify 应用模式：workflow / advanced-chat，用于区分聊天工作流与普通工作流 */
-  difyAppMode?: string
+  /** 工作流模式：workflow / chat，用于区分聊天工作流与普通工作流 */
+  workflowMode: Task['workflowMode']
   /** 建议测试用例（编排后测试用） */
   testCases?: TaskTestCase[]
   /** 多组建议测试：每组一组输入 + 一个预期输出 */

@@ -1,22 +1,22 @@
 <!-- 教师端：执行记录与报表（合并原执行记录管理+数据报表）。列表、筛选、分页、详情、导出。 -->
 <template>
-  <div class="execution-manage">
+  <div class="execution-manage" :class="{ 'has-selection': detailTrace }">
     <!-- Compact Header: stats inline + filter row + actions -->
     <TeacherMetricStrip label="执行记录汇总" :items="[
-      { label: '匹配记录', value: total.toLocaleString() },
-      { label: '本页记录', value: list.length },
-      { label: '本页成功', value: currentPageSucceeded },
-      { label: '本页失败', value: currentPageFailed },
-      { label: '本页成功率', value: currentPageSuccessRateText }
+      { label: '匹配记录', icon: DocumentChecked, value: total.toLocaleString() },
+      { label: '本页记录', icon: Tickets, tone: 'violet', value: list.length },
+      { label: '本页成功', icon: CircleCheck, tone: 'success', value: currentPageSucceeded },
+      { label: '本页失败', icon: CircleClose, tone: 'danger', value: currentPageFailed },
+      { label: '本页成功率', icon: PieChart, tone: 'success', value: currentPageSuccessRateText }
     ]" />
     <div class="manage-header">
       <div class="manage-header__top">
         <h2>筛选记录</h2>
         <div class="header-actions">
-          <el-button :loading="loading" size="small" text aria-label="刷新执行记录" title="刷新执行记录" @click="loadList">
+          <el-button :loading="loading" text aria-label="刷新执行记录" title="刷新执行记录" @click="loadList">
             <el-icon><Refresh /></el-icon>
           </el-button>
-          <el-button :loading="exporting" size="small" type="primary" @click="doExport">
+          <el-button :loading="exporting" type="primary" @click="doExport">
             <el-icon><Download /></el-icon>
             导出 CSV
           </el-button>
@@ -28,7 +28,6 @@
           placeholder="全部任务"
           clearable
           filterable
-          size="small"
           class="header-filter"
         >
           <el-option v-for="t in taskList" :key="t.id" :label="t.name || '未命名任务'" :value="t.id" />
@@ -38,18 +37,17 @@
           placeholder="全部学生"
           clearable
           filterable
-          size="small"
           class="header-filter"
         >
           <el-option v-for="u in userList" :key="u.id" :label="userOptionLabel(u)" :value="u.id" />
         </el-select>
-        <el-select v-model="filters.status" placeholder="状态" clearable size="small" class="header-filter header-filter--short">
+        <el-select v-model="filters.status" placeholder="状态" clearable class="header-filter header-filter--short">
           <el-option label="成功" value="SUCCEEDED" />
           <el-option label="失败" value="FAILED" />
           <el-option label="停止" value="STOPPED" />
           <el-option label="运行中" value="RUNNING" />
         </el-select>
-        <el-select v-model="filters.executionMode" placeholder="模式" clearable size="small" class="header-filter header-filter--short">
+        <el-select v-model="filters.executionMode" placeholder="模式" clearable class="header-filter header-filter--short">
           <el-option label="标准演练" value="STANDARD" />
           <el-option label="自由实验" value="EXPERIMENT" />
         </el-select>
@@ -57,7 +55,6 @@
           v-model="filters.keyword"
           placeholder="运行 ID / 输入内容"
           clearable
-          size="small"
           class="header-filter header-filter--search"
           @keyup.enter="applyFilters"
         >
@@ -65,8 +62,8 @@
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-button size="small" type="primary" @click="applyFilters" class="header-filter--query">查询</el-button>
-        <el-button size="small" @click="resetFilters" class="header-filter--reset">重置</el-button>
+        <el-button type="primary" @click="applyFilters" class="header-filter--query">查询</el-button>
+        <el-button @click="resetFilters" class="header-filter--reset">重置</el-button>
       </div>
     </div>
 
@@ -78,11 +75,18 @@
           <div class="table-card__header">
             <span class="table-card__summary">运行记录</span>
           </div>
+          <CompactTraceList :rows="list" :selected="detailTrace?.id" @select="openDetail">
+            <template #task="{ row }">{{ taskNameMap.get(row.taskId) || '—' }}</template>
+            <template #summary="{ row }">
+              {{ userDisplayName(row.userId) }}　{{ modeLabel(row.executionMode) }}
+            </template>
+            <template #metric="{ row }">{{ shortId(row.runId || row.executionId || row.id) }}</template>
+          </CompactTraceList>
           <el-table
             :data="list"
-            stripe
             class="data-table"
-            highlight-current-row
+            row-key="id"
+            :row-class-name="({ row }: { row: ExecutionTrace }) => detailTrace?.id === row.id ? 'is-selected-trace' : ''"
             @row-click="openDetail"
           >
             <el-table-column label="运行 ID" width="108">
@@ -110,8 +114,8 @@
             </el-table-column>
             <el-table-column label="模式" width="94">
               <template #default="{ row }">
-                <span class="mode-badge" :class="row.executionMode === 'STANDARD' ? 'mode-badge--standard' : 'mode-badge--experiment'">
-                  {{ row.executionMode === 'STANDARD' ? '标准' : row.executionMode === 'EXPERIMENT' ? '自由' : '—' }}
+                <span class="mode-badge" :class="row.executionMode?.toUpperCase() === 'STANDARD' ? 'mode-badge--standard' : 'mode-badge--experiment'">
+                  {{ modeLabel(row.executionMode) }}
                 </span>
               </template>
             </el-table-column>
@@ -138,27 +142,19 @@
       </div>
 
       <!-- Right: Detail Panel -->
-      <aside class="detail-panel">
-        <template v-if="detailTrace">
-          <button class="back-to-list" type="button" @click="detailTrace = null">‹ 返回记录列表</button>
-          <div class="detail-panel__body">
-            <ExecutionDetailPanel
-              v-if="hasNodeSteps(detailTrace)"
-              :trace="detailTrace"
-              :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
-            />
-            <TraceDetailFallback
-              v-else
-              :trace="detailTrace"
-              :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
-            />
-          </div>
-        </template>
-        <div v-else class="detail-panel__empty">
-          <div class="empty-illustration">
-            <el-icon :size="44"><View /></el-icon>
-          </div>
-          <p class="empty-illustration__title">选择运行记录查看详情</p>
+      <aside v-if="detailTrace" class="detail-panel" aria-label="运行详情">
+        <button class="back-to-list" type="button" @click="detailTrace = null"><el-icon><ArrowLeft /></el-icon>返回记录列表</button>
+        <div class="detail-panel__body">
+          <ExecutionDetailPanel
+            v-if="hasNodeSteps(detailTrace)"
+            :trace="detailTrace"
+            :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
+          />
+          <TraceDetailFallback
+            v-else
+            :trace="detailTrace"
+            :task-name="taskNameMap.get(detailTrace.taskId) || undefined"
+          />
         </div>
       </aside>
     </div>
@@ -166,11 +162,13 @@
 </template>
 
 <script setup lang="ts">
+import CompactTraceList from '@/components/execution-trace/CompactTraceList.vue'
+import { DocumentChecked, Tickets, CircleCheck, CircleClose, PieChart } from '@element-plus/icons-vue'
 import TeacherMetricStrip from '@/components/teacher/TeacherMetricStrip.vue'
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Download, Refresh, Search, View } from '@element-plus/icons-vue'
+import { Download, Refresh, Search, ArrowLeft } from '@element-plus/icons-vue'
 import executionTraceApi from '@/api/executionTraceApi'
 import taskManageApi from '@/api/taskManageApi'
 import userApi from '@/api/userApi'
@@ -288,6 +286,12 @@ function shortId(value: string | undefined) {
   return value.length > 12 ? value.slice(0, 8) : value
 }
 
+function modeLabel(mode?: string) {
+  if (mode?.toUpperCase() === 'STANDARD') return '标准'
+  if (mode?.toUpperCase() === 'EXPERIMENT') return '自由'
+  return '—'
+}
+
 function userDisplayName(userId: string | undefined) {
   if (!userId) return '—'
   const user = userMap.value.get(userId)
@@ -359,7 +363,7 @@ onMounted(() => {
   --em-muted: var(--student-muted);
   --em-surface: var(--student-surface);
   --em-border: var(--student-border);
-  --em-shadow: var(--workbench-control-shadow);
+  --em-shadow: var(--portal-shadow);
   --em-hover: var(--student-hover);
   --em-primary: var(--student-accent);
   --em-primary-soft: var(--student-accent-soft);
@@ -367,7 +371,7 @@ onMounted(() => {
   --em-danger-soft: var(--status-fail-bg);
   --em-success: var(--status-success-color);
   --em-success-soft: var(--status-success-bg);
-  --em-radius: 10px;
+  --em-radius: var(--portal-radius);
   --em-radius-sm: 8px;
   max-width: 100%;
   height: 100%;
@@ -376,7 +380,7 @@ onMounted(() => {
   min-height: 0;
   gap: 14px;
   box-sizing: border-box;
-  padding: min(24px, var(--portal-gutter));
+  padding: var(--portal-gutter);
 }
 
 /* ═══ Compact Header ═══ */
@@ -384,9 +388,9 @@ onMounted(() => {
 .manage-header {
   background: var(--em-surface);
   border: 1px solid var(--em-border);
-  border-radius: var(--em-radius-sm);
+  border-radius: var(--em-radius);
   box-shadow: var(--em-shadow);
-  padding: 12px 16px;
+  padding: 16px 20px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -411,19 +415,23 @@ onMounted(() => {
 .manage-header__filters {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
+.manage-header__filters :deep(.el-button + .el-button) { margin-left: 0; }
 .header-filter {
+  flex: 1 1 130px;
   width: 140px;
 }
 
 .header-filter--short {
+  flex: .7 1 96px;
   width: 100px;
 }
 
 .header-filter--search {
+  flex: 1.3 1 175px;
   width: 180px;
 }
 
@@ -436,13 +444,14 @@ onMounted(() => {
 
 .manage-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 40%);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
+.manage-main.has-detail { grid-template-columns: minmax(0, 1fr) minmax(365px, 44%); }
 .manage-left {
   display: flex;
   flex-direction: column;
@@ -453,6 +462,7 @@ onMounted(() => {
 /* ═══ Table ═══ */
 
 .table-card {
+  container: records / inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -522,8 +532,8 @@ onMounted(() => {
   background: var(--em-hover);
 }
 
-.table-card :deep(.el-table .el-table__row--striped td.el-table__cell) {
-  background: var(--panel-bg);
+.table-card :deep(.is-selected-trace) {
+  --el-table-tr-bg-color: var(--student-accent-soft);
 }
 
 /* Status badge */
@@ -534,7 +544,7 @@ onMounted(() => {
   gap: 5px;
   font-size: 12px;
   font-weight: 600;
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
 
@@ -608,7 +618,7 @@ onMounted(() => {
 .mono-text {
   color: var(--em-muted);
   font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .mono-text--bold {
@@ -649,75 +659,44 @@ onMounted(() => {
   overflow: hidden;
 }
 
-/* Empty illustration */
-
-.detail-panel__empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+.back-to-list {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 40px 24px;
-  text-align: center;
+  gap: 6px;
+  align-self: start;
+  padding: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--student-accent);
+  cursor: pointer;
+  font: 600 14px var(--font-body);
 }
-
-.empty-illustration {
-  width: 80px;
-  height: 80px;
-  border-radius: 20px;
-  background: var(--panel-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--em-muted);
-  opacity: 0.5;
-  margin-bottom: 4px;
+@container records (max-width: 790px) {
+  .data-table { display: none; }
+  .pagination { flex-wrap: wrap; gap: 10px 0; justify-content: center; }
+  .pagination :deep(.el-pagination__sizes) { margin-left: 0; }
 }
-
-.empty-illustration__title {
-  margin: 0;
-  font-size: 14px;
-  color: var(--em-text);
-  font-weight: 600;
+@media (max-width: 1080px) {
+  .manage-main.has-detail { grid-template-columns: minmax(0, 1fr); }
+  .manage-main.has-detail .manage-left { display: none; }
 }
-
-.empty-illustration__hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--em-muted);
-  max-width: 260px;
-  line-height: 1.5;
-}
-
-/* ═══ Responsive ═══ */
-
-.back-to-list { display: none; }
-@media (max-width: 1180px) {
-  .manage-main {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
-  }
-
-
-}
-
 @media (max-width: 860px) {
   .manage-main {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .manage-main:not(.has-detail) .detail-panel, .manage-main.has-detail .manage-left { display: none; }
   .manage-header__top { flex-direction: row; align-items: center; }
   .manage-header__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .header-filter, .header-filter--short, .header-filter--search { width: 100%; min-width: 0; }
   .header-filter--search { grid-column: 1 / -1; }
   .pagination { overflow-x: auto; }
-  .back-to-list { display: block; align-self: start; border: 0; background: transparent; padding: 10px; font: inherit; color: var(--student-accent); cursor: pointer; }
+  .manage-header, .table-card { padding: 14px; }
+  .execution-manage.has-selection > :is(.manage-header, .teacher-metrics) { display: none; }
+  .execution-manage.has-selection { height: 100%; }
   .execution-manage { height: auto; }
-  .detail-panel {
-    min-height: 460px;
-  }
+  .detail-panel { min-height: 0; }
+  .manage-header__top { flex-wrap: wrap; }
 }
 
 .record-link { border: 0; background: transparent; min-height: 32px; color: var(--student-accent); cursor: pointer; text-align: left; padding: 0; }

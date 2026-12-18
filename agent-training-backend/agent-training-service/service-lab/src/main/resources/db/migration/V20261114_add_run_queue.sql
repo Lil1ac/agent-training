@@ -2,7 +2,6 @@
 ALTER TABLE lab_workflow_run DROP CONSTRAINT IF EXISTS lab_workflow_run_status_check;
 ALTER TABLE lab_workflow_run ADD CONSTRAINT lab_workflow_run_status_check
     CHECK (status IN ('QUEUED','CLAIMED','RUNNING','SUCCEEDED','FAILED','STOPPED','UNKNOWN'));
-ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_payload JSONB;
 ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_deadline TIMESTAMPTZ;
 ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_available_at TIMESTAMPTZ;
 ALTER TABLE lab_workflow_run ADD COLUMN IF NOT EXISTS queue_claim_token UUID;

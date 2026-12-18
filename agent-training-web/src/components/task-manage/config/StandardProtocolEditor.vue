@@ -39,7 +39,7 @@
         :preview-selected-node="previewSelectedNode"
         @update:graph-tab="(v) => (graphTab = v as 'answer' | 'preview')"
         @update:answer-selected-node="answerSelectedNode = $event"
-        @update:preview-selected-node="previewSelectedNode = $event"
+        @update:preview-selected-node="onPreviewNodeClick"
         @answer-node-click="onAnswerNodeClick"
         @preview-node-click="onPreviewNodeClick"
       />
@@ -148,7 +148,7 @@
                             {{ action.nodeId }}<template v-if="action.nodeType"> · {{ action.nodeType }}</template>
                           </template>
                           <template v-else-if="action.type === 'CONNECT_EDGE'">
-                            {{ action.sourceNodeId }} → {{ action.targetNodeId }}
+                            {{ action.sourceNodeId }} {{ exitsFor(action.sourceNodeId).find(exit => exit.id === action.sourceHandle)?.label }} → {{ action.targetNodeId }}
                           </template>
                           <template v-else-if="action.type === 'CONFIGURE_FIELD'">
                             {{ action.fieldNodeId }} · {{ action.fieldPath }}
@@ -221,6 +221,7 @@
                           <el-form-item label="源节点">
                             <el-select
                               v-model="stepActionForm.sourceNodeId"
+                              @change="stepActionForm.sourceHandle = undefined"
                               filterable
                               clearable
                               placeholder="可点选答案图"
@@ -229,6 +230,12 @@
                               @focus="graphTab = 'answer'; pickMode = true"
                             >
                               <el-option v-for="n in nodesForSelect" :key="n.id" :label="`${n.id} (${n.type})`" :value="n.id" />
+                            </el-select>
+                          </el-form-item>
+                          <el-form-item v-if="exitsFor(stepActionForm.sourceNodeId).length" label="条件出口">
+                            <el-select v-model="stepActionForm.sourceHandle" size="small" placeholder="选择出口">
+                              <el-option v-for="exit in exitsFor(stepActionForm.sourceNodeId)" :key="exit.id"
+                                :value="exit.id" :label="exit.label" />
                             </el-select>
                           </el-form-item>
                           <el-form-item label="目标节点">
@@ -395,6 +402,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { workflowExits } from '@/utils/workflowGraphSpec'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import type { StandardStepProtocol } from '@/api/types'
@@ -702,6 +710,10 @@ function setEditingEqualsNumber(v: number) { editingEqualsNumber.value = v }
 function setEditingEqualsString(v: string) { editingEqualsString.value = v }
 function setEditingEqualsBoolean(v: boolean) { editingEqualsBoolean.value = v }
 function setEditingEqualsText(v: string) { editingEqualsText.value = v }
+function exitsFor(sourceId?: string) {
+  const source = nodesForSelect.value.find(n => n.id === sourceId)
+  return workflowExits(source)
+}
 </script>
 
 <style scoped>

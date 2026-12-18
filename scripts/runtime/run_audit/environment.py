@@ -10,9 +10,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PROJECT = "labaudit" + secrets.token_hex(4)
 OUT = ROOT / ".cache" / PROJECT
-ENV = dict(os.environ, PROBE_SECRET=secrets.token_hex(32), PROBE_TASK=str(uuid4()), PROBE_WORKSPACE=str(uuid4()),
+ENV = dict(os.environ, PROBE_SECRET=secrets.token_hex(32), PROBE_TASK=str(uuid4()),
            PROBE_OUTPUT=OUT.as_posix())
-PY = "/app/api/.venv/bin/python"
+PY = "python"
 
 
 def compose(*args, sql=None, check=True):

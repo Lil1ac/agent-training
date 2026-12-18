@@ -7,7 +7,7 @@ services:
     ports: ["127.0.0.1::8084"]
     environment:
       WORKFLOW_AUDIT_TRANSPORT: rabbitmq
-      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://execution:8083"}}}'
+      SPRING_APPLICATION_JSON: '{"spring.cloud.openfeign.client.config":{"taskClient":{"url":"http://fixture:47193"},"nodeRuntimeClient":{"url":"http://fixture:47193"},"platformModelClient":{"url":"http://fixture:47193"},"executionClient":{"url":"http://execution:8083"}}}'
   execution:
     extends: { file: ../run_audit/compose.yml, service: execution }
     environment:
@@ -33,4 +33,3 @@ services:
   fixture:
     volumes:
       - ./notice_probe.py:/bench/notice_probe.py:ro
-      - ../verify_run_chain.py:/bench/verify_run_chain.py:ro

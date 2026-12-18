@@ -12,7 +12,7 @@
             <el-option v-for="t in tasks" :key="t.id" :label="t.name || t.id" :value="t.id" />
           </el-select>
         </div>
-        <el-button :loading="loading" size="small" @click="loadData">
+        <el-button :loading="loading" @click="loadData">
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
@@ -196,7 +196,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, onMounted, computed } from 'vue'
+import { distributionOption, useChartPalette } from '@/composables/useChartPalette'
 import { useRouter } from 'vue-router'
 import { CircleCheck, Clock, DataLine, Refresh, Timer } from '@element-plus/icons-vue'
 import taskApi from '@/api/taskApi'
@@ -210,12 +211,12 @@ import useAuth from '@/composables/useAuth'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import { TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
+import { TitleComponent, TooltipComponent, LegendComponent, GridComponent } from 'echarts/components'
 import { LegacyGridContainLabel } from 'echarts/features'
 import VChart from 'vue-echarts'
 import type { ExecutionTrace } from '@/api/types'
 
-use([CanvasRenderer, BarChart, LineChart, PieChart, TooltipComponent, LegendComponent, GridComponent, LegacyGridContainLabel])
+use([CanvasRenderer, BarChart, LineChart, PieChart, TitleComponent, TooltipComponent, LegendComponent, GridComponent, LegacyGridContainLabel])
 
 const { user } = useAuth()
 const router = useRouter()
@@ -230,8 +231,7 @@ const traceListForCurve = ref<ExecutionTrace[]>([])
 const lastRunByTaskId = ref<Map<string, ExecutionTrace>>(new Map())
 const statsByMode = ref<{ standard: number; experiment: number }>({ standard: 0, experiment: 0 })
 const failedTracesForErrorStats = ref<ExecutionTrace[]>([])
-const chartPalette = ref({ primary: '', accent: '', success: '', danger: '', muted: '' })
-let themeObserver: MutationObserver | undefined
+const chartPalette = useChartPalette()
 
 const currentUserId = computed(() => user.value?.id ?? '')
 
@@ -270,11 +270,12 @@ const tuningCurveOption = computed(() => {
   const list = tuningCurveData.value
   if (list.length === 0) return {}
   return {
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['耗时(ms)', 'Token'], bottom: 0 },
-    grid: { left: '3%', right: '4%', bottom: '15%', top: '8%', containLabel: true },
-    xAxis: { type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
-    yAxis: [{ type: 'value', name: '耗时(ms)' }, { type: 'value', name: 'Token' }],
+    animation: chartPalette.value.animation,
+    tooltip: { ...chartPalette.value.tooltip, trigger: 'axis' },
+    legend: { data: ['耗时(ms)', 'Token'], bottom: 0, textStyle: { color: chartPalette.value.muted } },
+    grid: { left: 6, right: 24, bottom: '15%', top: '8%', containLabel: true },
+    xAxis: { ...chartPalette.value.categoryAxis, type: 'category', data: list.map(x => `#${x.index}`), boundaryGap: false },
+    yAxis: [{ ...chartPalette.value.valueAxis, type: 'value', name: '耗时(ms)' }, { ...chartPalette.value.valueAxis, type: 'value', name: 'Token' }],
     series: [
       { name: '耗时(ms)', type: 'line', data: list.map(x => x.ms), smooth: true, itemStyle: { color: chartPalette.value.primary } },
       { name: 'Token', type: 'line', yAxisIndex: 1, data: list.map(x => x.tokens), smooth: true, itemStyle: { color: chartPalette.value.accent } }
@@ -330,29 +331,16 @@ const lineOption = computed(() => {
   const dates = list.map(d => d.date.slice(5))
   const counts = list.map(d => d.count)
   return {
-    tooltip: { trigger: 'axis' },
-    grid: { left: '3%', right: '4%', bottom: '5%', top: '8%', containLabel: true },
-    xAxis: { type: 'category', data: dates, boundaryGap: false },
-    yAxis: { type: 'value' },
+    animation: chartPalette.value.animation,
+    tooltip: { ...chartPalette.value.tooltip, trigger: 'axis' },
+    grid: { left: 6, right: 24, bottom: '5%', top: '8%', containLabel: true },
+    xAxis: { ...chartPalette.value.categoryAxis, type: 'category', data: dates, boundaryGap: false },
+    yAxis: { ...chartPalette.value.valueAxis, type: 'value', minInterval: 1 },
     series: [{ name: '执行次数', type: 'line', data: counts, smooth: true, itemStyle: { color: chartPalette.value.primary }, areaStyle: { opacity: 0.14 } }]
   }
 })
 
-const statusPieOption = computed(() => {
-  return {
-    tooltip: { trigger: 'item' },
-    legend: { orient: 'vertical', right: 10, top: 'center' },
-    series: [
-      {
-        name: '状态',
-        type: 'pie',
-        radius: ['45%', '70%'],
-        center: ['40%', '50%'],
-        data: statusPieData.value
-      }
-    ]
-  }
-})
+const statusPieOption = computed(() => distributionOption('状态', statusPieData.value, chartPalette.value))
 
 const modePieData = computed(() => {
   const s = statsByMode.value.standard
@@ -364,10 +352,7 @@ const modePieData = computed(() => {
   ].filter(d => d.value > 0)
 })
 
-const modePieOption = computed(() => ({
-  tooltip: { trigger: 'item' },
-  series: [{ name: '模式', type: 'pie', radius: ['45%', '70%'], center: ['50%', '50%'], data: modePieData.value }]
-}))
+const modePieOption = computed(() => distributionOption('模式', modePieData.value, chartPalette.value))
 
 const taskSuccessRateBarData = computed(() => {
   return taskExploreList.value
@@ -380,11 +365,12 @@ const taskSuccessRateBarOption = computed(() => {
   const data = taskSuccessRateBarData.value
   if (data.length === 0) return {}
   return {
-    tooltip: { trigger: 'axis' },
-    grid: { left: '15%', right: '10%', bottom: '5%', top: '5%', containLabel: true },
-    xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
-    yAxis: { type: 'category', data: data.map((d) => d.name).reverse(), axisLabel: { overflow: 'truncate', width: 140 } },
-    series: [{ type: 'bar', data: data.map((d) => d.value).reverse(), itemStyle: { color: chartPalette.value.primary }, barMaxWidth: 28 }]
+    animation: chartPalette.value.animation,
+    tooltip: { ...chartPalette.value.tooltip, trigger: 'axis' },
+    grid: { left: 0, right: 20, bottom: 6, top: 6, containLabel: true },
+    xAxis: { ...chartPalette.value.valueAxis, type: 'value', max: 100, axisLabel: { color: chartPalette.value.muted, formatter: '{value}%', hideOverlap: true } },
+    yAxis: { ...chartPalette.value.categoryAxis, type: 'category', data: data.map((d) => d.name).reverse(), axisLabel: { color: chartPalette.value.muted, overflow: 'truncate', width: 104 } },
+    series: [{ type: 'bar', data: data.map((d) => d.value).reverse(), itemStyle: { color: chartPalette.value.primary, borderRadius: [0, 5, 5, 0] }, barMaxWidth: 20 }]
   }
 })
 
@@ -429,18 +415,6 @@ function formatDate(createdAt: string | undefined) {
 
 function goToTrace(t: ExecutionTrace) {
   router.push({ name: 'learning-execution-trace', query: { traceId: t.id } })
-}
-
-function syncPaletteFromCss() {
-  const styles = getComputedStyle(document.documentElement)
-  const read = (name: string) => styles.getPropertyValue(name).trim()
-  chartPalette.value = {
-    primary: read('--student-accent'),
-    accent: read('--status-running-color'),
-    success: read('--status-success-color'),
-    danger: read('--status-fail-color'),
-    muted: read('--student-muted')
-  }
 }
 
 async function loadData() {
@@ -514,14 +488,7 @@ async function loadData() {
   }
 }
 
-onMounted(() => {
-  syncPaletteFromCss()
-  // ECharts 使用 Canvas，手动和系统主题切换都要重新读取画笔色值。
-  themeObserver = new MutationObserver(syncPaletteFromCss)
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-  loadData()
-})
-onBeforeUnmount(() => themeObserver?.disconnect())
+onMounted(loadData)
 </script>
 
 <style scoped>
@@ -530,7 +497,7 @@ onBeforeUnmount(() => themeObserver?.disconnect())
   --ms-muted: var(--student-muted);
   --ms-surface: var(--student-surface);
   --ms-border: var(--student-border);
-  --ms-shadow: none;
+  --ms-shadow: var(--portal-shadow);
   --ms-hover: var(--panel-hover);
   --ms-primary: var(--student-accent);
   --ms-primary-soft: var(--student-accent-soft);
@@ -540,7 +507,7 @@ onBeforeUnmount(() => themeObserver?.disconnect())
   --ms-success-soft: var(--status-success-bg);
   --ms-info: var(--panel-accent);
   --ms-info-soft: var(--panel-accent-light);
-  --ms-radius: 10px;
+  --ms-radius: var(--portal-radius);
   --ms-radius-sm: 8px;
   height: 100%;
   box-sizing: border-box;
@@ -563,13 +530,16 @@ onBeforeUnmount(() => themeObserver?.disconnect())
 .my-stats__body > * { flex-shrink: 0; }
 .kpi-row {
   display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--ms-border);
-  border-radius: 14px; background: var(--ms-surface); padding: 20px 0;
+  border-radius: var(--ms-radius); box-shadow: var(--ms-shadow); background: var(--ms-surface); padding: 20px 0;
 }
 .kpi-card { display: flex; align-items: center; gap: 12px; padding: 0 clamp(12px,2vw,25px); }
 .kpi-card + .kpi-card { border-left: 1px solid var(--ms-border); }
 .kpi-card__icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ms-primary-soft); color: var(--ms-primary); }
+.kpi-card__icon--success { background: var(--status-success-bg); color: var(--status-success-color); }
+.kpi-card__icon--time { background: var(--admin-warning-soft); color: var(--student-warning); }
+.kpi-card__icon--total { background: color-mix(in srgb, var(--portal-violet) 11%, transparent); color: var(--portal-violet); }
 .kpi-card__info { display: flex; flex-direction: column-reverse; gap: 5px; min-width: 0; }
-.kpi-card__value { font-size: clamp(20px,1.8vw,28px); line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--ms-text); }
+.kpi-card__value { font-size: clamp(21px,2vw,30px); line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--ms-text); }
 .kpi-card__label, .summary-strip__label { font-size: 13px; color: var(--ms-muted); }
 .summary-strip { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .summary-strip__item { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; }
@@ -614,7 +584,7 @@ onBeforeUnmount(() => themeObserver?.disconnect())
 }
 
 .chart-card__body--compact {
-  height: 200px;
+  height: 230px;
 }
 
 .chart {

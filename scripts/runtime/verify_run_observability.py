@@ -1,12 +1,10 @@
-"""在隔离双 Lab 上比较代码图与混合 LLM 负载，保存脱敏的分阶段耗时。"""
+"""在隔离双 Lab 上比较 HTTP 回显和本地模型夹具，保存脱敏的分阶段耗时。"""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 import json
-import os
 from pathlib import Path
-import re
 from threading import Barrier
 import time
 
@@ -14,14 +12,14 @@ import httpx
 
 from uuid import uuid4
 
-from verify_run_chain import Verification, user_headers
+from verify_run_chain import Verification, service_url, user_headers
 from verify_run_queue import percentile
 
 
 def model_graph(graph, provider, model, long):
     """复用 start → middle → end 结构，使用少量合成输入和有限输出。"""
     node = graph['nodes'][1]
-    node.update(type='llm', data={
+    node.update(data={
         'type': 'llm', 'title': 'Model',
         'model': {'provider': provider, 'name': model, 'mode': 'chat',
                   'completion_params': {'temperature': 0, 'max_tokens': 160 if long else 24}},
@@ -29,7 +27,7 @@ def model_graph(graph, provider, model, long):
             ('Write twelve short numbered reminders for a classroom exercise. ' if long
              else 'Write one short sentence acknowledging the exercise. ')
             + 'Exercise marker: {{#start.text#}}')}],
-        'context': {'enabled': False, 'variable_selector': []}, 'vision': {'enabled': False},
+        'context': {'enabled': False, 'variable_selector': []},
     })
     graph['nodes'][-1]['data']['outputs'][0]['value_selector'] = [node['id'], 'text']
 
@@ -68,9 +66,9 @@ class ObservabilityVerification(Verification):
         events = reply['events']
         terminal = next((e['data'] for e in events if e.get('event') == 'workflow_finished'), {})
         middle = next((e['data'] for e in events if e.get('event') == 'node_finished'
-                       and e['data'].get('node_id') == 'code'), {})
+                       and e['data'].get('node_id') == 'hold'), {})
         value = (terminal.get('outputs') or {}).get('result')
-        verified = (value == body['inputs']['text'] if kind == 'code' else
+        verified = (value == body['inputs']['text'] if kind == 'http' else
                     isinstance(value, str) and bool(value.strip()) and middle.get('node_type') == 'llm'
                     and value == (middle.get('outputs') or {}).get('text'))
         timings = reply['timings_ms']
@@ -90,7 +88,7 @@ class ObservabilityVerification(Verification):
     def batch(self, name, kinds, peer):
         bodies = [self.request(delay=.3) for _ in kinds]
         for body, kind in zip(bodies, kinds):
-            if kind != 'code':
+            if kind != 'http':
                 model_graph(body['graph'], self.options.provider, self.options.model, kind == 'llm_long')
         barrier = Barrier(len(bodies))
         started = time.monotonic()
@@ -164,27 +162,16 @@ class ObservabilityVerification(Verification):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--state', type=Path, required=True)
-    parser.add_argument('--lab', required=True)
-    parser.add_argument('--peer', required=True)
-    parser.add_argument('--management', required=True)
-    parser.add_argument('--provider', required=True)
-    parser.add_argument('--model', required=True)
     parser.add_argument('--rounds', type=int, choices=(1, 2, 3), default=1)
-    parser.add_argument('--smoke', action='store_true', help='Only one short real model run')
+    parser.add_argument('--smoke', action='store_true', help='仅跑一次短请求')
     parser.add_argument('--output', type=Path, required=True)
     options = parser.parse_args()
-    for url in (options.lab, options.peer, options.management):
-        if not re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{3,4}', url) or url.endswith(':8084'):
-            parser.error('Use the isolated loopback Lab and management ports')
-    state = json.loads(options.state.read_text(encoding='utf-8'))
-    options.postgres = state.get('postgres', '')
-    if not re.fullmatch(r'agent-run-verification-[0-9a-f]{8}', options.postgres) or 'lab-peer' not in state.get('pids', {}):
-        parser.error('Start a disposable dual Lab verification environment first')
-    os.environ['JWT_SECRET'] = state['jwt_secret']
+    options.peer = service_url('lab-peer')
+    options.management = service_url('management')
+    options.provider, options.model = 'platform', 'ecnu-plus'
     verification = ObservabilityVerification(options)
     verification.results.update(model=options.model, provider=options.provider, started_at=datetime.now().astimezone().isoformat(),
-                                workload='smoke' if options.smoke else '8-code vs 4-code + 2-short-model + 2-long-model',
+                                workload='smoke' if options.smoke else '8-http vs 4-http + 2-short-model + 2-long-model',
                                 rounds=1 if options.smoke else options.rounds, passed=False)
     try:
         initial = verification.snapshot()
@@ -195,8 +182,8 @@ def main():
                 verification.batch('smoke', ['llm_short'], peer)
             else:
                 for i in range(1, options.rounds + 1):
-                    verification.batch(f'control_{i}', ['code'] * 8, peer)
-                    verification.batch(f'mixed_{i}', ['code', 'llm_short', 'code', 'llm_long'] * 2, peer)
+                    verification.batch(f'control_{i}', ['http'] * 8, peer)
+                    verification.batch(f'mixed_{i}', ['http', 'llm_short', 'http', 'llm_long'] * 2, peer)
                 verification.verify_audit_snapshot()
         final = verification.snapshot()
         verification.results['final_snapshot'] = final

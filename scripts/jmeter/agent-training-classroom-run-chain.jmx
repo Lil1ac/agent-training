@@ -48,7 +48,7 @@
           </elementProp>
           <elementProp name="execution_limit" elementType="Argument">
             <stringProp name="Argument.name">execution_limit</stringProp>
-            <stringProp name="Argument.value">${__P(execution_limit,8)}</stringProp>
+            <stringProp name="Argument.value">${__P(execution_limit,4)}</stringProp>
             <stringProp name="Argument.metadata">=</stringProp>
           </elementProp>
           <elementProp name="postgres_container" elementType="Argument">
@@ -94,14 +94,14 @@
       <hashTree>
         <CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="CSV - Test Accounts (SetUp)" enabled="true">
           <stringProp name="delimiter">,</stringProp>
-          <stringProp name="fileEncoding">${__P(data_encoding,GB2312)}</stringProp>
+          <stringProp name="fileEncoding">${__P(data_encoding,UTF-8)}</stringProp>
           <stringProp name="filename">${test_data_file}</stringProp>
           <boolProp name="ignoreFirstLine">true</boolProp>
           <boolProp name="quotedData">true</boolProp>
           <boolProp name="recycle">false</boolProp>
           <stringProp name="shareMode">shareMode.all</stringProp>
           <boolProp name="stopThread">true</boolProp>
-          <stringProp name="variableNames">username,password,task_id,mode,graph_data_json,inputs_json,query</stringProp>
+          <stringProp name="variableNames">username,password,task_id,mode,graph_data_json,inputs_json</stringProp>
         </CSVDataSet>
         <hashTree/>
         <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="SetUp Login and Save" enabled="true">

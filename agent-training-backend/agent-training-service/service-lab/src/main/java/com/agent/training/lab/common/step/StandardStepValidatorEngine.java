@@ -11,15 +11,14 @@ import java.util.Set;
 
 /**
  * 标准模式步骤校验引擎。协议固定：NODE_EXISTS、EDGE_EXISTS、FIELD_EQUALS；
- * 字段路径为 data.xxx（如 data.prompt_template、data.agent_parameters.tools）。
+ * 字段路径为 data.xxx（如 data.prompt_template、data.tools）。
  */
 public final class StandardStepValidatorEngine {
 
     /** 字段路径类型，决定「有期望值时的比较方式」与「无期望值时的已配置判定」。 */
     private enum FieldPathKind {
-        AGENT_TOOLS,   // data.agent_parameters.tools
+        AGENT_TOOLS,   // data.tools
         PROMPT_WHOLE,  // data.prompt_template
-        DATASET_IDS,   // data.dataset_ids（知识检索节点）
         VARIABLES,     // data.variables（例如模板转换节点的变量映射）
         OTHER
     }
@@ -83,14 +82,17 @@ public final class StandardStepValidatorEngine {
         for (Map<String, Object> edge : GraphDataHelper.getEdges(graphData)) {
             String source = edge.get("source") != null ? String.valueOf(edge.get("source")) : null;
             String target = edge.get("target") != null ? String.valueOf(edge.get("target")) : null;
-            if (sourceNodeId.equals(source) && targetNodeId.equals(target)) return;
+            if (!sourceNodeId.equals(source) || !targetNodeId.equals(target)) continue;
+            if (v.getSourceHandle() == null) return;
+            if (v.getSourceHandle().equals(edge.getOrDefault("port", "source"))) return;
         }
         Map<String, Map<String, Object>> index = GraphDataHelper.indexNodesById(graphData);
         String srcName = GraphDataHelper.getNodeDisplayName(index.get(sourceNodeId));
         String tgtName = GraphDataHelper.getNodeDisplayName(index.get(targetNodeId));
         if (srcName == null) srcName = "源节点";
         if (tgtName == null) tgtName = "目标节点";
-        addError(errors, v, "EDGE_EXISTS", null, null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName),
+        addError(errors, v, "EDGE_EXISTS", null, null, defaultMessage(v, "缺少连线: " + srcName + " -> " + tgtName
+                    + (v.getSourceHandle() == null ? "" : "，出口 " + v.getSourceHandle())),
             null, v.getSourceNodeType(), v.getTargetNodeType());
     }
 
@@ -133,28 +135,25 @@ public final class StandardStepValidatorEngine {
     private static FieldPathKind resolveFieldPathKind(String fieldPath) {
         if (fieldPath == null) return FieldPathKind.OTHER;
         String path = fieldPath.startsWith(DATA_PREFIX) ? fieldPath.substring(DATA_PREFIX.length()) : fieldPath;
-        if ("agent_parameters.tools".equals(path)) return FieldPathKind.AGENT_TOOLS;
+        if ("tools".equals(path)) return FieldPathKind.AGENT_TOOLS;
         if ("prompt_template".equals(path)) return FieldPathKind.PROMPT_WHOLE;
-        if ("dataset_ids".equals(path)) return FieldPathKind.DATASET_IDS;
         if ("variables".equals(path)) return FieldPathKind.VARIABLES;
         return FieldPathKind.OTHER;
     }
 
     private static boolean valueMatches(FieldPathKind kind, Object actual, Object expected) {
         return switch (kind) {
-            case AGENT_TOOLS -> toolsValueEquals(actual, expected);
             case PROMPT_WHOLE -> GraphDataHelper.promptTemplateListEquals(actual, expected);
-            case DATASET_IDS -> datasetIdsEquals(actual, expected);
+            case AGENT_TOOLS -> stringSetEquals(actual, expected);
             case VARIABLES -> variablesEquals(actual, expected);
-            case OTHER -> fieldValueEquals(actual, GraphDataHelper.unwrapDifyFieldValue(expected));
+            case OTHER -> fieldValueEquals(actual, expected);
         };
     }
 
     private static boolean isConfigured(FieldPathKind kind, Object actual) {
         return switch (kind) {
-            case AGENT_TOOLS -> isToolsConfigured(actual);
             case PROMPT_WHOLE -> GraphDataHelper.isPromptTemplateListConfigured(actual);
-            case DATASET_IDS -> isDatasetIdsConfigured(actual);
+            case AGENT_TOOLS -> isStringSetConfigured(actual);
             case VARIABLES -> isVariablesConfigured(actual);
             case OTHER -> isFieldConfigured(actual);
         };
@@ -188,28 +187,6 @@ public final class StandardStepValidatorEngine {
         return s.replace("\r\n", "\n").replace('\r', '\n');
     }
 
-    private static Set<String> normalizeToolsToKeySet(Object value) {
-        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
-        if (raw == null || !(raw instanceof List<?> list)) return Set.of();
-        Set<String> keys = new HashSet<>();
-        for (Object item : list) {
-            if (!(item instanceof Map<?, ?> map)) continue;
-            String provider = map.get("provider_name") != null ? String.valueOf(map.get("provider_name")).trim() : "";
-            String tool = map.get("tool_name") != null ? String.valueOf(map.get("tool_name")).trim() : "";
-            if (!provider.isEmpty() || !tool.isEmpty()) keys.add(provider + "/" + tool);
-        }
-        return keys;
-    }
-
-    private static boolean toolsValueEquals(Object actual, Object expected) {
-        return normalizeToolsToKeySet(actual).equals(normalizeToolsToKeySet(expected));
-    }
-
-    private static boolean isToolsConfigured(Object value) {
-        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
-        return raw instanceof List<?> list && !list.isEmpty();
-    }
-
     private static boolean isFieldConfigured(Object value) {
         if (value == null) return false;
         if (value instanceof List<?> list) return !list.isEmpty();
@@ -219,8 +196,7 @@ public final class StandardStepValidatorEngine {
     }
 
     private static Set<String> normalizeToStringSet(Object value) {
-        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
-        if (raw == null || !(raw instanceof List<?> list)) return Set.of();
+        if (!(value instanceof List<?> list)) return Set.of();
         Set<String> ids = new HashSet<>();
         for (Object item : list) {
             if (item != null) {
@@ -231,26 +207,24 @@ public final class StandardStepValidatorEngine {
         return ids;
     }
 
-    private static boolean datasetIdsEquals(Object actual, Object expected) {
+    private static boolean stringSetEquals(Object actual, Object expected) {
         return normalizeToStringSet(actual).equals(normalizeToStringSet(expected));
     }
 
-    private static boolean isDatasetIdsConfigured(Object value) {
+    private static boolean isStringSetConfigured(Object value) {
         return !normalizeToStringSet(value).isEmpty();
     }
 
     private static Set<String> normalizeVariables(Object value) {
-        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
-        if (!(raw instanceof List<?> list)) return Set.of();
+        if (!(value instanceof List<?> list)) return Set.of();
         Set<String> sig = new HashSet<>();
         for (Object item : list) {
-            Object unwrapped = item instanceof Map ? GraphDataHelper.unwrapDifyFieldValue(item) : item;
-            if (unwrapped instanceof List<?> pair && pair.size() >= 2) {
+            if (item instanceof List<?> pair && pair.size() >= 2) {
                 String nodeId = String.valueOf(pair.get(0)).trim();
                 String varKey = String.valueOf(pair.get(1)).trim();
                 if (nodeId.isEmpty() && varKey.isEmpty()) continue;
                 sig.add(nodeId + "|" + varKey);
-            } else if (unwrapped instanceof Map<?, ?> map) {
+            } else if (item instanceof Map<?, ?> map) {
                 Object var = map.get("variable");
                 Object selector = map.get("value_selector");
                 String v = var != null ? String.valueOf(var).trim() : "";
@@ -276,37 +250,10 @@ public final class StandardStepValidatorEngine {
         return "variable-aggregator".equals(type != null ? String.valueOf(type).trim() : "");
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean isVariableAggregatorVariablesConfigured(Map<String, Object> data) {
-        if (data == null) return false;
-        Object raw = data.get("variables");
-        if (raw != null && !normalizeVariableAggregatorVariablesList(raw).isEmpty()) return true;
-        Object adv = data.get("advanced_settings");
-        if (!(adv instanceof Map)) return false;
-        Map<String, Object> advMap = (Map<String, Object>) adv;
-        if (!Boolean.TRUE.equals(advMap.get("group_enabled"))) return false;
-        Object groups = advMap.get("groups");
-        if (!(groups instanceof List<?> list)) return false;
-        for (Object g : list) {
-            if (!(g instanceof Map)) continue;
-            Object vars = ((Map<String, Object>) g).get("variables");
-            if (vars != null && !normalizeVariableAggregatorVariablesList(vars).isEmpty()) return true;
-        }
-        return false;
-    }
-
-    private static Set<String> normalizeVariableAggregatorVariablesList(Object value) {
-        Object raw = GraphDataHelper.unwrapDifyFieldValue(value);
-        if (!(raw instanceof List<?> list)) return Set.of();
-        Set<String> sig = new HashSet<>();
-        for (Object item : list) {
-            Object unwrapped = item instanceof Map<?, ?> ? GraphDataHelper.unwrapDifyFieldValue(item) : item;
-            if (!(unwrapped instanceof List<?> pair) || pair.size() < 2) continue;
-            String nodeId = String.valueOf(pair.get(0)).trim();
-            String varKey = String.valueOf(pair.get(1)).trim();
-            if (nodeId.isEmpty() && varKey.isEmpty()) continue;
-            sig.add(nodeId + "|" + varKey);
-        }
-        return sig;
+        if (!(data.get("variables") instanceof List<?> variables)) return false;
+        return variables.stream().anyMatch(item -> item instanceof List<?> pair && pair.size() == 2
+                && pair.get(0) instanceof String id && !id.isBlank()
+                && pair.get(1) instanceof String name && !name.isBlank());
     }
 }

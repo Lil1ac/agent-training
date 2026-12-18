@@ -59,13 +59,12 @@ final class MeetingNotesGraph {
                 node(format, "template-transform", "排版纪要", Map.of("template", sourceTemplate, "variables", bindings)),
                 node(end, "end", "输出纪要", Map.of("outputs", List.of(
                         Map.of("variable", "minutes", "value_selector", List.of(format, "output"), "value_type", "string"))))),
-                "edges", List.of(edge(start, format, "start", "template-transform"),
-                        edge(format, end, "template-transform", "end")));
+                "edges", List.of(edge(start, format), edge(format, end)));
     }
 
     private static boolean supportedTemplate(String template) {
         String literal = INTERPOLATION.matcher(template).replaceAll("");
-        // 输入作为 Jinja 变量传入。教学题仅要求插值，任意表达式与控制语句不进入后台执行。
+        // 教学题仅要求插值，任意表达式与控制语句不进入后台执行。
         return List.of("{{", "}}", "{%", "%}", "{#", "#}").stream().noneMatch(literal::contains);
     }
 
@@ -107,14 +106,12 @@ final class MeetingNotesGraph {
         var data = new HashMap<>(fields);
         data.put("type", type);
         data.put("title", title);
-        return Map.of("id", id, "type", "custom", "data", data);
+        return Map.of("id", id, "data", data);
     }
 
-    private static Map<String, Object> edge(String source, String target, String sourceType, String targetType) {
-        return Map.of("id", source + "-source-" + target + "-target", "type", "custom",
-                "source", source, "target", target, "sourceHandle", "source", "targetHandle", "target",
-                "data", Map.of("sourceType", sourceType, "targetType", targetType,
-                        "isInLoop", false, "isInIteration", false));
+    private static Map<String, Object> edge(String source, String target) {
+        return Map.of("id", source + "-source-" + target + "-target",
+                "source", source, "target", target, "port", "source");
     }
 
     private static IllegalArgumentException invalid() {

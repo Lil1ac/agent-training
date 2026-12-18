@@ -7,13 +7,7 @@ export const icon: Component = Share
 export const defaultData = () => ({
   title: '条件分支',
   type: 'if-else',
-  logical_operator: 'and',
-  conditions: [],
   cases: [
     { id: 'true', case_id: 'true', logical_operator: 'and', conditions: [] }
   ]
 })
-
-export function outputVariables(): { name: string; type: string }[] {
-  return []
-}

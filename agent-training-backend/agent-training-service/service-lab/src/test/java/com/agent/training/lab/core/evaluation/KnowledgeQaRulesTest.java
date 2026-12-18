@@ -36,8 +36,8 @@ class KnowledgeQaRulesTest {
     }
 
     @Test
-    void recognizesCitationPrefixStrippedByParagraphIndexAndRetainsOriginalEvidence() {
-        String indexed = "L-01] " + REFERENCE;
+    void requiresCompleteCitationAndRetainsOriginalEvidence() {
+        String indexed = "[L-01] " + REFERENCE;
         var results = mapper.valueToTree(Map.of("result", List.of(hit(CORPUS, indexed))));
         var referenceWithCitation = new KnowledgeQaGradingConfig.Case(
                 ANSWERABLE.name(), ANSWERABLE.question(), ANSWERABLE.expectedFacts(), "[L-01] " + REFERENCE, "L-01");
@@ -53,12 +53,13 @@ class KnowledgeQaRulesTest {
 
     @Test
     void doesNotRestoreMalformedInteriorCitationOrCombineSeparateSearchResults() {
-        var interior = mapper.valueToTree(Map.of("result", List.of(hit(CORPUS, "前言 L-01] " + REFERENCE))));
+        var interior = mapper.valueToTree(Map.of("result", List.of(
+                hit(CORPUS, "L-01] " + REFERENCE), hit(CORPUS, "前言 L-01] " + REFERENCE))));
         assertThat(KnowledgeQaRules.assess(ANSWERABLE, "[L-01]", interior, CORPUS).checks())
                 .filteredOn(check -> check.status() == Status.FAILED)
                 .extracting(Check::code).containsExactly("SOURCE_HIT", "CITATION");
 
-        var separate = mapper.valueToTree(Map.of("result", List.of(hit(CORPUS, "L-01] 其他规定"), hit(CORPUS, REFERENCE))));
+        var separate = mapper.valueToTree(Map.of("result", List.of(hit(CORPUS, "[L-01] 其他规定"), hit(CORPUS, REFERENCE))));
         assertThat(KnowledgeQaRules.assess(ANSWERABLE, "[L-01]", separate, CORPUS).checks())
                 .filteredOn(check -> check.status() == Status.FAILED)
                 .extracting(Check::code).containsExactly("SOURCE_HIT");

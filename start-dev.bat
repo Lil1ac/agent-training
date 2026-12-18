@@ -10,7 +10,7 @@ echo   2. task       (任务服务 8081)
 echo   3. execution  (执行服务 8083)
 echo   4. lab        (实验室服务 8084)
 echo   5. user       (用户服务 8086)
-echo   6. dify-admin (Dify管理服务 8088)
+echo   6. resource   (资源服务 8088)
 echo   7. all        (启动所有服务)
 echo.
 set /p choice="请输入服务名 (如: gateway): "

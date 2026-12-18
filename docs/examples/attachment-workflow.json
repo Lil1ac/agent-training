@@ -1,0 +1,55 @@
+{
+  "name": "附件摘录（离线示例）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "上传课堂材料",
+          "variables": [
+            {
+              "variable": "material",
+              "type": "file",
+              "label": "材料",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 30,
+          "y": 130
+        }
+      },
+      {
+        "id": "z",
+        "data": {
+          "type": "end",
+          "title": "显示正文",
+          "outputs": [
+            {
+              "variable": "answer",
+              "value_selector": [
+                "s",
+                "material"
+              ]
+            }
+          ]
+        },
+        "position": {
+          "x": 372,
+          "y": 130
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "s",
+        "target": "z",
+        "id": "read"
+      }
+    ]
+  }
+}

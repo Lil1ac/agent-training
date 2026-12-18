@@ -3,11 +3,12 @@
  * 对应界面：步骤详情里的「校验规则」折叠块 + 校验规则编辑弹窗。
  */
 import { computed, ref } from 'vue'
+import { workflowExits } from '@/utils/workflowGraphSpec'
+import { getFieldOptionsForNodeType } from './configurableFields'
 import { ElMessage } from 'element-plus'
 import type { Ref, ComputedRef } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
 import { deepClone } from '@/utils/workflowGraph'
-import { collectLeafPathsWithPromptRoles } from '../utils/fieldPath'
 
 type NodeItem = { id: string; type: string; title: string; data: any }
 export type AnyValidator = Record<string, any> & { type: string; message?: string }
@@ -31,7 +32,7 @@ export function useValidators(
   const summarizeValidator = (v: AnyValidator) => {
     if (!v || !v.type) return '-'
     if (v.type === 'NODE_COUNT') return `nodeType=${v.nodeType || '-'} min=${v.min ?? '-'} max=${v.max ?? '-'}`
-    if (v.type === 'EDGE_EXISTS') return `${v.fromType || '-'} -> ${v.toType || '-'}`
+    if (v.type === 'EDGE_EXISTS') return `${v.sourceNodeId || v.fromType || '-'}${v.sourceHandle ? ` [${v.sourceHandle}]` : ''} → ${v.targetNodeId || v.toType || '-'}`
     if (v.type === 'FIELD_EQUALS') return `nodeType=${v.nodeType || '-'} field=${v.fieldPath || '-'}`
     return JSON.stringify(v)
   }
@@ -59,8 +60,7 @@ export function useValidators(
     if (!nodeId) return fieldPathOptions.value
     const node = nodesForSelect.value.find((n) => n.id === nodeId)
     if (!node?.data) return fieldPathOptions.value
-    const paths = collectLeafPathsWithPromptRoles(node.data, 'data')
-    return paths.length > 0 ? paths : fieldPathOptions.value
+    return getFieldOptionsForNodeType(node.data.type ?? node.type).map(o => o.value)
   })
 
   function openValidatorDialog(index?: number) {
@@ -144,6 +144,11 @@ export function useValidators(
         ElMessage.error('EDGE_EXISTS 缺少 sourceNodeId/targetNodeId')
         return
       }
+      const exits = workflowExits(nodesForSelect.value.find(n => n.id === v.sourceNodeId))
+      if (exits.length && !exits.some(exit => exit.id === v.sourceHandle)) {
+        ElMessage.error('请选择要检查的分支出口')
+        return
+      }
     } else if (v.type === 'FIELD_EQUALS') {
       if (!v.nodeId || !v.fieldPath) {
         ElMessage.error('FIELD_EQUALS 缺少 nodeId/fieldPath')
@@ -203,7 +208,7 @@ export function useValidators(
         pol.allowEditNodeIds = []
         pol.editableFields = {}
       } else if (first.type === 'EDGE_EXISTS') {
-        pol.allowConnect = [{ sourceNodeId: first.sourceNodeId, targetNodeId: first.targetNodeId }]
+        pol.allowConnect = [{ sourceNodeId: first.sourceNodeId, targetNodeId: first.targetNodeId, sourceHandle: first.sourceHandle }]
         pol.targetNodeId = undefined
         pol.allowEditNodeIds = []
         pol.editableFields = {}

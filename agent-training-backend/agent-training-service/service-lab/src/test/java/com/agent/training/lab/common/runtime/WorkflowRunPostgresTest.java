@@ -2,7 +2,18 @@ package com.agent.training.lab.common.runtime;
 
 import com.agent.training.common.exception.BusinessException;
 import com.agent.training.common.handler.MyUUIDTypeHandler;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.execution.client.ExecutionClient;
+import com.agent.training.lab.common.runtime.student.StudentRunStore;
+import com.agent.training.lab.common.runtime.student.StudentRunWorker;
+import com.agent.training.lab.common.runtime.student.StudentWorkflowEngine;
+import com.agent.training.lab.core.service.impl.LabWorkflowServiceImpl;
+import com.agent.training.lab.core.validation.WorkflowResourceAuthorization;
+import com.agent.training.model.client.PlatformModelClient;
+import com.agent.training.model.dto.PlatformModelBinding;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.agent.training.execution.dto.ExecutionTraceDTO;
 import com.agent.training.lab.common.console.LabWorkflowExecutionService;
 import com.agent.training.lab.common.progress.StudentTaskProgressConverter;
@@ -19,7 +30,6 @@ import com.agent.training.lab.core.evaluation.MeetingNotesEvaluation.Status;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationRunner;
 import com.agent.training.lab.core.evaluation.MeetingNotesEvaluationService;
 import com.agent.training.lab.core.service.LabWorkflowService;
-import com.agent.training.lab.core.validation.TaskConfigValidator;
 import com.agent.training.task.client.TaskClient;
 import com.agent.training.task.dto.TaskDTO;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -76,6 +86,7 @@ class WorkflowRunPostgresTest {
     private WorkflowRunStore store;
     private WorkflowRunAdmissionService admissionService;
     private LabServiceImpl lab;
+    private final WorkflowRunQueueProperties settings = new WorkflowRunQueueProperties();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -99,11 +110,12 @@ class WorkflowRunPostgresTest {
         var session = new SqlSessionTemplate(factory.getObject());
 
         task.setId(taskId);
+        task.setPublishedVersionId(UUID.randomUUID());
+        task.setWorkflowMode("workflow");
         var tasks = mock(TaskClient.class);
         when(tasks.getTaskById(taskId)).thenReturn(task);
         var stepValidator = mock(StandardStepValidator.class);
         when(stepValidator.canRun(any(), eq(task))).thenReturn(true);
-        var taskValidator = mock(TaskConfigValidator.class);
         progressService = new StudentTaskProgressServiceImpl();
         ReflectionTestUtils.setField(progressService, "baseMapper", session.getMapper(StudentTaskProgressMapper.class));
         ReflectionTestUtils.setField(progressService, "objectMapper", mapper);
@@ -117,16 +129,20 @@ class WorkflowRunPostgresTest {
         context.register(TransactionConfiguration.class);
         context.registerBean(PlatformTransactionManager.class, () -> transactionManager);
         context.registerBean(WorkflowRunStore.class, () -> new WorkflowRunStore(jdbc, mapper, 180));
+        context.registerBean(WorkflowRunQueueStore.class, () ->
+                new WorkflowRunQueueStore(jdbc, context.getBean(WorkflowRunStore.class), settings));
+        context.registerBean(StudentRunStore.class, () ->
+                new StudentRunStore(jdbc, mapper, context.getBean(WorkflowRunStore.class), settings));
         context.registerBean(WorkflowRunAdmissionService.class, () ->
                 new WorkflowRunAdmissionService(context.getBean(WorkflowRunStore.class), progressService,
-                        stepValidator, taskValidator, mapper, mock(WorkflowRunQueueStore.class)));
+                        stepValidator, mapper, context.getBean(WorkflowRunQueueStore.class)));
         context.refresh();
         store = context.getBean(WorkflowRunStore.class);
         admissionService = context.getBean(WorkflowRunAdmissionService.class);
-        lab = new LabServiceImpl(mock(LabWorkflowService.class), progressService, tasks, taskValidator, stepValidator,
-                mapper, new StudentTaskProgressConverter(), mock(GraphSnapshotRunClient.class),
+        lab = new LabServiceImpl(mock(LabWorkflowService.class), progressService, tasks, stepValidator,
+                mapper, new StudentTaskProgressConverter(),
                 store, mock(LabWorkflowExecutionService.class), mock(WorkflowRunStopService.class),
-                new MeetingNotesEvaluationStore(jdbc, mapper));
+                new MeetingNotesEvaluationStore(jdbc, mapper), mock(NodeCapabilities.class));
     }
 
     @AfterEach
@@ -145,20 +161,22 @@ class WorkflowRunPostgresTest {
         task.setPublishedVersionId(firstVersion);
         for (String mode : java.util.List.of("standard", "experiment")) {
             var first = admissionService.admit(userId, taskId, mode, task, graph,
-                    new WorkflowRunKey(UUID.randomUUID(), "version-one"));
+                    new WorkflowRunKey(UUID.randomUUID(), "version-one"), payload());
+            finish(first.run(), WorkflowRun.Status.SUCCEEDED);
             assertThat(first.run().taskVersionId()).isEqualTo(firstVersion);
             var progress = progressService.get(userId, taskId, mode);
             assertThat(new StudentTaskProgressConverter().toLabStateDTO(progress).getTaskVersionId())
                     .isEqualTo(firstVersion);
             task.setPublishedVersionId(UUID.randomUUID());
             assertThatThrownBy(() -> admissionService.admit(userId, taskId, mode, task, graph,
-                    new WorkflowRunKey(UUID.randomUUID(), "version-two"))).hasMessageContaining("重置");
+                    new WorkflowRunKey(UUID.randomUUID(), "version-two"), payload())).hasMessageContaining("重置");
             assertThat(progressService.get(userId, taskId, mode).getTaskVersionId()).isEqualTo(firstVersion);
             progressService.resetForStandard(userId, taskId, task, mode);
             var next = admissionService.admit(userId, taskId, mode, task, graph,
-                    new WorkflowRunKey(UUID.randomUUID(), "version-two"));
+                    new WorkflowRunKey(UUID.randomUUID(), "version-two"), payload());
             assertThat(next.run().taskVersionId()).isEqualTo(task.getPublishedVersionId());
             assertThat(store.find(first.run().id(), userId, mode).taskVersionId()).isEqualTo(firstVersion);
+            finish(next.run(), WorkflowRun.Status.SUCCEEDED);
             task.setPublishedVersionId(firstVersion);
         }
     }
@@ -176,9 +194,9 @@ class WorkflowRunPostgresTest {
 
         task.setStandardStepProtocol(Map.of("version", "v1", "steps", java.util.List.of(
                 Map.of("stepId", "step-1", "title", "新规则"))));
-        var guarded = new WorkflowRunAdmissionService(store, progressService, validator, new TaskConfigValidator(), mapper, mock(WorkflowRunQueueStore.class));
+        var guarded = new WorkflowRunAdmissionService(store, progressService, validator, mapper, mock(WorkflowRunQueueStore.class));
         assertThatThrownBy(() -> tx.execute(status -> guarded.admit(userId, taskId, "standard", task, graph,
-                new WorkflowRunKey(UUID.randomUUID(), "new-protocol"))))
+                new WorkflowRunKey(UUID.randomUUID(), "new-protocol"), payload())))
                 .isInstanceOf(com.agent.training.common.exception.BusinessException.class).hasMessageContaining("重置");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM lab_workflow_run", Long.class)).isZero();
         assertThat(progressService.get(userId, taskId, "standard").getProtocolVersion()).isEqualTo(original.getProtocolVersion());
@@ -189,8 +207,110 @@ class WorkflowRunPostgresTest {
         assertThat(validator.canRun(reset, task)).isFalse();
         validator.completeCurrentStep(reset, task, validator.parseProtocol(task, taskId).getSteps().get(0));
         var result = tx.execute(status -> guarded.admit(userId, taskId, "standard", task, graph,
-                new WorkflowRunKey(UUID.randomUUID(), "after-reset")));
+                new WorkflowRunKey(UUID.randomUUID(), "after-reset"), payload()));
         assertThat(result.created()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,experiment", "true,standard"})
+    void javaRunUsesOneCoordinatorFromAdmissionToReplay(boolean queued, String mode) throws Exception {
+        settings.setEnabled(queued);
+        task.setPublishedVersionId(UUID.randomUUID());
+        task.setWorkflowMode("workflow");
+        var tasks = mock(TaskClient.class);
+        when(tasks.getTaskById(taskId)).thenReturn(task);
+        var queue = context.getBean(WorkflowRunQueueStore.class);
+        var stop = new WorkflowRunStopService(store);
+        var relay = new WorkflowRunQueueStream(queue, store, stop, mapper);
+        var execution = new LabWorkflowExecutionService(mock(WorkflowRunAuditPublisher.class), mapper, relay);
+        var models = mock(PlatformModelClient.class);
+        when(models.resolveChat("p", "m")).thenReturn(new PlatformModelBinding(UUID.randomUUID(), "llm", "p", "m", 1L));
+        var nodes = mock(NodeCapabilities.class);
+        when(nodes.complete(any(), any(), any(), any())).thenReturn(new NodeCapabilities.Completion("回答", 7L, 2L));
+        var resources = mock(WorkflowResourceAuthorization.class);
+        var converter = new StudentTaskProgressConverter();
+        var steps = mock(StandardStepValidator.class);
+        try (var engine = new StudentWorkflowEngine(mapper, models, mock(KnowledgeAccessClient.class), resources, nodes)) {
+            var workflows = new LabWorkflowServiceImpl(progressService, steps, tasks, resources, admissionService,
+                    execution, mock(ExecutionClient.class), mapper, converter, engine);
+            var service = new LabServiceImpl(workflows, progressService, tasks, steps,
+                    mapper, converter, store, execution, stop, new MeetingNotesEvaluationStore(jdbc, mapper), nodes);
+            var request = new LabRunRequest();
+            request.setRequestId(UUID.randomUUID());
+            request.setInputs(Map.of("q", "最初的问题"));
+            request.setGraph(mapper.readValue("""
+                    {"nodes":[
+                      {"id":"s","data":{"type":"start","variables":[{"type":"text-input","variable":"q"}]}},
+                      {"id":"m","data":{"type":"llm","model":{"provider":"p","name":"m","mode":"chat"},
+                              "prompt_template":[{"role":"user","text":"{{#s.q#}}"}]}},
+                      {"id":"z","data":{"type":"end","outputs":[{"variable":"answer","value_selector":["m","text"]}]}}],
+                     "edges":[{"source":"s","target":"m"},{"source":"m","target":"z"}]}
+                    """, Map.class));
+            var ready = new CountDownLatch(1);
+            var stream = service.runStream(userId, taskId, request, mode)
+                    .doOnNext(event -> ready.countDown()).doOnError(error -> ready.countDown()).collectList().toFuture();
+            assertThat(ready.await(8, TimeUnit.SECONDS)).isTrue();
+            if (stream.isCompletedExceptionally()) stream.get();
+            var key = WorkflowRunKey.from(request, "workflow-stream", mapper);
+            var run = store.findExisting(userId, taskId, mode, key);
+            assertThat(run.taskVersionId()).isEqualTo(task.getPublishedVersionId());
+            assertThat(queue.hasPending(userId)).isTrue();
+            assertThatThrownBy(() -> tx.executeWithoutResult(ignored -> queue.checkDirect(userId)))
+                    .isInstanceOf(BusinessException.class);
+            var students = context.getBean(StudentRunStore.class);
+            if (queued) {
+                assertThat(students.claim()).isNull();
+                var claim = queue.claim();
+                assertThat(claim.runId()).isEqualTo(run.id());
+                assertThat(queue.beginDispatch(claim)).isTrue();
+                // 派发令牌已注销，重复交接不能再次启动同一运行。
+                assertThat(queue.beginDispatch(claim)).isFalse();
+            }
+            assertThat(store.find(run.id(), userId, mode).status()).isEqualTo(WorkflowRun.Status.RUNNING);
+            // 新草稿不会改变已受理运行单。回放同一请求也不能发起另一次模型调用。
+            jdbc.update("UPDATE student_workflow SET graph_data='{}' WHERE id=?", run.progressId());
+            var worker = new StudentRunWorker(students, engine, mapper, settings, new SimpleMeterRegistry());
+            try {
+                worker.poll();
+                var events = stream.get(10, TimeUnit.SECONDS);
+                assertThat(events.stream().filter(e -> "node_finished".equals(e.event())).count()).isEqualTo(3);
+                var last = mapper.readTree(events.get(events.size() - 1).data());
+                assertThat(last.at("/data/outputs/answer").asText()).isEqualTo("回答");
+                assertThat(last.at("/data/total_tokens").asLong()).isEqualTo(9);
+                assertThat(queue.hasPending(userId)).isFalse();
+                var replay = service.runStream(userId, taskId, request, mode).collectList().block(java.time.Duration.ofSeconds(5));
+                assertThat(replay).hasSize(2);
+                assertThat(mapper.readTree(replay.get(1).data())).isEqualTo(last);
+                var audit = store.claimAudit(run.id());
+                assertThat(mapper.readTree(audit.payload()).at("/inputs/q").asText()).isEqualTo("最初的问题");
+                store.acknowledgeAudit(audit);
+                assertThat(store.find(run.id(), userId, mode).auditDelivered()).isTrue();
+                assertThat(store.claimAudit(run.id())).isNull();
+                org.mockito.Mockito.verify(nodes).complete(eq(userId), any(), any(), any());
+            } finally {
+                worker.close();
+            }
+        }
+    }
+
+    @Test
+    void bindingsAndInputsAreRequiredAndFrozenAtAdmission() throws Exception {
+        task.setPublishedVersionId(UUID.randomUUID());
+        var key = new WorkflowRunKey(UUID.randomUUID(), "frozen");
+        var inputs = Map.of("text", "原题");
+        var request = com.agent.training.lab.common.runtime.WorkflowRunRequest.builder().inputs(inputs).build();
+        var bindings = new com.agent.training.lab.common.runtime.student.StudentWorkflowEngine.Bindings(Map.of(), Map.of());
+        var payload = new WorkflowRunQueueStore.Payload("workflow", request, bindings);
+        assertThatThrownBy(() -> admissionService.admit(userId, taskId, "standard", task, graph, key, null))
+                .isInstanceOf(BusinessException.class);
+        var run = admissionService.admit(userId, taskId, "standard", task, graph, key, payload).run();
+        assertThat(jdbc.queryForObject("SELECT dag_bindings FROM lab_workflow_run WHERE id=?",
+                String.class, run.id())).contains("models", "corpora");
+        assertThat(jdbc.queryForObject("SELECT dag_input->>'text' FROM lab_workflow_run WHERE id=?",
+                String.class, run.id())).isEqualTo("原题");
+        assertThat(admissionService.admit(userId, taskId, "standard", task, graph, key, payload).created()).isFalse();
+        store.requestStop(run.id());
+        assertThat(store.find(run.id(), userId, "standard").stopRequested()).isTrue();
     }
 
     @Test
@@ -214,6 +334,7 @@ class WorkflowRunPostgresTest {
             assertThat(a.run().id()).isEqualTo(b.run().id());
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lab_workflow_run", Long.class)).isEqualTo(1);
 
+        finish(a.run(), WorkflowRun.Status.SUCCEEDED);
             var newerGraph = Map.<String, Object>of("nodes", java.util.List.of(Map.of("id", "revised")));
             admit(newerGraph, new WorkflowRunKey(UUID.randomUUID(), "newer"));
             assertThat(admit(graph, key).created()).isFalse();
@@ -227,8 +348,8 @@ class WorkflowRunPostgresTest {
     @Test
     void failedAuditCanRetryAndLateDeliveryDoesNotRewindThePointer() throws Exception {
         var older = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "older")).run();
-        var newer = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "newer")).run();
         finish(older, WorkflowRun.Status.SUCCEEDED);
+        var newer = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "newer")).run();
         finish(newer, WorkflowRun.Status.SUCCEEDED);
 
         var execution = mock(ExecutionClient.class);
@@ -273,8 +394,8 @@ class WorkflowRunPostgresTest {
     @Test
     void rabbitReplayIsBoundedAndLatePersistenceReceiptsCannotRewindProgress() {
         var older = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "rabbit-old")).run();
-        var newer = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "rabbit-new")).run();
         finish(older, WorkflowRun.Status.SUCCEEDED);
+        var newer = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "rabbit-new")).run();
         finish(newer, WorkflowRun.Status.SUCCEEDED);
         var first = store.claimAudit(older.id());
         assertThat(store.replayAudit(older.id())).isFalse();
@@ -624,7 +745,7 @@ class WorkflowRunPostgresTest {
     private UUID submitIndependentAnswer(UUID student) {
         task.setGenericGradingEnabled(true);
         var key = new WorkflowRunKey(UUID.randomUUID(), "independent cases");
-        var run = admissionService.admit(student, taskId, "standard", task, graph, key).run();
+        var run = admissionService.admit(student, taskId, "standard", task, graph, key, payload()).run();
         finish(run, WorkflowRun.Status.SUCCEEDED);
         tx.executeWithoutResult(status -> lab.submitTask(student, taskId, "standard", graph));
         return run.id();
@@ -669,26 +790,20 @@ class WorkflowRunPostgresTest {
 
     @Test
     void submittedRunStillUsesItsFrozenEvidenceAfterRerunResetAndAuditDelivery() {
-        var submittedGraph = Map.<String, Object>of("nodes", java.util.List.of(Map.of("id", "minutes")),
-                "environment_variables", java.util.List.of(Map.of("name", "token", "value_type", "secret", "value", "private")),
-                "workflow", Map.of("environment_variables",
-                        java.util.List.of(Map.of("name", "legacy", "type", "secret", "value", "private"))));
+        var submittedGraph = Map.<String, Object>of("nodes", java.util.List.of(Map.of("id", "minutes")), "edges", java.util.List.of());
         var submitted = admit(submittedGraph, new WorkflowRunKey(UUID.randomUUID(), "submitted")).run();
         var trace = traceFor(submitted, WorkflowRun.Status.SUCCEEDED);
         trace.setInputs(Map.of("meeting", "first"));
         trace.setOutputs(Map.of("summary", "first summary"));
         trace.setParsedLogs(Map.of("steps", java.util.List.of(Map.of("event", "node_finished", "node_id", "minutes"))));
-        store.recordTerminal(submitted.id(), WorkflowRun.Status.SUCCEEDED,
-                "{\"event\":\"workflow_finished\",\"data\":{\"outputs\":{\"summary\":\"first summary\"}}}", trace);
+        finish(submitted, WorkflowRun.Status.SUCCEEDED, trace);
         submit(submittedGraph);
 
         var execution = mock(ExecutionClient.class);
         var submissions = new WorkflowSubmissionService(store, execution, mapper);
         var pending = submissions.get(submitted.id());
         assertThat(pending.graphData().at("/nodes/0/id").asText()).isEqualTo("minutes");
-        assertThat(pending.graphData().at("/environment_variables/0/name").asText()).isEqualTo("token");
-        assertThat(pending.graphData().at("/environment_variables/0/value").isMissingNode()).isTrue();
-        assertThat(pending.graphData().at("/workflow/environment_variables/0/value").isMissingNode()).isTrue();
+        assertThat(pending.workflowMode()).isEqualTo("workflow");
         assertThat(pending.trace()).isEqualTo(trace);
         assertThat(pending.auditDelivered()).isFalse();
         verifyNoInteractions(execution);
@@ -733,7 +848,7 @@ class WorkflowRunPostgresTest {
 
         UUID peer = UUID.randomUUID();
         var other = admissionService.admit(peer, taskId, "standard", task, graph,
-                new WorkflowRunKey(UUID.randomUUID(), "peer")).run();
+                new WorkflowRunKey(UUID.randomUUID(), "peer"), payload()).run();
         finish(other, WorkflowRun.Status.SUCCEEDED);
         tx.executeWithoutResult(status -> lab.submitTask(peer, taskId, "standard", graph));
         var trial = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "trial")).run();
@@ -761,6 +876,7 @@ class WorkflowRunPostgresTest {
         // 此用例把独立 schema 回退到引入交卷表之前，先移除后来引用它的考试答卷。
         jdbc.execute("DROP TABLE lab_exam_answer");
         jdbc.execute("DROP TABLE lab_workflow_evaluation_case");
+        jdbc.execute("DROP TABLE lab_evaluation_answer");
         jdbc.execute("DROP TABLE lab_workflow_evaluation");
         jdbc.execute("DROP TABLE lab_workflow_submission");
 
@@ -792,25 +908,18 @@ class WorkflowRunPostgresTest {
     }
 
     @Test
-    void stopIntentRetriesBeforeEngineStartsAndNeverOverwritesTerminal() {
+    void stopIntentIsIdempotentAndNeverOverwritesTerminal() {
         var run = admit(graph, new WorkflowRunKey(UUID.randomUUID(), "stop-request")).run();
-        var client = mock(GraphSnapshotRunClient.class);
-        var stops = new WorkflowRunStopService(store, client);
-        when(client.stop(userId, taskId, run.id().toString())).thenReturn(false, true);
+        var stops = new WorkflowRunStopService(store);
         assertCode(() -> stops.request(UUID.randomUUID(), run.id(), "standard"), "run_not_found");
         var pending = stops.request(userId, run.id(), "standard");
         assertThat(pending.status()).isEqualTo(WorkflowRun.Status.RUNNING);
         assertThat(pending.stopRequested()).isTrue();
-        assertThat(pending.stopCommandAccepted()).isFalse();
-        assertThat(store.claimStop(run.id())).isNull();
-        jdbc.update("UPDATE lab_workflow_run SET stop_next_at=CURRENT_TIMESTAMP WHERE id=?", run.id());
-        stops.retryPending();
-        assertThat(store.find(run.id(), userId, "standard").stopCommandAccepted()).isTrue();
-        // 停止请求和成功可能竞态，实际成功不会被命令回执覆盖。
+        assertThat(stops.request(userId, run.id(), "standard")).isEqualTo(pending);
+        // 取消和成功可能竞态，终态只接受持有执行租约的执行者写入。
         finish(run, WorkflowRun.Status.SUCCEEDED);
         var completed = stops.request(userId, run.id(), "standard");
         assertThat(completed.status()).isEqualTo(WorkflowRun.Status.SUCCEEDED);
-        assertThat(store.claimStop(run.id())).isNull();
     }
 
     @Test
@@ -830,15 +939,29 @@ class WorkflowRunPostgresTest {
     }
 
     private WorkflowRun.Admission admit(Map<String, Object> currentGraph, WorkflowRunKey key) {
-        return admissionService.admit(userId, taskId, "standard", task, currentGraph, key);
+        return admissionService.admit(userId, taskId, "standard", task, currentGraph, key, payload());
     }
 
     private void submit(Map<String, Object> currentGraph) {
         tx.executeWithoutResult(status -> lab.submitTask(userId, taskId, "standard", currentGraph));
     }
 
+    private WorkflowRunQueueStore.Payload payload() {
+        return new WorkflowRunQueueStore.Payload("workflow", WorkflowRunRequest.builder().inputs(Map.of()).build(),
+                new StudentWorkflowEngine.Bindings(Map.of(), Map.of()));
+    }
+
     private void finish(WorkflowRun run, WorkflowRun.Status status) {
-        store.recordTerminal(run.id(), status, "{\"event\":\"workflow_finished\"}", traceFor(run, status));
+        finish(run, status, traceFor(run, status));
+    }
+
+    private void finish(WorkflowRun run, WorkflowRun.Status status, ExecutionTraceDTO trace) {
+        var students = context.getBean(StudentRunStore.class);
+        var claim = students.claim();
+        assertThat(claim.run().id()).isEqualTo(run.id());
+        var event = mapper.createObjectNode().put("event", "workflow_finished");
+        event.putObject("data").put("status", status.name()).set("outputs", mapper.valueToTree(trace.getOutputs()));
+        students.finish(claim, status, event, trace);
     }
 
     private ExecutionTraceDTO traceFor(WorkflowRun run, WorkflowRun.Status status) {

@@ -1,0 +1,103 @@
+{
+  "name": "课程目录检索（MCP 工具与 Agent）",
+  "mode": "workflow",
+  "graph": {
+    "flowVersion": "training.flow/1",
+    "nodes": [
+      {
+        "id": "s",
+        "data": {
+          "type": "start",
+          "title": "查询",
+          "variables": [
+            {
+              "variable": "topic",
+              "type": "text-input",
+              "label": "主题，例如天文",
+              "required": true
+            }
+          ]
+        },
+        "position": {
+          "x": 10,
+          "y": 170
+        }
+      },
+      {
+        "id": "lookup",
+        "data": {
+          "type": "tool",
+          "title": "查找推荐章节",
+          "tool": "mcp.catalog",
+          "arguments": {
+            "keyword": {
+              "ref": [
+                "s",
+                "topic"
+              ]
+            }
+          }
+        },
+        "position": {
+          "x": 345,
+          "y": 170
+        }
+      },
+      {
+        "id": "tutor",
+        "data": {
+          "type": "agent",
+          "title": "查询章节内容",
+          "model": {
+            "provider": "platform",
+            "name": "ecnu-plus",
+            "mode": "chat",
+            "completion_params": {
+              "temperature": 0,
+              "max_tokens": 128
+            }
+          },
+          "tools": [
+            "mcp.catalog"
+          ],
+          "max_steps": 2,
+          "instruction": "调用一次 mcp.catalog，keyword 只填写给出的章节名。得到工具结果后原样返回其 text。",
+          "query": "查询章节 {{#lookup.text#}}"
+        },
+        "position": {
+          "x": 690,
+          "y": 170
+        }
+      },
+      {
+        "id": "end",
+        "data": {
+          "type": "answer",
+          "title": "练习主题",
+          "answer": "{{#lookup.text#}} · {{#tutor.text#}}"
+        },
+        "position": {
+          "x": 1040,
+          "y": 170
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source": "s",
+        "target": "lookup",
+        "id": "e1"
+      },
+      {
+        "source": "lookup",
+        "target": "tutor",
+        "id": "e2"
+      },
+      {
+        "source": "tutor",
+        "target": "end",
+        "id": "e3"
+      }
+    ]
+  }
+}

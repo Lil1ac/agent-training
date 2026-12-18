@@ -20,7 +20,7 @@
         <el-input-number
           v-model="form.max_tokens"
           :min="1"
-          :max="128000"
+          :max="ecnu ? PLATFORM_OUTPUT_LIMIT : 128000"
           :step="256"
           controls-position="right"
           class="params-input"
@@ -32,49 +32,38 @@
           <span class="slider-num">{{ form.top_p }}</span>
         </div>
       </el-form-item>
-      <el-form-item label="Top K" class="params-form-item">
-        <el-input-number
-          v-model="form.top_k"
-          :min="1"
-          :max="100"
-          controls-position="right"
-          class="params-input"
-        />
-      </el-form-item>
-      <el-form-item label="种子" class="params-form-item">
-        <el-input-number
-          v-model="form.seed"
-          :min="0"
-          controls-position="right"
-          class="params-input"
-          placeholder="留空为随机"
-        />
-      </el-form-item>
-      <el-form-item label="重复惩罚" class="params-form-item">
-        <el-input-number
-          v-model="form.repetition_penalty"
-          :min="1"
-          :max="2"
-          :step="0.1"
-          :precision="1"
-          controls-position="right"
-          class="params-input"
-          placeholder="默认不启用"
-        />
-      </el-form-item>
-      <el-form-item label="思维链" class="params-form-item params-form-item--switch">
-        <el-switch v-model="form.enable_thinking" />
-      </el-form-item>
-      <el-form-item v-if="form.enable_thinking" label="思维预算" class="params-form-item">
-        <el-input-number
-          v-model="form.thinking_budget"
-          :min="0"
-          :max="8192"
-          :step="128"
-          controls-position="right"
-          class="params-input"
-        />
-      </el-form-item>
+      <template v-if="!ecnu">
+        <el-form-item label="Top K" class="params-form-item">
+          <el-input-number
+            v-model="form.top_k"
+            :min="1"
+            :max="100"
+            controls-position="right"
+            class="params-input"
+          />
+        </el-form-item>
+        <el-form-item label="种子" class="params-form-item">
+          <el-input-number
+            v-model="form.seed"
+            :min="0"
+            controls-position="right"
+            class="params-input"
+            placeholder="留空为随机"
+          />
+        </el-form-item>
+        <el-form-item label="重复惩罚" class="params-form-item">
+          <el-input-number
+            v-model="form.repetition_penalty"
+            :min="1"
+            :max="2"
+            :step="0.1"
+            :precision="1"
+            controls-position="right"
+            class="params-input"
+            placeholder="默认不启用"
+          />
+        </el-form-item>
+      </template>
     </el-form>
     <template #footer>
       <span class="params-footer">
@@ -88,11 +77,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { CompletionParamsDSL } from '@/config/defaultModel'
+import { PLATFORM_OUTPUT_LIMIT } from '@/config/modelParameters'
 import { DEFAULT_COMPLETION_PARAMS } from '@/config/defaultModel'
 
 const props = withDefaults(
   defineProps<{
     modelValue: boolean
+    ecnu?: boolean
     completionParams?: CompletionParamsDSL | null
   }>(),
   { completionParams: () => ({}) }
@@ -126,25 +117,20 @@ function syncFormFromProps() {
     top_k: src.top_k ?? DEFAULT_COMPLETION_PARAMS.top_k ?? 50,
     seed: src.seed,
     repetition_penalty: src.repetition_penalty,
-    enable_thinking: src.enable_thinking ?? false,
-    thinking_budget: src.thinking_budget ?? 4096
   }
 }
 
 function onConfirm() {
-  const normalizedTopK = Math.max(1, Number(form.value.top_k ?? 50))
   const result: CompletionParamsDSL = {
     temperature: form.value.temperature,
     max_tokens: form.value.max_tokens,
-    top_p: form.value.top_p,
-    top_k: normalizedTopK
+    top_p: form.value.top_p
   }
-  if (form.value.seed != null && form.value.seed > 0) result.seed = form.value.seed
-  if (form.value.repetition_penalty != null && form.value.repetition_penalty !== 1)
-    result.repetition_penalty = form.value.repetition_penalty
-  if (form.value.enable_thinking) {
-    result.enable_thinking = true
-    if (form.value.thinking_budget) result.thinking_budget = form.value.thinking_budget
+  if (!props.ecnu) {
+    result.top_k = Math.max(1, Number(form.value.top_k ?? 50))
+    if (form.value.seed != null && form.value.seed > 0) result.seed = form.value.seed
+    if (form.value.repetition_penalty != null && form.value.repetition_penalty !== 1)
+      result.repetition_penalty = form.value.repetition_penalty
   }
   emit('confirm', result)
   visible.value = false
@@ -215,9 +201,6 @@ function onClose() {
 .params-input {
   width: 100%;
   max-width: 200px;
-}
-.params-form-item--switch .el-form-item__content {
-  line-height: 1;
 }
 .params-footer {
   display: flex;

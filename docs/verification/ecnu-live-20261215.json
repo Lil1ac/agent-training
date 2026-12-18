@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-15",
+  "passed": true,
+  "environment": "local",
+  "database": "PostgreSQL 16",
+  "data": "synthetic",
+  "campusInference": true,
+  "modelRequestsObserved": false,
+  "chatModel": "ecnu-plus",
+  "embedding": {
+    "model": "ecnu-embedding-small",
+    "indexed": true,
+    "semanticRetrieval": true,
+    "replayedRuns": 1
+  },
+  "chat": {
+    "verifiedAnswers": 2,
+    "replayedRuns": 2
+  },
+  "visit": {
+    "documentParses": 1,
+    "scriptCalls": 3,
+    "mcpCalls": 3,
+    "verifiedAnswers": 3,
+    "replayedRuns": 3,
+    "staleTurnRejected": true
+  },
+  "scope": "此前校方模型验证的结果摘录，构建已变化，不代表当前发布包的在线验收。"
+}

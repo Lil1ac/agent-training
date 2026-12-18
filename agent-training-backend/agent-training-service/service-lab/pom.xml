@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <parent>
         <artifactId>agent-training-service</artifactId>
-        <groupId>com.dify.demo</groupId>
+        <groupId>com.agent.training</groupId>
         <version>0.0.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
@@ -14,6 +14,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>com.agent.training</groupId>
+            <artifactId>agent-training-runner-client</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
@@ -22,18 +27,13 @@
             <artifactId>mapstruct-plus-spring-boot-starter</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.dify.demo</groupId>
+            <groupId>com.agent.training</groupId>
             <artifactId>agent-training-api</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.dify.demo</groupId>
+            <groupId>com.agent.training</groupId>
             <artifactId>agent-training-common</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.dify.demo</groupId>
-            <artifactId>agent-training-dify-console-sdk</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

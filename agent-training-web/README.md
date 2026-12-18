@@ -37,7 +37,7 @@ Agent 学习平台的 Web 前端，基于 Vue 3、Vite 和 TypeScript。学员�
 
 - **工作台** `/workspace`：教师仪表盘。
 - **统计** `/workspace/statistics`：执行统计与分析。
-- **任务管理** `/workspace/task-manage`：任务与 Dify 应用配置。
+- **任务管理** `/workspace/task-manage` 支持导入[平台工作流示例](../docs/examples/offline-workflow.json)、配置步骤和发布。
 - **执行管理** `/workspace/execution-manage`：学生执行记录与审计。
 - **测试管理** `/workspace/tests`，发布测试后进入 `/workspace/tests/:examId` 查看答卷和自动评测结果。
 - **学员进度** `/workspace/student-task-progress`。
@@ -139,7 +139,11 @@ pnpm preview
 
 ---
 
-## 七、相关文档
+## 七、独立工作流样例
+
+教师可在任务管理导入[聊天](../docs/examples/chat-workflow.json)、[双语言代码](../docs/examples/code-workflow.json)、[课程查询工具](../docs/examples/mcp-workflow.json)或[文档](../docs/examples/document-workflow.json)。按[本地说明](../docs/ops/本地运行说明.md#平台工作流)配置实际可用的模型、工具和执行服务。学生在实训页选择对应任务，刷新后可打开运行记录继续同一会话。完成独立练习后，可导入[研学预约助手](../docs/examples/visit-workflow.json)，按[示例步骤](../docs/ops/本地运行说明.md#一次串起四种能力)验证资料修订、工具调用和上下文隔离。
+
+## 八、相关文档
 
 - 仓库根目录 [README.md](../README.md)：整体项目说明与文档索引。
 - 后端 [agent-training-backend/README.md](../agent-training-backend/README.md)：接口与网关路由说明。

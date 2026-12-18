@@ -66,7 +66,7 @@
               :key="detail.submittedRunId"
               :trace="detail.trace"
               :task-name="taskName"
-              :dify-app-mode="detail.difyAppMode ?? undefined"
+              :workflow-mode="detail.workflowMode ?? undefined"
               :fetch-missing-snapshots="detail.auditDelivered"
             />
             <el-empty v-else :description="detail.auditDelivered ? '节点轨迹暂不可用' : '轨迹正在同步，落库后可回看'" :image-size="84">
@@ -94,9 +94,10 @@
                   <el-button v-if="canRetryCase(index)" size="small" data-testid="retry-evaluation-case"
                     :data-case-index="index" :loading="retryingCaseIndex === index"
                     :disabled="retryingCaseIndex !== null" @click="retryCase(index)">
-                    重跑该用例
+                    {{ item.retryMode === 'GRADE' ? '重评原答案' : '重跑该用例' }}
                   </el-button>
                 </header>
+                <p v-if="item.retryMode === 'UNAVAILABLE'" class="submission-evaluation__issue">未保存完整的原始评分材料，无法重评。</p>
                 <dl class="submission-data__fields submission-evaluation__fields">
                   <div v-for="(value, label) in item.inputs" :key="label">
                     <dt>{{ isGenericEvaluation ? label : inputLabels[label] ?? label }}</dt>
@@ -232,12 +233,14 @@ function canRetryCase(caseIndex: number) {
   const cases = current?.cases
   const item = cases?.[caseIndex]
   return hasCaseRetry.value && current?.status === 'ERROR' &&
-    cases?.length === current.totalCases && item?.status === 'ERROR'
+    cases?.length === current.totalCases && item?.status === 'ERROR' &&
+    (item.retryMode === 'RUN' || item.retryMode === 'GRADE')
 }
 
 async function retryCase(caseIndex: number) {
   const id = evaluationRunId.value
   if (!id || retryingCaseIndex.value !== null || !canRetryCase(caseIndex)) return
+  const action = evaluation.value?.cases?.[caseIndex]?.retryMode === 'GRADE' ? '重评原答案' : '重跑该用例'
   const request = new AbortController()
   retryRequest = request
   retryingCaseIndex.value = caseIndex
@@ -247,10 +250,10 @@ async function retryCase(caseIndex: number) {
     if (!isCurrent()) return
     evaluation.value = updated
     void refreshEvaluation()
-    ElMessage.success('已安排重跑该用例')
+    ElMessage.success('已安排' + action)
   } catch (error) {
     if (!isCurrent()) return
-    ElMessage.error(error instanceof Error ? error.message : '重跑用例失败')
+    ElMessage.error(error instanceof Error ? error.message : action + '失败')
     void refreshEvaluation()
   } finally {
     if (retryRequest === request) {

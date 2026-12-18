@@ -5,15 +5,7 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import type { StandardStepProtocol } from '@/api/types'
-import { generatePreview } from '@/utils/previewGraph'
-
-function extractGraphForCanvas(obj: any): { nodes: any[]; edges: any[] } {
-  if (!obj || typeof obj !== 'object') return { nodes: [], edges: [] }
-  const g = obj.workflow?.graph ?? obj.graph ?? obj
-  const nodes = Array.isArray(g?.nodes) ? g.nodes : []
-  const edges = Array.isArray(g?.edges) ? g.edges : []
-  return { nodes, edges }
-}
+import { extractGraphForCanvas, generatePreview } from '../../../../utils/previewGraph.ts'
 
 export function useProtocolCanvas(
   localProtocol: Ref<StandardStepProtocol>,
@@ -33,10 +25,14 @@ export function useProtocolCanvas(
   )
 
   const answerSelectedNode = ref<{ id: string; data?: any; [k: string]: any } | null>(null)
-  const previewSelectedNode = ref<{ id: string; data?: any; [k: string]: any } | null>(null)
+  // 只记选中的 ID。步骤切换后重新从该步的预览图取节点，避免面板继续显示上一步的答案。
+  const selectedId = ref<string | null>(null)
+  const previewSelectedNode = computed(() =>
+    previewState.value.nodes.find(node => node.id === selectedId.value) ?? null
+  )
 
-  function onPreviewNodeClick(node: { id: string; data?: any; [k: string]: any }) {
-    if (node?.id) previewSelectedNode.value = node
+  function onPreviewNodeClick(node: { id: string } | null) {
+    selectedId.value = node?.id ?? null
   }
 
   return {
@@ -44,7 +40,6 @@ export function useProtocolCanvas(
     previewState,
     answerSelectedNode,
     previewSelectedNode,
-    onPreviewNodeClick,
-    extractGraphForCanvas
+    onPreviewNodeClick
   }
 }

@@ -6,12 +6,11 @@
         <h1>运行记录</h1>
         <ExecutionTraceDashboard :stats="dashboardStats" />
         <div class="trace-header__actions">
-          <el-button :loading="loading" size="small" text aria-label="刷新运行记录" title="刷新运行记录" @click="loadTraces">
+          <el-button :loading="loading" text aria-label="刷新运行记录" title="刷新运行记录" @click="loadTraces">
             <el-icon><Refresh /></el-icon>
           </el-button>
           <el-button
             :disabled="!currentTrace"
-            size="small"
             type="primary"
             @click="exportReport"
           >
@@ -42,11 +41,19 @@
       <div class="trace-main__left">
         <div v-loading="loading" class="trace-table-panel">
           <el-empty v-if="!currentUserId" description="请先登录后查看编排运行记录" :image-size="72" class="trace-table-panel__empty" />
+          <el-empty v-else-if="loadFailed" description="暂时无法加载运行记录" :image-size="72" class="trace-table-panel__empty">
+            <el-button @click="loadTraces">重新加载</el-button>
+          </el-empty>
           <el-empty v-else-if="!loading && traces.length === 0" :description="emptyDescription" :image-size="72" class="trace-table-panel__empty" />
           <template v-else>
             <div class="trace-table-panel__meta">
               <span>共 <strong>{{ total > 0 ? total : traces.length }}</strong> 条记录</span>
             </div>
+            <CompactTraceList :rows="sortedTraces" :selected="currentTrace?.id" @select="viewTrace">
+              <template #task="{ row }">{{ getTaskDisplayName(row) }}</template>
+              <template #summary="{ row }">{{ experimentSnippet(row) }}</template>
+              <template #metric="{ row }">{{ totalTokens(row) }} Token</template>
+            </CompactTraceList>
             <el-table
               :data="sortedTraces"
               class="trace-table"
@@ -108,33 +115,25 @@
       </div>
 
       <!-- Right: Detail Panel -->
-      <aside class="trace-side-panel">
-        <template v-if="currentTrace">
-          <button class="trace-return" type="button" @click="currentTrace = null">
-            <el-icon><ArrowLeft /></el-icon>返回运行记录
-          </button>
-          <div class="trace-side-panel__body">
-            <ExecutionDetailPanel
-              v-if="hasNodeSteps(currentTrace)"
-              :trace="currentTrace"
-              :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
-            />
-            <TraceDetailFallback
-              v-else
-              :trace="currentTrace"
-              :task-name="currentTrace ? getTaskDisplayName(currentTrace) : undefined"
-            />
-          </div>
-          <div class="trace-side-panel__footer">
-            <el-button size="small" type="primary" @click="goToTraining">去该任务实训</el-button>
-          </div>
-        </template>
-        <div v-else class="trace-side-panel__empty">
-          <div class="empty-icon-box">
-            <el-icon :size="36"><Mouse /></el-icon>
-          </div>
-          <p class="empty-title">选择一条运行记录</p>
-          <p class="empty-hint">查看节点步骤、输入输出与耗时。</p>
+      <aside v-if="currentTrace" class="trace-side-panel" aria-label="运行详情">
+        <button class="trace-return" type="button" @click="closeDetail">
+          <el-icon><ArrowLeft /></el-icon>返回运行记录
+        </button>
+        <div class="trace-side-panel__body">
+          <ExecutionDetailPanel
+            v-if="hasNodeSteps(currentTrace)"
+            :trace="currentTrace"
+            :task-name="getTaskDisplayName(currentTrace)"
+          />
+          <TraceDetailFallback
+            v-else
+            :trace="currentTrace"
+            :task-name="getTaskDisplayName(currentTrace)"
+          />
+        </div>
+        <div class="trace-side-panel__footer">
+          <el-button class="mobile-export" @click="exportReport">导出报告</el-button>
+          <el-button type="primary" @click="goToTraining">去该任务实训</el-button>
         </div>
       </aside>
     </div>
@@ -144,8 +143,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { ArrowLeft, Mouse, Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ArrowLeft, Refresh } from '@element-plus/icons-vue'
 import useAuth from '@/composables/useAuth'
 import executionTraceApi from '@/api/executionTraceApi'
 import type { DashboardStatsResponse } from '@/api/executionTraceApi'
@@ -156,6 +154,7 @@ import { formatDurationMs, formatDateTime, traceInputPreview, traceStatusLabel, 
 import { getSummaryFromParsedLogs, hasNodeSteps } from '@/utils/executionTraceParse'
 import { exportReportToFile } from '@/components/experiment-analysis/shared/executionTraceExport'
 import Pagination from '@/components/common/Pagination.vue'
+import CompactTraceList from '@/components/execution-trace/CompactTraceList.vue'
 import ExecutionTraceDashboard from '@/components/execution-trace/ExecutionTraceDashboard.vue'
 import ExecutionTraceSidebar from '@/components/execution-trace/ExecutionTraceSidebar.vue'
 import ExecutionDetailPanel from '@/components/experiment-analysis/ExecutionDetailPanel.vue'
@@ -167,6 +166,7 @@ const { user } = useAuth()
 const currentUserId = computed(() => user.value?.id || '')
 
 const loading = ref(false)
+const loadFailed = ref(false)
 const traces = ref<ExecutionTrace[]>([])
 const searchQuery = ref('')
 const filters = ref({ status: '', taskId: '', executionMode: '' })
@@ -258,6 +258,7 @@ const loadDashboardStats = async () => {
 }
 
 const loadTraces = async () => {
+  loadFailed.value = false
   if (!currentUserId.value) {
     traces.value = []
     total.value = 0
@@ -280,7 +281,7 @@ const loadTraces = async () => {
     nextTick(() => applyTraceIdFromQuery())
   } catch (error) {
     console.error('加载执行记录失败', error)
-    ElMessage.error('加载执行记录失败')
+    loadFailed.value = true
     traces.value = []
     total.value = 0
   } finally {
@@ -321,12 +322,23 @@ const emptyDescription = computed(() =>
   hasActiveFilters.value ? '未找到匹配的记录，可尝试调整筛选条件' : '完成一次编排运行后，记录会出现在这里'
 )
 
+// 详情栏切换速度可能快于接口响应，旧请求不能覆盖用户最后一次选择。
+let detailRequest = 0
 const viewTrace = async (trace: ExecutionTrace) => {
+  const request = ++detailRequest
   try {
     const fullTrace = await executionTraceApi.getExecutionTraceById(trace.id)
-    currentTrace.value = fullTrace
+    if (request === detailRequest) currentTrace.value = fullTrace
   } catch {
-    currentTrace.value = trace
+    if (request === detailRequest) currentTrace.value = trace
+  }
+}
+
+function closeDetail() {
+  detailRequest++
+  currentTrace.value = null
+  if (route.query.traceId) {
+    void router.replace({ query: { ...route.query, traceId: undefined } })
   }
 }
 
@@ -344,12 +356,16 @@ const onPageChange = (val: number) => {
 async function applyTraceIdFromQuery() {
   const traceId = route.query.traceId as string | undefined
   if (!traceId) return
+  const request = ++detailRequest
   const found = traces.value.find((t) => t.id === traceId)
   if (found) {
     if (found.taskId) await ensureTaskNameInMap(found.taskId)
+    // 补查任务名时可能已关闭详情，或切换到另一条通知。
+    if (request !== detailRequest || route.query.traceId !== traceId) return
     // 分页列表只有摘要，从通知进入时同样读取节点输入输出和完整轨迹。
     await viewTrace(found)
     nextTick(() => {
+      if (currentTrace.value?.id !== traceId) return
       const idx = sortedTraces.value.findIndex((t) => t.id === traceId)
       const table = document.querySelector('.trace-table') as HTMLElement | null
       if (idx >= 0 && table) {
@@ -363,7 +379,7 @@ async function applyTraceIdFromQuery() {
     const t = await executionTraceApi.getExecutionTraceById(traceId)
     if (t) {
       if (t.taskId) await ensureTaskNameInMap(t.taskId)
-      currentTrace.value = t
+      if (request === detailRequest && route.query.traceId === traceId) currentTrace.value = t
     }
   } catch {
     /* ignore */
@@ -390,8 +406,9 @@ watch(
 
 watch(
   () => route.query.traceId as string | undefined,
-  () => {
-    void applyTraceIdFromQuery()
+  (traceId) => {
+    if (traceId) void applyTraceIdFromQuery()
+    else closeDetail()
   }
 )
 </script>
@@ -402,18 +419,18 @@ watch(
   --et-muted: var(--student-muted);
   --et-surface: var(--student-surface);
   --et-border: var(--student-border);
-  --et-shadow: none;
+  --et-shadow: var(--portal-shadow);
   --et-hover: var(--panel-hover);
   --et-primary: var(--student-accent);
   --et-primary-soft: var(--student-accent-soft);
-  --et-radius: 10px;
+  --et-radius: var(--portal-radius);
   --et-radius-sm: 8px;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 12px;
+  gap: var(--portal-gap);
 }
 
 /* ═══ Header ═══ */
@@ -421,10 +438,10 @@ watch(
 .trace-header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 18px;
+  gap: 14px;
+  padding: 18px 22px;
   background: var(--et-surface);
-  border-radius: var(--et-radius-sm);
+  border-radius: var(--et-radius);
   border: 1px solid var(--et-border);
   box-shadow: var(--et-shadow);
   flex-shrink: 0;
@@ -434,13 +451,15 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: clamp(16px, 2.6vw, 46px);
+  flex-wrap: wrap;
 }
 
 .trace-header__top h1 { margin: 0; font-size: clamp(20px,2vw,26px); color: var(--et-text); }
 .trace-header__actions { margin-left: auto; }
-.trace-header__filters { padding-top: 9px; border-top: 1px solid var(--et-border); }
-.trace-return { display: none; }
+.trace-header__filters { padding-top: 14px; border-top: 1px solid var(--portal-line); }
+.trace-return { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 6px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--student-accent); font: 600 14px var(--font-body); cursor: pointer; }
+.mobile-export { display: none; }
 
 .trace-header__actions {
   display: flex;
@@ -453,13 +472,14 @@ watch(
 
 .trace-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(350px, 38%);
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
+.has-detail .trace-main { grid-template-columns: minmax(0, 1fr) minmax(365px, 44%); }
 .trace-main__left {
   display: flex;
   flex-direction: column;
@@ -470,6 +490,7 @@ watch(
 /* ═══ Table Panel ═══ */
 
 .trace-table-panel {
+  container: records / inline-size;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -532,7 +553,7 @@ watch(
 }
 
 .table-cell-task {
-  display: grid; justify-items: start; gap: 4px; max-width: 100%; min-width: 0;
+  display: grid; grid-template-columns: minmax(0,1fr); justify-items: start; gap: 4px; max-width: 100%; min-width: 0;
   padding: 2px 0; background: transparent; border: 0; text-align: start; cursor: pointer; font: inherit;
 }
 .trace-status { display: inline-flex; padding: 1px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--student-muted); background: var(--status-default-bg); }
@@ -541,6 +562,7 @@ watch(
 .trace-status--primary { color: var(--status-running-color); background: var(--status-running-bg); }
 .trace-table-panel :deep(.is-selected-trace) { --el-table-tr-bg-color: var(--student-accent-soft); }
 .table-cell-task__name {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -571,7 +593,7 @@ watch(
 }
 
 .mini-bar-wrap--duration {
-  background: var(--status-running-bg);
+  background: var(--status-success-bg);
 }
 
 .mini-bar {
@@ -586,14 +608,14 @@ watch(
 }
 
 .mini-bar--duration {
-  background: var(--panel-accent);
+  background: var(--portal-mint);
 }
 
 .mini-bar-label {
   position: relative;
   z-index: 1;
   font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   padding: 0 7px;
   line-height: 22px;
   font-weight: 600;
@@ -645,63 +667,22 @@ watch(
   align-items: center;
 }
 
-/* Empty state */
-
-.trace-side-panel__empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 40px 24px;
-  text-align: center;
+@container records (max-width: 790px) {
+  .trace-table { display: none; }
 }
-
-.empty-icon-box {
-  width: 72px;
-  height: 72px;
-  border-radius: 16px;
-  background: var(--panel-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--et-muted);
-  opacity: 0.45;
-  margin-bottom: 4px;
-}
-
-.empty-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--et-text);
-}
-
-.empty-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--et-muted);
-  max-width: 240px;
-  line-height: 1.5;
-}
-
-/* ═══ Responsive ═══ */
-
-@media (max-width: 1200px) {
-  .trace-main {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 36%);
-  }
-}
-
-@media (max-width: 960px) {
-  .execution-trace .trace-main { grid-template-columns: minmax(0,1fr); }
-  .execution-trace:not(.has-detail) .trace-side-panel,
+@media (max-width: 1080px) {
+  .execution-trace.has-detail .trace-main { grid-template-columns: minmax(0, 1fr); }
   .execution-trace.has-detail .trace-main__left { display: none; }
-  .trace-return { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin: 6px; padding: 8px; border: 0; background: transparent; color: var(--student-accent); font: inherit; cursor: pointer; }
 }
+
 @media (max-width: 660px) {
-  .trace-header { padding: 10px 12px; }
+  .trace-header { padding: 14px; gap: 10px; }
+  .trace-header__filters { padding-top: 10px; }
+  .trace-table-panel { padding: 12px; }
+  .trace-table-panel__meta { margin: 2px 6px 10px; }
+  .mobile-export { display: inline-flex; }
+  .trace-side-panel__footer { justify-content: space-between; }
+  .trace-pagination { margin-top: 4px; }
   .trace-header__top { flex-wrap: wrap; gap: 10px; }
   .trace-header__top h1 { order: 0; }
   .trace-header__actions { order: 1; }

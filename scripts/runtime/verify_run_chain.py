@@ -1,4 +1,4 @@
-"""真实 Dify + Lab + Execution 验证；仅连接显式指定的一次性 PostgreSQL 容器。"""
+"""验证平台执行、停止与审计。故障注入仅允许使用临时测试库。"""
 
 import argparse
 import base64
@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +16,21 @@ from threading import Barrier
 from uuid import uuid4
 
 import httpx
+
+
+def verification_db():
+    name = os.environ.get('AGENT_VERIFICATION_DB', '')
+    if not re.fullmatch(r'agent-release-smoke-[0-9a-f]{32}', name):
+        raise ValueError('请通过 local_environment.py 在一次性数据库中验收')
+    return name
+
+
+def service_url(name):
+    verification_db()
+    value = json.loads(os.environ['AGENT_VERIFICATION_URLS'])[name]
+    if not re.fullmatch(r'http://127\.0\.0\.1:[1-9][0-9]{3,4}', value):
+        raise ValueError('验收服务仅允许本机回环地址')
+    return value
 
 
 def user_headers(user_id, role='student', token_type='access'):
@@ -37,42 +53,41 @@ def user_headers(user_id, role='student', token_type='access'):
 def graph(delay=0):
     source = {
         'nodes': [
-            {'id': 'start', 'type': 'start', 'data': {'type': 'start', 'title': 'Start', 'variables': [
+            {'id': 'start', 'data': {'type': 'start', 'title': 'Start', 'variables': [
                 {'variable': 'text', 'label': 'Text', 'type': 'text-input', 'required': True, 'max_length': 200}]}},
-            {'id': 'end', 'type': 'end', 'data': {'type': 'end', 'title': 'End', 'outputs': [
+            {'id': 'end', 'data': {'type': 'end', 'title': 'End', 'outputs': [
                 {'variable': 'result', 'value_selector': ['start', 'text'], 'value_type': 'string'}]}},
         ],
-        'edges': [{'id': 'start-end', 'source': 'start', 'target': 'end', 'sourceHandle': 'source', 'targetHandle': 'target'}],
+        'edges': [{'id': 'start-end', 'source': 'start', 'target': 'end', 'port': 'source'}],
     }
     if delay:
-        source['nodes'].insert(1, {'id': 'code', 'type': 'code', 'data': {
-            'type': 'code', 'title': 'Code', 'code_language': 'python3',
-            'code': f"import time\ndef main(text: str) -> dict:\n    time.sleep({delay})\n    return {{'answer': text}}\n",
-            'variables': [{'variable': 'text', 'value_selector': ['start', 'text']}],
-            'outputs': {'answer': {'type': 'string'}},
+        # 延迟只在测试进程的回环服务产生，不占用脚本沙箱或调用外部模型。
+        source['nodes'].insert(1, {'id': 'hold', 'data': {
+            'type': 'http-request', 'title': '延时回显', 'endpoint': 'delay',
+            'arguments': {'text': {'ref': ['start', 'text']}, 'seconds': delay}
         }})
-        source['nodes'][-1]['data']['outputs'][0]['value_selector'] = ['code', 'answer']
-        source['edges'] = [dict(source['edges'][0], id='start-code', target='code'), dict(source['edges'][0], id='code-end', source='code')]
+        source['nodes'][-1]['data']['outputs'][0]['value_selector'] = ['hold', 'body']
+        source['edges'] = [dict(source['edges'][0], id='start-hold', target='hold'),
+                           dict(source['edges'][0], id='hold-end', source='hold')]
     return source
 
 
 class Verification:
     def __init__(self, options):
         # 防止故障注入误连日常教学库。容器名必须是本验证工具专用前缀。
-        assert options.postgres.startswith('agent-run-verification-'), 'A disposable verification database is required'
+        options.postgres = verification_db()
+        options.lab = service_url("lab")
         self.options = options
         self.client = httpx.Client(base_url=options.lab, timeout=45, trust_env=False)
         self.task = str(uuid4())
         self.results = {'started_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'cases': [], 'batches': []}
         template = json.dumps({'graph': graph()}).replace("'", "''")
-        self.sql(f"INSERT INTO task_repository(id,name,dify_app_mode,template_graph,standard_step_protocol,publish_status) VALUES ('{self.task}', 'run-chain-verification', 'workflow', '{template}'::jsonb, '{{}}', 'DRAFT')")
+        self.sql(f"INSERT INTO task_repository(id,name,workflow_mode,template_graph,standard_step_protocol,publish_status) VALUES ('{self.task}', 'run-chain-verification', 'workflow', '{template}'::jsonb, '{{}}', 'DRAFT')")
         self.publish_task(self.task)
 
     def publish_task(self, task_id):
         # 使用真实发布入口构造夹具，保证发布快照和指针的事务语义。
-        from urllib.parse import urlsplit
-        lab = urlsplit(self.options.lab)
-        base = os.environ.get('AGENT_VERIFICATION_TASK_URL', f'{lab.scheme}://{lab.hostname}:{lab.port - 3}')
+        base = service_url('task')
         response = httpx.post(base + f'/api/task/manage/{task_id}/publish',
                               headers=user_headers(str(uuid4()), 'teacher'), timeout=20, trust_env=False)
         response.raise_for_status()
@@ -169,7 +184,7 @@ class Verification:
         def on_event(event):
             if event['event'] == 'run_receipt':
                 stop['run_id'] = event['data']['runId']
-            if event['event'] == 'node_started' and event['data']['node_id'] == 'code':
+            if event['event'] == 'node_started' and event['data']['node_id'] == 'hold':
                 denied = self.client.post(f"/api/lab/experiment/runs/{stop['run_id']}/stop", headers=user_headers(str(uuid4())))
                 assert denied.json()['code'] != 200, denied.text
                 stop['started'] = time.perf_counter()
@@ -213,109 +228,42 @@ class Verification:
             results = list(pool.map(lambda _:self.run(body, barrier=barrier), range(4)))
         ids = {r['events'][0]['data']['runId'] for r in results}
         assert len(ids) == 1, results
-        assert sum(any(e['event']=='workflow_started' for e in r['events']) for r in results)==1, results
-        assert sum(r['events'][-1].get('code')=='run_in_progress' for r in results)==3, results
+        # 订阅者可能重放同一份事件。引擎实际启动次数以持久化的启动事件为准。
+        terminal = [reply['events'][-1] for reply in results]
+        assert all(e['event'] == 'workflow_finished' and e['data']['outputs'] == {'result': body['inputs']['text']}
+                   for e in terminal), terminal
         run_id = ids.pop()
-        self.wait(f"SELECT audit_delivered_at FROM lab_workflow_run WHERE id='{run_id}'", lambda r:r and r[0]['audit_delivered_at'])
-        assert self.sql(f"SELECT count(*) FROM execution_trace WHERE id='{run_id}'")=='1'
-        self.record('four_concurrent_duplicate_submissions', run_id=run_id, engine_starts=1, audit_rows=1)
+        saved = self.wait(f"""
+            SELECT r.id AS run_id, r.audit_delivered_at,
+                   (SELECT count(*) FROM lab_run_queue_event WHERE run_id=r.id AND event_type='workflow_started') AS engine_starts,
+                   (SELECT count(*) FROM execution_trace WHERE id=r.id) AS audit_rows
+            FROM lab_workflow_run r WHERE request_id='{body["requestId"]}'
+            """, lambda rows: rows and rows[0]['audit_delivered_at'])
+        assert len(saved) == 1 and saved[0]['run_id'] == run_id, saved
+        assert saved[0]['engine_starts'] == saved[0]['audit_rows'] == 1, saved
+        self.record('four_concurrent_duplicate_submissions', **saved[0])
 
     def disconnected(self):
-        # 一：浏览器断开，Lab 仍能读取真实 Dify 终态并投递完整审计。
-        httpx.post(self.options.proxy+'/_fault', json={'mode':'delay-first'}, trust_env=False).raise_for_status()
+        # 客户端提前断开后，由 Lab 确认终态并投递审计。
         body = self.request(delay=4)
-        result = self.run(body, lambda event: False)
-        assert [e['event'] for e in result['events']] == ['run_receipt'], result
+        result = self.run(body, lambda event: not (event['event'] == 'node_started' and event['data']['node_id'] == 'hold'))
+        assert result['events'][-1]['event'] == 'node_started', result
         run_id = result['events'][0]['data']['runId']
         observed = self.wait(f"SELECT status,audit_delivered_at,stop_requested_at FROM lab_workflow_run WHERE id='{run_id}'", lambda r:r and r[0]['audit_delivered_at'])
         assert observed[0]['status'] == 'STOPPED' and observed[0]['stop_requested_at'], observed
-        self.record('browser_disconnect_before_first_engine_event', run_id=run_id, result=observed[0]['status'], audit_delivered=True)
-
-        # 二：引擎与 Lab 之间先断，确认缺失则 UNKNOWN；不生成假审计，也不重跑。
-        httpx.post(self.options.proxy+'/_fault', json={'mode':'drop-before-first'}, trust_env=False).raise_for_status()
-        body = self.request(delay=4)
-        result = self.run(body)
-        assert 'workflow_started' not in [e['event'] for e in result['events']], result
-        run_id = result['events'][0]['data']['runId']
-        self.wait(f"SELECT status,stop_dispatched_at FROM lab_workflow_run WHERE id='{run_id}'", lambda r:r and r[0]['status']=='UNKNOWN' and r[0]['stop_dispatched_at'])
-        assert self.sql(f"SELECT count(*) FROM execution_trace WHERE id='{run_id}'") == '0'
-        replay = self.run(body)
-        assert replay['events'][-1]['code'] == 'run_result_unknown', replay
-        evidence = httpx.get(self.options.proxy+'/_fault', trust_env=False).json()
-        assert any(e['run_id']==run_id and e['forwarded_bytes_before_fault']==0 and e['upstream_received_bytes']>0 for e in evidence), evidence
-        self.record('upstream_disconnect_before_first_engine_event', run_id=run_id, result='UNKNOWN', events=[e['event'] for e in result['events']], fault_evidence=evidence[-1])
-        time.sleep(5)
-
-    def capacity(self):
-        engine = httpx.Client(base_url=self.options.engine, headers={
-            'Authorization': 'Bearer '+os.environ['DIFY_SNAPSHOT_RUNTIME_TOKEN']}, trust_env=False, timeout=10)
-        self.results['capacity_before'] = engine.get('/internal/agent-training/v1/engine/capacity').json()
-        for concurrency in [1, 2, 4, 8, 16]:
-            for repeat in range(3):
-                bodies = [self.request(delay=1.5) for _ in range(concurrency)]
-                barrier = Barrier(concurrency)
-                started = time.perf_counter()
-                with ThreadPoolExecutor(max_workers=concurrency) as pool:
-                    results = list(pool.map(lambda b:self.run(b, barrier=barrier), bodies))
-                elapsed = time.perf_counter()-started
-                samples = []
-                for body, result in zip(bodies, results):
-                    final = result['events'][-1]
-                    run_id = result['events'][0]['data']['runId']
-                    if final['event'] == 'workflow_finished':
-                        assert final['data']['status']=='succeeded' and final['data']['outputs']=={'result':body['inputs']['text']}, result
-                        status = 'succeeded'
-                    else:
-                        assert final.get('code') == 'runtime_busy', result
-                        status = 'runtime_busy'
-                    samples.append({'run_id':run_id, 'status':status, 'elapsed_ms':result['elapsed_ms'], 'timings_ms':result['timings_ms']})
-                assert len(set(s['run_id'] for s in samples))==concurrency
-                succeeded = sum(s['status']=='succeeded' for s in samples)
-                # 同时发出 HTTP 请求不保证同时到达准入点，连接排队可能分批进入。
-                assert succeeded > 0, samples
-                ids = ','.join("'"+s['run_id']+"'" for s in samples)
-                self.wait(f"SELECT count(*) AS total FROM lab_workflow_run WHERE id IN ({ids}) AND audit_delivered_at IS NOT NULL", lambda r:r[0]['total']==succeeded)
-                assert int(self.sql(f"SELECT count(*) FROM execution_snapshot WHERE execution_trace_id IN ({ids})")) == succeeded*3
-                batch = {'concurrency':concurrency, 'repeat':repeat+1, 'succeeded':succeeded,
-                         'rejected':concurrency-succeeded, 'elapsed_s':round(elapsed,3),
-                         'success_per_second':round(succeeded/elapsed,3), 'samples':samples}
-                self.results['batches'].append(batch)
-                print('capacity', concurrency, repeat+1, succeeded, concurrency-succeeded, round(elapsed,3), flush=True)
-        pending = int(self.sql(f"SELECT count(*) FROM lab_workflow_run WHERE task_id='{self.task}' AND audit_payload IS NOT NULL"))
-        assert pending == 0
-        self.record('capacity_no_pending_audit', pending=pending)
-        self.results['capacity_after'] = engine.get('/internal/agent-training/v1/engine/capacity').json()
-        assert self.results['capacity_after']['active'] == 0
-        assert self.results['capacity_after']['peak'] <= self.results['capacity_after']['limit']
-        assert self.results['capacity_after']['accepted']-self.results['capacity_before']['accepted'] == sum(b['succeeded'] for b in self.results['batches'])
-        assert self.results['capacity_after']['rejected']-self.results['capacity_before']['rejected'] == sum(b['rejected'] for b in self.results['batches'])
-        engine.close()
-
+        self.record('disconnect_after_node_started', run_id=run_id, result=observed[0]['status'], audit_delivered=True)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--lab', default='http://127.0.0.1:18084')
-    parser.add_argument('--postgres', required=True)
     parser.add_argument('--output', required=True)
-    parser.add_argument('--proxy', default='http://127.0.0.1:15002')
-    parser.add_argument('--engine', default='http://127.0.0.1:15001')
-    parser.add_argument('--full', action='store_true')
-    parser.add_argument('--capacity-only', action='store_true')
-    parser.add_argument('--functional-only', action='store_true')
     options = parser.parse_args()
     verification = Verification(options)
     try:
-        if options.capacity_only:
-            verification.capacity()
-        else:
-            verification.baseline()
-        if (options.full or options.functional_only) and not options.capacity_only:
-            verification.concurrent_duplicate()
-            verification.standard_submission()
-            verification.stopped()
-            verification.disconnected()
-        if options.full and not options.capacity_only:
-            verification.capacity()
+        verification.baseline()
+        verification.concurrent_duplicate()
+        verification.standard_submission()
+        verification.stopped()
+        verification.disconnected()
         verification.results['passed'] = True
     except Exception as error:
         verification.results['passed'] = False

@@ -6,7 +6,6 @@
     card-class="edp-card--code"
   >
     <div class="edp-code-section">
-      <!-- 输入（除 code/language 外的其他入参） -->
       <div v-if="inputFields.length" class="edp-code-block">
         <span class="edp-code-label">输入</span>
         <div class="edp-code-box">
@@ -69,12 +68,8 @@ function toggleExpand(id: string) {
 const inp = computed(() => (props.step.inputs || {}) as Record<string, unknown>)
 const out = computed(() => (props.step.outputs || {}) as Record<string, unknown>)
 
-/** 输入中忽略的键（代码/语言字段不再在「输入」里展示） */
-const INPUT_SKIP_KEYS = new Set(['code', 'code_content', 'script', 'language', 'code_language'])
-
 const inputFields = computed(() => {
   return Object.entries(inp.value)
-    .filter(([k]) => !INPUT_SKIP_KEYS.has(k))
     .map(([k, v]) => toDisplayField(k, formatValueFull(v), 'in'))
 })
 

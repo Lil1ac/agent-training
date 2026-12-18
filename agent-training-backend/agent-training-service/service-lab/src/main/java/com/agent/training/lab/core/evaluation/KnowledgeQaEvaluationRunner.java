@@ -1,6 +1,6 @@
 package com.agent.training.lab.core.evaluation;
 
-import com.agent.training.dify.client.KnowledgeAccessClient;
+import com.agent.training.resource.client.KnowledgeAccessClient;
 import com.agent.training.lab.core.validation.WorkflowResourceAuthorization;
 import com.agent.training.task.dto.KnowledgeQaGradingConfig;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,23 +23,25 @@ class KnowledgeQaEvaluationRunner {
     private final KnowledgeQaJudge judge;
     private final ObjectMapper mapper;
 
-    Case run(Map<String, Object> graph, KnowledgeQaGradingConfig settings, KnowledgeQaGradingConfig.Case test,
-             UUID user, UUID task, KnowledgeQaEngine.CaseAttempt attempt) {
+    GradingWork prepare(Map<String, Object> graph, KnowledgeQaGradingConfig settings, KnowledgeQaGradingConfig.Case test,
+                        UUID user, UUID task, KnowledgeQaEngine.CaseAttempt attempt) {
         Map<String, String> inputs = Map.of("question", test.question());
-        KnowledgeQaGraph.Prepared run;
+        String retrievalId;
         try {
-            run = KnowledgeQaGraph.prepare(graph, settings.datasetId(), mapper);
+            var plan = com.agent.training.common.workflow.plan.GradingPlan.compile(mapper.valueToTree(graph), settings.datasetId());
+            retrievalId = plan.knowledgeQuestion();
+            plan.plan().bind(mapper.valueToTree(inputs));
         } catch (IllegalArgumentException invalid) {
             return result(test, Status.FAILED, inputs, null,
-                    List.of(new Check("GRAPH", Status.FAILED, invalid.getMessage())), null, null, null);
+                    List.of(new Check("GRAPH", Status.FAILED, invalid.getMessage())), null, null);
         }
         // 检索前后核对资料版本，管理员同步变更不能变成学生的判题失败。
         if (!pinned(settings)) return unavailable(test, inputs, "绑定的判题资料版本不可用或已变化");
         String answer;
         KnowledgeQaRules.Result checks;
         try {
-            authorization.authorize(user, run.graph());
-            var result = engine.execute(run.graph(), inputs, user, task, run.retrievalId(), Duration.ofSeconds(65), attempt);
+            authorization.authorize(user, graph);
+            var result = engine.execute(graph, inputs, user, task, retrievalId, Duration.ofSeconds(65), attempt);
             if (!result.succeeded()) return unavailable(test, inputs, "问答运行未确认完成");
             if (!pinned(settings)) return unavailable(test, inputs, "运行期间判题资料版本发生变化");
             answer = result.output("answer");
@@ -51,12 +53,21 @@ class KnowledgeQaEvaluationRunner {
         }
         if (checks.status() != Status.PASSED) {
             String reason = checks.status() == Status.ERROR ? "检索证据暂不可核验" : null;
-            return result(test, checks.status(), inputs, answer, checks.checks(), reason, checks.evidence(), null);
+            return result(test, checks.status(), inputs, answer, checks.checks(), reason, checks.evidence());
         }
-        var judgments = judge.assess(settings, test, answer, checks.evidence(), attempt);
-        Status status = automaticVerdict(judgments);
-        return result(test, status, inputs, answer, checks.checks(),
-                status == Status.ERROR ? "语义评分暂无法完成" : null, checks.evidence(), judgments);
+        return result(test, Status.PENDING, inputs, answer, checks.checks(), null, checks.evidence());
+    }
+
+    Case grade(GradingWork work, KnowledgeQaGradingConfig settings, UUID student, KnowledgeQaEngine.CaseAttempt attempt) {
+        try {
+            authorization.authorizeDataset(student, settings.datasetId());
+            if (!pinned(settings)) return work.unavailable("原评分资料版本暂不可用");
+        } catch (RuntimeException unavailable) {
+            return work.unavailable("原评分资料权限暂无法确认");
+        }
+        var answer = work.answer();
+        var test = settings.cases().get(attempt.index());
+        return work.verdict(judge.assess(settings, test, answer.output(), answer.evidence()));
     }
 
     private boolean pinned(KnowledgeQaGradingConfig settings) {
@@ -68,15 +79,14 @@ class KnowledgeQaEvaluationRunner {
         }
     }
 
-    private static Case unavailable(KnowledgeQaGradingConfig.Case test, Map<String, String> inputs, String reason) {
-        return result(test, Status.ERROR, inputs, null, List.of(), reason, null, null);
+    private static GradingWork unavailable(KnowledgeQaGradingConfig.Case test, Map<String, String> inputs, String reason) {
+        return result(test, Status.ERROR, inputs, null, List.of(), reason, null);
     }
 
-    private static Case result(KnowledgeQaGradingConfig.Case test, Status status, Map<String, String> inputs,
-                               String answer, List<Check> checks, String reason, List<Evidence> evidence,
-                               List<Judgment> judgments) {
+    private static GradingWork result(KnowledgeQaGradingConfig.Case test, Status status, Map<String, String> inputs,
+                                      String answer, List<Check> checks, String reason, List<Evidence> evidence) {
         String bounded = answer == null || answer.length() <= 8000 ? answer : answer.substring(0, 8000);
-        return new Case(test.name(), status, inputs, bounded, checks, reason, evidence, judgments,
-                test.referenceText(), test.expectedFacts(), test.citation());
+        return new GradingWork(new Case(test.name(), status, inputs, bounded, checks, reason, evidence, null,
+                test.referenceText(), test.expectedFacts(), test.citation()), List.of());
     }
 }

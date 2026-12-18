@@ -2,9 +2,9 @@
   <AdminCollection title="归档文档" :total="total" unit="个文件" :loading="loading" @search="search">
     <template #filters>
       <el-input v-model="keyword" clearable class="collection-keyword" :prefix-icon="Search" aria-label="搜索文件名" placeholder="搜索文件名" />
-      <el-button native-type="submit" :disabled="loading">查询</el-button>
+      <el-button type="primary" native-type="submit" :disabled="loading">查询</el-button>
     </template>
-    <el-table :data="items" empty-text="暂无已归档文档">
+    <ResponsiveTable :data="items" empty-text="暂无已归档文档">
       <el-table-column prop="fileName" label="文件名" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="archive-file"><el-icon aria-hidden="true"><Document /></el-icon>{{ row.fileName }}</span>
@@ -21,9 +21,10 @@
         <template #default="{ row }">
           <el-button v-if="row.archiveStatus === 'stored'" type="primary" link
             :loading="downloading === row.id" @click="download(row)">下载原件</el-button>
+          <span v-else>—</span>
         </template>
       </el-table-column>
-    </el-table>
+    </ResponsiveTable>
     <template #pagination>
       <el-pagination v-model:current-page="page" :page-size="size" :total="total"
         layout="prev, pager, next" :pager-count="5" @current-change="load" />
@@ -33,6 +34,7 @@
 
 <script setup lang="ts">
 import AdminCollection from '@/components/admin/AdminCollection.vue'
+import ResponsiveTable from '@/components/common/ResponsiveTable.vue'
 import { Document, Search } from '@element-plus/icons-vue'
 import { onMounted, ref } from 'vue'
 import { downloadKnowledgeOriginal, knowledgeArchiveApi, type ArchivedKnowledgeDocument } from '@/api/knowledgeArchiveApi'

@@ -20,8 +20,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUT = ROOT / ".cache" / ("snapshotcold" + secrets.token_hex(5))
 TASK_DIR = ROOT / "agent-training-backend/agent-training-service/service-task"
-# 固定测试图随脚本分发，复测无需本机归档的任务和发布记录。
-WORKLOAD = HERE / "workload.json"
+WORKLOAD = ROOT / "docs/examples/offline-workflow.json"
 GRAPH = json.loads(WORKLOAD.read_bytes())["graph"]
 MODES = ["DATABASE", "CACHE_ASIDE", "PROTECTED"]
 ENV = dict(os.environ, PROBE_SECRET=secrets.token_hex(24), PROBE_MODE=MODES[0],
@@ -76,9 +75,13 @@ def publish(port, task):
 def seed(port):
     # 仅准备教师草稿。发布、回调预热和学生读取都走业务 HTTP 入口。
     task = str(uuid4())
-    template = json.dumps({"graph": GRAPH}, ensure_ascii=False).replace("'", "''")
-    sql(f"""INSERT INTO task_repository(id,name,description,template_graph,dify_graph,sort_order)
-        VALUES ('{task}','任务快照首读','同一份角色型工作流','{template}'::jsonb,'{{"private":"teacher-only"}}',17);""")
+    template = json.dumps({"graph": GRAPH}, ensure_ascii=False)
+    reference = json.loads(template)
+    template = template.replace("'", "''")
+    reference["graph"]["nodes"][0]["data"]["title"] = "teacher-only"
+    answer = json.dumps(reference, ensure_ascii=False).replace("'", "''")
+    sql(f"""INSERT INTO task_repository(id,name,description,workflow_mode,template_graph,reference_graph,sort_order)
+        VALUES ('{task}','任务快照首读','平台离线工作流','workflow','{template}'::jsonb,'{answer}'::jsonb,17);""")
     start = time.perf_counter()
     version = publish(port, task)
     return task, version, round(1000 * (time.perf_counter() - start), 3)
@@ -95,7 +98,7 @@ def stats():
 def burst(task, version, students, workers):
     # HTTP 请求和计时均在同一 Docker 网络内，管理端 docker exec 开销不进入样本。
     args = json.dumps(dict(task=task, version=version, students=students, graph=GRAPH, workers=workers))
-    return json.loads(compose("exec", "-T", "load", "/app/api/.venv/bin/python", "-B", "/load.py", stdin=args))
+    return json.loads(compose("exec", "-T", "load", "python", "-B", "/load.py", stdin=args))
 
 
 def measure(task, version, students, workers):
@@ -146,7 +149,7 @@ def verify_visibility(ports, task, version, students):
     assert newer != version
     assert request(ports[1], "GET", "/api/task/" + task, students[1])["data"]["description"] == "revision two"
     teacher = request(ports[1], "GET", "/api/task/" + task, TEACHER)["data"]
-    assert teacher["difyGraph"]["private"] == "teacher-only"
+    assert teacher["referenceGraph"]["graph"]["nodes"][0]["data"]["title"] == "teacher-only"
     request(ports[0], "POST", f"/api/task/manage/{task}/unpublish", TEACHER)
     for port in ports:
         request(port, "GET", "/api/task/" + task, students[0], 403)

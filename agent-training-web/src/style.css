@@ -20,16 +20,49 @@ body {
 }
 
 html:root {
-  /* ===== Brand tokens ===== */
-  --brand-solid: #115e53;
-  --brand-on-solid: #ffffff;
-  --portal-nav-width: 222px;
-  --portal-header-height: 64px;
-  --portal-gutter: clamp(16px, 2vw, 30px);
-  --portal-ink: #123e37;
-  --portal-ink-deep: #092e29;
-  --portal-ink-muted: #aed1c2;
-  --portal-circuit: #88c8ad;
+  /* 页面、图表与传送到 body 的浮层共用同一套语义色。 */
+  color-scheme: light;
+  --brand-solid: #4355dc;
+  --brand-on-solid: #fff;
+  --portal-notice: #cb3552;
+  --brand-mint: #64f1d4;
+  --monitor-gradient: linear-gradient(112deg, #1e2b52, #273f80 58%, #354da4);
+  --brand-gradient: linear-gradient(118deg, #3544bd 0%, #495ce6 62%, #6178f4 100%);
+  --portal-nav-width: 232px;
+  --portal-header-height: 68px;
+  --portal-gutter: clamp(20px, 2.4vw, 38px);
+  --portal-gap: clamp(16px, 1.5vw, 24px);
+  --portal-radius: 16px;
+  --portal-title-size: clamp(22px, 2vw, 29px);
+  --portal-line: #edf0f6;
+  --portal-subtle: #76839a;
+  --portal-secondary: #414f6b;
+  --portal-control-border: #c7d0df;
+  --portal-shadow: 0 2px 4px rgb(33 49 93 / 3%), 0 5px 16px rgb(33 49 93 / 2%);
+  --portal-float-shadow: 0 3px 8px rgb(28 43 87 / 5%), 0 14px 40px rgb(28 43 87 / 12%);
+  --portal-focus: color-mix(in srgb, var(--student-accent) 20%, transparent);
+  --portal-violet: #794ac9;
+  --portal-cyan: #087c95;
+  --portal-mint: #0d806f;
+  --auth-sky: #eef3ff;
+  --auth-orbit: #c7d4fc;
+  --art-edge: #cfdaff;
+  --art-shadow: #344ed4;
+  --art-depth: #2935aa;
+  --art-sky: #a7c9ff;
+  --art-tile: #f4f8ff;
+  --art-blue: #5062f0;
+  --art-violet: #7a64ed;
+  --art-teal: #09aa9d;
+  /* 封面图案在两种主题中保持相同印色，轮廓和文字跟随页面主题。 */
+  --book-indigo: #4859d4;
+  --book-lake: #217fac;
+  --book-orchid: #8251bf;
+  --book-clay: #cb6245;
+  --book-jade: #148776;
+  --book-ink: #101843;
+  --book-gold: #ffe29a;
+  --book-shadow: 0 2px 3px rgb(16 24 67 / 14%), 0 6px 12px -5px rgb(16 24 67 / 26%);
   --admin-primary: var(--student-accent);
   --admin-text: var(--student-text);
   --admin-muted: var(--student-muted);
@@ -38,23 +71,41 @@ html:root {
   --admin-soft: var(--student-hover);
   --admin-card: var(--student-surface);
   --teacher-primary-hover: var(--student-accent-hover);
-  --teacher-radius: 10px;
+  --teacher-radius: 12px;
   --teacher-transition: 150ms ease;
-  --student-font-body: var(--font-body);
-  --student-font-title: var(--font-display);
-  --portal-scrim: rgb(14 29 27 / 36%);
+  --portal-scrim: rgb(17 29 61 / 34%);
   --el-color-primary: var(--student-accent);
-  --el-color-primary-rgb: 17, 94, 83;
+  --el-color-primary-rgb: 67, 85, 220;
   --el-color-primary-light-3: color-mix(in srgb, var(--student-accent) 78%, var(--student-surface));
   --el-color-primary-light-5: color-mix(in srgb, var(--student-accent) 52%, var(--student-surface));
   --el-color-primary-light-7: color-mix(in srgb, var(--student-accent) 30%, var(--student-surface));
   --el-color-primary-light-8: color-mix(in srgb, var(--student-accent) 20%, var(--student-surface));
   --el-color-primary-light-9: color-mix(in srgb, var(--student-accent) 10%, var(--student-surface));
   --el-color-primary-dark-2: var(--student-accent-hover);
-  --el-color-success: #277956;
-  --el-color-warning: #ab621c;
-  --el-color-danger: #ba404b;
-  --el-border-radius-base: 8px;
+  --el-color-success: var(--status-success-color);
+  --el-color-warning: var(--student-warning);
+  --el-color-danger: var(--status-fail-color);
+  --el-color-info: var(--student-muted);
+  --el-border-radius-base: 9px;
+  --el-font-family: var(--font-body);
+  --el-border-color: var(--portal-control-border);
+  --el-border-color-light: var(--student-border);
+  --el-border-color-lighter: var(--portal-line);
+  --el-border-color-extra-light: var(--student-hover);
+  --el-border-color-dark: var(--portal-subtle);
+  --el-text-color-primary: var(--student-text);
+  --el-text-color-regular: var(--portal-secondary);
+  --el-text-color-secondary: var(--student-muted);
+  --el-text-color-placeholder: var(--portal-subtle);
+  --el-bg-color: var(--student-surface);
+  --el-bg-color-page: var(--student-shell-bg);
+  --el-bg-color-overlay: var(--student-surface);
+  --el-fill-color: var(--portal-line);
+  --el-fill-color-light: var(--student-hover);
+  --el-fill-color-lighter: var(--student-shell-bg);
+  --el-fill-color-blank: var(--student-surface);
+  --el-box-shadow-light: var(--portal-float-shadow);
+  --el-overlay-color-lighter: var(--portal-scrim);
   --teacher-accent-hover: var(--student-accent-hover);
   --primary-light: var(--student-accent-soft);
   --primary-border: color-mix(in srgb, var(--student-accent) 35%, var(--student-border));
@@ -65,8 +116,8 @@ html:root {
   --bg-color: var(--student-shell-bg);
   --card-bg: var(--student-surface);
   --card-border: var(--student-border);
-  --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --card-shadow: var(--portal-shadow);
+  --card-shadow-hover: var(--portal-float-shadow);
   --surface-muted: var(--el-fill-color-lighter);
   --placeholder-color: var(--el-text-color-placeholder);
 
@@ -89,11 +140,11 @@ html:root {
   --panel-radius-sm: 8px;
   --panel-accent: var(--student-accent);
   --panel-accent-light: var(--student-accent-soft);
-  --exam-accent: #12705c;
-  --exam-accent-hover: #0b5747;
-  --exam-on-accent: #ffffff;
-  --exam-tint: #edf7f3;
-  --exam-tint-border: #d4e9e0;
+  --exam-accent: var(--student-accent);
+  --exam-accent-hover: var(--student-accent-hover);
+  --exam-on-accent: var(--workbench-on-accent);
+  --exam-tint: var(--student-accent-soft);
+  --exam-tint-border: color-mix(in srgb, var(--student-accent) 16%, var(--student-border));
   --section-title-bg: var(--el-fill-color-light);
   --section-title-border: var(--el-border-color-light);
   --section-title-color: var(--el-text-color-secondary);
@@ -127,7 +178,7 @@ html:root {
 
   /* ===== Task sheet (student workbench task description) ===== */
   --task-sheet-bg: var(--el-fill-color-lighter);
-  --task-sheet-accent: #0c5c54;
+  --task-sheet-accent: var(--student-accent);
   --task-sheet-text: var(--el-text-color-primary);
   --task-sheet-muted: var(--el-text-color-regular);
   --task-sheet-border: var(--el-border-color-light);
@@ -141,51 +192,35 @@ html:root {
   --teacher-muted: var(--student-muted);
   --teacher-primary: var(--el-color-primary);
 
-  /* ===== Admin shell ===== */
   --admin-shell-bg: var(--student-shell-bg);
   --admin-header-bg: var(--student-surface);
-  --admin-sidebar-bg: #101827;
-  --admin-sidebar-text: #e5e7eb;
-  --admin-sidebar-title: #ffffff;
-  --admin-sidebar-muted: #8b97aa;
-  --admin-sidebar-label: #7d889c;
-  --admin-sidebar-item: #b8c1d1;
-  --admin-sidebar-switch: #d2d8e3;
-  --admin-sidebar-border: rgba(255, 255, 255, 0.08);
-  --admin-sidebar-hover: rgba(255, 255, 255, 0.07);
-  --admin-sidebar-active: rgba(0, 181, 120, 0.16);
-  --admin-sidebar-avatar-bg: rgba(0, 181, 120, 0.18);
-  --admin-sidebar-avatar-text: #b9ffe5;
-  --admin-sidebar-danger-soft: rgba(255, 77, 79, 0.18);
-  --admin-logo-shadow: 0 8px 22px rgba(0, 181, 120, 0.24);
-  --admin-table-row-hover: rgba(0, 181, 120, 0.04);
-  --admin-warning-soft: rgba(255, 153, 0, 0.12);
-  --admin-warning-text: #92400e;
-  --admin-card-subtle-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --admin-table-row-hover: var(--student-hover);
+  --admin-warning-soft: color-mix(in srgb, var(--student-warning) 10%, transparent);
+  --admin-warning-text: var(--student-warning);
+  --admin-card-subtle-shadow: var(--portal-shadow);
 
-  /* ===== Student → custom warm palette ===== */
-  --student-shell-bg: #f5f4ef;
-  --student-surface: #fffefa;
-  --student-border: #dfdfd5;
-  --student-text: #202c29;
-  --student-muted: #56635e;
+  --student-shell-bg: #f5f7fc;
+  --student-surface: #fff;
+  --student-border: #e1e6f0;
+  --student-text: #19233e;
+  --student-muted: #5d6b84;
   --student-accent: var(--brand-solid);
-  --student-accent-hover: #084d44;
-  --student-accent-soft: #e1eee8;
-  --student-warning: #b45309;
-  --student-card: #fdfcfa;
-  --student-bg: #f5f2ed;
-  --student-hover: #eeeee7;
+  --student-accent-hover: #2f3ebf;
+  --student-accent-soft: #edf0ff;
+  --student-warning: #ab5b0c;
+  --student-card: var(--student-surface);
+  --student-bg: var(--student-shell-bg);
+  --student-hover: #f0f3fa;
 
   /* 实训画布和进度使用学生端主题色，独立于节点类型及运行状态配色。 */
-  --workbench-canvas: color-mix(in srgb, var(--student-surface) 65%, var(--student-shell-bg));
-  --workbench-grid-dot: color-mix(in srgb, var(--student-muted) 28%, var(--workbench-canvas));
-  --workbench-connector: color-mix(in srgb, var(--student-muted) 80%, var(--student-surface));
-  --workflow-edge: #a0aec0;
-  --workbench-on-accent: var(--el-color-white);
-  --workbench-node-border: color-mix(in srgb, var(--student-muted) 26%, var(--student-surface));
-  --workbench-panel-shadow: 0 12px 36px color-mix(in srgb, var(--student-text) 14%, transparent);
-  --workbench-control-shadow: 0 2px 8px color-mix(in srgb, var(--student-text) 8%, transparent);
+  --workbench-canvas: #f2f5fc;
+  --workbench-grid-dot: #c4cee1;
+  --workbench-connector: #7989a9;
+  --workflow-edge: #8294b7;
+  --workbench-on-accent: var(--brand-on-solid);
+  --workbench-node-border: color-mix(in srgb, var(--student-muted) 28%, var(--student-surface));
+  --workbench-panel-shadow: var(--portal-float-shadow);
+  --workbench-control-shadow: 0 1px 3px rgb(30 48 97 / 7%), 0 4px 12px rgb(30 48 97 / 5%);
 
   /* ===== Result / context blocks ===== */
   --result-section-bg: var(--el-bg-color);
@@ -201,8 +236,9 @@ html:root {
   --context-system-border: #ddd6fe;
 
   /* ===== Fonts ===== */
-  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  --font-body: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", var(--font-body);
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
 
   /* ===== Think chain (teal) ===== */
   --think-bg: rgba(13, 148, 136, 0.08);
@@ -212,7 +248,7 @@ html:root {
   --think-icon-color: #0d9488;
 
   /* ===== Node cards ===== */
-  --node-card-radius: 8px;
+  --node-card-radius: 12px;
   --node-card-border: var(--el-border-color-light);
   --node-card-bg: var(--el-bg-color);
   --node-card-head-bg: var(--el-fill-color-light);
@@ -245,13 +281,13 @@ html:root {
 
   /* ===== Status colors ===== */
   --status-success-bg: rgba(34, 197, 94, 0.14);
-  --status-success-color: #15803d;
+  --status-success-color: #0c7b60;
   --status-success-border: #86efac;
   --status-fail-bg: rgba(239, 68, 68, 0.12);
-  --status-fail-color: #b91c1c;
+  --status-fail-color: #c23c50;
   --status-fail-border: #fca5a5;
   --status-running-bg: rgba(59, 130, 246, 0.12);
-  --status-running-color: #2563eb;
+  --status-running-color: #3356c4;
   --status-default-bg: rgba(100, 116, 139, 0.14);
   --status-default-color: #64748b;
 
@@ -266,46 +302,44 @@ html:root {
   --empty-state-bg: transparent;
 }
 
-/* ===== Dark Theme =====
-   Element Plus's html.dark class handles all --el-* variables automatically.
-   We only override custom tokens that aren't mapped to --el-* equivalents.
-   ===== */
+/* 深色适配只改基础色，表单、抽屉、图表从上面的同一组变量派生。 */
 html.dark {
-  --exam-accent: #81d4bc;
-  --exam-accent-hover: #a4e6d3;
-  --exam-on-accent: #102923;
-  --exam-tint: #172923;
-  --exam-tint-border: #2c493e;
-  --el-color-primary-rgb: 126, 207, 182;
-  --el-color-success: #75cfa1;
-  --el-color-warning: #e4ac6c;
-  --el-color-danger: #ed8b96;
-  --el-color-primary: var(--student-accent);
-  --el-color-primary-light-3: color-mix(in srgb, var(--student-accent) 78%, var(--student-surface));
-  --el-color-primary-light-5: color-mix(in srgb, var(--student-accent) 52%, var(--student-surface));
-  --el-color-primary-light-7: color-mix(in srgb, var(--student-accent) 30%, var(--student-surface));
-  --el-color-primary-light-8: color-mix(in srgb, var(--student-accent) 20%, var(--student-surface));
-  --el-color-primary-light-9: color-mix(in srgb, var(--student-accent) 10%, var(--student-surface));
-  --el-color-primary-dark-2: var(--student-accent-hover);
-
-  /* Student warm palette → EP dark equivalents */
-  --student-shell-bg: var(--el-bg-color-page);
-  --student-surface: var(--el-bg-color);
-  --student-border: var(--el-border-color-light);
-  --student-text: var(--el-text-color-primary);
-  --student-muted: var(--el-text-color-regular);
-  --student-accent: #7ecfb6;
-  --student-accent-hover: #aae5d1;
-  --student-accent-soft: rgb(126 207 182 / 13%);
-  --student-warning: #d29922;
-  --student-card: var(--el-bg-color);
-  --student-bg: var(--el-bg-color-page);
-  --student-hover: var(--el-fill-color);
-  --workbench-on-accent: var(--student-shell-bg);
-  --status-success-color: #7bd5a1;
-  --status-fail-color: #ff9a9e;
-  --status-running-color: #96baff;
+  color-scheme: dark;
+  --el-color-primary-rgb: 164, 179, 255;
+  --student-shell-bg: #0f1524;
+  --student-surface: #192134;
+  --student-border: #303c54;
+  --student-text: #edf2ff;
+  --student-muted: #aebbd3;
+  --student-accent: #a4b3ff;
+  --student-accent-hover: #c4ceff;
+  --student-accent-soft: #293760;
+  --student-warning: #f4bb71;
+  --student-hover: #232e45;
+  --portal-line: #28334a;
+  --portal-subtle: #96a6c2;
+  --portal-secondary: #c8d3ea;
+  --portal-control-border: #485873;
+  --portal-shadow: 0 3px 10px rgb(0 0 0 / 10%);
+  --portal-float-shadow: 0 10px 36px rgb(0 0 0 / 30%);
+  --portal-scrim: rgb(4 8 18 / 62%);
+  --portal-violet: #c3adff;
+  --portal-cyan: #74d7ed;
+  --portal-mint: #63dfc1;
+  --auth-sky: #111b35;
+  --auth-orbit: #2f4374;
+  --workbench-canvas: #111a2b;
+  --workbench-grid-dot: #35435d;
+  --workbench-connector: #94a7cd;
+  --workflow-edge: #8b9fc7;
+  --workbench-on-accent: #141f46;
+  --workbench-control-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+  --status-success-color: #65dbb4;
+  --status-fail-color: #ff99a6;
+  --status-running-color: #9cbeff;
   --status-default-color: var(--student-muted);
+  --status-success-border: #316758;
+  --status-fail-border: #763e51;
 
   /* Context blocks */
   --context-user-bg: rgba(0, 181, 120, 0.1);
@@ -322,38 +356,17 @@ html.dark {
   --think-title-color: #5eead4;
   --think-icon-color: #2dd4bf;
 
-  /* Task config gradient */
-  --task-config-bg: linear-gradient(165deg, #161b22 0%, #0d1117 50%, #161b2e 100%);
-
-  /* Task sheet dark accent */
-  --task-sheet-accent: #2dd4bf;
-
-  /* Primary light (hover/pressed states) — bump opacity for dark backgrounds */
-  --primary-light: rgba(0, 181, 120, 0.14);
-
-  /* Admin shell */
-  --admin-shell-bg: var(--el-bg-color-page);
-  --admin-header-bg: rgba(20, 20, 20, 0.92);
-  --admin-sidebar-bg: #0d1117;
-  --admin-sidebar-text: #d1d7e0;
-  --admin-sidebar-title: #f5f7fa;
-  --admin-sidebar-muted: #8b949e;
-  --admin-sidebar-label: #7d8590;
-  --admin-sidebar-item: #b1bac4;
-  --admin-sidebar-switch: #d1d7e0;
-  --admin-sidebar-border: rgba(255, 255, 255, 0.08);
-  --admin-sidebar-hover: rgba(255, 255, 255, 0.08);
-  --admin-sidebar-active: rgba(0, 181, 120, 0.18);
-  --admin-table-row-hover: rgba(0, 181, 120, 0.08);
-
-  /* Native elements */
-  color-scheme: dark;
 }
 
-/* ===== Compact Density ===== */
-[data-density="compact"] {
-  --portal-header-height: 50px;
+@media (max-width: 900px) {
+  html:root { --portal-gutter: 16px; --portal-header-height: 58px; --portal-radius: 14px; }
+}
+
+/* 在根元素上覆盖基础尺寸，紧凑模式同步应用于弹层。 */
+html[data-density="compact"] {
+  --portal-header-height: 54px;
   --portal-gutter: 16px;
+  --portal-gap: 14px;
   --config-gap-xs: 2px;
   --config-gap-sm: 4px;
   --config-gap-md: 8px;
@@ -456,22 +469,72 @@ html.dark {
   transform: translateY(-10px);
 }
 
-/* Element Plus Overrides for Training Platform Theme */
-.el-button--primary {
-  --el-button-bg-color: #00B578;
-  --el-button-border-color: #00B578;
-  --el-button-hover-bg-color: #26c28d;
-  --el-button-hover-border-color: #26c28d;
+/* 组件按路由异步加载，主题只覆盖变量和通用结构，保留各页的 size / type。 */
+body .el-button {
+  font-family: var(--font-body);
+  font-weight: 550;
+}
+body .el-button--primary:not(.is-link, .is-text, .is-plain) {
+  --el-button-hover-bg-color: var(--student-accent-hover);
+  --el-button-hover-border-color: var(--student-accent-hover);
+}
+body .el-button--primary.is-plain {
+  --el-button-hover-bg-color: var(--student-accent);
+  --el-button-hover-text-color: var(--workbench-on-accent);
+}
+body :is(.el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
+  transition: box-shadow 150ms ease, background-color 150ms ease;
+}
+body :is(.el-input__wrapper.is-focus, .el-select__wrapper.is-focused, .el-textarea__inner:focus) {
+  box-shadow: inset 0 0 0 1px var(--student-accent), 0 0 0 3px var(--portal-focus);
+}
+body :is(.el-input, .el-select, .el-textarea, .el-select-dropdown, .el-table, .el-pagination) { font-family: var(--font-body); }
+body .el-table {
+  --el-table-header-bg-color: var(--student-shell-bg);
+  --el-table-header-text-color: var(--student-muted);
+  --el-table-row-hover-bg-color: var(--student-hover);
+  --el-table-border-color: var(--portal-line);
+  --el-table-text-color: var(--student-text);
+  font-variant-numeric: tabular-nums;
+}
+body .el-table th.el-table__cell { font-size: 13px; font-weight: 600; }
+body .el-tabs { --el-tabs-header-height: 42px; }
+body .el-tabs__nav-wrap::after { height: 1px; }
+body .el-tabs__active-bar { border-radius: 3px; }
+body .el-tag { font-weight: 500; border-radius: 6px; }
+body .el-dialog, body .el-message-box {
+  --el-dialog-border-radius: var(--portal-radius);
+  --el-dialog-padding-primary: 22px;
+  --el-messagebox-border-radius: var(--portal-radius);
+  box-shadow: var(--portal-float-shadow);
+}
+body .el-dialog__title, body .el-drawer__title, body .el-message-box__title {
+  font-weight: 650;
+  color: var(--student-text);
+}
+body .el-drawer { max-width: 100vw; }
+body .el-drawer__header { margin-bottom: 0; padding-bottom: 16px; border-bottom: 1px solid var(--student-border); }
+body :is(.el-dialog, .el-overlay-dialog, .el-drawer__body, .el-select-dropdown__wrap, .el-popper, .el-scrollbar__wrap) { overscroll-behavior: contain; }
+body .el-popover.el-popper, body .el-select__popper.el-popper, body .el-dropdown__popper.el-popper { border-radius: 12px; }
+body .el-pagination.is-background { --el-pagination-button-bg-color: var(--student-hover); }
+body .el-pagination.is-background :is(.btn-next, .btn-prev, .el-pager li) { border-radius: 7px; }
+body .el-pagination.is-background .el-pager li.is-active { color: var(--workbench-on-accent); }
+body .el-menu { border-right: none; }
+body .el-card { --el-card-border-radius: var(--portal-radius); --el-card-border-color: var(--card-border); }
+body .el-card.is-always-shadow { box-shadow: var(--card-shadow); }
+body .el-empty { --el-empty-description-margin-top: 12px; --el-empty-description-color: var(--student-muted); }
+@media (max-width: 600px) {
+  body .el-dialog { --el-dialog-padding-primary: 16px; }
+  body .el-drawer { --el-drawer-padding-primary: 16px; }
 }
 
-.el-menu {
-  border-right: none !important;
-}
-
-.el-card {
-  border-radius: 8px;
-  border: 1px solid var(--card-border);
-  box-shadow: var(--card-shadow);
+/* 任务摘要限制行数，避免长名称把进度和操作挤出首屏。完整名称保留在任务详情中。 */
+.task-title-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {
